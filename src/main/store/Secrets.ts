@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { JsonFile } from './JsonFile'
+import { t } from '@shared/i18n'
 
 export interface Encryptor {
   available(): boolean
@@ -64,7 +65,7 @@ export class Secrets {
   }
 
   async set(sessionId: string, kind: SecretKind, value: string): Promise<void> {
-    if (!this.enc.available()) throw new Error('Kein sicherer Schlüsselbund verfügbar')
+    if (!this.enc.available()) throw new Error(t('No secure keyring available'))
     const data = await this.getData()
     const encrypted = this.enc.encrypt(value).toString('base64')
     const next: SecretsFile = {

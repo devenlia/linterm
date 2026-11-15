@@ -198,7 +198,7 @@ describe('SSH-Verbindung', () => {
     h.respond.fn = trustAnd('falsch')
     const r = await h.ssh.connect('c1', 'sess-1')
     expect(r.ok).toBe(false)
-    expect(!r.ok && r.error).toContain('Anmeldung fehlgeschlagen')
+    expect(!r.ok && r.error).toContain('Login failed')
     expect(h.prompts.filter((p) => p.kind === 'password').length).toBe(3)
   })
 
@@ -268,7 +268,7 @@ describe('SSH-Verbindung', () => {
     const h = harness(server.port, { auth: 'key', keyPath: join(dir, 'gibtsnicht') })
     h.respond.fn = trustAnd('x')
     const r = await h.ssh.connect('c1', 'sess-1')
-    expect(!r.ok && r.error).toContain('konnte nicht gelesen werden')
+    expect(!r.ok && r.error).toContain('could not be read')
   })
 
   it('bricht nicht ab, während der Benutzer einen Dialog liest', async () => {
@@ -298,7 +298,7 @@ describe('SSH-Verbindung', () => {
     const port = (silent.address() as { port: number }).port
     const h = harness(port, {}, 300)
     const r = await h.ssh.connect('c1', 'sess-1')
-    expect(!r.ok && r.error).toContain('nicht als SSH-Server geantwortet')
+    expect(!r.ok && r.error).toContain('did not respond as an SSH server')
     for (const sock of sockets) sock.destroy()
     await new Promise((res) => silent.close(() => res(undefined)))
   })
@@ -320,7 +320,7 @@ describe('SSH-Verbindung', () => {
     server.dropAll()
     const r = await pending
     expect(r.ok).toBe(false)
-    expect(!r.ok && r.error).toContain('während der Anmeldung')
+    expect(!r.ok && r.error).toContain('during login')
     expect(signal!.aborted).toBe(true)
   })
 
@@ -328,7 +328,7 @@ describe('SSH-Verbindung', () => {
     const h = harness(1) // Port 1: niemand hört zu
     const r = await h.ssh.connect('c1', 'sess-1')
     expect(r.ok).toBe(false)
-    expect(!r.ok && r.error).toMatch(/abgelehnt|nicht erreichbar/)
+    expect(!r.ok && r.error).toMatch(/refused|not reachable/)
   })
 
   it('bricht sauber ab, wenn während der Passwortabfrage getrennt wird', async () => {
@@ -357,7 +357,7 @@ describe('Shell', () => {
     h.respond.fn = trustAnd('pw')
     expect((await h.ssh.connect('c1', 'sess-1')).ok).toBe(true)
     expect((await h.ssh.openShell('c1', 'p1', 80, 24, false)).ok).toBe(true)
-    await waitFor(() => (h.data.get('p1') ?? '').includes('Willkommen'))
+    await waitFor(() => (h.data.get('p1') ?? '').includes('Welcome'))
 
     h.ssh.write('p1', 'echo hallo welt\r')
     await waitFor(() => (h.data.get('p1') ?? '').includes('hallo welt\r\n'))
@@ -369,7 +369,7 @@ describe('Shell', () => {
 
     // zweite Shell auf derselben Verbindung (Split)
     expect((await h.ssh.openShell('c1', 'p2', 80, 24, false)).ok).toBe(true)
-    await waitFor(() => (h.data.get('p2') ?? '').includes('Willkommen'))
+    await waitFor(() => (h.data.get('p2') ?? '').includes('Welcome'))
     expect(server.connections()).toBe(1)
 
     h.ssh.write('p1', 'exit\r')
@@ -441,7 +441,7 @@ describe('SFTP', () => {
     await fs.writeFile(join(root, 'd.txt'), 'x')
     const conflict = await h.sftp.rename('c1', '/c.txt', '/d.txt')
     expect(conflict.ok).toBe(false)
-    expect(!conflict.ok && conflict.error).toContain('existiert bereits')
+    expect(!conflict.ok && conflict.error).toContain('already exists')
 
     // rekursiv löschen
     await fs.mkdir(join(root, 'a-ordner', 'sub'))
@@ -450,7 +450,7 @@ describe('SFTP', () => {
     expect((await fs.readdir(root)).sort()).toEqual(['.versteckt', 'd.txt'])
 
     const missing = await h.sftp.list('c1', '/gibtsnicht')
-    expect(!missing.ok && missing.error).toContain('existiert nicht')
+    expect(!missing.ok && missing.error).toContain('does not exist')
     h.ssh.disconnect('c1')
   })
 
@@ -511,7 +511,7 @@ describe('SFTP', () => {
   it('liefert eine Fehlermeldung, wenn nicht verbunden', async () => {
     const h = harness(1)
     const r = await h.sftp.list('nix', '/')
-    expect(!r.ok && r.error).toContain('Nicht verbunden')
+    expect(!r.ok && r.error).toContain('Not connected')
   })
 })
 
@@ -538,7 +538,7 @@ describe('Standard-Benutzername und SSH-Agent', () => {
     server = await startTestServer({ root, password: 'pw' })
     const h = harness(server.port, { auth: 'agent' })
     const r = await h.ssh.connect('c1', 'sess-1')
-    expect(!r.ok && r.error).toContain('Einstellungen')
+    expect(!r.ok && r.error).toContain('Settings')
   })
 
   it('nutzt LinTerm-Schlüssel mit gespeicherter Passphrase ohne Rückfrage', async () => {
@@ -690,7 +690,7 @@ describe('Agent verweigert, Benutzername abfragen, Verbinden als, Wiederverbinde
     h.prompts.length = 0
     h.respond.fn = (req) => (req.kind === 'username' ? { ok: false } : trustAnd('pw')(req))
     const r = await h.ssh.connect('c2', 'sess-1')
-    expect(!r.ok && r.error).toBe('Abgebrochen')
+    expect(!r.ok && r.error).toBe('Cancelled')
   })
 
   it('„Verbinden als“ nutzt anderen Benutzer, ohne Passwörter der Session zu verwenden oder zu speichern', async () => {
@@ -742,16 +742,16 @@ describe('Auslastung', () => {
     expect(b.stats.rxRate).toBe(1000)
     expect(server.connections()).toBe(1)
     h.ssh.disconnect('c1')
-    await expect(h.ssh.exec('c1', 'x')).rejects.toThrow('Nicht verbunden')
+    await expect(h.ssh.exec('c1', 'x')).rejects.toThrow('Not connected')
   })
 })
 
 describe('Dateibrowser mit sudo', () => {
   async function setup(sudoPassword: string | null) {
     const { SudoFs } = await import('../../src/main/sftp/SudoFs')
-    const prot = join(root, 'geschuetzt')
+    const prot = join(root, 'protected')
     await fs.mkdir(prot)
-    await fs.writeFile(join(prot, 'geheim.conf'), 'root-only')
+    await fs.writeFile(join(prot, 'secret.conf'), 'root-only')
     server = await startTestServer({ root, password: 'pw', realPaths: true, protectedPaths: [prot], sudoPassword })
     const h = harness(server.port)
     h.respond.fn = trustAnd('pw')
@@ -771,23 +771,23 @@ describe('Dateibrowser mit sudo', () => {
   it('meldet „Keine Berechtigung“ und funktioniert nach sudo', async () => {
     const { h, sftp, sudoFs, passwords, prot } = await setup('sudo-pw')
     const denied = await sftp.list('c1', prot)
-    expect(!denied.ok && denied.error).toBe('Keine Berechtigung.')
+    expect(!denied.ok && denied.error).toBe('Permission denied.')
 
     // falsches Passwort → verständliche Meldung
-    await expect(sudoFs.validate('c1', 'falsch')).rejects.toThrow('sudo-Passwort falsch.')
+    await expect(sudoFs.validate('c1', 'falsch')).rejects.toThrow('Wrong sudo password.')
     await sudoFs.validate('c1', 'sudo-pw')
     passwords.set('c1', 'sudo-pw')
 
     const list = await sftp.list('c1', prot)
-    expect(list.ok && list.value.map((e) => [e.name, e.isDir, e.size])).toEqual([['geheim.conf', false, 9]])
+    expect(list.ok && list.value.map((e) => [e.name, e.isDir, e.size])).toEqual([['secret.conf', false, 9]])
 
     // anlegen, umbenennen, Konflikt, löschen
     expect((await sftp.mkdir('c1', join(prot, 'neu'))).ok).toBe(true)
     expect((await sftp.rename('c1', join(prot, 'neu'), join(prot, 'umbenannt'))).ok).toBe(true)
-    const conflict = await sftp.rename('c1', join(prot, 'umbenannt'), join(prot, 'geheim.conf'))
-    expect(!conflict.ok && conflict.error).toContain('existiert bereits')
+    const conflict = await sftp.rename('c1', join(prot, 'umbenannt'), join(prot, 'secret.conf'))
+    expect(!conflict.ok && conflict.error).toContain('already exists')
     expect((await sftp.remove('c1', [join(prot, 'umbenannt')])).ok).toBe(true)
-    expect((await fs.readdir(prot)).sort()).toEqual(['geheim.conf'])
+    expect((await fs.readdir(prot)).sort()).toEqual(['secret.conf'])
 
     // hochladen (über temporäre Datei) und herunterladen
     const local = join(dir, 'upload.txt')
@@ -797,8 +797,8 @@ describe('Dateibrowser mit sudo', () => {
     expect((await fs.readdir(root)).filter((n) => n.startsWith('.linterm-upload'))).toEqual([]) // aufgeräumt
     const target = join(dir, 'dl')
     await fs.mkdir(target)
-    expect((await sftp.download('c1', [join(prot, 'geheim.conf')], target)).ok).toBe(true)
-    expect(await fs.readFile(join(target, 'geheim.conf'), 'utf8')).toBe('root-only')
+    expect((await sftp.download('c1', [join(prot, 'secret.conf')], target)).ok).toBe(true)
+    expect(await fs.readFile(join(target, 'secret.conf'), 'utf8')).toBe('root-only')
 
     // Ordner rekursiv hochladen
     await fs.mkdir(join(dir, 'ordner', 'sub'), { recursive: true })
@@ -817,8 +817,8 @@ describe('Dateibrowser mit sudo', () => {
     expect(await fs.readFile(join(prot, 'datei.txt'), 'utf8')).toBe('nur dieser inhalt')
     const target = join(dir, 'dl2')
     await fs.mkdir(target)
-    expect((await sftp.download('c1', [join(prot, 'geheim.conf')], target)).ok).toBe(true)
-    expect(await fs.readFile(join(target, 'geheim.conf'), 'utf8')).toBe('root-only')
+    expect((await sftp.download('c1', [join(prot, 'secret.conf')], target)).ok).toBe(true)
+    expect(await fs.readFile(join(target, 'secret.conf'), 'utf8')).toBe('root-only')
     h.ssh.disconnect('c1')
   })
 })

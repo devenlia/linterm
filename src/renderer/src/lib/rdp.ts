@@ -1,6 +1,7 @@
 import type { UserInteraction } from '@devolutions/iron-remote-desktop'
 import type { ConnStatus, RdpResolution } from '@shared/types'
 import { api } from './util'
+import { t } from '@shared/i18n'
 
 /**
  * RDP-Sitzungen (IronRDP, WebAssembly) – leben wie die Terminals außerhalb von React,
@@ -124,7 +125,7 @@ export async function rdpConnect(
   try {
     iron = await ensureWasm()
   } catch (err) {
-    return cb.status('error', `RDP-Komponente konnte nicht geladen werden: ${(err as Error).message ?? err}`)
+    return cb.status('error', t('RDP component could not be loaded: {msg}', { msg: (err as Error).message ?? String(err) }))
   }
   if (gen !== e.generation) return
 
@@ -139,7 +140,7 @@ export async function rdpConnect(
 
   try {
     const ui = await new Promise<UserInteraction>((resolve, reject) => {
-      const timer = window.setTimeout(() => reject(new Error('Der RDP-Viewer konnte nicht gestartet werden.')), 15000)
+      const timer = window.setTimeout(() => reject(new Error(t('The RDP viewer could not be started.'))), 15000)
       viewer.addEventListener(
         'ready',
         (ev) => {
@@ -228,8 +229,8 @@ export function rdpFocus(termId: string): void {
 }
 
 function describeEnd(reason: string): string {
-  if (!reason || /graceful|user|disconnect/i.test(reason)) return 'RDP-Sitzung beendet.'
-  return `RDP-Sitzung beendet: ${reason}`
+  if (!reason || /graceful|user|disconnect/i.test(reason)) return t('RDP session ended.')
+  return t('RDP session ended: {reason}', { reason })
 }
 
 /** IronRDP-Fehler verständlich machen. */
@@ -240,21 +241,21 @@ function describeError(err: unknown, proxyMessage?: string): { message: string; 
   switch (kind) {
     case 1:
     case 2:
-      return { message: 'Anmeldung fehlgeschlagen – Benutzername, Domäne oder Passwort falsch.', auth: true }
+      return { message: t('Login failed – wrong username, domain or password.'), auth: true }
     case 3:
-      return { message: 'Zugriff verweigert – der Benutzer darf sich nicht per Remotedesktop anmelden.', auth: false }
+      return { message: t('Access denied – the user is not allowed to log in via Remote Desktop.'), auth: false }
     case 4:
     case 5:
-      return { message: proxyMessage ?? 'Verbindung zum Server fehlgeschlagen.', auth: false }
+      return { message: proxyMessage ?? t('Connection to the server failed.'), auth: false }
     case 6:
       return { message: proxyMessage ?? 'Sicherheitsaushandlung fehlgeschlagen (TLS/NLA).', auth: false }
   }
   if (proxyMessage) return { message: proxyMessage, auth: false }
   const raw = typeof e?.backtrace === 'function' ? e.backtrace().split('\n')[0]! : (e?.message ?? String(err))
   if (/not enough bytes|unexpected eof|connection (reset|closed)|websocket.*clos|broken pipe/i.test(raw)) {
-    return { message: 'Die Verbindung zum Server wurde unerwartet beendet.', auth: false }
+    return { message: t('The connection to the server ended unexpectedly.'), auth: false }
   }
   // Interne Quelltext-Angaben („[… @ /pfad/datei.rs:123]“) entfernen
   const text = raw.replace(/\[[^\]]*@[^\]]*\]\s*/g, '').replace(/^custom error:\s*/i, '').trim()
-  return { message: `RDP-Fehler: ${text || 'unbekannt'}`, auth: false }
+  return { message: t('RDP error: {msg}', { msg: text || t('unknown') }), auth: false }
 }

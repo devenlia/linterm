@@ -1,7 +1,9 @@
 import { create } from 'zustand'
 import { DEFAULT_SETTINGS, type Settings } from '@shared/types'
+import { resolveLocale, setLocale, type LanguagePref, type Locale } from '@shared/i18n'
 import { api } from '@/lib/util'
 import { toast } from './toasts'
+import { t } from '@shared/i18n'
 
 interface SettingsState {
   settings: Settings
@@ -29,6 +31,18 @@ function applyTheme(dark: boolean, theme?: Settings['theme']): void {
   }
 }
 
+/** Sprache setzen, bevor neu gerendert wird (die Oberfläche hängt am Schlüssel `useLocale`). */
+function applyLanguage(pref: LanguagePref): void {
+  const locale = resolveLocale(pref, navigator.language)
+  setLocale(locale)
+  document.documentElement.lang = locale
+}
+
+/** Aktuelle Sprache als Hook – ändert sie sich, wird die Oberfläche neu aufgebaut. */
+export function useLocale(): Locale {
+  return useSettings((s) => resolveLocale(s.settings.language, navigator.language))
+}
+
 let saveTimer: number | undefined
 let lastSave: Promise<void> = Promise.resolve()
 
@@ -39,9 +53,9 @@ function saveNow(): Promise<void> {
   lastSave = lastSave.then(async () => {
     try {
       const r = await api.settings.save(snapshot)
-      if (!r.ok) toast.error('Einstellungen konnten nicht gespeichert werden', r.error)
+      if (!r.ok) toast.error(t('Settings could not be saved'), r.error)
     } catch (err) {
-      toast.error('Einstellungen konnten nicht gespeichert werden', String(err))
+      toast.error(t('Settings could not be saved'), String(err))
     }
   })
   return lastSave
@@ -62,9 +76,11 @@ export const useSettings = create<SettingsState>((set, get) => ({
       const settings = await api.settings.load()
       const dark = resolveDark(settings.theme)
       applyTheme(dark, settings.theme)
+      applyLanguage(settings.language)
       set({ settings, dark, loaded: true })
     } catch {
       applyTheme(get().dark)
+      applyLanguage(get().settings.language)
       set({ loaded: true })
     }
   },
@@ -73,6 +89,7 @@ export const useSettings = create<SettingsState>((set, get) => ({
     const settings = { ...get().settings, ...patch }
     const dark = resolveDark(settings.theme)
     applyTheme(dark, settings.theme)
+    applyLanguage(settings.language)
     set({ settings, dark })
     window.clearTimeout(saveTimer)
     saveTimer = window.setTimeout(() => void saveNow(), 300)

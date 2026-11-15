@@ -3,6 +3,7 @@ import { emptyAction, saltMinionTemplate, type ActionDef } from '@shared/actions
 import { newId } from '@shared/tree'
 import { api } from '@/lib/util'
 import { toast } from './toasts'
+import { t } from '@shared/i18n'
 
 interface ActionsState {
   actions: ActionDef[]
@@ -25,9 +26,9 @@ function persist(): void {
   saveChain = saveChain.then(async () => {
     try {
       const r = await api.actions.save(snapshot)
-      if (!r.ok) toast.error('Aktionen konnten nicht gespeichert werden', r.error)
+      if (!r.ok) toast.error(t('Actions could not be saved'), r.error)
     } catch (err) {
-      toast.error('Aktionen konnten nicht gespeichert werden', String(err))
+      toast.error(t('Actions could not be saved'), String(err))
     }
   })
 }
@@ -52,7 +53,7 @@ export const useActions = create<ActionsState>((set, get) => ({
       set({ actions: data.actions, loaded: true })
     } catch (err) {
       set({ loaded: true })
-      toast.error('Aktionen konnten nicht geladen werden', String(err))
+      toast.error(t('Actions could not be loaded'), String(err))
     }
   },
 

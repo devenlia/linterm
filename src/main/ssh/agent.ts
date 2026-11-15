@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { createAgent, utils, type ParsedKey } from 'ssh2'
 import type { AgentStatus, KeyInfo, Settings } from '@shared/types'
 import { fingerprint } from './KnownHosts'
+import { t } from '@shared/i18n'
 
 const WINDOWS_OPENSSH_PIPE = '\\\\.\\pipe\\openssh-ssh-agent'
 
@@ -57,11 +58,11 @@ export async function agentStatus(settings: Settings): Promise<AgentStatus> {
   const { socket, source } = await resolveAgentSocket(settings)
   if (!socket) return { socket: null, source: null, identities: [] }
   return new Promise((resolve) => {
-    const timer = setTimeout(() => resolve({ socket, source, identities: [], error: 'Agent antwortet nicht.' }), 3000)
+    const timer = setTimeout(() => resolve({ socket, source, identities: [], error: t('Agent is not responding.') }), 3000)
     try {
       createAgent(socket).getIdentities((err, keys) => {
         clearTimeout(timer)
-        if (err) return resolve({ socket, source, identities: [], error: `Agent nicht erreichbar: ${err.message}` })
+        if (err) return resolve({ socket, source, identities: [], error: t('Agent not reachable: {msg}', { msg: err.message }) })
         resolve({
           socket,
           source,
@@ -82,7 +83,7 @@ export async function agentStatus(settings: Settings): Promise<AgentStatus> {
 export async function inspectKey(path: string): Promise<KeyInfo> {
   const full = path.startsWith('~/') ? join(homedir(), path.slice(2)) : path
   const data = await fs.readFile(full).catch(() => {
-    throw new Error(`„${path}“ konnte nicht gelesen werden.`)
+    throw new Error(t('“{path}” could not be read.', { path }))
   })
   const parsed = utils.parseKey(data)
   if (parsed instanceof Error) {
@@ -93,12 +94,12 @@ export async function inspectKey(path: string): Promise<KeyInfo> {
       if (pubKey && !(pubKey instanceof Error)) {
         return { type: pubKey.type, comment: pubKey.comment, fingerprint: fingerprint(pubKey.getPublicSSH()), encrypted: true }
       }
-      return { type: 'verschlüsselt', comment: '', fingerprint: '', encrypted: true }
+      return { type: t('encrypted'), comment: '', fingerprint: '', encrypted: true }
     }
-    throw new Error('Das ist kein gültiger privater SSH-Schlüssel.')
+    throw new Error(t('This is not a valid private SSH key.'))
   }
   const key = Array.isArray(parsed) ? (parsed[0] as ParsedKey) : parsed
-  if (!key.isPrivateKey()) throw new Error('Das ist ein öffentlicher Schlüssel – bitte die Datei ohne „.pub“ wählen.')
+  if (!key.isPrivateKey()) throw new Error(t('This is a public key – please choose the file without “.pub”.'))
   return { type: key.type, comment: key.comment, fingerprint: fingerprint(key.getPublicSSH()), encrypted: false }
 }
 

@@ -2,6 +2,7 @@ import { posix } from 'node:path'
 import type { Readable } from 'node:stream'
 import type { RemoteEntry } from '@shared/types'
 import { shellQuote, type ExecChannel } from '../ssh/SshManager'
+import { t } from '@shared/i18n'
 
 /**
  * Dateizugriff mit sudo über Befehle auf der bestehenden SSH-Verbindung
@@ -20,9 +21,9 @@ const S_IFLNK = 0o120000
 export class SudoError extends Error {}
 
 function sudoMessage(stderr: string, code: number | null): string {
-  if (/incorrect password|Sorry, try again/i.test(stderr)) return 'sudo-Passwort falsch.'
-  if (/not in the sudoers|is not allowed to/i.test(stderr)) return 'Dieser Benutzer darf sudo nicht verwenden.'
-  if (/command not found|sudo: not found/i.test(stderr) && /sudo/.test(stderr)) return 'sudo ist auf dem Server nicht installiert.'
+  if (/incorrect password|Sorry, try again/i.test(stderr)) return t('Wrong sudo password.')
+  if (/not in the sudoers|is not allowed to/i.test(stderr)) return t('This user is not allowed to use sudo.')
+  if (/command not found|sudo: not found/i.test(stderr) && /sudo/.test(stderr)) return t('sudo is not installed on the server.')
   // sudo-eigene Hinweise ("We trust you have received …") ausblenden
   const lines = stderr
     .split('\n')

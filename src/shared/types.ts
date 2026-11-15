@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { LANGUAGES } from './i18n'
 
 /* ------------------------------------------------------------------ */
 /* Sessions & Baum                                                     */
@@ -115,6 +116,8 @@ export const agentKeySecretId = (keyId: string): string => `agentkey:${keyId}`
 export const defaultKeySecretId = (path: string): string => `defaultkey:${path}`
 
 export const SettingsSchema = z.object({
+  /** Sprache der Oberfläche; 'system' = Sprache des Betriebssystems */
+  language: z.enum(LANGUAGES).catch('system'),
   /** Wird verwendet, wenn eine Session keinen Benutzernamen hat. Leer = Benutzername des Rechners. */
   defaultUsername: z.string().trim().max(200).catch(''),
   /** System-Agent (z. B. GNOME-Schlüsselbund) verwenden */

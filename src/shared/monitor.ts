@@ -1,3 +1,4 @@
+import { localeTag, t } from './i18n'
 /**
  * Server-Auslastung aus /proc lesen (Linux).
  * Ein einziger Befehl pro Abfrage; die Ausgabe wird hier ausgewertet.
@@ -53,7 +54,7 @@ export function parseStats(
   now: number
 ): { stats: HostStats; counters: MonitorCounters } {
   const parts = output.split('@@').map((p) => p.trim())
-  if (parts.length < 7 || !parts[0]!.startsWith('cpu')) throw new Error('Keine Linux-Systemdaten (/proc) verfügbar')
+  if (parts.length < 7 || !parts[0]!.startsWith('cpu')) throw new Error(t('No Linux system data (/proc) available'))
   const [statLine, meminfo, dfLine, loadavg, uptime, netdev, nproc] = parts as [string, string, string, string, string, string, string]
 
   // CPU: user nice system idle iowait irq softirq steal …
@@ -128,9 +129,9 @@ export function formatUptime(sec: number): string {
   const d = Math.floor(sec / 86400)
   const h = Math.floor((sec % 86400) / 3600)
   const m = Math.floor((sec % 3600) / 60)
-  if (d > 0) return `${d} T ${h} Std`
-  if (h > 0) return `${h} Std ${m} Min`
-  return `${m} Min`
+  if (d > 0) return t('{d} d {h} h', { d, h })
+  if (h > 0) return t('{h} h {m} min', { h, m })
+  return t('{m} min', { m })
 }
 
 /** Netzwerk-Durchsatz grob gerundet, damit die Anzeige ruhig bleibt. */
@@ -138,7 +139,7 @@ export function formatRate(bytesPerSec: number): string {
   const kb = bytesPerSec / 1024
   if (kb < 999.5) return `${Math.round(kb)} KB/s`
   const mb = kb / 1024
-  if (mb < 9.95) return `${mb.toLocaleString('de-DE', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} MB/s`
+  if (mb < 9.95) return `${mb.toLocaleString(localeTag(), { minimumFractionDigits: 1, maximumFractionDigits: 1 })} MB/s`
   if (mb < 999.5) return `${Math.round(mb)} MB/s`
-  return `${(mb / 1024).toLocaleString('de-DE', { maximumFractionDigits: 1 })} GB/s`
+  return `${(mb / 1024).toLocaleString(localeTag(), { maximumFractionDigits: 1 })} GB/s`
 }

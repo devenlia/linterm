@@ -11,6 +11,7 @@ import { Kbd, menuContentClass, menuItemClass, menuSeparatorClass } from '../ui'
 import { useDialogs } from '@/stores/dialogs'
 import { useSettings } from '@/stores/settings'
 import { connOfTerm, useTabs, type SplitTarget } from '@/stores/tabs'
+import { t } from '@shared/i18n'
 
 export function TerminalPane({ paneId, active, dimmed }: { paneId: string; active: boolean; dimmed: boolean }) {
   const hostRef = useRef<HTMLDivElement>(null)
@@ -81,7 +82,7 @@ function SearchBar({ paneId }: { paneId: string }) {
         ref={inputRef}
         value={query}
         spellCheck={false}
-        placeholder="Im Terminal suchen"
+        placeholder={t('Search in terminal')}
         onChange={(e) => {
           setQuery(e.target.value)
           find(false, e.target.value)
@@ -103,20 +104,20 @@ function SearchBar({ paneId }: { paneId: string }) {
       />
       <button
         type="button"
-        title="Groß-/Kleinschreibung beachten"
+        title={t('Match case')}
         aria-pressed={caseSensitive}
         onClick={() => setCaseSensitive((v) => !v)}
         className={cn('flex h-6 w-6 items-center justify-center rounded text-fg-2 hover:bg-hover', caseSensitive && 'bg-active text-fg')}
       >
         <CaseSensitive size={15} />
       </button>
-      <button type="button" title="Vorheriger Treffer (⇧↵)" onClick={() => find(true)} className="flex h-6 w-6 items-center justify-center rounded text-fg-2 hover:bg-hover">
+      <button type="button" title={t('Previous match (⇧↵)')} onClick={() => find(true)} className="flex h-6 w-6 items-center justify-center rounded text-fg-2 hover:bg-hover">
         <ArrowUp size={14} />
       </button>
-      <button type="button" title="Nächster Treffer (↵)" onClick={() => find(false)} className="flex h-6 w-6 items-center justify-center rounded text-fg-2 hover:bg-hover">
+      <button type="button" title={t('Next match (↵)')} onClick={() => find(false)} className="flex h-6 w-6 items-center justify-center rounded text-fg-2 hover:bg-hover">
         <ArrowDown size={14} />
       </button>
-      <button type="button" title="Schließen (Esc)" onClick={close} className="flex h-6 w-6 items-center justify-center rounded text-fg-2 hover:bg-hover">
+      <button type="button" title={t('Close (Esc)')} onClick={close} className="flex h-6 w-6 items-center justify-center rounded text-fg-2 hover:bg-hover">
         <X size={14} />
       </button>
     </div>
@@ -129,8 +130,8 @@ function TerminalMenu({ paneId, children }: { paneId: string; children: ReactNod
   const [state, setState] = useState({ hasSelection: false, canPaste: false })
   const isSsh = useTabs((s) => connOfTerm(paneId, s)?.kind === 'ssh')
   const isAction = useTabs((s) => !!s.terms[paneId]?.action)
-  const copyKey = isMac ? '⌘C' : 'Strg+⇧+C'
-  const pasteKey = isMac ? '⌘V' : 'Strg+⇧+V'
+  const copyKey = isMac ? '⌘C' : `${t('Ctrl')}+⇧+C`
+  const pasteKey = isMac ? '⌘V' : `${t('Ctrl')}+⇧+V`
   const split = (direction: SplitDirection, target: SplitTarget): void => {
     useTabs.getState().activate(paneId)
     useTabs.getState().split(direction, target)
@@ -155,27 +156,27 @@ function TerminalMenu({ paneId, children }: { paneId: string; children: ReactNod
           }}
         >
           <ContextMenu.Item className={menuItemClass} disabled={!state.hasSelection} onSelect={() => terminalActions.copy(paneId)}>
-            <Copy size={14} /> Kopieren <Kbd>{copyKey}</Kbd>
+            <Copy size={14} /> {t('Copy')} <Kbd>{copyKey}</Kbd>
           </ContextMenu.Item>
           <ContextMenu.Item className={menuItemClass} disabled={!state.canPaste} onSelect={() => terminalActions.paste(paneId)} data-testid="terminal-menu-paste">
-            <ClipboardPaste size={14} /> Einfügen <Kbd>{pasteKey}</Kbd>
+            <ClipboardPaste size={14} /> {t('Paste')} <Kbd>{pasteKey}</Kbd>
           </ContextMenu.Item>
           <ContextMenu.Item className={menuItemClass} onSelect={() => terminalActions.selectAll(paneId)}>
-            <TextSelect size={14} /> Alles auswählen
+            <TextSelect size={14} /> {t('Select all')}
           </ContextMenu.Item>
           <ContextMenu.Separator className={menuSeparatorClass} />
           <ContextMenu.Item className={menuItemClass} onSelect={() => useDialogs.getState().setSearchPane(paneId)}>
-            <Search size={14} /> Suchen … <Kbd>{shortcutLabel('F')}</Kbd>
+            <Search size={14} /> {t('Find …')} <Kbd>{shortcutLabel('F')}</Kbd>
           </ContextMenu.Item>
           <ContextMenu.Item className={menuItemClass} onSelect={() => terminalActions.clear(paneId)}>
-            <Eraser size={14} /> Verlauf leeren
+            <Eraser size={14} /> {t('Clear scrollback')}
           </ContextMenu.Item>
           {isSsh && (
             <>
               <ContextMenu.Separator className={menuSeparatorClass} />
               {isAction && (
                 <ContextMenu.Item className={menuItemClass} onSelect={() => useTabs.getState().duplicate(paneId)} data-testid="action-open-shell">
-                  <SquareTerminal size={14} /> Shell auf diesem Host öffnen
+                  <SquareTerminal size={14} /> {t('Open a shell on this host')}
                 </ContextMenu.Item>
               )}
               <ActionSubmenu target={{ kind: 'term', termId: paneId }} />
@@ -186,7 +187,7 @@ function TerminalMenu({ paneId, children }: { paneId: string; children: ReactNod
             <ContextMenu.Sub key={dir}>
               <ContextMenu.SubTrigger className={menuItemClass}>
                 {dir === 'horizontal' ? <Columns2 size={14} /> : <Rows2 size={14} />}
-                {dir === 'horizontal' ? 'Rechts teilen' : 'Unten teilen'}
+                {dir === 'horizontal' ? t('Split right') : t('Split down')}
                 <ChevronRight size={13} className="ml-auto" />
               </ContextMenu.SubTrigger>
               <ContextMenu.Portal>
@@ -197,7 +198,7 @@ function TerminalMenu({ paneId, children }: { paneId: string; children: ReactNod
             </ContextMenu.Sub>
           ))}
           <ContextMenu.Item className={menuItemClass} onSelect={() => void useTabs.getState().closeTab(paneId)}>
-            <SquareX size={14} /> Tab schließen <Kbd>{shortcutLabel('W')}</Kbd>
+            <SquareX size={14} /> {t('Close tab')} <Kbd>{shortcutLabel('W')}</Kbd>
           </ContextMenu.Item>
         </ContextMenu.Content>
       </ContextMenu.Portal>

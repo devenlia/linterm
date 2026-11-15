@@ -28,6 +28,7 @@ import { agentKeySecretId, defaultKeySecretId } from '@shared/types'
 import type { Secrets } from '../store/Secrets'
 import { defaultKeyPaths, resolveAgentSocket } from './agent'
 import { fingerprint, keyType, type KnownHosts } from './KnownHosts'
+import { t } from '@shared/i18n'
 
 export interface SshEvents {
   status(e: ConnStatusEvent): void
@@ -130,39 +131,39 @@ export function expandHome(p: string): string {
 /** Übersetzt technische Fehler in verständliche Meldungen. */
 export function describeError(err: unknown, host?: string, port?: number): string {
   const e = err as NodeJS.ErrnoException & { level?: string }
-  const where = host ? `${host}${port && port !== 22 ? ':' + port : ''}` : 'Server'
-  if (e?.level === 'client-authentication') return 'Anmeldung fehlgeschlagen – Benutzername oder Zugangsdaten falsch.'
-  if (e?.level === 'client-timeout') return `Zeitüberschreitung beim Verbinden mit ${where}.`
+  const where = host ? `${host}${port && port !== 22 ? ':' + port : ''}` : t('server')
+  if (e?.level === 'client-authentication') return t('Login failed – wrong username or credentials.')
+  if (e?.level === 'client-timeout') return t('Timed out connecting to {where}.', { where })
   switch (e?.code) {
     case 'ENOTFOUND':
     case 'EAI_AGAIN':
-      return `Host „${host ?? ''}“ wurde nicht gefunden.`
+      return t('Host “{host}” was not found.', { host: host ?? '' })
     case 'ECONNREFUSED':
-      return `Verbindung zu ${where} abgelehnt. Läuft dort ein SSH-Server auf Port ${port ?? 22}?`
+      return t('Connection to {where} refused. Is an SSH server running on port {port}?', { where, port: port ?? 22 })
     case 'ETIMEDOUT':
-      return `Zeitüberschreitung beim Verbinden mit ${where}.`
+      return t('Timed out connecting to {where}.', { where })
     case 'EHOSTUNREACH':
     case 'ENETUNREACH':
-      return `${where} ist nicht erreichbar.`
+      return t('{where} is not reachable.', { where })
     case 'ECONNRESET':
-      return 'Die Verbindung wurde vom Server zurückgesetzt.'
+      return t('The connection was reset by the server.')
   }
   const msg = e?.message ?? String(err)
-  if (/getaddrinfo|lookup/i.test(msg) && /ENOTFOUND|EAI_AGAIN/.test(msg)) return `Host „${host ?? ''}“ wurde nicht gefunden.`
-  if (/timed out while waiting for handshake/i.test(msg)) return `Zeitüberschreitung beim Verbinden mit ${where}.`
-  if (/host denied|verification failed/i.test(msg)) return 'Host-Schlüssel wurde nicht akzeptiert. Verbindung abgebrochen.'
-  if (/keepalive timeout/i.test(msg)) return 'Der Server antwortet nicht mehr (Keepalive-Timeout).'
-  if (/handshake failed|no matching/i.test(msg)) return `Verschlüsselungs-Aushandlung fehlgeschlagen: ${msg}`
+  if (/getaddrinfo|lookup/i.test(msg) && /ENOTFOUND|EAI_AGAIN/.test(msg)) return t('Host “{host}” was not found.', { host: host ?? '' })
+  if (/timed out while waiting for handshake/i.test(msg)) return t('Timed out connecting to {where}.', { where })
+  if (/host denied|verification failed/i.test(msg)) return t('Host key was not accepted. Connection aborted.')
+  if (/keepalive timeout/i.test(msg)) return t('The server stopped responding (keepalive timeout).')
+  if (/handshake failed|no matching/i.test(msg)) return t('Encryption negotiation failed: {msg}', { msg })
   return msg
 }
 
 function timeoutMessage(stage: Connection['stage'], host: string, port: number): string {
   const where = `${host}${port !== 22 ? ':' + port : ''}`
   if (stage === 'none')
-    return `${where} antwortet nicht (keine Netzwerkverbindung möglich). Manche Server sperren eine IP nach mehreren fehlgeschlagenen Anmeldungen für einige Minuten (z. B. fail2ban).`
+    return t('{where} is not responding (no network connection possible). Some servers block an IP for a few minutes after several failed logins (e.g. fail2ban).', { where })
   if (stage === 'tcp')
-    return `${where} hat die Verbindung angenommen, aber nicht als SSH-Server geantwortet. Möglicherweise drosselt der Server nach fehlgeschlagenen Anmeldungen (z. B. OpenSSH „PerSourcePenalties“).`
-  return `Zeitüberschreitung bei der Anmeldung an ${where}.`
+    return t('{where} accepted the connection but did not respond as an SSH server. The server may be throttling after failed logins (e.g. OpenSSH “PerSourcePenalties”).', { where })
+  return t('Timed out logging in to {where}.', { where })
 }
 
 export class SshManager {
@@ -226,8 +227,8 @@ export class SshManager {
     this.setStatus(conn, 'connecting')
     const session = await this.deps.getSession(conn.sessionId)
     if (!session) {
-      this.setStatus(conn, 'error', 'Die Session existiert nicht mehr.')
-      return { ok: false, error: 'Die Session existiert nicht mehr.' }
+      this.setStatus(conn, 'error', t('The session no longer exists.'))
+      return { ok: false, error: t('The session no longer exists.') }
     }
     // „Verbinden als …“: einmalige Abweichung, die Session selbst bleibt unverändert
     const ov = conn.override
@@ -265,7 +266,7 @@ export class SshManager {
     try {
       if (cfg.auth === 'agent' && !agentPlan.socket && agentPlan.keys.length === 0) {
         throw new Error(
-          'Kein SSH-Agent gefunden und keine Schlüssel vorhanden. Unter Einstellungen › SSH & Schlüssel kannst du Schlüssel hinterlegen.'
+          t('No SSH agent found and no keys available. You can add keys under Settings › SSH & Keys.')
         )
       }
       await this.attempt(conn, auth, {
@@ -288,7 +289,7 @@ export class SshManager {
 
       if (conn.cancelled) {
         conn.client?.end()
-        return { ok: false, error: 'Abgebrochen' }
+        return { ok: false, error: t('Cancelled') }
       }
       await auth.persist()
       this.setStatus(conn, 'ready')
@@ -303,13 +304,13 @@ export class SshManager {
       conn.client = null
       const isAuth = (err as { level?: string }).level === 'client-authentication'
       let message: string
-      if (auth.cancelled || conn.cancelled) message = 'Abgebrochen'
+      if (auth.cancelled || conn.cancelled) message = t('Cancelled')
       else if (isAuth && auth.failure) message = auth.failure
       else if ((err as { closedDuringPrompt?: boolean }).closedDuringPrompt)
-        message = 'Der Server hat die Verbindung während der Anmeldung beendet (Zeitlimit des Servers überschritten?).'
+        message = t('The server closed the connection during login (server time limit exceeded?).')
       else if ((err as { level?: string }).level === 'client-timeout') message = timeoutMessage(conn.stage, cfg.host, cfg.port)
       else if (isAuth && auth.agentRefused)
-        message = 'Der SSH-Agent hat die Signatur verweigert (Schlüssel im Agent gesperrt?) und kein anderer Schlüssel wurde akzeptiert.'
+        message = t('The SSH agent refused to sign (key locked in the agent?) and no other key was accepted.')
       else message = describeError(err, cfg.host, cfg.port)
       if (!conn.cancelled) this.setStatus(conn, 'error', message)
       return { ok: false, error: message }
@@ -326,17 +327,17 @@ export class SshManager {
     keyPath: string,
     secretId: string
   ): Promise<{ key: Buffer; passphrase?: string; save: { secretId: string; value: string } | null } | null> {
-    if (!keyPath) throw new Error('Für diese Session ist keine Schlüsseldatei angegeben.')
+    if (!keyPath) throw new Error(t('No key file is set for this session.'))
     let key: Buffer
     try {
       key = await fs.readFile(expandHome(keyPath))
     } catch {
-      throw new Error(`Schlüsseldatei „${keyPath}“ konnte nicht gelesen werden.`)
+      throw new Error(t('Key file “{path}” could not be read.', { path: keyPath }))
     }
     const plain = utils.parseKey(key)
     if (!(plain instanceof Error)) return { key, save: null }
     if (!/encrypted|passphrase/i.test(plain.message)) {
-      throw new Error(`Schlüsseldatei ist ungültig: ${plain.message}`)
+      throw new Error(t('Key file is invalid: {msg}', { msg: plain.message }))
     }
     // Verschlüsselter Schlüssel → Passphrase.
     const saved = await this.deps.secrets.get(secretId, 'passphrase')
@@ -357,7 +358,7 @@ export class SshManager {
         return { key, passphrase: pass, save: res.save ? { secretId, value: pass } : null }
       }
     }
-    throw new Error('Passphrase falsch.')
+    throw new Error(t('Wrong passphrase.'))
   }
 
   stage(conn: Connection, stage: ConnStage, detail?: string): void {
@@ -365,7 +366,7 @@ export class SshManager {
   }
 
   private attempt(conn: Connection, auth: AuthFlow, config: ConnectConfig): Promise<void> {
-    if (conn.cancelled) return Promise.reject(new Error('Abgebrochen'))
+    if (conn.cancelled) return Promise.reject(new Error(t('Cancelled')))
     return new Promise((resolve, reject) => {
       const client = new Client()
       conn.client = client
@@ -413,13 +414,13 @@ export class SshManager {
       })
       client.on('close', () => {
         if (!settled) {
-          const err = Object.assign(new Error('Verbindung wurde während des Aufbaus geschlossen.'), {
+          const err = Object.assign(new Error(t('The connection was closed while it was being established.')), {
             closedDuringPrompt: conn.asks.size > 0
           })
           return fail(err)
         }
         if (conn.client === client && conn.status === 'ready') {
-          this.connectionLost(conn, 'Verbindung getrennt.')
+          this.connectionLost(conn, t('Disconnected.'))
         }
       })
 
@@ -563,7 +564,7 @@ export class SshManager {
   ): Promise<Result> {
     const conn = this.conns.get(connId)
     if (!conn || conn.status !== 'ready' || !conn.client) {
-      return Promise.resolve({ ok: false, error: 'Nicht verbunden.' })
+      return Promise.resolve({ ok: false, error: t('Not connected.') })
     }
     const existing = conn.shells.get(paneId)
     if (existing) {
@@ -576,12 +577,12 @@ export class SshManager {
     return new Promise((resolve) => {
       const ready = (err: Error | undefined, stream: ClientChannel): void => {
         if (err) {
-          resolve({ ok: false, error: `${command === null ? 'Shell' : 'Befehl'} konnte nicht gestartet werden: ${err.message}` })
+          resolve({ ok: false, error: (command === null ? t('Shell could not be started: {msg}', { msg: err.message }) : t('Command could not be started: {msg}', { msg: err.message })) })
           return
         }
         if (conn.cancelled || conn.client !== client) {
           stream.close()
-          resolve({ ok: false, error: 'Nicht verbunden.' })
+          resolve({ ok: false, error: t('Not connected.') })
           return
         }
         const shell: Shell = { paneId, stream, buffer: '', flushScheduled: false }
@@ -696,7 +697,7 @@ export class SshManager {
    */
   execStream(connId: string, command: string): Promise<ExecChannel> {
     const conn = this.conns.get(connId)
-    if (!conn || conn.status !== 'ready' || !conn.client) return Promise.reject(new Error('Nicht verbunden.'))
+    if (!conn || conn.status !== 'ready' || !conn.client) return Promise.reject(new Error(t('Not connected.')))
     const client = conn.client
     return new Promise((resolve, reject) => {
       try {
@@ -719,7 +720,7 @@ export class SshManager {
   /** Führt einen Befehl auf der bestehenden Verbindung aus (kein Terminal). */
   exec(connId: string, command: string, timeoutMs = 8000): Promise<string> {
     const conn = this.conns.get(connId)
-    if (!conn || conn.status !== 'ready' || !conn.client) return Promise.reject(new Error('Nicht verbunden.'))
+    if (!conn || conn.status !== 'ready' || !conn.client) return Promise.reject(new Error(t('Not connected.')))
     const client = conn.client
     return new Promise((resolve, reject) => {
       let out = ''
@@ -731,7 +732,7 @@ export class SshManager {
         if (err) reject(err)
         else resolve(out)
       }
-      const timer = setTimeout(() => finish(new Error('Zeitüberschreitung')), timeoutMs)
+      const timer = setTimeout(() => finish(new Error(t('Timed out'))), timeoutMs)
       try {
         client.exec(command, (err, stream) => {
           if (err) return finish(err)
@@ -755,14 +756,14 @@ export class SshManager {
   getSftp(connId: string): Promise<SFTPWrapper> {
     const conn = this.conns.get(connId)
     if (!conn || conn.status !== 'ready' || !conn.client) {
-      return Promise.reject(new Error('Nicht verbunden.'))
+      return Promise.reject(new Error(t('Not connected.')))
     }
     if (conn.sftp) return conn.sftp
     const client = conn.client
     const promise = new Promise<SFTPWrapper>((resolve, reject) => {
       client.sftp((err, sftp) => {
         if (err) {
-          reject(new Error(`SFTP ist auf diesem Server nicht verfügbar: ${err.message}`))
+          reject(new Error(t('SFTP is not available on this server: {msg}', { msg: err.message })))
           return
         }
         sftp.on('close', () => {
@@ -841,7 +842,7 @@ class AuthFlow {
     if (method === 'password') {
       if (left === null || left.includes('password')) return this.password()
       if (left.includes('keyboard-interactive') && this.kbdAttempts < MAX_AUTH_ATTEMPTS) return this.keyboardInteractive()
-      this.failure ??= 'Der Server erlaubt keine Anmeldung per Passwort.'
+      this.failure ??= t('The server does not allow password login.')
       return false
     }
 
@@ -862,8 +863,8 @@ class AuthFlow {
         return { type: 'publickey', username: this.username, key: loaded.key, passphrase: loaded.passphrase }
       }
       this.failure ??= this.primaryTried
-        ? 'Der Server hat den Schlüssel nicht akzeptiert.'
-        : 'Der Server erlaubt keine Anmeldung per Schlüssel.'
+        ? t('The server did not accept the key.')
+        : t('The server does not allow key login.')
       return false
     }
 
@@ -889,17 +890,17 @@ class AuthFlow {
         this.agentKeyErrors.push((err as Error).message)
       }
     }
-    const refusedHint = this.agentRefused ? ' Der System-Agent hat die Signatur verweigert (Schlüssel dort gesperrt?).' : ''
+    const refusedHint = this.agentRefused ? ' ' + t('The system agent refused to sign (key locked there?).') : ''
     this.failure ??=
       this.agentKeyErrors.length > 0 && !this.agent.socket && this.agentKeyErrors.length === this.agent.keys.length
         ? this.agentKeyErrors.join('\n')
-        : 'Keiner der Schlüssel (SSH-Agent / LinTerm / ~/.ssh) wurde vom Server akzeptiert.' + refusedHint
+        : t('None of the keys (SSH agent / LinTerm / ~/.ssh) was accepted by the server.') + refusedHint
     return false
   }
 
   private async password(): Promise<AnyAuthMethod | false> {
     if (this.pwAttempts >= MAX_AUTH_ATTEMPTS) {
-      this.failure = 'Anmeldung fehlgeschlagen – Benutzername oder Passwort falsch.'
+      this.failure = t('Login failed – wrong username or password.')
       return false
     }
     const pw = await this.obtainPassword(this.pwAttempts > 0)

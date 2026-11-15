@@ -140,7 +140,7 @@ export async function startTestServer(opts: TestServerOptions): Promise<TestServ
         session.on('shell', (accept) => {
           const stream = accept()
           let line = ''
-          stream.write('Willkommen auf dem Testserver\r\n$ ')
+          stream.write('Welcome to the test server\r\n$ ')
           stream.on('data', (chunk: Buffer) => {
             for (const ch of chunk.toString('utf8')) {
               if (ch === '\r') {

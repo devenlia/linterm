@@ -2,6 +2,7 @@ import { AlertTriangle } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { resolvePending, useDialogs, type ConfirmRequest, type TextRequest } from '@/stores/dialogs'
 import { Button, Field, Input, Modal } from '../ui'
+import { t } from '@shared/i18n'
 
 /** Allgemeine Bestätigungs- und Texteingabe-Dialoge. */
 export function PendingDialog() {
@@ -31,10 +32,10 @@ function ConfirmView({ req }: { req: ConfirmRequest }) {
       footer={
         <>
           <Button variant="ghost" onClick={() => resolvePending(false)}>
-            {req.cancelLabel ?? 'Abbrechen'}
+            {req.cancelLabel ?? t('Cancel')}
           </Button>
           <Button variant={req.danger ? 'danger' : 'primary'} autoFocus onClick={confirm} data-testid="confirm-ok">
-            {req.confirmLabel ?? 'OK'}
+            {req.confirmLabel ?? t('OK')}
           </Button>
         </>
       }
@@ -76,10 +77,10 @@ function TextForm({ req }: { req: TextRequest }) {
       footer={
         <>
           <Button variant="ghost" onClick={() => resolvePending(null)}>
-            {req.cancelLabel ?? 'Abbrechen'}
+            {req.cancelLabel ?? t('Cancel')}
           </Button>
           <Button variant="primary" onClick={submit} data-testid="text-ok">
-            {req.confirmLabel ?? 'OK'}
+            {req.confirmLabel ?? t('OK')}
           </Button>
         </>
       }

@@ -35,8 +35,8 @@ test('RDP im Tab: IronRDP ↔ LinTerm-Proxy ↔ Server (X.224, TLS, Zertifikat, 
     await expect(page.getByTestId('tab-0')).toHaveAttribute('data-title', 'Windows')
 
     // Zertifikat beim ersten Kontakt bestätigen (wie Host-Schlüssel bei SSH)
-    await expect(page.getByText('Unbekanntes Zertifikat')).toBeVisible({ timeout: 15_000 })
-    await expect(page.getByText('TLS-Zertifikat (win-test)')).toBeVisible()
+    await expect(page.getByText('Unknown certificate')).toBeVisible({ timeout: 15_000 })
+    await expect(page.getByText('TLS certificate (win-test)')).toBeVisible()
     await page.screenshot({ path: join(SHOTS, '19-rdp-cert.png') })
     await page.getByTestId('hostkey-accept').click()
 
@@ -51,7 +51,7 @@ test('RDP im Tab: IronRDP ↔ LinTerm-Proxy ↔ Server (X.224, TLS, Zertifikat, 
     await server.close()
     await expect(page.getByTestId('rdp-overlay')).toBeVisible({ timeout: 15_000 })
     await expect(page.getByTestId('rdp-reconnect')).toBeVisible()
-    await expect(page.getByTestId('rdp-message')).toHaveText('Die Verbindung zum Server wurde unerwartet beendet.')
+    await expect(page.getByTestId('rdp-message')).toHaveText('The connection to the server ended unexpectedly.')
     await page.screenshot({ path: join(SHOTS, '20-rdp-error.png') })
     const realErrors = errors.filter((e) => !/WebSocket|wasm|IronRDP|rdp/i.test(e))
     expect(realErrors).toEqual([])

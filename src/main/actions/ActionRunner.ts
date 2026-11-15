@@ -20,6 +20,7 @@ import {
 } from '@shared/actions'
 import type { PromptRequest, PromptResponse, Result } from '@shared/types'
 import { expandHome, type ExecChannel, type ExecInTerminalOptions } from '../ssh/SshManager'
+import { t } from '@shared/i18n'
 
 /** Was der Runner von der SSH-Schicht braucht (für Tests austauschbar). */
 export interface ActionSsh {
@@ -74,15 +75,15 @@ export async function readActionFiles(action: ActionDef, read = true): Promise<R
     try {
       st = await fs.stat(full)
     } catch {
-      return { ok: false, error: `Datei „${path}“ nicht gefunden.` }
+      return { ok: false, error: t('File “{path}” not found.', { path }) }
     }
-    if (!st.isFile()) return { ok: false, error: `„${path}“ ist keine Datei.` }
+    if (!st.isFile()) return { ok: false, error: t('“{path}” is not a file.', { path }) }
     total += st.size
-    if (total > MAX_ACTION_BYTES) return { ok: false, error: 'Die Dateien sind zusammen größer als 100 MB.' }
+    if (total > MAX_ACTION_BYTES) return { ok: false, error: t('The files are larger than 100 MB in total.') }
     try {
       files.push({ name: baseName(path), data: read ? await fs.readFile(full) : Buffer.alloc(0), size: st.size })
     } catch (err) {
-      return { ok: false, error: `Datei „${path}“ konnte nicht gelesen werden: ${(err as Error).message}` }
+      return { ok: false, error: t('File “{path}” could not be read: {msg}', { path, msg: (err as Error).message }) }
     }
   }
   return { ok: true, value: files }
@@ -99,7 +100,7 @@ function runChannel(stream: ExecChannel, input: Buffer | null, timeoutMs: number
       } catch {
         /* egal */
       }
-      reject(new Error('Zeitüberschreitung bei der Übertragung.'))
+      reject(new Error(t('Timed out during transfer.')))
     }, timeoutMs)
     stream.on('data', (d: Buffer) => {
       if (stdout.length < 64 * 1024) stdout += d.toString('utf8')
@@ -144,7 +145,7 @@ export class ActionRunner {
     const files = await readActionFiles(action)
     if (!files.ok) return files
     const target = this.deps.ssh.targetOf(connId)
-    if (!target) return { ok: false, error: 'Nicht verbunden.' }
+    if (!target) return { ok: false, error: t('Not connected.') }
 
     // 1. Arbeitsordner
     let dir: string
@@ -155,16 +156,16 @@ export class ActionRunner {
       if (r.code !== 0 || !WORKDIR_PATTERN.test(d)) {
         const detail = (r.stderr.trim() || r.stdout.trim()).split('\n').at(-1)?.slice(0, 300)
         if (r.code === 0 && d) {
-          return { ok: false, error: `Der temporäre Ordner „${d.slice(0, 200)}“ enthält ungewöhnliche Zeichen (TMPDIR auf dem Host prüfen).` }
+          return { ok: false, error: t('The temporary folder “{dir}” contains unusual characters (check TMPDIR on the host).', { dir: d.slice(0, 200) }) }
         }
-        return { ok: false, error: `Aktionen brauchen einen Linux-/Unix-Host mit sh und mktemp.${detail ? ` (${detail})` : ''}` }
+        return { ok: false, error: t('Actions need a Linux/Unix host with sh and mktemp.') + (detail ? ` (${detail})` : '') }
       }
       dir = d
       user = u
     } catch (err) {
-      return { ok: false, error: `Arbeitsordner konnte nicht angelegt werden: ${(err as Error).message}` }
+      return { ok: false, error: t('Working folder could not be created: {msg}', { msg: (err as Error).message }) }
     }
-    if (aborted()) return this.discard(connId, dir, 'Abgebrochen')
+    if (aborted()) return this.discard(connId, dir, t('Cancelled'))
 
     // 2. Dateien übertragen
     const startedMarker = `[[linterm-started:${randomTag()}]]`
@@ -185,22 +186,22 @@ export class ActionRunner {
       ].map((f) => ({ ...f, size: f.data.length }))
     ]
     for (const f of uploads) {
-      if (aborted()) return this.discard(connId, dir, 'Abgebrochen')
+      if (aborted()) return this.discard(connId, dir, t('Cancelled'))
       try {
         const stream = await this.deps.ssh.execStream(connId, uploadCommand(dir, f.name))
         const r = await runChannel(stream, f.data, uploadTimeout(f.data.length))
         const written = Number(r.stdout.trim())
         if (r.code !== 0) {
-          return this.discard(connId, dir, `„${f.name}“ konnte nicht übertragen werden: ${r.stderr.trim() || `Code ${r.code ?? '?'}`}`)
+          return this.discard(connId, dir, t('“{name}” could not be transferred: {msg}', { name: f.name, msg: r.stderr.trim() || `code ${r.code ?? '?'}` }))
         }
         if (written !== f.data.length) {
-          return this.discard(connId, dir, `„${f.name}“ kam unvollständig an (${written} von ${f.data.length} Bytes).`)
+          return this.discard(connId, dir, t('“{name}” arrived incomplete ({written} of {total} bytes).', { name: f.name, written, total: f.data.length }))
         }
       } catch (err) {
-        return this.discard(connId, dir, `„${f.name}“ konnte nicht übertragen werden: ${(err as Error).message}`)
+        return this.discard(connId, dir, t('“{name}” could not be transferred: {msg}', { name: f.name, msg: (err as Error).message }))
       }
     }
-    if (aborted()) return this.discard(connId, dir, 'Abgebrochen')
+    if (aborted()) return this.discard(connId, dir, t('Cancelled'))
 
     // 3. Ausführen (PTY); sudo-Abfrage über Markierung
     const sessionId = this.deps.ssh.sessionIdOf(connId)

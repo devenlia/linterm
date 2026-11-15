@@ -1,12 +1,12 @@
 import * as Tooltip from '@radix-ui/react-tooltip'
-import { useEffect, useState } from 'react'
+import { Fragment, useEffect, useState } from 'react'
 import { matchShortcut, type ShortcutAction } from '@/lib/shortcuts'
 import { setShortcutFilter } from '@/lib/terminals'
 import { api } from '@/lib/util'
 import { anyModalOpen, confirmDialog, useDialogs } from '@/stores/dialogs'
 import { useActions } from '@/stores/actions'
 import { useSessions } from '@/stores/sessions'
-import { useSettings } from '@/stores/settings'
+import { useLocale, useSettings } from '@/stores/settings'
 import { activeConn, activeGroup, activeTermId, allTermIds, isLive, useTabs } from '@/stores/tabs'
 import { ActionsDialog } from './components/dialogs/ActionsDialog'
 import { CommandPalette } from './components/dialogs/CommandPalette'
@@ -21,6 +21,7 @@ import { Toolbar } from './components/tabs/Toolbar'
 import { Workspace } from './components/terminal/Workspace'
 import { StatusBar } from './components/StatusBar'
 import { Toasts } from './components/Toasts'
+import { t } from '@shared/i18n'
 
 async function loadFonts(): Promise<void> {
   try {
@@ -126,9 +127,9 @@ function useCloseGuard(): void {
       if (asking) return
       asking = true
       void confirmDialog({
-        title: 'LinTerm beenden?',
-        message: live === 1 ? 'Eine Verbindung ist noch aktiv und wird getrennt.' : `${live} Verbindungen sind noch aktiv und werden getrennt.`,
-        confirmLabel: 'Beenden',
+        title: t('Quit LinTerm?'),
+        message: live === 1 ? t('One connection is still active and will be closed.') : t('{count} connections are still active and will be closed.', { count: live }),
+        confirmLabel: t('Quit'),
         danger: true
       }).then((ok) => {
         asking = false
@@ -146,6 +147,7 @@ function useCloseGuard(): void {
 export function App() {
   const [ready, setReady] = useState(false)
   const sidebarVisible = useSettings((s) => s.settings.sidebarVisible)
+  const locale = useLocale()
 
   useEffect(() => {
     void Promise.all([useSettings.getState().load(), useSessions.getState().load(), useActions.getState().load(), loadFonts()]).finally(() =>
@@ -160,23 +162,26 @@ export function App() {
 
   return (
     <Tooltip.Provider delayDuration={500} skipDelayDuration={200}>
-      <div className="flex h-full">
-        {sidebarVisible && <Sidebar />}
-        <div className="flex min-w-0 flex-1 flex-col bg-content">
-          <Toolbar />
-          <Workspace />
-          <StatusBar />
+      {/* Sprachwechsel: alles außer dem Einstellungsdialog neu aufbauen (Terminals bleiben erhalten) */}
+      <Fragment key={locale}>
+        <div className="flex h-full">
+          {sidebarVisible && <Sidebar />}
+          <div className="flex min-w-0 flex-1 flex-col bg-content">
+            <Toolbar />
+            <Workspace />
+            <StatusBar />
+          </div>
         </div>
-      </div>
-      <SessionEditor />
-      <ConnectAsDialog />
+        <SessionEditor />
+        <ConnectAsDialog />
+        <CommandPalette />
+        <ActionsDialog />
+        <RunActionDialog />
+        <SshPromptDialog />
+        <PendingDialog />
+        <Toasts />
+      </Fragment>
       <SettingsDialog />
-      <CommandPalette />
-      <ActionsDialog />
-      <RunActionDialog />
-      <SshPromptDialog />
-      <PendingDialog />
-      <Toasts />
     </Tooltip.Provider>
   )
 }

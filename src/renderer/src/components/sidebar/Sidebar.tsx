@@ -12,6 +12,7 @@ import { useTabs } from '@/stores/tabs'
 import { IconButton, menuContentClass, menuItemClass, menuSeparatorClass, Tip } from '../ui'
 import { WindowControls } from '../WindowControls'
 import { editWhenReady, SessionTree } from './SessionTree'
+import { t } from '@shared/i18n'
 
 export function Sidebar() {
   const width = useSettings((s) => s.settings.sidebarWidth)
@@ -38,8 +39,8 @@ export function Sidebar() {
     >
       <div className="drag flex h-11 shrink-0 items-center gap-1 pr-2 pl-3.5">
         <WindowControls />
-        <span className="flex-1 truncate text-[13px] font-semibold text-fg-2">{api.platform === 'darwin' ? '' : 'Sessions'}</span>
-        <IconButton label="Seitenleiste ausblenden" shortcut={shortcutLabel('B')} onClick={() => update({ sidebarVisible: false })}>
+        <span className="flex-1 truncate text-[13px] font-semibold text-fg-2">{api.platform === 'darwin' ? '' : t('Sessions')}</span>
+        <IconButton label={t('Hide sidebar')} shortcut={shortcutLabel('B')} onClick={() => update({ sidebarVisible: false })}>
           <PanelLeftClose size={16} />
         </IconButton>
       </div>
@@ -65,7 +66,7 @@ export function Sidebar() {
                 }
               }
             }}
-            placeholder="Suchen"
+            placeholder={t('Search')}
             spellCheck={false}
             data-testid="session-search"
             className="h-7 w-full rounded-md bg-active pr-6 pl-7 text-[13px] placeholder:text-fg-3 focus:bg-input focus:shadow-[var(--focus-ring)]"
@@ -73,7 +74,7 @@ export function Sidebar() {
           {search && (
             <button
               type="button"
-              aria-label="Suche leeren"
+              aria-label={t('Clear search')}
               onClick={() => setSearch('')}
               className="absolute top-1/2 right-1.5 -translate-y-1/2 rounded-full p-0.5 text-fg-3 hover:text-fg"
             >
@@ -82,11 +83,11 @@ export function Sidebar() {
           )}
         </div>
         <DropdownMenu.Root>
-          <Tip label="Neu …">
+          <Tip label={t('New …')}>
             <DropdownMenu.Trigger asChild>
               <button
                 type="button"
-                aria-label="Neu"
+                aria-label={t('New')}
                 data-testid="new-menu"
                 className="inline-flex h-7 w-7 items-center justify-center rounded-md text-fg-2 hover:bg-hover hover:text-fg data-[state=open]:bg-active"
               >
@@ -101,17 +102,17 @@ export function Sidebar() {
                 data-testid="new-session"
                 onSelect={() => useDialogs.getState().openSessionEditor({ mode: 'create', parentId: null })}
               >
-                <Plus size={14} /> Neue Session …
+                <Plus size={14} /> {t('New session …')}
               </DropdownMenu.Item>
               <DropdownMenu.Item className={menuItemClass} data-testid="new-folder" onSelect={newFolder}>
-                <FolderPlus size={14} /> Neuer Ordner
+                <FolderPlus size={14} /> {t('New folder')}
               </DropdownMenu.Item>
               <DropdownMenu.Separator className={menuSeparatorClass} />
               <DropdownMenu.Item className={menuItemClass} data-testid="new-local" onSelect={() => useTabs.getState().openLocal()}>
-                <SquareTerminal size={14} /> Lokales Terminal
+                <SquareTerminal size={14} /> {t('Local terminal')}
               </DropdownMenu.Item>
               <DropdownMenu.Item className={menuItemClass} data-testid="open-actions" onSelect={() => useDialogs.getState().openActionsManager()}>
-                <Zap size={14} /> Aktionen verwalten …
+                <Zap size={14} /> {t('Manage actions …')}
               </DropdownMenu.Item>
             </DropdownMenu.Content>
           </DropdownMenu.Portal>
@@ -122,13 +123,13 @@ export function Sidebar() {
       <SessionTree search={search} treeRef={treeRef} />
 
       <div className="flex h-10 shrink-0 items-center gap-1 border-t border-line px-2">
-        <IconButton label="Einstellungen" shortcut={api.platform === 'darwin' ? '⌘,' : 'Strg+,'} onClick={() => useDialogs.getState().setSettingsOpen(true)}>
+        <IconButton label={t('Settings')} shortcut={api.platform === 'darwin' ? '⌘,' : `${t('Ctrl')}+,`} onClick={() => useDialogs.getState().setSettingsOpen(true)}>
           <SettingsIcon size={15} />
         </IconButton>
         {!keyringOk && (
-          <Tip label="Kein Schlüsselbund gefunden – Passwörter können nicht gespeichert werden">
+          <Tip label={t('No keyring found – passwords cannot be saved')}>
             <span className="inline-flex h-7 items-center gap-1 rounded-md px-1.5 text-xs text-warning">
-              <ShieldAlert size={14} /> Kein Schlüsselbund
+              <ShieldAlert size={14} /> {t('No keyring')}
             </span>
           </Tip>
         )}
@@ -182,7 +183,7 @@ function LocalTerminalEntry() {
         role="button"
         tabIndex={0}
         data-testid="sidebar-local"
-        title={count ? 'Zum lokalen Terminal wechseln' : 'Lokales Terminal öffnen'}
+        title={count ? t('Switch to the local terminal') : t('Open local terminal')}
         onClick={open}
         onKeyDown={(e) => {
           if (e.key === 'Enter' || e.key === ' ') {
@@ -199,12 +200,12 @@ function LocalTerminalEntry() {
         <span className="flex h-[15px] w-[15px] shrink-0 items-center justify-center rounded-[4px] bg-fg-2 text-sidebar">
           <SquareTerminal size={11} strokeWidth={2.5} />
         </span>
-        <span className="min-w-0 flex-1 truncate">Lokales Terminal</span>
+        <span className="min-w-0 flex-1 truncate">{t('Local terminal')}</span>
         {count > 0 && <span className="text-[11px] text-fg-3 tabular-nums" data-testid="sidebar-local-count">{count}</span>}
-        <Tip label="Weiteres lokales Terminal" shortcut={shortcutLabel('L')}>
+        <Tip label={t('Another local terminal')} shortcut={shortcutLabel('L')}>
           <button
             type="button"
-            aria-label="Weiteres lokales Terminal"
+            aria-label={t('Another local terminal')}
             data-testid="sidebar-local-new"
             onClick={(e) => {
               e.stopPropagation()

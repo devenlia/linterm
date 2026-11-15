@@ -1,5 +1,6 @@
 import clsx, { type ClassValue } from 'clsx'
 import type { SessionColor } from '@shared/types'
+import { localeTag, t, tk } from '@shared/i18n'
 
 export const cn = (...classes: ClassValue[]): string => clsx(classes)
 
@@ -21,16 +22,16 @@ export const SESSION_COLOR_HEX: Record<SessionColor, string | null> = {
 }
 
 export const SESSION_COLOR_LABEL: Record<SessionColor, string> = {
-  none: 'Keine',
-  red: 'Rot',
-  orange: 'Orange',
-  yellow: 'Gelb',
-  green: 'Grün',
-  teal: 'Türkis',
-  blue: 'Blau',
-  purple: 'Lila',
-  pink: 'Pink',
-  gray: 'Grau'
+  none: tk('None'),
+  red: tk('Red'),
+  orange: tk('Orange'),
+  yellow: tk('Yellow'),
+  green: tk('Green'),
+  teal: tk('Teal'),
+  blue: tk('Blue'),
+  purple: tk('Purple'),
+  pink: tk('Pink'),
+  gray: tk('Gray')
 }
 
 export function formatBytes(n: number): string {
@@ -43,18 +44,17 @@ export function formatBytes(n: number): string {
     v /= 1024
     i++
   }
-  return `${v.toLocaleString('de-DE', { maximumFractionDigits: v < 10 ? 1 : 0 })} ${units[i]}`
+  return `${v.toLocaleString(localeTag(), { maximumFractionDigits: v < 10 ? 1 : 0 })} ${units[i]}`
 }
 
-const dateFmt = new Intl.DateTimeFormat('de-DE', { dateStyle: 'short', timeStyle: 'short' })
 export function formatDate(ms: number): string {
   if (!ms) return '–'
-  return dateFmt.format(new Date(ms))
+  return new Intl.DateTimeFormat(localeTag(), { dateStyle: 'short', timeStyle: 'short' }).format(new Date(ms))
 }
 
 /** Sichtbare Tastenkürzel-Beschriftung. */
 export function shortcutLabel(key: string): string {
-  return isMac ? `⌘${key}` : `Strg+⇧+${key}`
+  return isMac ? `⌘${key}` : `${t('Ctrl')}+⇧+${key}`
 }
 
 /** Einfaches unscharfes Matching (alle Zeichen in Reihenfolge). Höher = besser, -1 = kein Treffer. */

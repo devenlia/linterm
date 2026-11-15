@@ -7,9 +7,9 @@ import { launch, SHOTS, tempUserData, terminalText } from './helpers'
 
 test('Dateibrowser: Keine Berechtigung → mit sudo erneut versuchen', async () => {
   const root = mkdtempSync(join(tmpdir(), 'linterm-sudo-'))
-  const prot = join(root, 'geschuetzt')
+  const prot = join(root, 'protected')
   await fs.mkdir(prot)
-  await fs.writeFile(join(prot, 'geheim.conf'), 'root-only')
+  await fs.writeFile(join(prot, 'secret.conf'), 'root-only')
   const server = await startTestServer({ root, password: 'pw', realPaths: true, protectedPaths: [prot], sudoPassword: 'sudo-pw' })
   const ud = tempUserData()
   await fs.writeFile(
@@ -26,31 +26,31 @@ test('Dateibrowser: Keine Berechtigung → mit sudo erneut versuchen', async () 
     await page.getByTestId('hostkey-accept').click()
     await page.getByTestId('prompt-password').fill('pw')
     await page.getByTestId('prompt-submit').click()
-    await expect.poll(() => terminalText(page), { timeout: 10_000 }).toContain('Willkommen')
+    await expect.poll(() => terminalText(page), { timeout: 10_000 }).toContain('Welcome')
 
     await page.getByTestId('toggle-sftp').click()
-    await expect(page.getByTestId('sftp-entry-geschuetzt')).toBeVisible()
-    await page.getByTestId('sftp-entry-geschuetzt').dblclick()
+    await expect(page.getByTestId('sftp-entry-protected')).toBeVisible()
+    await page.getByTestId('sftp-entry-protected').dblclick()
 
     // Rückfrage erscheint; falsches Passwort → Hinweis
-    await expect(page.getByText('Mit sudo erneut versuchen?', { exact: false })).toBeVisible()
+    await expect(page.getByText('Try again with sudo?', { exact: false })).toBeVisible()
     await page.getByTestId('sudo-password').fill('falsch')
     await page.getByTestId('sudo-submit').click()
-    await expect(page.getByText('sudo-Passwort falsch.')).toBeVisible()
+    await expect(page.getByText('Wrong sudo password.')).toBeVisible()
     await page.getByTestId('sudo-password').fill('sudo-pw')
     await page.getByTestId('sudo-submit').click()
 
     // Ordner ist jetzt sichtbar, sudo-Abzeichen aktiv
-    await expect(page.getByTestId('sftp-entry-geheim.conf')).toBeVisible()
+    await expect(page.getByTestId('sftp-entry-secret.conf')).toBeVisible()
     await expect(page.getByTestId('sudo-badge')).toBeVisible()
     await page.screenshot({ path: join(SHOTS, '16-sudo.png') })
 
     // sudo beenden → wieder normale Rechte → keine Berechtigung
     await page.getByTestId('sudo-badge').click()
     await expect(page.getByTestId('sudo-badge')).toHaveCount(0)
-    await expect(page.getByText('Mit sudo erneut versuchen?', { exact: false })).toBeVisible()
-    await page.getByRole('button', { name: 'Abbrechen' }).click()
-    await expect(page.getByText('Keine Berechtigung.')).toBeVisible()
+    await expect(page.getByText('Try again with sudo?', { exact: false })).toBeVisible()
+    await page.getByRole('button', { name: 'Cancel' }).click()
+    await expect(page.getByText('Permission denied.')).toBeVisible()
 
     expect(errors).toEqual([])
   } finally {

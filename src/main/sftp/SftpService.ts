@@ -6,6 +6,7 @@ import type { FileEntryWithStats, SFTPWrapper, Stats } from 'ssh2'
 import type { RemoteEntry, Result, TransferDirection, TransferEvent } from '@shared/types'
 import { describeError } from '../ssh/SshManager'
 import type { SudoFs } from './SudoFs'
+import { t } from '@shared/i18n'
 
 const S_IFMT = 0o170000
 const S_IFDIR = 0o040000
@@ -29,11 +30,11 @@ function sftpMessage(err: unknown): string {
   // SFTP-Statuscodes
   switch (e?.code) {
     case 2:
-      return 'Datei oder Ordner existiert nicht.'
+      return t('File or folder does not exist.')
     case 3:
-      return 'Keine Berechtigung.'
+      return t('Permission denied.')
     case 4:
-      return e.message && !/^failure$/i.test(e.message) ? e.message : 'Vorgang fehlgeschlagen (Ordner nicht leer oder existiert bereits?).'
+      return e.message && !/^failure$/i.test(e.message) ? e.message : t('Operation failed (folder not empty or already exists?).')
   }
   return describeError(err)
 }
@@ -117,7 +118,7 @@ export class SftpService {
       const sudo = this.sudo(connId)
       if (sudo) {
         if (from.toLowerCase() !== to.toLowerCase() && (await sudo[0].stat(connId, sudo[1], to)))
-          throw new Error(`„${posix.basename(to)}“ existiert bereits.`)
+          throw new Error(t('“{name}” already exists.', { name: posix.basename(to) }))
         return sudo[0].rename(connId, sudo[1], from, to)
       }
       const sftp = await this.deps.getSftp(connId)
@@ -126,7 +127,7 @@ export class SftpService {
           () => true,
           () => false
         )
-        if (exists) throw new Error(`„${posix.basename(to)}“ existiert bereits.`)
+        if (exists) throw new Error(t('“{name}” already exists.', { name: posix.basename(to) }))
       }
       await p<void>((cb) => sftp.rename(from, to, cb))
     })
@@ -142,7 +143,7 @@ export class SftpService {
   }
 
   private async removeRecursive(sftp: SFTPWrapper, path: string, depth: number): Promise<void> {
-    if (depth > MAX_DEPTH) throw new Error('Ordnerstruktur ist zu tief verschachtelt.')
+    if (depth > MAX_DEPTH) throw new Error(t('Folder structure is nested too deeply.'))
     const st = await p<Stats>((cb) => sftp.lstat(path, cb))
     if (st.isDirectory()) {
       const items = await p<FileEntryWithStats[]>((cb) => sftp.readdir(path, cb))
@@ -165,38 +166,38 @@ export class SftpService {
   }
 
   cancelAllFor(connId: string): void {
-    for (const t of this.transfers.values()) if (t.event.connId === connId) t.abort.abort()
+    for (const tr of this.transfers.values()) if (tr.event.connId === connId) tr.abort.abort()
   }
 
   private startTransfer(connId: string, direction: TransferDirection, name: string, total: number): Transfer {
-    const t: Transfer = {
+    const tr: Transfer = {
       event: { id: crypto.randomUUID(), connId, direction, name, bytes: 0, total, status: 'running' },
       abort: new AbortController(),
       lastEmit: 0
     }
-    this.transfers.set(t.event.id, t)
-    this.deps.onTransfer({ ...t.event })
-    return t
+    this.transfers.set(tr.event.id, tr)
+    this.deps.onTransfer({ ...tr.event })
+    return tr
   }
 
-  private progress(t: Transfer, delta: number): void {
-    t.event.bytes += delta
+  private progress(tr: Transfer, delta: number): void {
+    tr.event.bytes += delta
     const now = Date.now()
-    if (now - t.lastEmit > 120) {
-      t.lastEmit = now
-      this.deps.onTransfer({ ...t.event })
+    if (now - tr.lastEmit > 120) {
+      tr.lastEmit = now
+      this.deps.onTransfer({ ...tr.event })
     }
   }
 
-  private finish(t: Transfer, err?: unknown): void {
-    if (err === undefined) t.event.status = 'done'
-    else if (t.abort.signal.aborted) t.event.status = 'cancelled'
+  private finish(tr: Transfer, err?: unknown): void {
+    if (err === undefined) tr.event.status = 'done'
+    else if (tr.abort.signal.aborted) tr.event.status = 'cancelled'
     else {
-      t.event.status = 'error'
-      t.event.message = sftpMessage(err)
+      tr.event.status = 'error'
+      tr.event.message = sftpMessage(err)
     }
-    this.transfers.delete(t.event.id)
-    this.deps.onTransfer({ ...t.event })
+    this.transfers.delete(tr.event.id)
+    this.deps.onTransfer({ ...tr.event })
   }
 
   async upload(connId: string, localPaths: string[], remoteDir: string): Promise<Result> {
@@ -221,7 +222,7 @@ export class SftpService {
     }
     if (existing.length > 0) {
       const ok = await this.deps.confirm(
-        existing.length === 1 ? `„${existing[0]}“ existiert bereits. Überschreiben?` : `${existing.length} Elemente existieren bereits. Überschreiben?`,
+        existing.length === 1 ? t('“{name}” already exists. Overwrite?', { name: existing[0]! }) : t('{count} items already exist. Overwrite?', { count: existing.length }),
         existing.slice(0, 10).join('\n')
       )
       if (!ok) return { ok: true, value: undefined }
@@ -237,23 +238,23 @@ export class SftpService {
           errors.push(`${basename(local)}: ${describeError(err)}`)
           return
         }
-        const t = this.startTransfer(connId, 'upload', basename(local), total)
+        const tr = this.startTransfer(connId, 'upload', basename(local), total)
         try {
-          if (sudo) await this.uploadItemSudo(sftp, sudo, connId, t, local, posix.join(remoteDir, basename(local)), 0)
-          else await this.uploadItem(sftp, t, local, posix.join(remoteDir, basename(local)), 0)
-          this.finish(t)
+          if (sudo) await this.uploadItemSudo(sftp, sudo, connId, tr, local, posix.join(remoteDir, basename(local)), 0)
+          else await this.uploadItem(sftp, tr, local, posix.join(remoteDir, basename(local)), 0)
+          this.finish(tr)
         } catch (err) {
-          this.finish(t, err)
-          if (!t.abort.signal.aborted) errors.push(`${basename(local)}: ${sftpMessage(err)}`)
+          this.finish(tr, err)
+          if (!tr.abort.signal.aborted) errors.push(`${basename(local)}: ${sftpMessage(err)}`)
         }
       })
     )
     return errors.length ? { ok: false, error: errors.join('\n') } : { ok: true, value: undefined }
   }
 
-  private async uploadItem(sftp: SFTPWrapper, t: Transfer, local: string, remote: string, depth: number): Promise<void> {
-    if (depth > MAX_DEPTH) throw new Error('Ordnerstruktur ist zu tief verschachtelt.')
-    t.abort.signal.throwIfAborted()
+  private async uploadItem(sftp: SFTPWrapper, tr: Transfer, local: string, remote: string, depth: number): Promise<void> {
+    if (depth > MAX_DEPTH) throw new Error(t('Folder structure is nested too deeply.'))
+    tr.abort.signal.throwIfAborted()
     const st = await fs.stat(local)
     if (st.isDirectory()) {
       try {
@@ -264,16 +265,16 @@ export class SftpService {
         if (!rs?.isDirectory()) throw err
       }
       for (const name of await fs.readdir(local)) {
-        await this.uploadItem(sftp, t, localJoin(local, name), posix.join(remote, name), depth + 1)
+        await this.uploadItem(sftp, tr, localJoin(local, name), posix.join(remote, name), depth + 1)
       }
       return
     }
     if (!st.isFile()) return
     const read = createReadStream(local)
-    read.on('data', (chunk) => this.progress(t, chunk.length))
+    read.on('data', (chunk) => this.progress(tr, chunk.length))
     const write = sftp.createWriteStream(remote, { mode: st.mode & 0o777 })
     try {
-      await pipeline(read, write, { signal: t.abort.signal })
+      await pipeline(read, write, { signal: tr.abort.signal })
     } catch (err) {
       await p<void>((cb) => sftp.unlink(remote, cb)).catch(() => undefined)
       throw err
@@ -288,18 +289,18 @@ export class SftpService {
     sftp: SFTPWrapper,
     [sudoFs, pw]: [SudoFs, string],
     connId: string,
-    t: Transfer,
+    tr: Transfer,
     local: string,
     remote: string,
     depth: number
   ): Promise<void> {
-    if (depth > MAX_DEPTH) throw new Error('Ordnerstruktur ist zu tief verschachtelt.')
-    t.abort.signal.throwIfAborted()
+    if (depth > MAX_DEPTH) throw new Error(t('Folder structure is nested too deeply.'))
+    tr.abort.signal.throwIfAborted()
     const st = await fs.stat(local)
     if (st.isDirectory()) {
       await sudoFs.mkdir(connId, pw, remote, true)
       for (const name of await fs.readdir(local)) {
-        await this.uploadItemSudo(sftp, [sudoFs, pw], connId, t, localJoin(local, name), posix.join(remote, name), depth + 1)
+        await this.uploadItemSudo(sftp, [sudoFs, pw], connId, tr, localJoin(local, name), posix.join(remote, name), depth + 1)
       }
       return
     }
@@ -308,8 +309,8 @@ export class SftpService {
     const tmp = posix.join(home, `.linterm-upload-${crypto.randomUUID()}`)
     try {
       const read = createReadStream(local)
-      read.on('data', (chunk) => this.progress(t, chunk.length))
-      await pipeline(read, sftp.createWriteStream(tmp, { mode: 0o600 }), { signal: t.abort.signal })
+      read.on('data', (chunk) => this.progress(tr, chunk.length))
+      await pipeline(read, sftp.createWriteStream(tmp, { mode: 0o600 }), { signal: tr.abort.signal })
       await sudoFs.copyFrom(connId, pw, tmp, remote)
     } finally {
       await p<void>((cb) => sftp.unlink(tmp, cb)).catch(() => undefined)
@@ -335,7 +336,7 @@ export class SftpService {
     }
     if (existing.length > 0) {
       const ok = await this.deps.confirm(
-        existing.length === 1 ? `„${existing[0]}“ existiert lokal bereits. Überschreiben?` : `${existing.length} Elemente existieren lokal bereits. Überschreiben?`,
+        existing.length === 1 ? t('“{name}” already exists locally. Overwrite?', { name: existing[0]! }) : t('{count} items already exist locally. Overwrite?', { count: existing.length }),
         existing.slice(0, 10).join('\n')
       )
       if (!ok) return { ok: true, value: undefined }
@@ -352,14 +353,14 @@ export class SftpService {
           errors.push(`${name}: ${sftpMessage(err)}`)
           return
         }
-        const t = this.startTransfer(connId, 'download', name, total)
+        const tr = this.startTransfer(connId, 'download', name, total)
         try {
-          if (sudo) await this.downloadItemSudo(sudo, connId, t, remote, localJoin(localDir, name), 0)
-          else await this.downloadItem(sftp, t, remote, localJoin(localDir, name), 0)
-          this.finish(t)
+          if (sudo) await this.downloadItemSudo(sudo, connId, tr, remote, localJoin(localDir, name), 0)
+          else await this.downloadItem(sftp, tr, remote, localJoin(localDir, name), 0)
+          this.finish(tr)
         } catch (err) {
-          this.finish(t, err)
-          if (!t.abort.signal.aborted) errors.push(`${name}: ${sftpMessage(err)}`)
+          this.finish(tr, err)
+          if (!tr.abort.signal.aborted) errors.push(`${name}: ${sftpMessage(err)}`)
         }
       })
     )
@@ -369,27 +370,27 @@ export class SftpService {
   private async downloadItemSudo(
     [sudoFs, pw]: [SudoFs, string],
     connId: string,
-    t: Transfer,
+    tr: Transfer,
     remote: string,
     local: string,
     depth: number
   ): Promise<void> {
-    if (depth > MAX_DEPTH) throw new Error('Ordnerstruktur ist zu tief verschachtelt.')
-    t.abort.signal.throwIfAborted()
+    if (depth > MAX_DEPTH) throw new Error(t('Folder structure is nested too deeply.'))
+    tr.abort.signal.throwIfAborted()
     const st = await sudoFs.stat(connId, pw, remote)
-    if (!st) throw new Error('Datei oder Ordner existiert nicht.')
+    if (!st) throw new Error(t('File or folder does not exist.'))
     if (st.isDir) {
       await fs.mkdir(local, { recursive: true })
       for (const e of await sudoFs.list(connId, pw, remote)) {
-        await this.downloadItemSudo([sudoFs, pw], connId, t, e.path, localJoin(local, e.name), depth + 1)
+        await this.downloadItemSudo([sudoFs, pw], connId, tr, e.path, localJoin(local, e.name), depth + 1)
       }
       return
     }
     if (!st.isFile) return
     const { stdout, done } = await sudoFs.readStream(connId, pw, remote)
-    stdout.on('data', (chunk: Buffer) => this.progress(t, chunk.length))
+    stdout.on('data', (chunk: Buffer) => this.progress(tr, chunk.length))
     try {
-      await pipeline(stdout, createWriteStream(local, { mode: st.mode & 0o777 || 0o644 }), { signal: t.abort.signal })
+      await pipeline(stdout, createWriteStream(local, { mode: st.mode & 0o777 || 0o644 }), { signal: tr.abort.signal })
       await done
     } catch (err) {
       await fs.unlink(local).catch(() => undefined)
@@ -397,25 +398,25 @@ export class SftpService {
     }
   }
 
-  private async downloadItem(sftp: SFTPWrapper, t: Transfer, remote: string, local: string, depth: number): Promise<void> {
-    if (depth > MAX_DEPTH) throw new Error('Ordnerstruktur ist zu tief verschachtelt.')
-    t.abort.signal.throwIfAborted()
+  private async downloadItem(sftp: SFTPWrapper, tr: Transfer, remote: string, local: string, depth: number): Promise<void> {
+    if (depth > MAX_DEPTH) throw new Error(t('Folder structure is nested too deeply.'))
+    tr.abort.signal.throwIfAborted()
     const st = await p<Stats>((cb) => sftp.stat(remote, cb))
     if (st.isDirectory()) {
       await fs.mkdir(local, { recursive: true })
       const items = await p<FileEntryWithStats[]>((cb) => sftp.readdir(remote, cb))
       for (const item of items) {
         if (item.filename === '.' || item.filename === '..') continue
-        await this.downloadItem(sftp, t, posix.join(remote, item.filename), localJoin(local, item.filename), depth + 1)
+        await this.downloadItem(sftp, tr, posix.join(remote, item.filename), localJoin(local, item.filename), depth + 1)
       }
       return
     }
     if (!st.isFile()) return
     const read = sftp.createReadStream(remote)
-    read.on('data', (chunk: Buffer) => this.progress(t, chunk.length))
+    read.on('data', (chunk: Buffer) => this.progress(tr, chunk.length))
     const write = createWriteStream(local, { mode: st.mode & 0o777 || 0o644 })
     try {
-      await pipeline(read, write, { signal: t.abort.signal })
+      await pipeline(read, write, { signal: tr.abort.signal })
     } catch (err) {
       await fs.unlink(local).catch(() => undefined)
       throw err
@@ -432,7 +433,7 @@ function sortEntries(entries: RemoteEntry[]): RemoteEntry[] {
 async function sudoSize([sudoFs, pw]: [SudoFs, string], connId: string, path: string, depth: number): Promise<number> {
   if (depth > MAX_DEPTH) return 0
   const st = await sudoFs.stat(connId, pw, path)
-  if (!st) throw new Error('Datei oder Ordner existiert nicht.')
+  if (!st) throw new Error(t('File or folder does not exist.'))
   if (!st.isDir) return st.isFile ? st.size : 0
   let sum = 0
   for (const e of await sudoFs.list(connId, pw, path)) sum += await sudoSize([sudoFs, pw], connId, e.path, depth + 1).catch(() => 0)

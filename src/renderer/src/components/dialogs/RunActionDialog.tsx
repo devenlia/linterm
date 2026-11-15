@@ -6,6 +6,7 @@ import { useDialogs, type RunActionRequest } from '@/stores/dialogs'
 import { getSession } from '@/stores/sessions'
 import { connOfTerm, useTabs } from '@/stores/tabs'
 import { Button, Field, Input, Modal } from '../ui'
+import { formatNumber, t } from '@shared/i18n'
 
 /** Rückfrage vor dem Ausführen: Ziele zeigen, Parameter abfragen, Dateien prüfen. */
 export function RunActionDialog() {
@@ -17,7 +18,7 @@ export function RunActionDialog() {
 function formatBytes(n: number): string {
   if (n < 1024) return `${n} B`
   if (n < 1024 * 1024) return `${(n / 1024).toFixed(0)} kB`
-  return `${(n / 1024 / 1024).toFixed(1).replace('.', ',')} MB`
+  return `${formatNumber(n / 1024 / 1024, 1)} MB`
 }
 
 function RunActionForm({ req }: { req: RunActionRequest }) {
@@ -48,7 +49,7 @@ function RunActionForm({ req }: { req: RunActionRequest }) {
   const targets: string[] =
     req.target.kind === 'sessions'
       ? req.target.sessionIds.map((id) => getSession(id)).filter((s) => s?.config.protocol === 'ssh').map((s) => s!.name)
-      : [connOfTerm(req.target.termId)?.label ?? 'Tab']
+      : [connOfTerm(req.target.termId)?.label ?? t('Tab')]
 
   const run = (viaEnter: boolean): void => {
     if (viaEnter && Date.now() - openedAt.current < 400) return
@@ -70,10 +71,10 @@ function RunActionForm({ req }: { req: RunActionRequest }) {
       footer={
         <>
           <Button variant="ghost" onClick={close}>
-            Abbrechen
+            {t('Cancel')}
           </Button>
           <Button variant="primary" onClick={() => run(false)} disabled={!check?.ok || targets.length === 0} data-testid="run-action-submit">
-            <Play size={13} /> {targets.length > 1 ? `Auf ${targets.length} Hosts ausführen` : 'Ausführen'}
+            <Play size={13} /> {targets.length > 1 ? t('Run on {count} hosts', { count: targets.length }) : t('Run')}
           </Button>
         </>
       }
@@ -87,20 +88,20 @@ function RunActionForm({ req }: { req: RunActionRequest }) {
         }}
       >
         <div className="rounded-lg bg-window px-3 py-2 text-[13px]">
-          <div className="mb-1 text-[11px] font-semibold tracking-wide text-fg-3 uppercase">{targets.length === 1 ? 'Host' : 'Hosts'}</div>
+          <div className="mb-1 text-[11px] font-semibold tracking-wide text-fg-3 uppercase">{targets.length === 1 ? t('Host') : t('Hosts')}</div>
           {targets.length === 0 ? (
-            <div className="text-fg-3">Keine SSH-Session ausgewählt.</div>
+            <div className="text-fg-3">{t('No SSH session selected.')}</div>
           ) : (
             <div className="max-h-28 overflow-y-auto" data-testid="run-action-targets">
               {targets.join(', ')}
             </div>
           )}
           <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-fg-3">
-            {check === null && <span>Prüfe Dateien …</span>}
-            {check?.ok && <span>{check.files === 0 ? 'Nur Skript' : `Skript + ${check.files} ${check.files === 1 ? 'Datei' : 'Dateien'} (${formatBytes(check.bytes)})`}</span>}
+            {check === null && <span>{t('Checking files …')}</span>}
+            {check?.ok && <span>{check.files === 0 ? t('Script only') : check.files === 1 ? t('Script + 1 file ({size})', { size: formatBytes(check.bytes) }) : t('Script + {count} files ({size})', { count: check.files, size: formatBytes(check.bytes) })}</span>}
             {action.sudo && (
               <span className="inline-flex items-center gap-1">
-                <ShieldCheck size={12} /> mit sudo
+                <ShieldCheck size={12} /> {t('with sudo')}
               </span>
             )}
           </div>

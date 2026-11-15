@@ -9,6 +9,7 @@ import { useDialogs } from '@/stores/dialogs'
 import { useSessions } from '@/stores/sessions'
 import { userAtHost, useSettings } from '@/stores/settings'
 import { activeConn, activeTermId, useTabs } from '@/stores/tabs'
+import { t, tk } from '@shared/i18n'
 
 interface Item {
   id: string
@@ -18,8 +19,10 @@ interface Item {
   hint?: string
   run: () => void
   score: number
-  section: 'Sessions' | 'Befehle' | 'Aktionen'
+  section: 'Sessions' | 'Commands' | 'Actions'
 }
+
+const SECTION_LABEL = { Sessions: tk('Sessions'), Commands: tk('Commands'), Actions: tk('Actions') }
 
 /** Erkennt "user@host[:port]" für Schnellverbindungen. */
 function parseQuick(q: string): { username?: string; host: string; port?: number } | null {
@@ -42,7 +45,7 @@ export function CommandPalette() {
           onCloseAutoFocus={restoreFocusAfterDialog}
           className="animate-pop fixed top-[14vh] left-1/2 z-50 flex max-h-[60vh] w-[min(560px,calc(100vw-32px))] -translate-x-1/2 flex-col overflow-hidden rounded-xl bg-elevated shadow-[var(--shadow-sheet)]"
         >
-          <Dialog.Title className="sr-only">Befehlspalette</Dialog.Title>
+          <Dialog.Title className="sr-only">{t('Command palette')}</Dialog.Title>
           {open && <PaletteBody onClose={() => setOpen(false)} />}
         </Dialog.Content>
       </Dialog.Portal>
@@ -81,8 +84,8 @@ function PaletteBody({ onClose }: { onClose: () => void }) {
     if (split) {
       // Auswahl für eine neue Gruppe: Sessions plus „gleiche Verbindung“ / „lokal“
       const extra: Item[] = [
-        { id: 'same', section: 'Befehle', title: 'Gleiche Verbindung', icon: <Link2 size={15} />, run: run(() => useTabs.getState().split(split, { type: 'same' })), score: query ? fuzzyScore('Gleiche Verbindung', query) : 0 },
-        { id: 'local', section: 'Befehle', title: 'Lokales Terminal', icon: <SquareTerminal size={15} />, run: run(() => useTabs.getState().split(split, { type: 'local' })), score: query ? fuzzyScore('Lokales Terminal', query) : 0 }
+        { id: 'same', section: 'Commands', title: t('Same connection'), icon: <Link2 size={15} />, run: run(() => useTabs.getState().split(split, { type: 'same' })), score: query ? fuzzyScore(t('Same connection'), query) : 0 },
+        { id: 'local', section: 'Commands', title: t('Local terminal'), icon: <SquareTerminal size={15} />, run: run(() => useTabs.getState().split(split, { type: 'local' })), score: query ? fuzzyScore(t('Local terminal'), query) : 0 }
       ]
       const list = [...sessionItems, ...extra]
       return query ? list.filter((i) => i.score >= 0).sort((a, b) => b.score - a.score).slice(0, 50) : list.slice(0, 60)
@@ -90,21 +93,21 @@ function PaletteBody({ onClose }: { onClose: () => void }) {
 
     const hasTerm = !!activeTermId()
     const actions: Item[] = [
-      { id: 'local', title: 'Lokales Terminal öffnen', icon: <SquareTerminal size={15} />, hint: shortcutLabel('L'), run: run(() => useTabs.getState().openLocal()) },
-      { id: 'new', title: 'Neue Session …', icon: <Plus size={15} />, hint: shortcutLabel('N'), run: run(() => useDialogs.getState().openSessionEditor({ mode: 'create', parentId: null })) },
-      { id: 'sidebar', title: 'Seitenleiste ein-/ausblenden', icon: <PanelLeft size={15} />, hint: shortcutLabel('B'), run: run(() => useSettings.getState().update({ sidebarVisible: !useSettings.getState().settings.sidebarVisible })) },
-      { id: 'settings', title: 'Einstellungen', icon: <SettingsIcon size={15} />, run: run(() => useDialogs.getState().setSettingsOpen(true)) },
+      { id: 'local', title: t('Open local terminal'), icon: <SquareTerminal size={15} />, hint: shortcutLabel('L'), run: run(() => useTabs.getState().openLocal()) },
+      { id: 'new', title: t('New session …'), icon: <Plus size={15} />, hint: shortcutLabel('N'), run: run(() => useDialogs.getState().openSessionEditor({ mode: 'create', parentId: null })) },
+      { id: 'sidebar', title: t('Toggle sidebar'), icon: <PanelLeft size={15} />, hint: shortcutLabel('B'), run: run(() => useSettings.getState().update({ sidebarVisible: !useSettings.getState().settings.sidebarVisible })) },
+      { id: 'settings', title: t('Settings'), icon: <SettingsIcon size={15} />, run: run(() => useDialogs.getState().setSettingsOpen(true)) },
       ...(hasTerm
         ? [
-            { id: 'split-h', title: 'Rechts teilen (gleiche Verbindung)', icon: <Columns2 size={15} />, hint: shortcutLabel('D'), run: run(() => useTabs.getState().split('horizontal')) },
-            { id: 'split-v', title: 'Unten teilen (gleiche Verbindung)', icon: <Rows2 size={15} />, hint: shortcutLabel('E'), run: run(() => useTabs.getState().split('vertical')) },
+            { id: 'split-h', title: t('Split right (same connection)'), icon: <Columns2 size={15} />, hint: shortcutLabel('D'), run: run(() => useTabs.getState().split('horizontal')) },
+            { id: 'split-v', title: t('Split down (same connection)'), icon: <Rows2 size={15} />, hint: shortcutLabel('E'), run: run(() => useTabs.getState().split('vertical')) },
             ...(activeConn()?.kind === 'ssh'
-              ? [{ id: 'sftp', title: 'Dateien (SFTP) ein-/ausblenden', icon: <FolderTree size={15} />, hint: shortcutLabel('O'), run: run(() => useTabs.getState().toggleSftp()) }]
+              ? [{ id: 'sftp', title: t('Toggle files (SFTP)'), icon: <FolderTree size={15} />, hint: shortcutLabel('O'), run: run(() => useTabs.getState().toggleSftp()) }]
               : [])
           ]
         : []),
-      { id: 'actions', title: 'Aktionen verwalten …', icon: <Settings2 size={15} />, run: run(() => useDialogs.getState().openActionsManager()) }
-    ].map((a) => ({ ...a, section: 'Befehle' as const, score: query ? fuzzyScore(a.title, query) : 0 }))
+      { id: 'actions', title: t('Manage actions …'), icon: <Settings2 size={15} />, run: run(() => useDialogs.getState().openActionsManager()) }
+    ].map((a) => ({ ...a, section: 'Commands' as const, score: query ? fuzzyScore(a.title, query) : 0 }))
 
     // Aktionen (Skripte) auf dem aktiven SSH-Tab
     const termId = activeTermId()
@@ -113,8 +116,8 @@ function PaletteBody({ onClose }: { onClose: () => void }) {
       termId && conn?.kind === 'ssh'
         ? actionDefs.map((a) => ({
             id: `action:${a.id}`,
-            section: 'Aktionen' as const,
-            title: `${a.name || 'Ohne Namen'} → ${conn.label}`,
+            section: 'Actions' as const,
+            title: `${a.name || t('Untitled')} → ${conn.label}`,
             subtitle: a.description || undefined,
             icon: <Zap size={15} />,
             run: run(() => useDialogs.getState().setRunAction({ actionId: a.id, target: { kind: 'term', termId } })),
@@ -127,8 +130,8 @@ function PaletteBody({ onClose }: { onClose: () => void }) {
       ? [
           {
             id: 'quick',
-            section: 'Befehle',
-            title: `Neue Session für ${query.trim()} anlegen …`,
+            section: 'Commands',
+            title: t('Create new session for {target} …', { target: query.trim() }),
             icon: <Zap size={15} />,
             score: 2000,
             run: run(() =>
@@ -160,7 +163,7 @@ function PaletteBody({ onClose }: { onClose: () => void }) {
           autoFocus
           value={query}
           spellCheck={false}
-          placeholder={split ? (split === 'horizontal' ? 'Neue Gruppe rechts mit …' : 'Neue Gruppe unten mit …') : 'Session suchen oder benutzer@host eingeben …'}
+          placeholder={split ? (split === 'horizontal' ? t('New group on the right with …') : t('New group below with …')) : t('Search sessions or enter user@host …')}
           data-testid="palette-input"
           onChange={(e) => setQuery(e.target.value)}
           onKeyDown={(e) => {
@@ -179,12 +182,12 @@ function PaletteBody({ onClose }: { onClose: () => void }) {
         />
       </div>
       <div ref={listRef} className="overflow-y-auto p-1.5">
-        {items.length === 0 && <div className="px-3 py-6 text-center text-[13px] text-fg-3">Keine Treffer</div>}
+        {items.length === 0 && <div className="px-3 py-6 text-center text-[13px] text-fg-3">{t('No results')}</div>}
         {items.map((item, i) => {
           const showHeader = i === 0 || items[i - 1]!.section !== item.section
           return (
             <div key={item.id}>
-              {showHeader && <div className="px-3 pt-2 pb-1 text-[11px] font-semibold tracking-wide text-fg-3 uppercase">{item.section}</div>}
+              {showHeader && <div className="px-3 pt-2 pb-1 text-[11px] font-semibold tracking-wide text-fg-3 uppercase">{t(SECTION_LABEL[item.section])}</div>}
               <button
                 type="button"
                 data-index={i}

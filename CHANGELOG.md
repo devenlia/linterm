@@ -1,19 +1,21 @@
-# Änderungen
+# Changelog
 
-## Unveröffentlicht
+## Unreleased
 
-- **Aktionen**: Skripte samt Dateien per Knopfdruck auf einem Host oder einem ganzen Ordner ausführen – übertragen über die bestehende SSH-Verbindung (kein scp, kein Download auf dem Host), optional mit sudo, mit Parametern und Vorlage „Salt-Minion installieren“
-- Lokales Terminal als fester Eintrag über dem Session-Baum
-- Behoben: Sehr schnell endende Befehle konnten ihren Exit-Code verlieren (betraf auch den sudo-Modus des Dateibrowsers)
+- **English user interface**; German remains available (follows the system language, switchable under Settings › General)
+- **Actions**: run scripts plus files on one host or a whole folder at the push of a button – transferred over the existing SSH connection (no scp, no download on the host), optionally with sudo, with parameters and a template “Install Salt minion”
+- Local terminal as a fixed entry above the session tree
+- LinTerm is now published by Devenlia (app ID `com.devenlia.linterm`, website linterm.devenlia.com)
+- Fixed: very short commands could lose their exit code (also affected the sudo mode of the file browser)
 
 ## 0.1.0
 
-Erste Version.
+First version.
 
-- Session-Baum mit Ordnern, Drag & Drop, Suche, Farben
-- SSH mit Passwort, Schlüssel, Agent (automatische Erkennung) und 2FA; Host-Schlüssel-Prüfung
-- RDP direkt im Tab (IronRDP), mit TLS, NLA, dynamischer Auflösung und Zwischenablage
-- Tabs in Gruppen wie in VS Code, lokale Terminals, Befehlspalette
-- SFTP-Dateibrowser mit sudo-Unterstützung
-- Statusleiste mit Server-Auslastung
-- Passwörter im System-Schlüsselbund
+- Session tree with folders, drag & drop, search, colors
+- SSH with password, key, agent (detected automatically) and 2FA; host key verification
+- RDP right in the tab (IronRDP) with TLS, NLA, dynamic resolution and clipboard
+- Tabs in groups like VS Code, local terminals, command palette
+- SFTP file browser with sudo support
+- Status bar with server load
+- Passwords in the system keyring

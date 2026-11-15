@@ -13,6 +13,7 @@ import {
 import type { FolderNode, SessionConfig, SessionNode, TreeNode } from '@shared/types'
 import { api } from '@/lib/util'
 import { toast } from './toasts'
+import { t } from '@shared/i18n'
 
 interface SessionsState {
   tree: TreeNode[]
@@ -41,9 +42,9 @@ function persist(): void {
     // Fehler hier abfangen: Eine abgelehnte Kette würde sonst jedes spätere Verbinden blockieren.
     try {
       const r = await api.sessions.save(snapshot)
-      if (!r.ok) toast.error('Sessions konnten nicht gespeichert werden', r.error)
+      if (!r.ok) toast.error(t('Sessions could not be saved'), r.error)
     } catch (err) {
-      toast.error('Sessions konnten nicht gespeichert werden', String(err))
+      toast.error(t('Sessions could not be saved'), String(err))
     }
   })
 }
@@ -69,11 +70,11 @@ export const useSessions = create<SessionsState>((set, get) => ({
       set({ tree: data.tree, openFolders: data.openFolders, loaded: true })
     } catch (err) {
       set({ loaded: true })
-      toast.error('Sessions konnten nicht geladen werden', String(err))
+      toast.error(t('Sessions could not be loaded'), String(err))
     }
   },
 
-  addFolder(parentId, name = 'Neuer Ordner') {
+  addFolder(parentId, name = t('New folder')) {
     const node: FolderNode = { id: newId(), kind: 'folder', name, children: [] }
     const { tree } = get()
     const index = parentId ? childCount(tree, parentId) : tree.length
@@ -118,9 +119,9 @@ export const useSessions = create<SessionsState>((set, get) => ({
       .sort((a, b) => a.index - b.index)
     if (removed.length === 0) return
     setTree(removeNodes(before, new Set(topIds)))
-    const label = removed.length === 1 ? `„${removed[0]!.node.name}“ gelöscht` : `${removed.length} Elemente gelöscht`
+    const label = removed.length === 1 ? t('“{name}” deleted', { name: removed[0]!.node.name }) : t('{count} items deleted', { count: removed.length })
     toast.info(label, undefined, {
-      label: 'Rückgängig',
+      label: t('Undo'),
       run: () => {
         let tree = get().tree
         for (const r of removed) {

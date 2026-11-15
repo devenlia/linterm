@@ -10,6 +10,7 @@ import { useSettings } from '@/stores/settings'
 import { useTabs } from '@/stores/tabs'
 import { toast } from '@/stores/toasts'
 import { Button, Field, Input, Modal, Segmented, Select, Switch } from '../ui'
+import { t } from '@shared/i18n'
 
 interface FormState {
   protocol: Protocol
@@ -114,10 +115,10 @@ function EditorForm({ target, onClose }: { target: SessionEditorTarget; onClose:
   const port = Number(form.port)
   const keepalive = Number(form.keepaliveSec)
   const errors = {
-    host: !form.host.trim() ? 'Bitte einen Host angeben.' : /\s/.test(form.host.trim()) ? 'Der Host darf keine Leerzeichen enthalten.' : null,
-    port: !Number.isInteger(port) || port < 1 || port > 65535 ? 'Port muss zwischen 1 und 65535 liegen.' : null,
-    keyPath: !isRdp && form.auth === 'key' && !form.keyPath.trim() ? 'Bitte eine Schlüsseldatei wählen.' : null,
-    keepalive: !Number.isInteger(keepalive) || keepalive < 0 || keepalive > 3600 ? '0 bis 3600 Sekunden' : null
+    host: !form.host.trim() ? t('Please enter a host.') : /\s/.test(form.host.trim()) ? t('The host must not contain spaces.') : null,
+    port: !Number.isInteger(port) || port < 1 || port > 65535 ? t('Port must be between 1 and 65535.') : null,
+    keyPath: !isRdp && form.auth === 'key' && !form.keyPath.trim() ? t('Please choose a key file.') : null,
+    keepalive: !Number.isInteger(keepalive) || keepalive < 0 || keepalive > 3600 ? t('0 to 3600 seconds') : null
   }
   const valid = !Object.values(errors).some(Boolean)
 
@@ -164,7 +165,7 @@ function EditorForm({ target, onClose }: { target: SessionEditorTarget; onClose:
       if (form.clearSecret) await api.secrets.remove(id, secretKind)
       if (form.password) {
         const r = await api.secrets.set(id, secretKind, form.password)
-        if (!r.ok) toast.error('Passwort konnte nicht gespeichert werden', r.error)
+        if (!r.ok) toast.error(t('Password could not be saved'), r.error)
       }
     } else if (saved.password || saved.passphrase) {
       await api.secrets.remove(id)
@@ -182,18 +183,18 @@ function EditorForm({ target, onClose }: { target: SessionEditorTarget; onClose:
       open
       onClose={onClose}
       width={520}
-      title={session ? 'Session bearbeiten' : 'Neue Session'}
-      description={location ? `In Ordner: ${location}` : undefined}
+      title={session ? t('Edit session') : t('New session')}
+      description={location ? t('In folder: {path}', { path: location }) : undefined}
       footer={
         <>
           <Button variant="ghost" onClick={onClose} className="mr-auto">
-            Abbrechen
+            {t('Cancel')}
           </Button>
           <Button onClick={() => void submit(false)} data-testid="session-save">
-            Speichern
+            {t('Save')}
           </Button>
           <Button variant="primary" onClick={() => void submit(true)} data-testid="session-save-connect">
-            Speichern & verbinden
+            {t('Save & connect')}
           </Button>
         </>
       }
@@ -205,7 +206,7 @@ function EditorForm({ target, onClose }: { target: SessionEditorTarget; onClose:
           void submit(false)
         }}
       >
-        <Field label="Verbindungsart" group>
+        <Field label={t('Connection type')} group>
           <Segmented<Protocol>
             value={form.protocol}
             onChange={(v) =>
@@ -217,14 +218,14 @@ function EditorForm({ target, onClose }: { target: SessionEditorTarget; onClose:
               }))
             }
             options={[
-              { value: 'ssh', label: 'SSH (Terminal)' },
-              { value: 'rdp', label: 'RDP (Remote Desktop)' }
+              { value: 'ssh', label: t('SSH (terminal)') },
+              { value: 'rdp', label: t('RDP (Remote Desktop)') }
             ]}
           />
         </Field>
 
         <div className="grid grid-cols-[1fr_88px] gap-3">
-          <Field label="Host" error={touched ? errors.host : null} hint="Tipp: „benutzer@host:port“ wird automatisch aufgeteilt.">
+          <Field label={t('Host')} error={touched ? errors.host : null} hint={t('Tip: “user@host:port” is split automatically.')}>
             <Input
               autoFocus
               value={form.host}
@@ -245,35 +246,35 @@ function EditorForm({ target, onClose }: { target: SessionEditorTarget; onClose:
               }}
             />
           </Field>
-          <Field label="Port" error={touched ? errors.port : null}>
+          <Field label={t('Port')} error={touched ? errors.port : null}>
             <Input value={form.port} inputMode="numeric" invalid={touched && !!errors.port} data-testid="session-port" onChange={(e) => set('port', e.target.value.replace(/\D/g, ''))} />
           </Field>
         </div>
 
         <div className="grid grid-cols-2 gap-3">
-          <Field label="Benutzername" hint={form.username.trim() ? undefined : defaultUser ? 'Leer = Standard aus den Einstellungen' : undefined}>
+          <Field label={t('Username')} hint={form.username.trim() ? undefined : defaultUser ? t('Empty = default from the settings') : undefined}>
             <Input
               value={form.username}
-              placeholder={defaultUser ? `Standard (${defaultUser})` : 'Leer = beim Verbinden fragen'}
+              placeholder={defaultUser ? t('Default ({user})', { user: defaultUser }) : t('Empty = ask when connecting')}
               data-testid="session-username"
               onChange={(e) => set('username', e.target.value)}
             />
           </Field>
-          <Field label="Anzeigename">
-            <Input value={form.name} placeholder={form.host || 'Optional'} data-testid="session-name" onChange={(e) => set('name', e.target.value)} />
+          <Field label={t('Display name')}>
+            <Input value={form.name} placeholder={form.host || t('Optional')} data-testid="session-name" onChange={(e) => set('name', e.target.value)} />
           </Field>
         </div>
 
         {isRdp && (
           <div className="grid grid-cols-2 gap-3">
-            <Field label="Domäne" hint="Optional, z. B. FIRMA">
+            <Field label={t('Domain')} hint={t('Optional, e.g. COMPANY')}>
               <Input value={form.domain} onChange={(e) => set('domain', e.target.value)} data-testid="session-domain" />
             </Field>
-            <Field label="Auflösung">
+            <Field label={t('Resolution')}>
               <Select value={form.rdpResolution} onChange={(e) => set('rdpResolution', e.target.value as RdpResolution)}>
                 {RDP_RESOLUTIONS.filter((r) => r !== 'fullscreen').map((r) => (
                   <option key={r} value={r}>
-                    {r === 'dynamic' ? 'An Tab anpassen' : r.replace('x', ' × ')}
+                    {r === 'dynamic' ? t('Fit to tab') : r.replace('x', ' × ')}
                   </option>
                 ))}
               </Select>
@@ -282,24 +283,24 @@ function EditorForm({ target, onClose }: { target: SessionEditorTarget; onClose:
         )}
         {isRdp && (
           <div className="flex flex-col rounded-lg bg-window px-3 py-1">
-            <Switch label="Zwischenablage teilen" checked={form.rdpClipboard} onChange={(v) => set('rdpClipboard', v)} />
+            <Switch label={t('Share clipboard')} checked={form.rdpClipboard} onChange={(v) => set('rdpClipboard', v)} />
           </div>
         )}
 
-        {!isRdp && <Field label="Anmeldung" group>
+        {!isRdp && <Field label={t('Login')} group>
           <Segmented<AuthMethod>
             value={form.auth}
             onChange={(v) => setForm((f) => ({ ...f, auth: v, password: '', clearSecret: false }))}
             options={[
-              { value: 'password', label: 'Passwort' },
-              { value: 'key', label: 'SSH-Schlüssel' },
-              { value: 'agent', label: 'SSH-Agent' }
+              { value: 'password', label: t('Password') },
+              { value: 'key', label: t('SSH key') },
+              { value: 'agent', label: t('SSH agent') }
             ]}
           />
         </Field>}
 
         {!isRdp && form.auth === 'key' && (
-          <Field label="Private Schlüsseldatei" error={touched ? errors.keyPath : null}>
+          <Field label={t('Private key file')} error={touched ? errors.keyPath : null}>
             <div className="flex gap-2">
               <Input value={form.keyPath} placeholder="~/.ssh/id_ed25519" invalid={touched && !!errors.keyPath} onChange={(e) => set('keyPath', e.target.value)} />
               <Button
@@ -308,7 +309,7 @@ function EditorForm({ target, onClose }: { target: SessionEditorTarget; onClose:
                   if (p) set('keyPath', p)
                 }}
               >
-                <KeyRound size={13} /> Auswählen …
+                <KeyRound size={13} /> {t('Choose …')}
               </Button>
             </div>
           </Field>
@@ -318,13 +319,13 @@ function EditorForm({ target, onClose }: { target: SessionEditorTarget; onClose:
 
         {secretKind && (
           <Field
-            label={secretKind === 'password' ? 'Passwort' : 'Passphrase des Schlüssels'}
+            label={secretKind === 'password' ? t('Password') : t('Key passphrase')}
             hint={
               !keyringOk
-                ? 'Kein Schlüsselbund verfügbar – wird bei jeder Verbindung abgefragt.'
+                ? t('No keyring available – asked for on every connection.')
                 : hasSavedSecret
-                  ? 'Ist sicher im Schlüsselbund gespeichert. Neues eingeben zum Ersetzen.'
-                  : 'Optional. Wird verschlüsselt im System-Schlüsselbund gespeichert. Leer lassen = beim Verbinden fragen.'
+                  ? t('Stored securely in the keyring. Enter a new one to replace it.')
+                  : t('Optional. Stored encrypted in the system keyring. Leave empty = ask when connecting.')
             }
           >
             <div className="flex items-center gap-2">
@@ -332,27 +333,27 @@ function EditorForm({ target, onClose }: { target: SessionEditorTarget; onClose:
                 type="password"
                 value={form.password}
                 disabled={!keyringOk}
-                placeholder={hasSavedSecret ? '••••••••  (gespeichert)' : secretKind === 'passphrase' ? 'Nur bei verschlüsseltem Schlüssel' : ''}
+                placeholder={hasSavedSecret ? `••••••••  (${t('saved')})` : secretKind === 'passphrase' ? t('Only for an encrypted key') : ''}
                 data-testid="session-password"
                 onChange={(e) => set('password', e.target.value)}
               />
               {hasSavedSecret && (
                 <Button variant="ghost" size="sm" onClick={() => setForm((f) => ({ ...f, clearSecret: true, password: '' }))}>
-                  Entfernen
+                  {t('Remove')}
                 </Button>
               )}
             </div>
           </Field>
         )}
 
-        <Field label="Farbe" group>
+        <Field label={t('Color')} group>
           <div className="flex items-center gap-2">
             {SESSION_COLORS.map((c) => (
               <button
                 key={c}
                 type="button"
-                aria-label={SESSION_COLOR_LABEL[c]}
-                title={SESSION_COLOR_LABEL[c]}
+                aria-label={t(SESSION_COLOR_LABEL[c])}
+                title={t(SESSION_COLOR_LABEL[c])}
                 onClick={() => set('color', c)}
                 className={cn(
                   'flex h-[18px] w-[18px] items-center justify-center rounded-full transition-transform hover:scale-110',
@@ -372,23 +373,23 @@ function EditorForm({ target, onClose }: { target: SessionEditorTarget; onClose:
           onClick={() => setShowAdvanced((v) => !v)}
           className="flex items-center gap-1 self-start text-xs font-medium text-fg-2 hover:text-fg"
         >
-          <ChevronRight size={13} className={cn('transition-transform', showAdvanced && 'rotate-90')} /> Erweitert
+          <ChevronRight size={13} className={cn('transition-transform', showAdvanced && 'rotate-90')} /> {t('Advanced')}
         </button>
 
         {showAdvanced && (
           <div className="flex flex-col gap-3 rounded-lg bg-window p-3">
             {!isRdp && <div className="grid grid-cols-2 gap-3">
-              <Field label="Startverzeichnis" hint="Nach dem Login wechseln">
-                <Input value={form.startDir} placeholder="~/projekte" onChange={(e) => set('startDir', e.target.value)} />
+              <Field label={t('Start directory')} hint={t('Change to it after login')}>
+                <Input value={form.startDir} placeholder="~/projects" onChange={(e) => set('startDir', e.target.value)} />
               </Field>
-              <Field label="Keepalive (Sekunden)" error={errors.keepalive} hint="0 = aus">
+              <Field label={t('Keepalive (seconds)')} error={errors.keepalive} hint={t('0 = off')}>
                 <Input value={form.keepaliveSec} inputMode="numeric" onChange={(e) => set('keepaliveSec', e.target.value.replace(/\D/g, ''))} />
               </Field>
             </div>}
-            {!isRdp && <Field label="Startbefehl" hint="Wird nach dem Login ausgeführt, z. B. „tmux attach || tmux“">
+            {!isRdp && <Field label={t('Start command')} hint={t('Runs after login, e.g. “tmux attach || tmux”')}>
               <Input value={form.startCommand} onChange={(e) => set('startCommand', e.target.value)} />
             </Field>}
-            <Field label="Notizen">
+            <Field label={t('Notes')}>
               <textarea
                 value={form.notes}
                 onChange={(e) => set('notes', e.target.value)}
@@ -417,17 +418,17 @@ function AgentHint() {
   const systemOk = useSystem && !!status?.socket && !status.error
   const nothing = !systemOk && keyCount === 0 && (!useSystem || status !== null)
   const parts: string[] = []
-  if (systemOk) parts.push(`System-Agent (${status!.identities.length} Schlüssel)`)
-  if (keyCount > 0) parts.push(`${keyCount} ${keyCount === 1 ? 'Schlüssel' : 'Schlüssel'} aus LinTerm`)
+  if (systemOk) parts.push(t('system agent ({count} keys)', { count: status!.identities.length }))
+  if (keyCount > 0) parts.push(keyCount === 1 ? t('1 key from LinTerm') : t('{count} keys from LinTerm', { count: keyCount }))
 
   return (
     <div className={cn('flex items-start gap-2 rounded-lg p-2.5 text-xs', nothing ? 'bg-danger/10' : 'bg-window')}>
       {nothing ? <XCircle size={14} className="mt-px shrink-0 text-danger" /> : <CheckCircle2 size={14} className="mt-px shrink-0 text-success" />}
       <span className="flex-1 text-fg-2">
-        {nothing ? 'Kein SSH-Agent gefunden und keine Schlüssel in LinTerm hinterlegt.' : `Verwendet: ${parts.join(' + ') || 'wird gesucht …'}`}
+        {nothing ? t('No SSH agent found and no keys added to LinTerm.') : t('Uses: {list}', { list: parts.join(' + ') || t('searching …') })}
       </span>
       <button type="button" className="shrink-0 font-medium text-accent hover:underline" onClick={() => useDialogs.getState().setSettingsOpen(true, 'ssh')}>
-        Einrichten …
+        {t('Set up …')}
       </button>
     </div>
   )

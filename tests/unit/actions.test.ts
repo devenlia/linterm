@@ -36,14 +36,14 @@ describe('Aktionen: Bausteine', () => {
   it('prüft Namen, Dateien und Parameter', () => {
     const base = { name: 'A', script: 'echo', files: [] as string[], params: [] as { name: string; label: string; default: string }[] }
     expect(validateAction(base)).toBeNull()
-    expect(validateAction({ ...base, name: ' ' })).toMatch(/Namen/)
-    expect(validateAction({ ...base, script: '  ' })).toMatch(/leer/)
-    expect(validateAction({ ...base, files: ['/a/mit leerzeichen.sh'] })).toMatch(/nicht möglich/)
-    expect(validateAction({ ...base, files: ['/a/.versteckt'] })).toMatch(/nicht möglich/)
-    expect(validateAction({ ...base, files: ['/a/x.sh', '/b/x.sh'] })).toMatch(/Zwei Dateien/)
-    expect(validateAction({ ...base, params: [{ name: '1X', label: '', default: '' }] })).toMatch(/ungültig/)
-    expect(validateAction({ ...base, params: [{ name: 'LINTERM_HOST', label: '', default: '' }] })).toMatch(/reserviert/)
-    expect(validateAction({ ...base, params: [{ name: 'A', label: '', default: '' }, { name: 'A', label: '', default: '' }] })).toMatch(/doppelt/)
+    expect(validateAction({ ...base, name: ' ' })).toMatch(/name/)
+    expect(validateAction({ ...base, script: '  ' })).toMatch(/empty/)
+    expect(validateAction({ ...base, files: ['/a/mit leerzeichen.sh'] })).toMatch(/not possible/)
+    expect(validateAction({ ...base, files: ['/a/.versteckt'] })).toMatch(/not possible/)
+    expect(validateAction({ ...base, files: ['/a/x.sh', '/b/x.sh'] })).toMatch(/Two files/)
+    expect(validateAction({ ...base, params: [{ name: '1X', label: '', default: '' }] })).toMatch(/invalid/)
+    expect(validateAction({ ...base, params: [{ name: 'LINTERM_HOST', label: '', default: '' }] })).toMatch(/reserved/)
+    expect(validateAction({ ...base, params: [{ name: 'A', label: '', default: '' }, { name: 'A', label: '', default: '' }] })).toMatch(/twice/)
     expect(validateAction(saltMinionTemplate('x'))).toBeNull()
   })
 

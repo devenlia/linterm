@@ -22,9 +22,12 @@ export async function launch(userData: string, extraEnv: Record<string, string> 
     args: [
       ...(exe ? [] : ['out/main/index.js']),
       '--password-store=basic',
+      // Feste Sprache (Englisch), unabhängig vom System
+      '--lang=en-US',
       ...(process.env.LINTERM_E2E_VISIBLE ? [] : ['--ozone-platform=headless', '--ozone-override-screen-size=1600,1000'])
     ],
-    env: { ...env, LINTERM_USER_DATA: userData, LINTERM_E2E: '1', ...extraEnv }
+    // Unter Linux bestimmt die Umgebung die Sprache (--lang wirkt dort nicht)
+    env: { ...env, LANGUAGE: 'en_US:en', LANG: 'en_US.UTF-8', LC_ALL: 'en_US.UTF-8', LINTERM_USER_DATA: userData, LINTERM_E2E: '1', ...extraEnv }
   })
   if (process.env.LINTERM_DEBUG_LOG) {
     const { appendFileSync } = await import('node:fs')

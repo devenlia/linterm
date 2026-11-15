@@ -1,5 +1,6 @@
 import type { ITheme } from '@xterm/xterm'
 import type { TerminalThemeName } from '@shared/types'
+import { tk } from '@shared/i18n'
 
 const graphite: ITheme = {
   background: '#1a1a1c',
@@ -98,11 +99,11 @@ const solarizedDark: ITheme = {
 }
 
 export const TERMINAL_THEME_LABEL: Record<TerminalThemeName, string> = {
-  auto: 'Automatisch (passend zum Erscheinungsbild)',
-  graphite: 'Graphit (dunkel)',
-  paper: 'Papier (hell)',
-  midnight: 'Mitternacht (dunkel)',
-  'solarized-dark': 'Solarized (dunkel)'
+  auto: tk('Automatic (matches the appearance)'),
+  graphite: tk('Graphite (dark)'),
+  paper: tk('Paper (light)'),
+  midnight: tk('Midnight (dark)'),
+  'solarized-dark': tk('Solarized (dark)')
 }
 
 export function resolveTerminalTheme(name: TerminalThemeName, appDark: boolean): ITheme {

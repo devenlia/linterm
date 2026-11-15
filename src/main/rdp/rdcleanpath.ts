@@ -1,3 +1,4 @@
+import { t } from '@shared/i18n'
 /**
  * RDCleanPath – das Vermittlungsprotokoll, mit dem IronRDP (im Browser/WebAssembly)
  * über einen Proxy eine RDP-Verbindung aufbaut. Der Proxy (hier: LinTerms
@@ -47,12 +48,12 @@ interface Tlv {
 export function readTlv(buf: Buffer, offset = 0): Tlv | null {
   if (buf.length < offset + 2) return null
   const tag = buf[offset]!
-  if ((tag & 0x1f) === 0x1f) throw new Error('Mehrbyte-Tags werden nicht unterstützt')
+  if ((tag & 0x1f) === 0x1f) throw new Error('Multi-byte tags are not supported')
   let len = buf[offset + 1]!
   let head = 2
   if (len & 0x80) {
     const n = len & 0x7f
-    if (n === 0 || n > 4) throw new Error('Ungültige DER-Länge')
+    if (n === 0 || n > 4) throw new Error('Invalid DER length')
     if (buf.length < offset + 2 + n) return null
     len = 0
     for (let i = 0; i < n; i++) len = len * 256 + buf[offset + 2 + i]!
@@ -67,7 +68,7 @@ function children(value: Buffer): Tlv[] {
   let off = 0
   while (off < value.length) {
     const t = readTlv(value, off)
-    if (!t) throw new Error('Abgeschnittenes DER-Element')
+    if (!t) throw new Error('Truncated DER element')
     out.push(t)
     off += t.size
   }
@@ -127,7 +128,7 @@ function ctxValue(t: Tlv): { tag: number; value: Buffer } {
 export function decodeRequest(buf: Buffer): { pdu: RDCleanPathRequest; size: number } | null {
   const outer = readTlv(buf, 0)
   if (!outer) return null
-  if (outer.tag !== 0x30) throw new Error('Keine RDCleanPath-Nachricht')
+  if (outer.tag !== 0x30) throw new Error('Not an RDCleanPath message')
   const pdu: RDCleanPathRequest = { version: 0 }
   for (const field of children(outer.value)) {
     if ((field.tag & 0xc0) !== 0x80) continue // nur Kontext-Tags
@@ -173,7 +174,7 @@ export function encodeError(code: number, details: { httpStatusCode?: number; ws
 /** Zum Testen und zur Diagnose: Antwort zurücklesen. */
 export function decodeResponse(buf: Buffer): { version: number; x224?: Buffer; certChain: Buffer[]; serverAddr?: string; errorCode?: number } {
   const outer = readTlv(buf, 0)
-  if (!outer || outer.tag !== 0x30) throw new Error('Keine RDCleanPath-Nachricht')
+  if (!outer || outer.tag !== 0x30) throw new Error('Not an RDCleanPath message')
   const out: ReturnType<typeof decodeResponse> = { version: 0, certChain: [] }
   for (const field of children(outer.value)) {
     const n = field.tag & 0x1f
@@ -204,7 +205,7 @@ export function encodeRequest(req: RDCleanPathRequest): Buffer {
 /** Länge eines TPKT-Pakets (RFC 1006) oder null, wenn der Kopf noch fehlt. */
 export function tpktLength(buf: Buffer): number | null {
   if (buf.length < 4) return null
-  if (buf[0] !== 3) throw new Error('Kein TPKT-Paket (kein RDP-Server?)')
+  if (buf[0] !== 3) throw new Error(t('Not a TPKT packet (not an RDP server?)'))
   return buf.readUInt16BE(2)
 }
 

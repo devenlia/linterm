@@ -6,6 +6,7 @@ import { api, cn } from '@/lib/util'
 import { useActions } from '@/stores/actions'
 import { confirmDialog, useDialogs } from '@/stores/dialogs'
 import { Button, Field, IconButton, Input, menuContentClass, menuItemClass, Modal, Switch } from '../ui'
+import { t } from '@shared/i18n'
 
 /** Aktionen anlegen und bearbeiten. Änderungen werden automatisch gespeichert. */
 export function ActionsDialog() {
@@ -32,19 +33,19 @@ function ActionsManager({ initial }: { initial: string | null }) {
       onClose={close}
       width={900}
       icon={<Zap size={24} className="text-accent" />}
-      title="Aktionen"
-      description="Skripte, die LinTerm über die bestehende SSH-Verbindung auf den Host bringt und dort ausführt – ohne scp, ohne Download auf dem Host."
+      title={t('Actions')}
+      description={t('Scripts that LinTerm brings to the host over the existing SSH connection and runs there – no scp, no download on the host.')}
       footer={
         <Button variant="primary" onClick={close} data-testid="actions-done">
-          Fertig
+          {t('Done')}
         </Button>
       }
     >
       {/* Feste Höhe: Liste und Editor scrollen getrennt, der Dialog selbst nicht */}
       <div className="flex h-[min(600px,calc(85vh-190px))] min-h-[300px] gap-4">
         <div className="flex w-56 shrink-0 flex-col gap-2">
-          <div className="flex-1 overflow-y-auto rounded-lg bg-window p-1" role="listbox" aria-label="Aktionen">
-            {actions.length === 0 && <div className="p-3 text-xs text-fg-3">Noch keine Aktionen.</div>}
+          <div className="flex-1 overflow-y-auto rounded-lg bg-window p-1" role="listbox" aria-label={t('Actions')}>
+            {actions.length === 0 && <div className="p-3 text-xs text-fg-3">{t('No actions yet.')}</div>}
             {actions.map((a) => (
               <button
                 key={a.id}
@@ -59,23 +60,23 @@ function ActionsManager({ initial }: { initial: string | null }) {
                 )}
               >
                 <Zap size={13} className="shrink-0 opacity-70" />
-                <span className="truncate">{a.name || 'Ohne Namen'}</span>
+                <span className="truncate">{a.name || t('Untitled')}</span>
               </button>
             ))}
           </div>
           <DropdownMenu.Root>
             <DropdownMenu.Trigger asChild>
               <Button data-testid="action-new">
-                <Plus size={13} /> Neue Aktion
+                <Plus size={13} /> {t('New action')}
               </Button>
             </DropdownMenu.Trigger>
             <DropdownMenu.Portal>
               <DropdownMenu.Content className={menuContentClass} sideOffset={4} align="start">
                 <DropdownMenu.Item className={menuItemClass} onSelect={() => create('empty')} data-testid="action-new-empty">
-                  <FileText size={14} /> Leere Aktion
+                  <FileText size={14} /> {t('Empty action')}
                 </DropdownMenu.Item>
                 <DropdownMenu.Item className={menuItemClass} onSelect={() => create('salt')} data-testid="action-new-salt">
-                  <Sparkles size={14} /> Vorlage: Salt-Minion installieren
+                  <Sparkles size={14} /> {t('Template: install Salt minion')}
                 </DropdownMenu.Item>
               </DropdownMenu.Content>
             </DropdownMenu.Portal>
@@ -87,7 +88,7 @@ function ActionsManager({ initial }: { initial: string | null }) {
           ) : (
             <div className="flex h-full flex-col items-center justify-center gap-2 text-center text-[13px] text-fg-3">
               <Zap size={28} />
-              Lege eine Aktion an – z. B. aus der Vorlage „Salt-Minion installieren“.
+              {t('Create an action – for example from the template “Install Salt minion”.')}
             </div>
           )}
         </div>
@@ -134,7 +135,7 @@ function ActionEditor({ action }: { action: ActionDef }) {
   }
 
   const remove = async (): Promise<void> => {
-    const ok = await confirmDialog({ title: `„${draft.name}“ löschen?`, confirmLabel: 'Löschen', danger: true })
+    const ok = await confirmDialog({ title: t('Delete “{name}”?', { name: draft.name }), confirmLabel: t('Delete'), danger: true })
     if (ok) {
       window.clearTimeout(timer.current)
       latest.current = action // nicht beim Aufräumen wieder speichern
@@ -145,11 +146,11 @@ function ActionEditor({ action }: { action: ActionDef }) {
   return (
     <div className="flex flex-col gap-3.5">
       <div className="flex items-end gap-2">
-        <Field label="Name" className="flex-1">
+        <Field label={t('Name')} className="flex-1">
           <Input value={draft.name} onChange={(e) => update({ name: e.target.value })} data-testid="action-name" />
         </Field>
         <IconButton
-          label="Nach oben"
+          label={t('Move up')}
           disabled={index <= 0}
           onClick={() => {
             flush()
@@ -159,7 +160,7 @@ function ActionEditor({ action }: { action: ActionDef }) {
           <ArrowUp size={14} />
         </IconButton>
         <IconButton
-          label="Nach unten"
+          label={t('Move down')}
           disabled={index === -1 || index >= list.length - 1}
           onClick={() => {
             flush()
@@ -169,7 +170,7 @@ function ActionEditor({ action }: { action: ActionDef }) {
           <ArrowDown size={14} />
         </IconButton>
         <IconButton
-          label="Duplizieren"
+          label={t('Duplicate')}
           onClick={() => {
             flush()
             useActions.getState().duplicate(action.id)
@@ -177,18 +178,18 @@ function ActionEditor({ action }: { action: ActionDef }) {
         >
           <Copy size={14} />
         </IconButton>
-        <IconButton label="Löschen" onClick={() => void remove()} data-testid="action-delete">
+        <IconButton label={t('Delete')} onClick={() => void remove()} data-testid="action-delete">
           <Trash2 size={14} />
         </IconButton>
       </div>
-      <Field label="Beschreibung (optional)">
+      <Field label={t('Description (optional)')}>
         <Input value={draft.description} onChange={(e) => update({ description: e.target.value })} />
       </Field>
       <Field
-        label="Skript"
+        label={t('Script')}
         hint={
           <>
-            Läuft im Arbeitsordner mit den Dateien. Interpreter aus der ersten Zeile (z. B. <code>#!/bin/bash</code>), sonst <code>sh</code>. Variablen:{' '}
+            {t('Runs in the working folder next to the files. Interpreter from the first line (e.g. #!/bin/bash), otherwise sh. Variables:')}{' '}
             {[...BUILTIN_VARS, ...draft.params.map((p) => p.name)].map((v, i) => (
               <code key={v}>
                 {i > 0 ? ', ' : ''}${v}
@@ -218,7 +219,7 @@ function ActionEditor({ action }: { action: ActionDef }) {
         />
       </Field>
 
-      <Field label="Dateien mitschicken" group hint="Werden bei jedem Start frisch von deinem Rechner gelesen und liegen auf dem Host unter ihrem Namen neben dem Skript (z. B. ./bootstrap-salt.sh).">
+      <Field label={t('Files to send along')} group hint={t('Read fresh from your computer on every run and placed on the host under their name next to the script (e.g. ./bootstrap-salt.sh).')}>
         <div className="flex flex-col gap-1">
           {draft.files.map((f) => (
             <div key={f} className="flex items-center gap-2 rounded-md bg-window px-2 py-1 text-xs">
@@ -229,7 +230,7 @@ function ActionEditor({ action }: { action: ActionDef }) {
               </span>
               <button
                 type="button"
-                aria-label={`${baseName(f)} entfernen`}
+                aria-label={t('Remove {name}', { name: baseName(f) })}
                 onClick={() => update({ files: draft.files.filter((x) => x !== f) })}
                 className="flex h-5 w-5 items-center justify-center rounded text-fg-3 hover:bg-hover hover:text-fg"
               >
@@ -239,19 +240,19 @@ function ActionEditor({ action }: { action: ActionDef }) {
           ))}
           <div>
             <Button size="sm" onClick={() => void addFiles()} data-testid="action-add-files">
-              <FilePlus2 size={12} /> Dateien hinzufügen …
+              <FilePlus2 size={12} /> {t('Add files …')}
             </Button>
           </div>
         </div>
       </Field>
 
-      <Field label="Parameter" group hint="Werden vor dem Start abgefragt und stehen im Skript als Umgebungsvariablen bereit.">
+      <Field label={t('Parameters')} group hint={t('Asked for before each run and available to the script as environment variables.')}>
         <div className="flex flex-col gap-1.5">
           {draft.params.length > 0 && (
             <div className="grid grid-cols-[1fr_1.3fr_1.3fr_auto] gap-1.5 text-[11px] text-fg-3">
-              <span>Variable</span>
-              <span>Beschriftung</span>
-              <span>Standardwert</span>
+              <span>{t('Variable')}</span>
+              <span>{t('Label')}</span>
+              <span>{t('Default value')}</span>
               <span className="w-5" />
             </div>
           )}
@@ -260,11 +261,11 @@ function ActionEditor({ action }: { action: ActionDef }) {
             return (
               <div key={i} className="grid grid-cols-[1fr_1.3fr_1.3fr_auto] items-center gap-1.5">
                 <Input className="font-mono" value={p.name} placeholder="NAME" onChange={(e) => set({ name: e.target.value.toUpperCase().replace(/[^A-Z0-9_]/g, '_') })} data-testid={`action-param-name-${i}`} />
-                <Input value={p.label} placeholder="z. B. Salt-Master" onChange={(e) => set({ label: e.target.value })} />
+                <Input value={p.label} placeholder={t('e.g. Salt master')} onChange={(e) => set({ label: e.target.value })} />
                 <Input value={p.default} onChange={(e) => set({ default: e.target.value })} data-testid={`action-param-default-${i}`} />
                 <button
                   type="button"
-                  aria-label="Parameter entfernen"
+                  aria-label={t('Remove parameter')}
                   onClick={() => update({ params: draft.params.filter((_, j) => j !== i) })}
                   className="flex h-5 w-5 items-center justify-center rounded text-fg-3 hover:bg-hover hover:text-fg"
                 >
@@ -275,7 +276,7 @@ function ActionEditor({ action }: { action: ActionDef }) {
           })}
           <div>
             <Button size="sm" onClick={() => update({ params: [...draft.params, { name: '', label: '', default: '' }] })} data-testid="action-add-param">
-              <Plus size={12} /> Parameter hinzufügen
+              <Plus size={12} /> {t('Add parameter')}
             </Button>
           </div>
         </div>
@@ -283,8 +284,8 @@ function ActionEditor({ action }: { action: ActionDef }) {
 
       <div className="rounded-lg bg-window px-3 py-1">
         <Switch
-          label="Mit sudo ausführen"
-          description="Als root; das sudo-Passwort wird bei Bedarf abgefragt (als root angemeldet: ohne sudo)."
+          label={t('Run with sudo')}
+          description={t('As root; the sudo password is asked for when needed (logged in as root: without sudo).')}
           checked={draft.sudo}
           onChange={(v) => update({ sudo: v })}
         />

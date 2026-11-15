@@ -142,9 +142,9 @@ describe('SSH-Helfer', () => {
   })
 
   it('übersetzt Fehler verständlich', () => {
-    expect(describeError(Object.assign(new Error('x'), { code: 'ECONNREFUSED' }), 'h', 22)).toContain('abgelehnt')
-    expect(describeError(Object.assign(new Error('x'), { level: 'client-authentication' }))).toContain('Anmeldung')
-    expect(describeError(new Error('Timed out while waiting for handshake'), 'h')).toContain('Zeitüberschreitung')
+    expect(describeError(Object.assign(new Error('x'), { code: 'ECONNREFUSED' }), 'h', 22)).toContain('refused')
+    expect(describeError(Object.assign(new Error('x'), { level: 'client-authentication' }))).toContain('Login failed')
+    expect(describeError(new Error('Timed out while waiting for handshake'), 'h')).toContain('Timed out')
   })
 })
 

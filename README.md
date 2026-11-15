@@ -1,129 +1,135 @@
 <p align="center">
-  <img src="docs/logo.png" width="96" alt="LinTerm-Logo">
+  <img src="docs/logo.png" width="96" alt="LinTerm logo">
 </p>
 
 <h1 align="center">LinTerm</h1>
 
 <p align="center">
-  Moderner SSH- und RDP-Client mit Session-Baum für Linux – inspiriert von MobaXterm, gestaltet im Stil von macOS.
+  A modern SSH and RDP client with a session tree – inspired by MobaXterm, designed in the style of macOS.<br>
+  For Linux, Windows and macOS. By <a href="https://linterm.devenlia.com">Devenlia</a>.
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/split-sftp.png" width="820" alt="Zwei Terminals nebeneinander, rechts der Dateibrowser, unten die Server-Auslastung">
+  <img src="docs/screenshots/split-sftp.png" width="820" alt="Two terminals side by side, the file browser on the right, server load at the bottom">
 </p>
 
-## Funktionen
+## Features
 
 **Sessions**
-- Session-Baum mit Ordnern, Drag & Drop, Suche, Farben und „Verschieben nach …“
-- SSH (Passwort, SSH-Schlüssel, SSH-Agent, 2FA/keyboard-interactive) und RDP
-- Passwörter und Passphrasen verschlüsselt im System-Schlüsselbund (GNOME Keyring, KWallet, macOS-Schlüsselbund, Windows DPAPI)
-- Host-Schlüssel-Prüfung beim ersten Kontakt, deutliche Warnung bei Änderung
-- Standard-Benutzername für alle Sessions; „Verbinden als …“ für einmalige Abweichungen
-- SSH-Agent wird automatisch gefunden (auch ohne `SSH_AUTH_SOCK`); Standardschlüssel aus `~/.ssh` wie bei OpenSSH
+- Session tree with folders, drag & drop, search, colors and “Move to …”
+- SSH (password, SSH key, SSH agent, 2FA/keyboard-interactive) and RDP
+- Passwords and passphrases encrypted in the system keyring (GNOME Keyring, KWallet, macOS Keychain, Windows DPAPI)
+- Host key check on first contact, clear warning when it changes
+- Default username for all sessions; “Connect as …” for one-off exceptions
+- Finds the SSH agent automatically (even without `SSH_AUTH_SOCK`); default keys from `~/.ssh` like OpenSSH
 
-**Arbeitsbereich**
-- Tabs in Gruppen wie in VS Code: Tabs per Maus an den Rand ziehen → neue Gruppe nebeneinander/untereinander
-- Jeder Tab hat eine eigene Verbindung – SSH, RDP und lokale Terminals beliebig gemischt
-- Lokales Terminal (eigene Shell), fest oben in der Seitenleiste
-- Terminal mit Suche, Kopieren beim Markieren, Rechtsklick-Menü oder Rechtsklick = Einfügen, mittlere Maustaste = Einfügen
-- Statusleiste mit CPU, RAM, Festplatte, Last, Laufzeit und Netzwerk des aktiven Servers
-- Befehlspalette (`Strg+⇧+P`), Hell- und Dunkelmodus, native Fensterknöpfe
+**Workspace**
+- Tabs in groups like VS Code: drag a tab to an edge → new group side by side or stacked
+- Every tab has its own connection – SSH, RDP and local terminals mixed freely
+- Local terminal, always at the top of the sidebar
+- Terminal with search, copy on select, context menu or right click = paste, middle click = paste
+- Status bar with CPU, memory, disk, load, uptime and network of the active server
+- Command palette (`Ctrl+⇧+P`), light and dark mode, native window controls
+- English and German (follows the system language, switchable in the settings)
 
-**Dateien (SFTP)**
-- Dateibrowser neben dem Terminal: Hoch-/Herunterladen (auch Ordner, Drag & Drop vom Desktop), Umbenennen, Löschen, Ordner anlegen
-- Übertragungen mit Fortschritt und Abbrechen
-- **sudo**: Bei „Keine Berechtigung“ fragt LinTerm, ob die Aktion mit sudo wiederholt werden soll
+**Files (SFTP)**
+- File browser next to the terminal: upload/download (folders too, drag & drop from the desktop), rename, delete, create folders
+- Transfers with progress and cancel
+- **sudo**: on “Permission denied” LinTerm offers to retry with sudo
 
-**Aktionen (Skripte per Knopfdruck)**
-- Eigene Skripte plus Dateien (z. B. `bootstrap-salt.sh`, Konfigurationen, Pakete) auf einem Host oder allen Hosts eines Ordners ausführen: Rechtsklick → „Aktion ausführen“
-- LinTerm überträgt alles über die bestehende SSH-Verbindung – der Host lädt nichts herunter, es braucht weder scp noch Firewall-Freigaben zu einem Dateiserver
-- Parameter (z. B. Salt-Master) werden vor dem Start abgefragt, optional mit sudo (Passwort-Abfrage, auf Wunsch im Schlüsselbund)
-- Ausgabe live im Tab, ✓/✗ mit Exit-Code, Enter führt erneut aus; Vorlage „Salt-Minion installieren“ inklusive
+**Actions (scripts at the push of a button)**
+- Run your own scripts plus files (e.g. `bootstrap-salt.sh`, configs, packages) on one host or on every host in a folder: right click → “Run action”
+- LinTerm transfers everything over the existing SSH connection – the host downloads nothing, no scp, no firewall rules for a file server
+- Parameters (e.g. the Salt master) are asked for before each run; optionally with sudo (password prompt, can be saved in the keyring)
+- Live output in the tab, ✓/✗ with exit code, Enter runs it again; template “Install Salt minion” included
 
-**RDP (Remotedesktop)**
-- Eingebaut, kein Zusatzprogramm nötig: der Remotedesktop läuft direkt im Tab
-- Basiert auf [IronRDP](https://github.com/Devolutions/IronRDP) (Rust/WebAssembly) mit TLS und Netzwerkauthentifizierung (NLA/CredSSP)
-- Auflösung passt sich dem Tab an (oder fest), geteilte Zwischenablage, Strg+Alt+Entf
-- Zertifikat wird beim ersten Kontakt bestätigt und danach geprüft (wie Host-Schlüssel bei SSH)
+**RDP (Remote Desktop)**
+- Built in, no extra program: the remote desktop runs right inside the tab
+- Based on [IronRDP](https://github.com/Devolutions/IronRDP) (Rust/WebAssembly) with TLS and network level authentication (NLA/CredSSP)
+- Resolution follows the tab (or fixed), shared clipboard, Ctrl+Alt+Del
+- The certificate is confirmed on first contact and verified afterwards (like SSH host keys)
 
 <p align="center">
-  <img src="docs/screenshots/dark.png" width="405" alt="Dunkelmodus">
-  <img src="docs/screenshots/sudo.png" width="405" alt="Dateibrowser im sudo-Modus">
+  <img src="docs/screenshots/dark.png" width="405" alt="Dark mode with the command palette">
+  <img src="docs/screenshots/sudo.png" width="405" alt="File browser in sudo mode">
 </p>
 
 ## Installation
 
-Fertige Builds gibt es bei jedem Release (Tag `v*`) auf Forgejo – oder selbst bauen (siehe unten).
+Ready-made builds are attached to every release – or build it yourself (see below).
 
-| System | Datei | Hinweis |
+| System | File | Note |
 |---|---|---|
 | Linux | `linterm_<version>_amd64.deb` | `sudo apt install ./linterm_<version>_amd64.deb` |
-| Linux | `LinTerm-<version>-linux-x86_64.AppImage` | ausführbar machen und starten |
-| Windows | `LinTerm-<version>-windows-x64-setup.exe` / `…-windows-x64.zip` | nicht signiert → SmartScreen: „Weitere Informationen“ → „Trotzdem ausführen“ |
-| macOS | `LinTerm-<version>-mac-arm64.zip` (Apple Silicon) / `…-mac-x64.zip` (Intel) | nur ad-hoc signiert, nicht notarisiert → beim ersten Start Rechtsklick → „Öffnen“, oder `xattr -cr /Applications/LinTerm.app` |
+| Linux | `LinTerm-<version>-linux-x86_64.AppImage` | make it executable and run it |
+| Windows | `LinTerm-<version>-windows-x64-setup.exe` / `…-windows-x64.zip` | not signed yet → SmartScreen: “More info” → “Run anyway” |
+| macOS | `LinTerm-<version>-mac-arm64.zip` (Apple Silicon) / `…-mac-x64.zip` (Intel) | not notarized yet → on first launch right click → “Open”, or `xattr -cr /Applications/LinTerm.app` |
 
-Für lokale Terminals, SSH, SFTP und RDP ist kein weiteres Programm nötig.
+No other program is needed for local terminals, SSH, SFTP and RDP.
 
-## Entwicklung
+## Development
 
-Voraussetzungen: Node.js ≥ 22, für das native Modul `node-pty` außerdem `python3`, `make` und `g++`.
+Requirements: Node.js ≥ 22; for the native module `node-pty` also `python3`, `make` and `g++`.
 
 ```bash
-npm install          # baut native Module passend zu Electron
-npm run dev          # App mit Hot Reload starten
-npm run check        # Typprüfung, Linter, Unit- und Integrationstests
-npm run test:e2e     # End-to-End-Tests der echten App (Playwright, unsichtbar)
-npm run dist:linux   # .deb und .AppImage bauen
-npm run dist:win     # Windows: Installer (braucht Wine) und ZIP
-npm run dist:mac     # macOS: ZIP für Intel und Apple Silicon
-npm run dist:all     # alles
-npm run logo         # Icons aus build/logo.svg neu erzeugen
+npm install          # builds native modules for Electron
+npm run dev          # start the app with hot reload
+npm run check        # type check, linter, unit and integration tests
+npm run test:e2e     # end-to-end tests of the real app (Playwright, headless)
+npm run dist:linux   # build .deb and .AppImage
+npm run dist:win     # Windows: installer (needs Wine) and ZIP
+npm run dist:mac     # macOS: ZIP for Intel and Apple Silicon
+npm run dist:all     # everything
+npm run logo         # regenerate icons from build/logo.svg
 ```
 
-**Bauen für andere Systeme unter Linux:** Für den Windows-Installer und das Programm-Icon wird [Wine](https://www.winehq.org/) benötigt (ohne Wine entsteht nur das ZIP). macOS-Apps werden mit [rcodesign](https://github.com/indygreg/apple-platform-rs) ad-hoc signiert, wenn es installiert ist (`cargo install apple-codesign`) – ohne Signatur starten sie auf Apple Silicon nicht. Die Forgejo-CI (`.forgejo/workflows/ci.yml`) bringt beides mit und baut alle drei Systeme bei Tags `v*` oder auf Knopfdruck.
+**Cross-building on Linux:** the Windows installer and the program icon need [Wine](https://www.winehq.org/) (without Wine you only get the ZIP). macOS apps are ad-hoc signed with [rcodesign](https://github.com/indygreg/apple-platform-rs) if it is installed (`cargo install apple-codesign`) – unsigned apps do not start on Apple Silicon. The CI builds all three systems.
 
-Die End-to-End-Tests laufen ohne sichtbares Fenster (`--ozone-platform=headless`). Mit `LINTERM_E2E_VISIBLE=1` sind die Fenster sichtbar; mit `LINTERM_E2E_EXE=release/linux-unpacked/linterm` wird das fertig gepackte Programm getestet.
+The end-to-end tests run without a visible window (`--ozone-platform=headless`) and always in English. `LINTERM_E2E_VISIBLE=1` shows the windows; `LINTERM_E2E_EXE=release/linux-unpacked/linterm` tests the packaged app.
 
-Für die Tests bringt das Projekt einen eigenen kleinen SSH-Server mit (`tests/support/testServer.ts`, inkl. SFTP und sudo-Nachbildung) – ein echter SSH-Server ist nicht nötig. Für RDP gibt es einen nachgebildeten Server (`tests/support/fakeRdp.ts`), der X.224 und TLS beherrscht und prüft, dass IronRDP mit der Anmeldung beginnt.
+The project ships its own small SSH server for the tests (`tests/support/testServer.ts`, with SFTP, sudo emulation and real command execution) – no real SSH server needed. For RDP there is an emulated server (`tests/support/fakeRdp.ts`) that speaks X.224 and TLS and checks that IronRDP starts the login.
 
-### Aktionen: Ablauf
+### Translations
 
-Alles läuft über die schon bestehende SSH-Verbindung (`src/main/actions/`, `src/shared/actions.ts`):
+Texts are written in English in the code: `t('Connect')`, with placeholders `t('Connecting to {target} …', { target })`. The German translation lives in [`src/shared/locales/de.ts`](src/shared/locales/de.ts). A unit test fails if a text has no translation, if a translation is no longer used or if placeholders do not match.
 
-1. `mktemp -d` legt einen nur für den Benutzer lesbaren Arbeitsordner an.
-2. Skript, Dateien und Parameterwerte gehen jeweils über die Standardeingabe eines eigenen exec-Kanals (`cat > …`) hinüber; die Größe wird mit `wc -c` geprüft.
-3. Ein kleiner Starter läuft in einem Terminal (PTY), bei Bedarf über `sudo`. Er liest die Variablen und startet das Skript mit dem Interpreter aus der Shebang-Zeile (funktioniert auch bei `noexec`-`/tmp`). Danach löscht er den Ordner, auch bei Abbruch.
+### How actions work
 
-Benutzerinhalte stehen nie in einer Befehlszeile. Die Befehle selbst enthalten weder `'`, `\` noch Zeilenumbrüche, deshalb verstehen sh, bash, zsh, fish und tcsh als Login-Shell sie gleich. Die sudo-Abfrage erkennt LinTerm an einer zufälligen Markierung im Datenstrom; das Passwort geht nur in das Terminal, nie in eine Befehlszeile oder Datei.
+Everything runs over the existing SSH connection (`src/main/actions/`, `src/shared/actions.ts`):
 
-### RDP-Aufbau
+1. `mktemp -d` creates a working folder that only the user can read.
+2. Script, files and parameter values each travel over the standard input of their own exec channel (`cat > …`); the size is checked with `wc -c`.
+3. A small launcher runs in a terminal (PTY), with `sudo` if requested. It reads the variables and starts the script with the interpreter from its shebang line (this works even with a `noexec` `/tmp`). Afterwards it deletes the folder, also when aborted.
 
-IronRDP läuft als WebAssembly in der Oberfläche und kann dort keine TCP-Verbindungen öffnen. Deshalb enthält der Hintergrundprozess einen kleinen Proxy für das Protokoll *RDCleanPath* (`src/main/rdp/`): Er lauscht nur auf `127.0.0.1`, akzeptiert nur einmalige Tickets für das freigegebene Ziel, reicht die X.224-Aushandlung durch, übernimmt den TLS-Handshake (inkl. Zertifikatsprüfung) und tunnelt danach die Daten.
+User content never appears on a command line. The commands themselves contain no `'`, `\` or line breaks, so sh, bash, zsh, fish and tcsh as login shell all read them the same way. LinTerm detects the sudo prompt by a random marker in the output; the password only goes into the terminal, never onto a command line or into a file.
 
-### Aufbau
+### How RDP works
+
+IronRDP runs as WebAssembly in the UI and cannot open TCP connections there. That is why the main process contains a small proxy for the *RDCleanPath* protocol (`src/main/rdp/`): it only listens on `127.0.0.1`, only accepts one-time tickets for the approved destination, passes the X.224 negotiation through, performs the TLS handshake (including certificate verification) and then tunnels the data.
+
+### Structure
 
 ```
 src/
-  main/        Hintergrundprozess: SSH (ssh2), SFTP, sudo, RDP-Proxy, lokale Shells (node-pty), Speicher
-  preload/     schmale, typisierte Brücke zur Oberfläche (contextIsolation, sandbox)
-  renderer/    Oberfläche: React, Tailwind, Radix UI, xterm.js, IronRDP
-  shared/      gemeinsame Typen, Schemas (zod), reine Logik (Baum, Layout, Auslastung)
+  main/        main process: SSH (ssh2), SFTP, sudo, actions, RDP proxy, local shells (node-pty), storage
+  preload/     narrow, typed bridge to the UI (contextIsolation, sandbox)
+  renderer/    UI: React, Tailwind, Radix UI, xterm.js, IronRDP
+  shared/      shared types, schemas (zod), pure logic (tree, layout, load, actions), translations
 tests/
-  unit/        Vitest: Logik und Integration gegen den Test-SSH-Server
-  e2e/         Playwright: die echte Electron-App
+  unit/        Vitest: logic and integration against the test SSH server
+  e2e/         Playwright: the real Electron app
 ```
 
-### Sicherheit
+### Security
 
-- Die Oberfläche hat keinen Node-Zugriff (`contextIsolation`, `sandbox`); jede IPC-Nachricht wird mit zod geprüft.
-- Gespeicherte Passwörter verlassen nie den Hintergrundprozess.
-- sudo-Passwörter gehen nur über die Standardeingabe an `sudo -S` – nie in die Befehlszeile.
-- Ausnahme RDP: Die Anmeldung (NLA/CredSSP) führt IronRDP in der Oberfläche aus, daher wird das RDP-Passwort für den Verbindungsaufbau dorthin übergeben (nicht gespeichert).
-- Ohne Schlüsselbund werden keine Passwörter gespeichert.
+- The UI has no Node access (`contextIsolation`, `sandbox`); every IPC message is validated with zod.
+- Saved passwords never leave the main process.
+- sudo passwords only go to `sudo` via standard input or the terminal – never onto a command line.
+- Exception RDP: IronRDP performs the login (NLA/CredSSP) in the UI, so the RDP password is passed there for the connection (not stored).
+- Without a keyring no passwords are saved.
 
-Daten liegen unter `~/.config/LinTerm/` (Sessions, Aktionen, Einstellungen, bekannte Hosts, verschlüsselte Geheimnisse); Speichern erfolgt atomar mit Backup.
+Data lives in `~/.config/LinTerm/` (sessions, actions, settings, known hosts, encrypted secrets); files are written atomically with a backup.
 
-## Lizenz
+## License
 
-[MIT](LICENSE)
+[MIT](LICENSE) © 2026 Devenlia

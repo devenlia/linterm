@@ -12,6 +12,7 @@ import {
   selectedProtocol,
   tpktLength
 } from './rdcleanpath'
+import { t } from '@shared/i18n'
 
 /**
  * Lokaler RDCleanPath-Proxy für IronRDP.
@@ -112,7 +113,7 @@ export class RdpProxy {
       try {
         decoded = decodeRequest(buf)
       } catch {
-        return fail(GENERAL_ERROR, 'Ungültige Anfrage an den RDP-Proxy.')
+        return fail(GENERAL_ERROR, t('Invalid request to the RDP proxy.'))
       }
       if (!decoded) return // noch nicht vollständig
       started = true
@@ -120,11 +121,11 @@ export class RdpProxy {
       const { pdu } = decoded
       const ticket = pdu.proxyAuth ? this.tickets.get(pdu.proxyAuth) : undefined
       if (pdu.proxyAuth) this.tickets.delete(pdu.proxyAuth) // nur einmal gültig
-      if (!ticket || ticket.expires < Date.now()) return fail(GENERAL_ERROR, 'RDP-Proxy: ungültiges Ticket.', { httpStatusCode: 401 })
+      if (!ticket || ticket.expires < Date.now()) return fail(GENERAL_ERROR, t('RDP proxy: invalid ticket.'), { httpStatusCode: 401 })
       if (pdu.version !== RDCLEANPATH_VERSION) return fail(GENERAL_ERROR, 'RDP-Proxy: falsche Protokollversion.', {}, ticket)
       const dest = pdu.destination ? parseDestination(pdu.destination) : null
       if (!dest || dest.host.toLowerCase() !== ticket.host.toLowerCase() || dest.port !== ticket.port) {
-        return fail(GENERAL_ERROR, 'RDP-Proxy: Ziel nicht freigegeben.', { httpStatusCode: 403 }, ticket)
+        return fail(GENERAL_ERROR, t('RDP proxy: destination not allowed.'), { httpStatusCode: 403 }, ticket)
       }
       if (!pdu.x224ConnectionPdu) return fail(GENERAL_ERROR, 'RDP-Proxy: Anfrage ohne X.224-Teil.', {}, ticket)
       void this.tunnel(ws, ticket, pdu.x224ConnectionPdu, pdu.preconnectionBlob, fail)
@@ -185,7 +186,7 @@ export class RdpProxy {
         return fail(NEGOTIATION_ERROR, negotiationMessage(sel.failure), {}, ticket)
       }
       if (sel.protocol === 0) {
-        return fail(NEGOTIATION_ERROR, 'Der Server bietet nur die veraltete RDP-Verschlüsselung ohne TLS an. Bitte TLS/NLA am Server aktivieren.', {}, ticket)
+        return fail(NEGOTIATION_ERROR, t('The server only offers the outdated RDP encryption without TLS. Please enable TLS/NLA on the server.'), {}, ticket)
       }
 
       // 3) TLS-Handshake (die eigentliche Prüfung erfolgt per Fingerprint, s. u.)
@@ -201,11 +202,11 @@ export class RdpProxy {
         t.once('error', reject)
       })
       const chain = certChain(secure)
-      if (chain.length === 0) return fail(GENERAL_ERROR, 'Der Server hat kein TLS-Zertifikat gesendet.', {}, ticket)
+      if (chain.length === 0) return fail(GENERAL_ERROR, t('The server did not send a TLS certificate.'), {}, ticket)
       const peer = secure.getPeerCertificate()
       const subject = typeof peer.subject?.CN === 'string' ? peer.subject.CN : ticket.host
       if (!(await ticket.verifyCertificate(certFingerprint(chain[0]!), subject))) {
-        return fail(GENERAL_ERROR, 'Zertifikat wurde nicht akzeptiert. Verbindung abgebrochen.', {}, ticket)
+        return fail(GENERAL_ERROR, t('Certificate was not accepted. Connection aborted.'), {}, ticket)
       }
       if (ended) return
 
@@ -243,7 +244,7 @@ export class RdpProxy {
 function readTpkt(sock: net.Socket): Promise<Buffer> {
   return new Promise((resolve, reject) => {
     let buf = Buffer.alloc(0)
-    const timer = setTimeout(() => done(new Error('Zeitüberschreitung bei der RDP-Aushandlung.')), CONNECT_TIMEOUT_MS)
+    const timer = setTimeout(() => done(new Error(t('Timed out during RDP negotiation.'))), CONNECT_TIMEOUT_MS)
     const onData = (d: Buffer): void => {
       buf = Buffer.concat([buf, d])
       try {
@@ -256,7 +257,7 @@ function readTpkt(sock: net.Socket): Promise<Buffer> {
         done(err as Error)
       }
     }
-    const onEnd = (): void => done(new Error('Der Server hat die Verbindung während der Aushandlung beendet.'))
+    const onEnd = (): void => done(new Error(t('The server closed the connection during negotiation.')))
     function done(err: Error | null, value?: Buffer): void {
       clearTimeout(timer)
       sock.off('data', onData)
@@ -303,16 +304,16 @@ function preconnectionPdu(blob: string): Buffer {
 function negotiationMessage(code: number): string {
   switch (code) {
     case 1:
-      return 'Der Server verlangt TLS, das nicht ausgehandelt werden konnte.'
+      return t('The server requires TLS, which could not be negotiated.')
     case 2:
     case 5:
-      return 'Der Server verlangt Netzwerkauthentifizierung (NLA/CredSSP), die nicht ausgehandelt werden konnte.'
+      return t('The server requires network level authentication (NLA/CredSSP), which could not be negotiated.')
     case 3:
-      return 'Der Server hat kein gültiges Zertifikat für TLS.'
+      return t('The server has no valid certificate for TLS.')
     case 4:
-      return 'Der Server unterstützt die angebotenen Sicherheitsprotokolle nicht.'
+      return t('The server does not support the offered security protocols.')
     default:
-      return `RDP-Aushandlung abgelehnt (Code ${code}).`
+      return t('RDP negotiation refused (code {code}).', { code })
   }
 }
 
@@ -321,16 +322,16 @@ function connectMessage(e: NodeJS.ErrnoException, host: string, port: number): s
   switch (e.code) {
     case 'ENOTFOUND':
     case 'EAI_AGAIN':
-      return `Host „${host}“ wurde nicht gefunden.`
+      return t('Host “{host}” was not found.', { host })
     case 'ECONNREFUSED':
-      return `Verbindung zu ${where} abgelehnt. Ist Remotedesktop aktiviert (Port ${port})?`
+      return t('Connection to {where} refused. Is Remote Desktop enabled (port {port})?', { where, port })
     case 'ETIMEDOUT':
-      return `Zeitüberschreitung beim Verbinden mit ${where}.`
+      return t('Timed out connecting to {where}.', { where })
     case 'EHOSTUNREACH':
     case 'ENETUNREACH':
-      return `${where} ist nicht erreichbar.`
+      return t('{where} is not reachable.', { where })
     case 'ECONNRESET':
-      return 'Der Server hat die Verbindung zurückgesetzt.'
+      return t('The connection was reset by the server.')
   }
   return e.message
 }

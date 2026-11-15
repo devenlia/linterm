@@ -10,6 +10,7 @@ import {
 } from 'react'
 import { restoreFocusAfterDialog } from '@/lib/focus'
 import { cn } from '@/lib/util'
+import { t } from '@shared/i18n'
 
 /* ------------------------------------------------------------------ */
 /* Buttons                                                             */
@@ -272,7 +273,7 @@ export function Modal({
             </div>
             {dismissable && (
               <Dialog.Close
-                aria-label="Schließen"
+                aria-label={t('Close')}
                 className="-mt-1 -mr-2 inline-flex h-7 w-7 items-center justify-center rounded-md text-fg-3 hover:bg-hover hover:text-fg"
               >
                 <X size={15} />

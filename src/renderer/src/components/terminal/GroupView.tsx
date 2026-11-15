@@ -10,6 +10,7 @@ import { connOfTerm, termTitle, useTabs, type DropSide, type Group } from '@/sto
 import { Kbd, menuContentClass, menuItemClass, StatusDot } from '../ui'
 import { RdpPane } from './RdpPane'
 import { TerminalPane } from './TerminalPane'
+import { t } from '@shared/i18n'
 
 /* ------------------------------------------------------------------ */
 /* Ziehen von Tabs (Zeiger-Ereignisse statt HTML5-DnD → auch Wayland)  */
@@ -257,7 +258,7 @@ function TabButton({
       <span className="min-w-0 flex-1 truncate">{title}</span>
       <button
         type="button"
-        aria-label="Tab schließen"
+        aria-label={t('Close tab')}
         data-testid={`tab-close-${index}`}
         onPointerDown={(e) => e.stopPropagation()}
         onClick={(e) => {
@@ -279,9 +280,9 @@ function TabButton({
 function TermIndicator({ termId, status, className }: { termId: string; status?: string; className?: string }) {
   const state = useTabs((s) => s.terms[termId]?.action?.state)
   if (!state) return <StatusDot status={status} className={className} />
-  if (state === 'ok') return <Check size={11} strokeWidth={3} className="shrink-0 text-success" data-testid="action-state-ok" aria-label="Erfolgreich" />
-  if (state === 'failed') return <X size={11} strokeWidth={3} className="shrink-0 text-danger" data-testid="action-state-failed" aria-label="Fehlgeschlagen" />
-  return <Loader2 size={11} className="shrink-0 animate-spin text-accent" data-testid="action-state-running" aria-label="Läuft" />
+  if (state === 'ok') return <Check size={11} strokeWidth={3} className="shrink-0 text-success" data-testid="action-state-ok" aria-label={t('Succeeded')} />
+  if (state === 'failed') return <X size={11} strokeWidth={3} className="shrink-0 text-danger" data-testid="action-state-failed" aria-label={t('Failed')} />
+  return <Loader2 size={11} className="shrink-0 animate-spin text-accent" data-testid="action-state-running" aria-label={t('Running')} />
 }
 
 /** „+“ am Ende der Leiste: neuer Tab in dieser Gruppe. */
@@ -295,8 +296,8 @@ function NewTabButton({ group }: { group: Group }) {
       <DropdownMenu.Trigger asChild>
         <button
           type="button"
-          aria-label="Neuer Tab"
-          title="Neuer Tab"
+          aria-label={t('New tab')}
+          title={t('New tab')}
           data-testid="new-tab"
           className="mx-1 flex h-5 w-5 shrink-0 items-center justify-center rounded text-fg-3 hover:bg-hover hover:text-fg data-[state=open]:bg-active"
         >
@@ -307,11 +308,11 @@ function NewTabButton({ group }: { group: Group }) {
         <DropdownMenu.Content align="end" sideOffset={4} className={menuContentClass}>
           {conn?.kind === 'ssh' && (
             <DropdownMenu.Item className={menuItemClass} onSelect={() => useTabs.getState().duplicate(group.active)} data-testid="new-tab-same">
-              <Copy size={14} /> {conn.label} (gleiche Verbindung)
+              <Copy size={14} /> {conn.label} ({t('same connection')})
             </DropdownMenu.Item>
           )}
           <DropdownMenu.Item className={menuItemClass} onSelect={() => useTabs.getState().openLocal(group.id)} data-testid="new-tab-local">
-            <SquareTerminal size={14} /> Lokales Terminal
+            <SquareTerminal size={14} /> {t('Local terminal')}
           </DropdownMenu.Item>
           <DropdownMenu.Item
             className={menuItemClass}
@@ -383,7 +384,7 @@ function TabMenu({ group, active, highlight }: { group: Group; active: boolean; 
               {i < 9 && <Kbd>{i + 1}</Kbd>}
               <button
                 type="button"
-                aria-label="Tab schließen"
+                aria-label={t('Close tab')}
                 className="ml-1 flex h-5 w-5 items-center justify-center rounded opacity-60 hover:bg-black/15 hover:opacity-100"
                 // Das Menü wählt Einträge schon beim Loslassen aus und schließt sich –
                 // daher hier beim Loslassen reagieren und das Ereignis vom Eintrag fernhalten.

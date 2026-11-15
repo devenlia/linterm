@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { t } from './i18n'
 
 /**
  * Aktionen: Skripte (plus mitgeschickte Dateien) per Knopfdruck auf einem Host ausführen.
@@ -57,22 +58,22 @@ export function baseName(path: string): string {
 
 /** Prüft eine Aktion; liefert die erste Fehlermeldung oder null. */
 export function validateAction(a: Pick<ActionDef, 'name' | 'script' | 'files' | 'params'>): string | null {
-  if (!a.name.trim()) return 'Bitte einen Namen eingeben.'
-  if (!a.script.trim()) return 'Das Skript ist leer.'
+  if (!a.name.trim()) return t('Please enter a name.')
+  if (!a.script.trim()) return t('The script is empty.')
   const names = new Set<string>()
   for (const f of a.files) {
     const n = baseName(f)
     if (!REMOTE_NAME.test(n)) {
-      return `Dateiname „${n || f}“ nicht möglich – erlaubt sind Buchstaben, Ziffern, Punkt, Minus, Plus und Unterstrich (nicht am Anfang).`
+      return t('File name “{name}” is not possible – allowed are letters, digits, dot, minus, plus and underscore (not at the start).', { name: n || f })
     }
-    if (names.has(n)) return `Zwei Dateien heißen „${n}“.`
+    if (names.has(n)) return t('Two files are named “{name}”.', { name: n })
     names.add(n)
   }
   const params = new Set<string>()
   for (const p of a.params) {
-    if (!PARAM_NAME.test(p.name)) return `Parametername „${p.name}“ ungültig – nur Buchstaben, Ziffern und _ (nicht am Anfang eine Ziffer).`
-    if (p.name.startsWith('LINTERM_')) return `„${p.name}“: Namen mit LINTERM_ sind reserviert.`
-    if (params.has(p.name)) return `Parameter „${p.name}“ ist doppelt.`
+    if (!PARAM_NAME.test(p.name)) return t('Parameter name “{name}” is invalid – only letters, digits and _ (no digit at the start).', { name: p.name })
+    if (p.name.startsWith('LINTERM_')) return t('“{name}”: names starting with LINTERM_ are reserved.', { name: p.name })
+    if (params.has(p.name)) return t('Parameter “{name}” is defined twice.', { name: p.name })
     params.add(p.name)
   }
   return null
@@ -95,7 +96,7 @@ export function interpreterOf(script: string): string[] {
 export function envFile(vars: Record<string, string>): string {
   const lines = ['# Von LinTerm erzeugt']
   for (const [k, v] of Object.entries(vars)) {
-    if (!PARAM_NAME.test(k)) throw new Error(`Ungültiger Variablenname: ${k}`)
+    if (!PARAM_NAME.test(k)) throw new Error(`Invalid variable name: ${k}`)
     lines.push(`${k}=${posixQuote(v)}`, `export ${k}`)
   }
   return lines.join('\n') + '\n'
@@ -132,7 +133,7 @@ export function launcherScript(interpreter: string[], startedMarker: string): st
 
 /** Befehlszeile prüfen: keine Zeichen, die eine Login-Shell anders verstehen könnte. */
 export function assertPortableCommand(inner: string): string {
-  if (/['\\\n\r]/.test(inner)) throw new Error('interner Fehler: Befehl enthält unzulässige Zeichen')
+  if (/['\\\n\r]/.test(inner)) throw new Error('internal error: command contains forbidden characters')
   return `sh -c '${inner}'`
 }
 
@@ -146,16 +147,16 @@ export const WORKDIR_PATTERN = /^\/[A-Za-z0-9._/-]+\/linterm-action\.[A-Za-z0-9]
 
 /** Eine Datei über die Standardeingabe schreiben; Ausgabe: geschriebene Bytes. */
 export function uploadCommand(dir: string, name: string): string {
-  if (!WORKDIR_PATTERN.test(dir)) throw new Error('Ungültiger Arbeitsordner')
+  if (!WORKDIR_PATTERN.test(dir)) throw new Error('Invalid working folder')
   if (!REMOTE_NAME.test(name) && name !== LAUNCH_FILE && name !== ENV_FILE && name !== SCRIPT_FILE) {
-    throw new Error(`Ungültiger Dateiname: ${name}`)
+    throw new Error(`Invalid file name: ${name}`)
   }
   return assertPortableCommand(`cat > "${dir}/${name}" && wc -c < "${dir}/${name}"`)
 }
 
 /** Arbeitsordner wieder entfernen (wenn die Übertragung scheitert). */
 export function cleanupCommand(dir: string): string {
-  if (!WORKDIR_PATTERN.test(dir)) throw new Error('Ungültiger Arbeitsordner')
+  if (!WORKDIR_PATTERN.test(dir)) throw new Error('Invalid working folder')
   return assertPortableCommand(`rm -rf "${dir}"`)
 }
 
@@ -165,8 +166,8 @@ export function cleanupCommand(dir: string): string {
  * Der äußere Teil räumt den Ordner auf, falls der Starter gar nicht erst läuft (z. B. sudo abgelehnt).
  */
 export function runCommand(dir: string, sudoPrompt: string | null): string {
-  if (!WORKDIR_PATTERN.test(dir)) throw new Error('Ungültiger Arbeitsordner')
-  if (sudoPrompt !== null && !/^[A-Za-z0-9:[\]_-]+$/.test(sudoPrompt)) throw new Error('Ungültige Markierung')
+  if (!WORKDIR_PATTERN.test(dir)) throw new Error('Invalid working folder')
+  if (sudoPrompt !== null && !/^[A-Za-z0-9:[\]_-]+$/.test(sudoPrompt)) throw new Error('Invalid marker')
   const launch = `sh "${dir}/${LAUNCH_FILE}"`
   const cleanup = `trap "rm -rf ${dir}" EXIT; trap "exit 129" HUP; trap "exit 130" INT; trap "exit 143" TERM`
   const body =
@@ -249,16 +250,16 @@ export class MarkerFilter {
 export function saltMinionTemplate(id: string): ActionDef {
   return {
     id,
-    name: 'Salt-Minion installieren',
-    description: 'Installiert den Salt-Minion mit dem offiziellen Bootstrap-Skript und trägt den Master ein.',
+    name: t('Install Salt minion'),
+    description: t('Installs the Salt minion with the official bootstrap script and sets the master.'),
     script: [
       '#!/bin/sh',
-      '# Salt-Minion mit dem offiziellen Bootstrap-Skript installieren.',
-      '# bootstrap-salt.sh einmal herunterladen (https://github.com/saltstack/salt-bootstrap/releases)',
-      '# und unten unter „Dateien“ hinzufügen – der Host muss den Master dafür nicht erreichen.',
+      '# ' + t('Install the Salt minion with the official bootstrap script.'),
+      '# ' + t('Download bootstrap-salt.sh once (https://github.com/saltstack/salt-bootstrap/releases)'),
+      '# ' + t('and add it below under “Files” – the host does not need to reach the master for this.'),
       'set -e',
       'if [ ! -f ./bootstrap-salt.sh ]; then',
-      '  echo "bootstrap-salt.sh fehlt – bitte in der Aktion unter „Dateien“ hinzufügen." >&2',
+      `  echo "${t('bootstrap-salt.sh is missing – please add it to the action under “Files”.')}" >&2`,
       '  exit 1',
       'fi',
       'set -- -A "$SALT_MASTER"',
@@ -268,8 +269,8 @@ export function saltMinionTemplate(id: string): ActionDef {
     ].join('\n'),
     files: [],
     params: [
-      { name: 'SALT_MASTER', label: 'Salt-Master (Adresse)', default: 'salt' },
-      { name: 'MINION_ID', label: 'Minion-ID (leer = Hostname)', default: '' }
+      { name: 'SALT_MASTER', label: t('Salt master (address)'), default: 'salt' },
+      { name: 'MINION_ID', label: t('Minion ID (empty = hostname)'), default: '' }
     ],
     sudo: true
   }
@@ -278,9 +279,9 @@ export function saltMinionTemplate(id: string): ActionDef {
 export function emptyAction(id: string): ActionDef {
   return {
     id,
-    name: 'Neue Aktion',
+    name: t('New action'),
     description: '',
-    script: '#!/bin/sh\nset -e\necho "Hallo von $(hostname)"\n',
+    script: `#!/bin/sh\nset -e\necho "${t('Hello from')} $(hostname)"\n`,
     files: [],
     params: [],
     sudo: false

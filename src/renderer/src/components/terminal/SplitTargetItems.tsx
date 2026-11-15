@@ -6,6 +6,7 @@ import { shortcutLabel } from '@/lib/util'
 import { useDialogs } from '@/stores/dialogs'
 import type { SplitTarget } from '@/stores/tabs'
 import { Kbd, menuItemClass } from '../ui'
+import { t } from '@shared/i18n'
 
 /** Einträge „Gleiche Verbindung / Lokales Terminal / Andere Session …“ für Dropdown- und Kontextmenüs. */
 export function SplitTargetItems({
@@ -20,13 +21,13 @@ export function SplitTargetItems({
   return (
     <>
       <Item className={menuItemClass} onSelect={() => split({ type: 'same' })} data-testid="split-same">
-        <Link2 size={14} /> Gleiche Verbindung <Kbd>{shortcutLabel(direction === 'horizontal' ? 'D' : 'E')}</Kbd>
+        <Link2 size={14} /> {t('Same connection')} <Kbd>{shortcutLabel(direction === 'horizontal' ? 'D' : 'E')}</Kbd>
       </Item>
       <Item className={menuItemClass} onSelect={() => split({ type: 'local' })} data-testid="split-local">
-        <SquareTerminal size={14} /> Lokales Terminal
+        <SquareTerminal size={14} /> {t('Local terminal')}
       </Item>
       <Item className={menuItemClass} onSelect={() => useDialogs.getState().setPaletteOpen(true, direction)} data-testid="split-session">
-        <Server size={14} /> Andere Session …
+        <Server size={14} /> {t('Other session …')}
       </Item>
     </>
   )

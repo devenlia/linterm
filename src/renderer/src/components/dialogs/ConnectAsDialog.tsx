@@ -7,6 +7,7 @@ import { getSession } from '@/stores/sessions'
 import { useSettings } from '@/stores/settings'
 import { useTabs } from '@/stores/tabs'
 import { Button, Field, Input, Modal, Segmented } from '../ui'
+import { t } from '@shared/i18n'
 
 /** Einmalig mit anderem Benutzer / anderer Anmeldung verbinden – die Session bleibt unverändert. */
 export function ConnectAsDialog() {
@@ -29,8 +30,8 @@ function ConnectAsForm({ sessionId }: { sessionId: string }) {
     return null
   }
 
-  const userError = !username.trim() ? 'Bitte einen Benutzernamen angeben.' : null
-  const keyError = auth === 'key' && !keyPath.trim() ? 'Bitte eine Schlüsseldatei wählen.' : null
+  const userError = !username.trim() ? t('Please enter a username.') : null
+  const keyError = auth === 'key' && !keyPath.trim() ? t('Please choose a key file.') : null
 
   const connect = (): void => {
     setTouched(true)
@@ -47,15 +48,15 @@ function ConnectAsForm({ sessionId }: { sessionId: string }) {
       onClose={close}
       width={460}
       icon={<UserRoundCog size={26} className="text-accent" />}
-      title={`Verbinden als … – ${session.name}`}
-      description="Einmalig mit anderem Benutzer oder anderer Anmeldung verbinden. Die Session bleibt unverändert, Passwörter werden dabei nicht gespeichert."
+      title={t('Connect as … – {name}', { name: session.name })}
+      description={t('Connect once with a different user or login. The session stays unchanged and passwords are not saved.')}
       footer={
         <>
           <Button variant="ghost" onClick={close}>
-            Abbrechen
+            {t('Cancel')}
           </Button>
           <Button variant="primary" onClick={connect} data-testid="connect-as-submit">
-            Verbinden
+            {t('Connect')}
           </Button>
         </>
       }
@@ -67,22 +68,22 @@ function ConnectAsForm({ sessionId }: { sessionId: string }) {
           connect()
         }}
       >
-        <Field label="Benutzername" error={touched ? userError : null}>
-          <Input autoFocus value={username} placeholder="z. B. root" invalid={touched && !!userError} onChange={(e) => setUsername(e.target.value)} data-testid="connect-as-user" />
+        <Field label={t('Username')} error={touched ? userError : null}>
+          <Input autoFocus value={username} placeholder={t('e.g. root')} invalid={touched && !!userError} onChange={(e) => setUsername(e.target.value)} data-testid="connect-as-user" />
         </Field>
-        <Field label="Anmeldung" group>
+        <Field label={t('Login')} group>
           <Segmented<AuthMethod>
             value={auth}
             onChange={setAuth}
             options={[
-              { value: 'password', label: 'Passwort' },
-              { value: 'key', label: 'SSH-Schlüssel' },
-              { value: 'agent', label: 'SSH-Agent' }
+              { value: 'password', label: t('Password') },
+              { value: 'key', label: t('SSH key') },
+              { value: 'agent', label: t('SSH agent') }
             ]}
           />
         </Field>
         {auth === 'key' && (
-          <Field label="Private Schlüsseldatei" error={touched ? keyError : null}>
+          <Field label={t('Private key file')} error={touched ? keyError : null}>
             <div className="flex gap-2">
               <Input value={keyPath} placeholder="~/.ssh/id_ed25519" invalid={touched && !!keyError} onChange={(e) => setKeyPath(e.target.value)} />
               <Button
@@ -91,7 +92,7 @@ function ConnectAsForm({ sessionId }: { sessionId: string }) {
                   if (p) setKeyPath(p)
                 }}
               >
-                <KeyRound size={13} /> Auswählen …
+                <KeyRound size={13} /> {t('Choose …')}
               </Button>
             </div>
           </Field>

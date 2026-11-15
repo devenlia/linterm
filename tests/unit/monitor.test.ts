@@ -47,9 +47,9 @@ describe('Server-Auslastung', () => {
   })
 
   it('formatiert die Laufzeit', () => {
-    expect(formatUptime(93784)).toBe('1 T 2 Std')
-    expect(formatUptime(3700)).toBe('1 Std 1 Min')
-    expect(formatUptime(120)).toBe('2 Min')
+    expect(formatUptime(93784)).toBe('1 d 2 h')
+    expect(formatUptime(3700)).toBe('1 h 1 min')
+    expect(formatUptime(120)).toBe('2 min')
   })
 
   it('rundet den Netzwerk-Durchsatz', () => {
@@ -57,10 +57,23 @@ describe('Server-Auslastung', () => {
     expect(formatRate(300)).toBe('0 KB/s')
     expect(formatRate(236606)).toBe('231 KB/s')
     expect(formatRate(999 * 1024)).toBe('999 KB/s')
-    expect(formatRate(1.234 * 1024 * 1024)).toBe('1,2 MB/s')
+    expect(formatRate(1.234 * 1024 * 1024)).toBe('1.2 MB/s')
     expect(formatRate(56.7 * 1024 * 1024)).toBe('57 MB/s')
-    expect(formatRate(1.5 * 1024 * 1024 * 1024)).toBe('1,5 GB/s')
-    expect(formatRate(999.7 * 1024)).toBe('1,0 MB/s')
+    expect(formatRate(1.5 * 1024 * 1024 * 1024)).toBe('1.5 GB/s')
+    expect(formatRate(999.7 * 1024)).toBe('1.0 MB/s')
     expect(formatRate(9.97 * 1024 * 1024)).toBe('10 MB/s')
+  })
+})
+
+describe('Server load in German', () => {
+  it('formats uptime and rates with the German locale', async () => {
+    const { setLocale } = await import('@shared/i18n')
+    setLocale('de')
+    try {
+      expect(formatUptime(93784)).toBe('1 T 2 Std')
+      expect(formatRate(1.234 * 1024 * 1024)).toBe('1,2 MB/s')
+    } finally {
+      setLocale('en')
+    }
   })
 })

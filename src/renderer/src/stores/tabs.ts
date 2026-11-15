@@ -21,6 +21,7 @@ import { getAction, whenActionsSaved } from './actions'
 import { anyModalOpen, confirmDialog, useDialogs } from './dialogs'
 import { getSession, whenSaved } from './sessions'
 import { flushSettings, userAtHost, useSettings } from './settings'
+import { t, tk } from '@shared/i18n'
 
 /**
  * Arbeitsbereich wie in VS Code:
@@ -164,9 +165,9 @@ export const useTabs = create<TabsState>((set, get) => ({
     if (confirmCloseConnected && isLive(termId)) {
       const running = !!get().terms[termId]?.action
       const ok = await confirmDialog({
-        title: `„${termTitle(termId)}“ schließen?`,
-        message: running ? 'Die Aktion läuft noch und wird abgebrochen.' : 'Die Shell wird beendet. Laufende Programme werden beendet.',
-        confirmLabel: 'Schließen',
+        title: t('Close “{name}”?', { name: termTitle(termId) }),
+        message: running ? t('The action is still running and will be aborted.') : t('The shell will be ended. Running programs will be terminated.'),
+        confirmLabel: t('Close'),
         danger: true
       })
       if (!ok) return
@@ -209,7 +210,7 @@ export const useTabs = create<TabsState>((set, get) => ({
     if (!from || !target) return
     if (from.id === groupId) {
       // Umsortieren: `index` bezieht sich auf die Liste VOR dem Entfernen
-      const tabs = from.tabs.filter((t) => t !== termId)
+      const tabs = from.tabs.filter((tid) => tid !== termId)
       const oldIndex = from.tabs.indexOf(termId)
       let i = index ?? from.tabs.length
       if (oldIndex < i) i--
@@ -350,8 +351,8 @@ export function groupOf(termId: string, groups = useTabs.getState().groups): Gro
 
 export function connOfTerm(termId: string | undefined, s = useTabs.getState()): Conn | undefined {
   if (!termId) return undefined
-  const t = s.terms[termId]
-  return t ? s.conns[t.connId] : undefined
+  const tid = s.terms[termId]
+  return tid ? s.conns[tid.connId] : undefined
 }
 
 /** Verbindung des aktiven Terminals. */
@@ -376,8 +377,8 @@ function nextSeq(connId: string): number {
   const label = s.conns[connId]?.label
   const used = new Set(
     Object.values(s.terms)
-      .filter((t) => s.conns[t.connId]?.label === label)
-      .map((t) => t.seq)
+      .filter((tid) => s.conns[tid.connId]?.label === label)
+      .map((tid) => tid.seq)
   )
   let n = 1
   while (used.has(n)) n++
@@ -402,7 +403,7 @@ function newSshConn(sessionId: string, override?: ConnectOverride): Conn | undef
     kind: session.config.protocol === 'rdp' ? 'rdp' : 'ssh',
     sessionId,
     override,
-    label: override?.username ? `${session.name} (als ${override.username})` : session.name,
+    label: override?.username ? t('{name} (as {user})', { name: session.name, user: override.username }) : session.name,
     color: session.config.color,
     status: 'idle',
     sftpPath: null
@@ -410,7 +411,7 @@ function newSshConn(sessionId: string, override?: ConnectOverride): Conn | undef
 }
 
 function newLocalConn(): Conn {
-  return { id: newId(), kind: 'local', sessionId: '', label: 'Lokal', color: 'none', status: 'ready', sftpPath: null }
+  return { id: newId(), kind: 'local', sessionId: '', label: t('Local'), color: 'none', status: 'ready', sftpPath: null }
 }
 
 /** Neues Terminal in eine (bestehende oder neue) Gruppe legen. */
@@ -460,7 +461,7 @@ function detachTerm(termId: string): void {
   const s = useTabs.getState()
   const group = groupOf(termId, s.groups)
   if (!group) return
-  const tabs = group.tabs.filter((t) => t !== termId)
+  const tabs = group.tabs.filter((tid) => tid !== termId)
   const groups = { ...s.groups }
   let layout = s.layout
   let activeGroupId = s.activeGroupId
@@ -489,7 +490,7 @@ function removeTerm(termId: string): void {
   rdpDispose(termId)
   if (useDialogs.getState().searchPaneId === termId) useDialogs.getState().setSearchPane(null)
   // Verbindung trennen, wenn kein Terminal sie mehr nutzt
-  if (!Object.values(terms).some((t) => t.connId === term.connId)) dropConn(term.connId)
+  if (!Object.values(terms).some((tid) => tid.connId === term.connId)) dropConn(term.connId)
   const next = activeTermId()
   if (next) focusSoon(next)
 }
@@ -503,8 +504,8 @@ function patchConn(connId: string, patch: Partial<Conn>): void {
 
 function patchAction(termId: string, patch: Partial<TermAction>): void {
   useTabs.setState((s) => {
-    const t = s.terms[termId]
-    return t?.action ? { terms: { ...s.terms, [termId]: { ...t, action: { ...t.action, ...patch } } } } : s
+    const tid = s.terms[termId]
+    return tid?.action ? { terms: { ...s.terms, [termId]: { ...tid, action: { ...tid.action, ...patch } } } } : s
   })
 }
 
@@ -528,7 +529,7 @@ function termsOfConn(connId: string): string[] {
 /** Neues Terminal auf einer bestehenden SSH-Verbindung starten. */
 function startTermOnConn(conn: Conn, termId: string): void {
   if (conn.status === 'ready') void openShellFor(conn.id, termId, false)
-  else if (conn.status === 'closed' || conn.status === 'error') markDead(termId, 'Nicht verbunden.', 'Enter: verbinden · Esc: Tab schließen')
+  else if (conn.status === 'closed' || conn.status === 'error') markDead(termId, t('Not connected.'), t('Enter: connect · Esc: close tab'))
   // 'connecting': connectConn öffnet die Shell, sobald die Verbindung steht
 }
 
@@ -567,13 +568,13 @@ async function connectConn(connId: string): Promise<void> {
   const conn = useTabs.getState().conns[connId]
   if (!conn) return
   if (conn.kind === 'local') {
-    for (const t of termsOfConn(connId)) if (getEntry(t)?.state !== 'live') void openShellFor(connId, t, false)
+    for (const tid of termsOfConn(connId)) if (getEntry(tid)?.state !== 'live') void openShellFor(connId, tid, false)
     return
   }
   const session = getSession(conn.sessionId)
   if (!session) {
-    for (const t of termsOfConn(connId)) markDead(t, 'Diese Session wurde gelöscht.', 'Esc: Tab schließen')
-    patchConn(connId, { status: 'error', message: 'Session gelöscht' })
+    for (const tid of termsOfConn(connId)) markDead(tid, t('This session was deleted.'), t('Esc: close tab'))
+    patchConn(connId, { status: 'error', message: t('Session deleted') })
     return
   }
   if (conn.kind === 'rdp') return connectRdp(conn)
@@ -581,9 +582,9 @@ async function connectConn(connId: string): Promise<void> {
   try {
     const { host, port, username } = session.config
     const target = `${userAtHost(conn.override?.username ?? username, host)}${port !== 22 ? ':' + port : ''}`
-    for (const t of termsOfConn(connId)) {
-      setPaneState(t, 'idle')
-      writeStatus(t, 'info', `Verbinde mit ${target} …`)
+    for (const tid of termsOfConn(connId)) {
+      setPaneState(tid, 'idle')
+      writeStatus(tid, 'info', t('Connecting to {target} …', { target }))
     }
     patchConn(connId, { status: 'connecting', message: undefined })
     // Der Main-Prozess liest Session und Einstellungen aus seinem gespeicherten Stand → erst Speichern abwarten.
@@ -593,16 +594,16 @@ async function connectConn(connId: string): Promise<void> {
     if (!useTabs.getState().conns[connId]) return
     if (!result.ok) {
       patchConn(connId, { status: 'error', message: result.error })
-      for (const t of termsOfConn(connId)) {
-        if (useTabs.getState().terms[t]?.action) patchAction(t, { state: 'failed' })
-        markDead(t, result.error, result.error === 'Abgebrochen' ? 'Enter: verbinden · Esc: Tab schließen' : 'Enter: neuer Versuch · Esc: Tab schließen')
+      for (const tid of termsOfConn(connId)) {
+        if (useTabs.getState().terms[tid]?.action) patchAction(tid, { state: 'failed' })
+        markDead(tid, result.error, result.error === t('Cancelled') ? t('Enter: connect · Esc: close tab') : t('Enter: try again · Esc: close tab'))
       }
       return
     }
     patchConn(connId, { status: 'ready' })
     let first = true
-    for (const t of termsOfConn(connId)) {
-      await openShellFor(connId, t, first)
+    for (const tid of termsOfConn(connId)) {
+      await openShellFor(connId, tid, first)
       first = false
     }
   } finally {
@@ -656,10 +657,10 @@ async function openShellFor(connId: string, termId: string, runStartup: boolean)
   if (r.ok) {
     setPaneState(termId, 'live')
     if (activeTermId() === termId && !anyModalOpen()) focusSoon(termId)
-  } else markDead(termId, r.error, 'Enter: neuer Versuch · Esc: Tab schließen')
+  } else markDead(termId, r.error, t('Enter: try again · Esc: close tab'))
 }
 
-const ACTION_HINT = 'Enter: erneut ausführen · Esc: Tab schließen'
+const actionHint = (): string => t('Enter: run again · Esc: close tab')
 
 /** Aktion im Tab starten (Verbindung steht bereits). */
 async function startAction(connId: string, termId: string): Promise<void> {
@@ -668,13 +669,13 @@ async function startAction(connId: string, termId: string): Promise<void> {
   if (!entry || !action) return
   if (!getAction(action.actionId)) {
     patchAction(termId, { state: 'failed' })
-    markDead(termId, `Die Aktion „${action.name}“ existiert nicht mehr.`, 'Esc: Tab schließen')
+    markDead(termId, t('The action “{name}” no longer exists.', { name: action.name }), t('Esc: close tab'))
     return
   }
   patchAction(termId, { state: 'running' })
   setPaneState(termId, 'idle')
-  writeStatus(termId, 'info', `Führe „${action.name}“ aus …`)
-  writeStep(termId, 'Übertrage Skript und Dateien über die SSH-Verbindung')
+  writeStatus(termId, 'info', t('Running “{name}” …', { name: action.name }))
+  writeStep(termId, t('Transferring script and files over the SSH connection'))
   await whenActionsSaved()
   const r = await api.actions.run(connId, termId, action.actionId, action.params, entry.term.cols, entry.term.rows)
   if (!getEntry(termId)) {
@@ -686,7 +687,7 @@ async function startAction(connId: string, termId: string): Promise<void> {
     if (activeTermId() === termId && !anyModalOpen()) focusSoon(termId)
   } else {
     patchAction(termId, { state: 'failed' })
-    markDead(termId, r.error, ACTION_HINT)
+    markDead(termId, r.error, actionHint())
   }
 }
 
@@ -726,24 +727,26 @@ onTerminalFocus((termId) => {
 api.ssh.onStatus((e) => {
   if (e.status !== 'closed' || !useTabs.getState().conns[e.connId]) return
   patchConn(e.connId, { status: 'closed', message: e.message })
-  for (const t of termsOfConn(e.connId)) {
-    const action = useTabs.getState().terms[t]?.action
-    if (action && (action.state === 'running' || action.state === 'pending')) patchAction(t, { state: 'failed' })
-    if (getEntry(t)?.state === 'live') markDead(t, e.message ?? 'Verbindung getrennt.', 'Enter: neu verbinden · Esc: Tab schließen')
+  for (const tid of termsOfConn(e.connId)) {
+    const action = useTabs.getState().terms[tid]?.action
+    if (action && (action.state === 'running' || action.state === 'pending')) patchAction(tid, { state: 'failed' })
+    if (getEntry(tid)?.state === 'live') markDead(tid, e.message ?? t('Disconnected.'), t('Enter: reconnect · Esc: close tab'))
   }
 })
 
 const STAGE_TEXT: Record<string, string> = {
-  tcp: 'Netzwerkverbindung hergestellt',
-  handshake: 'Verschlüsselung ausgehandelt',
-  agentRefused: 'SSH-Agent hat die Signatur verweigert – probiere weitere Schlüssel …'
+  tcp: tk('Network connection established'),
+  handshake: tk('Encryption negotiated'),
+  agentRefused: tk('SSH agent refused to sign – trying more keys …')
 }
-const AUTH_TEXT: Record<string, string> = { password: 'Passwort', key: 'SSH-Schlüssel', agent: 'SSH-Agent / Schlüssel' }
+const AUTH_TEXT: Record<string, string> = { password: tk('password'), key: tk('SSH key'), agent: tk('SSH agent / key') }
 
 api.ssh.onStage((e) => {
-  const text = e.stage === 'auth' ? `Anmeldung per ${AUTH_TEXT[e.detail ?? ''] ?? e.detail} …` : STAGE_TEXT[e.stage]
+  const method = AUTH_TEXT[e.detail ?? '']
+  const stage = STAGE_TEXT[e.stage]
+  const text = e.stage === 'auth' ? t('Logging in with {method} …', { method: method ? t(method) : (e.detail ?? '') }) : stage && t(stage)
   if (!text) return
-  for (const t of termsOfConn(e.connId)) writeStep(t, text, e.stage === 'agentRefused')
+  for (const tid of termsOfConn(e.connId)) writeStep(tid, text, e.stage === 'agentRefused')
 })
 
 api.actions.onExit((termId, code, signal) => {
@@ -752,16 +755,16 @@ api.actions.onExit((termId, code, signal) => {
   const ok = code === 0
   patchAction(termId, { state: ok ? 'ok' : 'failed' })
   const text = ok
-    ? `„${action.name}“ erfolgreich abgeschlossen.`
+    ? t('“{name}” completed successfully.', { name: action.name })
     : code === null
-      ? `„${action.name}“ abgebrochen${signal ? ` (${signal})` : ''}.`
-      : `„${action.name}“ fehlgeschlagen (Exit-Code ${code}).`
-  markDead(termId, text, ACTION_HINT, ok ? 'ok' : 'error')
+      ? t('“{name}” was aborted.', { name: action.name }) + (signal ? ` (${signal})` : '')
+      : t('“{name}” failed (exit code {code}).', { name: action.name, code })
+  markDead(termId, text, actionHint(), ok ? 'ok' : 'error')
 })
 
 api.ssh.onShellClosed((termId) => {
   if (getEntry(termId)?.state !== 'live') return
-  markDead(termId, 'Sitzung beendet.', 'Enter: neue Shell starten · Esc: Tab schließen', 'info')
+  markDead(termId, t('Session ended.'), t('Enter: start a new shell · Esc: close tab'), 'info')
 })
 
 api.ssh.onPrompt((e) => {

@@ -169,7 +169,7 @@ describe.skipIf(!hasOpenssl)('RDP-Proxy', () => {
     const errors: string[] = []
     const rejected = await open({ ...ticket, verifyCertificate: async () => false, onError: (m) => errors.push(m) }, `127.0.0.1:${server.port}`)
     expect(decodeResponse(await rejected.next()).errorCode).toBe(1)
-    expect(errors[0]).toContain('Zertifikat wurde nicht akzeptiert')
+    expect(errors[0]).toContain('Certificate was not accepted')
     server.close()
   })
 
@@ -178,12 +178,12 @@ describe.skipIf(!hasOpenssl)('RDP-Proxy', () => {
     const errors: string[] = []
     const refused = await open({ connId: 'c1', host: '127.0.0.1', port: 1, verifyCertificate: async () => true, onError: (m) => errors.push(m) }, '127.0.0.1:1')
     expect(decodeResponse(await refused.next()).errorCode).toBe(1)
-    expect(errors[0]).toContain('abgelehnt')
+    expect(errors[0]).toContain('refused')
 
     const legacy = await fakeRdpServer(0)
     const old = await open({ connId: 'c2', host: '127.0.0.1', port: legacy.port, verifyCertificate: async () => true, onError: (m) => errors.push(m) }, `127.0.0.1:${legacy.port}`)
     expect(decodeResponse(await old.next()).errorCode).toBe(2)
-    expect(errors[1]).toContain('veraltete')
+    expect(errors[1]).toContain('outdated')
     legacy.close()
   })
 

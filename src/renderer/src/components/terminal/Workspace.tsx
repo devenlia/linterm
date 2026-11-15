@@ -13,6 +13,7 @@ import { activeConn, useTabs } from '@/stores/tabs'
 import { SftpPanel } from '../sftp/SftpPanel'
 import { Button } from '../ui'
 import { DragGhost, GroupView } from './GroupView'
+import { t } from '@shared/i18n'
 
 export function Workspace() {
   const layout = useTabs((s) => s.layout)
@@ -92,22 +93,22 @@ function EmptyState() {
         <img src={logo} alt="" width={88} height={88} className="mb-3 select-none" draggable={false} />
         {sessions.length === 0 ? (
           <>
-            <h1 className="text-lg font-semibold">Willkommen bei LinTerm</h1>
-            <p className="mt-1 text-[13px] text-fg-2">Lege deine erste SSH-Session an. Ordnen kannst du sie später per Drag & Drop in Ordnern.</p>
+            <h1 className="text-lg font-semibold">{t('Welcome to LinTerm')}</h1>
+            <p className="mt-1 text-[13px] text-fg-2">{t('Create your first SSH session. You can organize sessions into folders later by drag & drop.')}</p>
             <div className="mt-5 flex gap-2">
               <Button variant="primary" onClick={() => openSessionEditor({ mode: 'create', parentId: null })} data-testid="empty-new-session">
-                <Plus size={14} /> Neue Session
+                <Plus size={14} /> {t('New session')}
               </Button>
               <Button onClick={() => useTabs.getState().openLocal()} data-testid="empty-local">
-                <SquareTerminal size={14} /> Lokales Terminal
+                <SquareTerminal size={14} /> {t('Local terminal')}
               </Button>
             </div>
           </>
         ) : (
           <>
-            <h1 className="text-lg font-semibold">Keine offene Verbindung</h1>
+            <h1 className="text-lg font-semibold">{t('No open connection')}</h1>
             <p className="mt-1 text-[13px] text-fg-2">
-              Doppelklicke eine Session in der Seitenleiste oder drücke <span className="font-medium text-fg">{shortcutLabel('T')}</span>.
+              {t('Double-click a session in the sidebar or press')} <span className="font-medium text-fg">{shortcutLabel('T')}</span>.
             </p>
             <div className="mt-5 grid w-full grid-cols-2 gap-2">
               {sessions.map((s) => (
@@ -129,10 +130,10 @@ function EmptyState() {
             </div>
             <div className="mt-3 flex gap-2">
               <Button variant="ghost" onClick={() => setPaletteOpen(true)}>
-                Alle Sessions durchsuchen …
+                {t('Search all sessions …')}
               </Button>
               <Button variant="ghost" onClick={() => useTabs.getState().openLocal()} data-testid="empty-local">
-                <SquareTerminal size={14} /> Lokales Terminal
+                <SquareTerminal size={14} /> {t('Local terminal')}
               </Button>
             </div>
           </>

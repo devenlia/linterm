@@ -14,6 +14,7 @@ import { userAtHost } from '@/stores/settings'
 import { useTabs } from '@/stores/tabs'
 import { Kbd, menuContentClass, menuDangerClass, menuItemClass, menuSeparatorClass, StatusDot } from '../ui'
 import { ActionSubmenu } from '../ActionSubmenu'
+import { t } from '@shared/i18n'
 
 const ROW_HEIGHT = 28
 
@@ -322,14 +323,14 @@ function RenameInput({ node }: { node: NodeApi<TreeNode> }) {
 function EmptyTree() {
   return (
     <div className="flex h-full flex-col items-center justify-center gap-2 px-6 pb-10 text-center">
-      <p className="text-[13px] font-medium text-fg-2">Noch keine Sessions</p>
-      <p className="text-xs text-fg-3">Lege eine Session an oder strukturiere sie mit Ordnern.</p>
+      <p className="text-[13px] font-medium text-fg-2">{t('No sessions yet')}</p>
+      <p className="text-xs text-fg-3">{t('Create a session or organize them in folders.')}</p>
       <button
         type="button"
         className="mt-1 text-xs font-medium text-accent hover:underline"
         onClick={() => useDialogs.getState().openSessionEditor({ mode: 'create', parentId: null })}
       >
-        Erste Session anlegen
+        {t('Create first session')}
       </button>
     </div>
   )
@@ -369,7 +370,7 @@ function TreeMenu({ targetId, treeRef }: { targetId: string | null; treeRef: Rea
       {node?.kind === 'session' && (
         <>
           <ContextMenu.Item className={menuItemClass} onSelect={() => useTabs.getState().openSession(node.id)}>
-            <Play size={14} /> Verbinden <Kbd>↵</Kbd>
+            <Play size={14} /> {t('Connect')} <Kbd>↵</Kbd>
           </ContextMenu.Item>
           {hasTerms && (
             <ContextMenu.Item
@@ -377,17 +378,17 @@ function TreeMenu({ targetId, treeRef }: { targetId: string | null; treeRef: Rea
               onSelect={() => useTabs.getState().split('horizontal', { type: 'session', sessionId: node.id })}
               data-testid="open-beside"
             >
-              <Columns2 size={14} /> Rechts daneben öffnen
+              <Columns2 size={14} /> {t('Open on the right')}
             </ContextMenu.Item>
           )}
           {node.config.protocol !== 'rdp' && (
           <ContextMenu.Item className={menuItemClass} onSelect={() => useDialogs.getState().setConnectAs(node.id)}>
-            <UserRoundCog size={14} /> Verbinden als …
+            <UserRoundCog size={14} /> {t('Connect as …')}
           </ContextMenu.Item>
           )}
           {node.config.protocol !== 'rdp' && <ActionSubmenu target={{ kind: 'sessions', sessionIds: selectedSessionIds() }} />}
           <ContextMenu.Item className={menuItemClass} onSelect={() => openSessionEditor({ mode: 'edit', sessionId: node.id })}>
-            <Pencil size={14} /> Bearbeiten …
+            <Pencil size={14} /> {t('Edit …')}
           </ContextMenu.Item>
           <ContextMenu.Separator className={menuSeparatorClass} />
         </>
@@ -402,7 +403,7 @@ function TreeMenu({ targetId, treeRef }: { targetId: string | null; treeRef: Rea
               list.forEach((s, i) => useTabs.getState().openSession(s.id, { background: i < list.length - 1 }))
             }}
           >
-            <PlugZap size={14} /> Alle verbinden ({allSessions(node.children).length})
+            <PlugZap size={14} /> {t('Connect all ({count})', { count: allSessions(node.children).length })}
           </ContextMenu.Item>
           <ActionSubmenu
             target={{ kind: 'sessions', sessionIds: selectedSessionIds() }}
@@ -412,23 +413,23 @@ function TreeMenu({ targetId, treeRef }: { targetId: string | null; treeRef: Rea
         </>
       )}
       <ContextMenu.Item className={menuItemClass} onSelect={() => openSessionEditor({ mode: 'create', parentId: folderId })}>
-        <Plus size={14} /> Neue Session …
+        <Plus size={14} /> {t('New session …')}
       </ContextMenu.Item>
       <ContextMenu.Item className={menuItemClass} onSelect={newFolder}>
-        <FolderPlus size={14} /> Neuer Ordner
+        <FolderPlus size={14} /> {t('New folder')}
       </ContextMenu.Item>
       {node && (
         <>
           <ContextMenu.Separator className={menuSeparatorClass} />
           <ContextMenu.Item className={menuItemClass} onSelect={() => editWhenReady(treeRef, node.id)}>
-            <TextCursorInput size={14} /> Umbenennen <Kbd>F2</Kbd>
+            <TextCursorInput size={14} /> {t('Rename')} <Kbd>F2</Kbd>
           </ContextMenu.Item>
           <ContextMenu.Item className={menuItemClass} onSelect={() => sessions.duplicate(node.id)}>
-            <Copy size={14} /> Duplizieren
+            <Copy size={14} /> {t('Duplicate')}
           </ContextMenu.Item>
           <ContextMenu.Sub>
             <ContextMenu.SubTrigger className={menuItemClass} data-testid="move-to">
-              <FolderInput size={14} /> Verschieben nach
+              <FolderInput size={14} /> {t('Move to')}
               <ChevronRight size={13} className="ml-auto" />
             </ContextMenu.SubTrigger>
             <ContextMenu.Portal>
@@ -443,7 +444,7 @@ function TreeMenu({ targetId, treeRef }: { targetId: string | null; treeRef: Rea
                   return (
                     <>
                       <ContextMenu.Item className={menuItemClass} onSelect={() => move(null)}>
-                        Oberste Ebene
+                        {t('Top level')}
                       </ContextMenu.Item>
                       {targets.length > 0 && <ContextMenu.Separator className={menuSeparatorClass} />}
                       {targets.map((f) => (
@@ -465,7 +466,7 @@ function TreeMenu({ targetId, treeRef }: { targetId: string | null; treeRef: Rea
           </ContextMenu.Sub>
           <ContextMenu.Separator className={menuSeparatorClass} />
           <ContextMenu.Item className={cn(menuItemClass, menuDangerClass)} onSelect={() => sessions.remove(selectedIds())}>
-            <Trash2 size={14} /> Löschen <Kbd>Entf</Kbd>
+            <Trash2 size={14} /> {t('Delete')} <Kbd>{t('Del')}</Kbd>
           </ContextMenu.Item>
         </>
       )}

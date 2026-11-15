@@ -3,6 +3,7 @@ import { homedir } from 'node:os'
 import { StringDecoder } from 'node:string_decoder'
 import type { IPty } from 'node-pty'
 import type { Result } from '@shared/types'
+import { t } from '@shared/i18n'
 
 /** Standard-Shell des Benutzers ermitteln. */
 export function defaultShell(): { file: string; args: string[] } {
@@ -69,7 +70,7 @@ export class LocalTerminals {
       })
       return { ok: true, value: undefined }
     } catch (err) {
-      return { ok: false, error: `Lokales Terminal konnte nicht gestartet werden: ${(err as Error).message}` }
+      return { ok: false, error: t('Local terminal could not be started: {msg}', { msg: (err as Error).message }) }
     }
   }
 

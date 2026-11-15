@@ -7,6 +7,7 @@ import { getSession } from '@/stores/sessions'
 import { userAtHost, useSettings } from '@/stores/settings'
 import { activeConn, useTabs } from '@/stores/tabs'
 import { StatusDot, Tip } from './ui'
+import { localeTag, t } from '@shared/i18n'
 
 /** Statusleiste mit der Auslastung des Servers im aktiven Tab (wie bei MobaXterm). */
 export function StatusBar() {
@@ -37,7 +38,7 @@ export function StatusBar() {
 
   if (!enabled || !conn) return null
   const session = isLocal ? undefined : getSession(conn.sessionId)
-  const target = isLocal ? 'Dieser Rechner' : session ? userAtHost(conn.override?.username ?? session.config.username, session.config.host) : conn.label
+  const target = isLocal ? t('This computer') : session ? userAtHost(conn.override?.username ?? session.config.username, session.config.host) : conn.label
   const s = data?.stats
 
   return (
@@ -50,18 +51,18 @@ export function StatusBar() {
         <span className="truncate font-medium text-fg">{target}</span>
       </span>
       {isRdp ? (
-        <span className="text-fg-3">{ready ? 'Remotedesktop verbunden' : status === 'connecting' ? 'Verbinde …' : 'Nicht verbunden'}</span>
+        <span className="text-fg-3">{ready ? t('Remote desktop connected') : status === 'connecting' ? t('Connecting …') : t('Not connected')}</span>
       ) : !ready ? (
-        <span className="text-fg-3">{status === 'connecting' ? 'Verbinde …' : 'Nicht verbunden'}</span>
+        <span className="text-fg-3">{status === 'connecting' ? t('Connecting …') : t('Not connected')}</span>
       ) : data?.error && !s ? (
         <span className="text-fg-3" title={data.error}>
-          Auslastung nicht verfügbar
+          {t('Load not available')}
         </span>
       ) : !s ? (
-        <span className="text-fg-3">Lese Auslastung …</span>
+        <span className="text-fg-3">{t('Reading load …')}</span>
       ) : (
         <>
-          <Item icon={<Cpu size={12} />} label="CPU" tip={`${s.cores} Kerne`}>
+          <Item icon={<Cpu size={12} />} label="CPU" tip={t('{count} cores', { count: s.cores })}>
             {s.cpu === null ? '…' : `${Math.round(s.cpu)} %`}
             <Meter value={s.cpu ?? 0} />
           </Item>
@@ -69,19 +70,19 @@ export function StatusBar() {
             {formatBytes(s.memUsed)} / {formatBytes(s.memTotal)}
             <Meter value={s.memTotal ? (s.memUsed / s.memTotal) * 100 : 0} />
           </Item>
-          <Item icon={<HardDrive size={12} />} label="Festplatte /" tip="Belegung der Root-Partition">
+          <Item icon={<HardDrive size={12} />} label={t('Disk /')} tip={t('Usage of the root partition')}>
             {formatBytes(s.diskUsed)} / {formatBytes(s.diskTotal)}
             <Meter value={s.diskTotal ? (s.diskUsed / s.diskTotal) * 100 : 0} />
           </Item>
-          <Item icon={<Gauge size={12} />} label="Last" tip={`Durchschnittliche Last (1 / 5 / 15 Min): ${s.load.map((l) => l.toFixed(2)).join(' / ')}`}>
+          <Item icon={<Gauge size={12} />} label={t('Load')} tip={t('Load average (1 / 5 / 15 min): {values}', { values: s.load.map((l) => l.toFixed(2)).join(' / ') })}>
             <span className={cn(s.load[0] > s.cores ? 'text-danger' : s.load[0] > s.cores * 0.7 ? 'text-warning' : '')}>
-              {s.load[0].toLocaleString('de-DE', { maximumFractionDigits: 2 })}
+              {s.load[0].toLocaleString(localeTag(), { maximumFractionDigits: 2 })}
             </span>
           </Item>
-          <Item icon={<Clock size={12} />} label="Laufzeit">
+          <Item icon={<Clock size={12} />} label={t('Uptime')}>
             {formatUptime(s.uptimeSec)}
           </Item>
-          <Item icon={<ArrowDown size={12} />} label="Netzwerk" tip="Empfangen / Gesendet (alle Schnittstellen)">
+          <Item icon={<ArrowDown size={12} />} label={t('Network')} tip={t('Received / sent (all interfaces)')}>
             <span className="inline-block min-w-[58px]">{s.rxRate === null ? '…' : formatRate(s.rxRate)}</span>
             <ArrowUp size={12} className="ml-1 text-fg-3" />
             <span className="inline-block min-w-[58px]">{s.txRate === null ? '…' : formatRate(s.txRate)}</span>

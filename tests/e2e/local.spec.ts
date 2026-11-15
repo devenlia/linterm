@@ -15,7 +15,7 @@ test('lokales Terminal: Befehle, Split, exit und neue Shell, Statusleiste', asyn
   await expect.poll(() => terminalText(page), { timeout: 10_000 }).toContain('LOKAL-42')
 
   // Statusleiste zeigt diesen Rechner
-  await expect(page.getByTestId('status-bar')).toContainText('Dieser Rechner')
+  await expect(page.getByTestId('status-bar')).toContainText('This computer')
   await expect(page.getByTestId('status-bar')).toContainText('%', { timeout: 10_000 })
   await expect(page.getByTestId('toggle-sftp')).toBeDisabled()
 
@@ -29,7 +29,7 @@ test('lokales Terminal: Befehle, Split, exit und neue Shell, Statusleiste', asyn
   // exit → Hinweis → Enter startet neue Shell
   await page.keyboard.type('exit')
   await page.keyboard.press('Enter')
-  await expect.poll(() => terminalText(page, 1), { timeout: 10_000 }).toContain('Sitzung beendet')
+  await expect.poll(() => terminalText(page, 1), { timeout: 10_000 }).toContain('Session ended')
   await page.keyboard.press('Enter')
   await page.keyboard.type('echo NEU-$((2+3))')
   await page.keyboard.press('Enter')
@@ -38,7 +38,7 @@ test('lokales Terminal: Befehle, Split, exit und neue Shell, Statusleiste', asyn
   // Nochmal beenden → Esc schließt den Tab (die Gruppe verschwindet)
   await page.keyboard.type('exit')
   await page.keyboard.press('Enter')
-  await expect.poll(() => terminalText(page, 1), { timeout: 10_000 }).toContain('Esc: Tab schließen')
+  await expect.poll(() => terminalText(page, 1), { timeout: 10_000 }).toContain('Esc: close tab')
   await page.keyboard.press('Escape')
   await expect(page.locator('[data-testid="group"]')).toHaveCount(1)
   await page.keyboard.press(`${mod}+D`) // wieder zwei Gruppen für den Rest des Tests
@@ -46,7 +46,7 @@ test('lokales Terminal: Befehle, Split, exit und neue Shell, Statusleiste', asyn
 
   // Weiteres lokales Terminal per Tastenkürzel → neuer Tab in der aktiven Gruppe
   await page.keyboard.press(`${mod}+L`)
-  await expect(page.getByTestId('active-title')).toContainText('Lokal (3)')
+  await expect(page.getByTestId('active-title')).toContainText('Local (3)')
   await expect(page.getByTestId('group').nth(1).getByRole('tab')).toHaveCount(2)
 
   // Eintrag „Lokales Terminal“ über dem Session-Baum: zählt offene lokale Terminals,
@@ -55,7 +55,7 @@ test('lokales Terminal: Befehle, Split, exit und neue Shell, Statusleiste', asyn
   await page.getByTestId('sidebar-local').hover()
   await page.getByTestId('sidebar-local-new').click()
   await expect(page.getByTestId('sidebar-local-count')).toHaveText('4')
-  await expect(page.getByTestId('active-title')).toContainText('Lokal (4)')
+  await expect(page.getByTestId('active-title')).toContainText('Local (4)')
   await page.screenshot({ path: join(SHOTS, '12-local-sidebar.png') })
 
   expect(errors).toEqual([])
@@ -103,8 +103,8 @@ test('Rechtsklick-Menü, mittlere Maustaste und umstellbares Rechtsklick-Verhalt
     // 3) Umstellen: Rechtsklick fügt direkt ein (wie PuTTY/MobaXterm)
     await page.keyboard.press(process.platform === 'darwin' ? 'Meta+Comma' : 'Control+Comma')
     await page.getByRole('radio', { name: 'Terminal' }).click()
-    await page.getByRole('radio', { name: 'Einfügen' }).click()
-    await page.getByRole('button', { name: 'Fertig' }).click()
+    await page.getByRole('radio', { name: 'Paste' }).click()
+    await page.getByRole('button', { name: 'Done' }).click()
     await setClip('echo RECHTS-$((1+2))')
     await page.mouse.click(box.x + 200, box.y + 200, { button: 'right' })
     await expect(page.getByTestId('terminal-menu')).toHaveCount(0)
@@ -114,10 +114,10 @@ test('Rechtsklick-Menü, mittlere Maustaste und umstellbares Rechtsklick-Verhalt
 
     // 4) Rückfrage beim Schließen von Tabs abschalten → Tab mit laufender Shell schließt sofort
     await page.keyboard.press(process.platform === 'darwin' ? 'Meta+Comma' : 'Control+Comma')
-    await page.getByRole('radio', { name: 'Allgemein' }).click()
-    await page.getByRole('switch', { name: /Schließen von Tabs/ }).click()
-    await page.getByRole('switch', { name: /Beenden der App/ }).click()
-    await page.getByRole('button', { name: 'Fertig' }).click()
+    await page.getByRole('radio', { name: 'General' }).click()
+    await page.getByRole('switch', { name: /before closing tabs/ }).click()
+    await page.getByRole('switch', { name: /before quitting/ }).click()
+    await page.getByRole('button', { name: 'Done' }).click()
     await page.keyboard.press(`${mod}+L`)
     await expect(page.getByRole('tab')).toHaveCount(2)
     await expect.poll(() => terminalText(page, 1), { timeout: 10_000 }).toMatch(/\S/)
@@ -146,7 +146,7 @@ test('Tabs per Ziehen auf Gruppen verteilen (wie in VS Code), Tab-Darstellung um
   const groups = page.locator('[data-testid="group"]')
   await expect(groups).toHaveCount(1)
   await expect(page.getByRole('tab')).toHaveCount(2)
-  await expect(page.getByTestId('tab-0')).toHaveAttribute('data-title', 'Lokal')
+  await expect(page.getByTestId('tab-0')).toHaveAttribute('data-title', 'Local')
 
   const dragTab = async (tab: import('@playwright/test').Locator, toX: number, toY: number): Promise<void> => {
     const b = (await tab.boundingBox())!
@@ -160,7 +160,7 @@ test('Tabs per Ziehen auf Gruppen verteilen (wie in VS Code), Tab-Darstellung um
   const first = (await page.getByTestId('tab-0').boundingBox())!
   await dragTab(page.getByTestId('tab-1'), first.x + 4, first.y + first.height / 2)
   await page.mouse.up()
-  await expect(page.getByTestId('tab-0')).toHaveAttribute('data-title', 'Lokal (2)')
+  await expect(page.getByTestId('tab-0')).toHaveAttribute('data-title', 'Local (2)')
 
   // 2) An den rechten Rand ziehen → Vorschau „rechts“ → neue Gruppe
   const body = (await page.locator('[data-group-body]').first().boundingBox())!
@@ -181,8 +181,8 @@ test('Tabs per Ziehen auf Gruppen verteilen (wie in VS Code), Tab-Darstellung um
   // 4) Auf kompaktes Menü umstellen
   await page.keyboard.press(process.platform === 'darwin' ? 'Meta+Comma' : 'Control+Comma')
   await page.getByRole('radio', { name: 'Terminal' }).click()
-  await page.getByRole('radio', { name: 'Menü', exact: true }).click()
-  await page.getByRole('button', { name: 'Fertig' }).click()
+  await page.getByRole('radio', { name: 'Menu', exact: true }).click()
+  await page.getByRole('button', { name: 'Done' }).click()
   await expect(page.getByTestId('tab-menu')).toContainText('2/2')
   await page.getByTestId('tab-menu').click()
   await page.getByTestId('menu-tab-close-1').click()

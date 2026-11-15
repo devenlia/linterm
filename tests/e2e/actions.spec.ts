@@ -84,7 +84,7 @@ test('Aktion: Skript mit Datei und sudo auf einem Host und auf einem ganzen Ordn
     const text = await paneText(page, pane)
     expect(text).toContain('installiere fuer master salt.example')
     expect(text).toContain('root=1')
-    expect(text).toContain('„Minion“ erfolgreich abgeschlossen.')
+    expect(text).toContain('“Minion” completed successfully.')
     expect(text).not.toContain('linterm-')
     await expect(page.getByTestId('tab-0')).toHaveAttribute('data-title', 'Minion · web-01')
     await page.screenshot({ path: join(SHOTS, '21-aktion-fertig.png') })
@@ -92,7 +92,7 @@ test('Aktion: Skript mit Datei und sudo auf einem Host und auf einem ganzen Ordn
     // Enter → erneut ausführen (sudo-Passwort ist für diese Verbindung bekannt → keine Abfrage)
     await page.locator(`[data-testid="pane-${pane}"] .xterm`).click()
     await page.keyboard.press('Enter')
-    await expect.poll(async () => (await paneText(page, pane)).split('erfolgreich abgeschlossen').length - 1, { timeout: 15_000 }).toBe(2)
+    await expect.poll(async () => (await paneText(page, pane)).split('completed successfully').length - 1, { timeout: 15_000 }).toBe(2)
     expect(readdirSync(root).filter((n) => n.startsWith('linterm-action.'))).toEqual([])
 
     // Esc schließt den beendeten Tab
@@ -128,7 +128,7 @@ test('Aktion: Skript mit Datei und sudo auf einem Host und auf einem ganzen Ordn
     await page.getByTestId('manage-actions').click()
     await page.getByTestId('action-new').click()
     await page.getByTestId('action-new-salt').click()
-    await expect(page.getByTestId('action-name')).toHaveValue('Salt-Minion installieren')
+    await expect(page.getByTestId('action-name')).toHaveValue('Install Salt minion')
     await expect(page.getByTestId('action-item')).toHaveCount(2)
     await page.screenshot({ path: join(SHOTS, '23-aktionen-verwalten.png') })
     await page.getByTestId('actions-done').click()

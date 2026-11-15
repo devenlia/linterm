@@ -169,7 +169,7 @@ describe('Aktionen über SSH', () => {
   it('meldet fehlende lokale Dateien, bevor etwas auf den Host kommt', async () => {
     const t = await setup()
     const r = await t.run({ files: [join(dir, 'gibtsnicht.sh')] })
-    expect(r).toEqual({ ok: false, error: expect.stringContaining('nicht gefunden') })
+    expect(r).toEqual({ ok: false, error: expect.stringContaining('not found') })
     expect(t.leftovers()).toEqual([])
   })
 

@@ -31,6 +31,7 @@ import { LocalTerminals } from './local/LocalTerminals'
 import { ActionRunner, readActionFiles } from './actions/ActionRunner'
 import { exec as execChild } from 'node:child_process'
 import { titleBarOverlay } from './windowStyle'
+import { resolveLocale, setLocale, t } from '@shared/i18n'
 
 interface Deps {
   win: BrowserWindow
@@ -77,7 +78,7 @@ export function registerIpc(deps: Deps): void {
     fn: (...args: { [K in keyof A]: z.infer<A[K]> }) => unknown
   ): void {
     ipcMain.handle(channel, async (e, ...raw: unknown[]) => {
-      if (!fromOurWindow(e)) throw new Error('Unbekannter Absender')
+      if (!fromOurWindow(e)) throw new Error('Unknown sender')
       const args = schemas.map((s, i) => s.parse(raw[i])) as { [K in keyof A]: z.infer<A[K]> }
       return fn(...args)
     })
@@ -124,13 +125,13 @@ export function registerIpc(deps: Deps): void {
   handle(IPC.sessionsLoad, [], () => deps.sessions.current)
   handle(IPC.sessionsSave, [z.unknown()], async (raw) => {
     const parsed = SessionsFileSchema.safeParse(raw)
-    if (!parsed.success) return { ok: false, error: 'Ungültige Session-Daten' }
+    if (!parsed.success) return { ok: false, error: t('Invalid session data') }
     deps.sessions.current = parsed.data
     try {
       await deps.sessionsFile.save(parsed.data)
       return { ok: true }
     } catch (err) {
-      return { ok: false, error: `Speichern fehlgeschlagen: ${errorText(err)}` }
+      return { ok: false, error: t('Saving failed: {msg}', { msg: errorText(err) }) }
     }
   })
 
@@ -139,6 +140,7 @@ export function registerIpc(deps: Deps): void {
     try {
       const parsed = SettingsSchema.parse(raw)
       deps.settings.current = parsed
+      setLocale(resolveLocale(parsed.language, app.getLocale()))
       await deps.settingsFile.save(parsed)
       return { ok: true }
     } catch (err) {
@@ -190,7 +192,7 @@ export function registerIpc(deps: Deps): void {
   })
   handle(IPC.agentSavePassphrase, [Id, z.string().min(1).max(4096), z.string().max(10_000)], async (keyId, path, passphrase): Promise<Result> => {
     try {
-      if (!(await checkPassphrase(path, passphrase))) return { ok: false, error: 'Passphrase falsch.' }
+      if (!(await checkPassphrase(path, passphrase))) return { ok: false, error: t('Wrong passphrase.') }
       if (!deps.secrets.info().available) return { ok: true, value: undefined }
       await deps.secrets.set(agentKeySecretId(keyId), 'passphrase', passphrase)
       return { ok: true, value: undefined }
@@ -204,7 +206,7 @@ export function registerIpc(deps: Deps): void {
 
   handle(IPC.pickKeyFile, [], async () => {
     const res = await dialog.showOpenDialog(win, {
-      title: 'Privaten SSH-Schlüssel auswählen',
+      title: t('Choose private SSH key'),
       defaultPath: `${app.getPath('home')}/.ssh`,
       properties: ['openFile', 'showHiddenFiles']
     })
@@ -212,7 +214,7 @@ export function registerIpc(deps: Deps): void {
   })
   handle(IPC.pickDirectory, [], async () => {
     const res = await dialog.showOpenDialog(win, {
-      title: 'Zielordner wählen',
+      title: t('Choose destination folder'),
       defaultPath: app.getPath('downloads'),
       properties: ['openDirectory', 'createDirectory']
     })
@@ -220,7 +222,7 @@ export function registerIpc(deps: Deps): void {
   })
   handle(IPC.pickFiles, [], async () => {
     const res = await dialog.showOpenDialog(win, {
-      title: 'Dateien hochladen',
+      title: t('Upload files'),
       properties: ['openFile', 'multiSelections']
     })
     return res.canceled ? null : res.filePaths
@@ -278,7 +280,7 @@ export function registerIpc(deps: Deps): void {
 
   handle(IPC.rdpPrepare, [Id, Id, z.boolean().optional()], async (connId, sessionId, retry): Promise<Result<RdpPrepared>> => {
     const session = allSessions(deps.sessions.current.tree).find((x) => x.id === sessionId)
-    if (!session) return { ok: false, error: 'Die Session existiert nicht mehr.' }
+    if (!session) return { ok: false, error: t('The session no longer exists.') }
     rdpAborts.get(connId)?.abort()
     const ctrl = new AbortController()
     rdpAborts.set(connId, ctrl)
@@ -286,7 +288,7 @@ export function registerIpc(deps: Deps): void {
     let username = c.username.trim() || deps.settings.current.defaultUsername.trim()
     if (!username) {
       const r = await promptUser(connId, { kind: 'username', host: c.host }, ctrl.signal)
-      if (!r.ok || !r.value?.trim()) return { ok: false, error: 'Abgebrochen' }
+      if (!r.ok || !r.value?.trim()) return { ok: false, error: t('Cancelled') }
       username = r.value.trim()
     }
     let password = retry ? undefined : await deps.secrets.get(session.id, 'password')
@@ -298,7 +300,7 @@ export function registerIpc(deps: Deps): void {
         { kind: 'password', host: c.host, username, canSave: deps.secrets.info().available, retry: !!retry },
         ctrl.signal
       )
-      if (!r.ok) return { ok: false, error: 'Abgebrochen' }
+      if (!r.ok) return { ok: false, error: t('Cancelled') }
       password = r.value ?? ''
       save = !!r.save
     }
@@ -313,7 +315,7 @@ export function registerIpc(deps: Deps): void {
         if (known?.fingerprint === fp) return true
         const r = await promptUser(
           connId,
-          { kind: 'hostKey', host: c.host, port: c.port, keyType: `TLS-Zertifikat (${subject})`, fingerprint: fp, previousFingerprint: known?.fingerprint },
+          { kind: 'hostKey', host: c.host, port: c.port, keyType: `${t('TLS certificate')} (${subject})`, fingerprint: fp, previousFingerprint: known?.fingerprint },
           ctrl.signal
         )
         if (!r.ok) return false
@@ -414,18 +416,18 @@ export function registerIpc(deps: Deps): void {
   handle(IPC.actionsLoad, [], () => deps.actions.current)
   handle(IPC.actionsSave, [z.unknown()], async (raw): Promise<Result> => {
     const parsed = ActionsFileSchema.safeParse(raw)
-    if (!parsed.success) return { ok: false, error: 'Ungültige Aktionen' }
+    if (!parsed.success) return { ok: false, error: t('Invalid actions') }
     deps.actions.current = parsed.data
     try {
       await deps.actionsFile.save(parsed.data)
       return { ok: true, value: undefined }
     } catch (err) {
-      return { ok: false, error: `Speichern fehlgeschlagen: ${errorText(err)}` }
+      return { ok: false, error: t('Saving failed: {msg}', { msg: errorText(err) }) }
     }
   })
   handle(IPC.actionsCheck, [Id], async (actionId): Promise<Result<{ files: number; bytes: number }>> => {
     const action = findAction(actionId)
-    if (!action) return { ok: false, error: 'Die Aktion existiert nicht mehr.' }
+    if (!action) return { ok: false, error: t('The action no longer exists.') }
     const r = await readActionFiles(action, false)
     if (!r.ok) return r
     return { ok: true, value: { files: r.value.length, bytes: r.value.reduce((n, f) => n + f.size, 0) } }
@@ -435,13 +437,13 @@ export function registerIpc(deps: Deps): void {
     [Id, Id, Id, z.record(z.string().max(64), z.string().max(10_000)), Dim, Dim],
     async (connId, paneId, actionId, params, cols, rows): Promise<Result> => {
       const action = findAction(actionId)
-      if (!action) return { ok: false, error: 'Die Aktion existiert nicht mehr.' }
+      if (!action) return { ok: false, error: t('The action no longer exists.') }
       return actionRunner.run({ connId, paneId, cols, rows, action, params })
     }
   )
   handle(IPC.actionsPickFiles, [], async () => {
     const res = await dialog.showOpenDialog(win, {
-      title: 'Dateien zum Mitschicken auswählen',
+      title: t('Choose files to send along'),
       properties: ['openFile', 'multiSelections', 'showHiddenFiles']
     })
     return res.canceled ? null : res.filePaths
@@ -494,7 +496,7 @@ export function registerIpc(deps: Deps): void {
     if (monitor?.connId === connId) return
     stopMonitor()
     if (isLocal && process.platform === 'win32') {
-      send(IPC.monitorStats, { connId, error: 'Unter Windows nicht verfügbar' })
+      send(IPC.monitorStats, { connId, error: t('Not available on Windows') })
       return
     }
     monitor = { connId, local: isLocal, timer: setInterval(() => void pollMonitor(), MONITOR_INTERVAL_MS), counters: null, busy: false, fails: 0 }
@@ -524,7 +526,7 @@ export function registerIpc(deps: Deps): void {
       if (win.isDestroyed()) return false
       const res = await dialog.showMessageBox(win, {
         type: 'question',
-        buttons: ['Überschreiben', 'Abbrechen'],
+        buttons: [t('Overwrite'), t('Cancel')],
         defaultId: 1,
         cancelId: 1,
         message,
@@ -555,7 +557,7 @@ export function registerIpc(deps: Deps): void {
   handle(IPC.sftpSudoEnable, [Id, z.string().max(10_000).optional(), z.boolean().optional()], async (connId, password, save): Promise<Result> => {
     const sessionId = ssh.sessionIdOf(connId)
     const pw = password ?? (sessionId ? await deps.secrets.get(sessionId, 'sudo') : undefined)
-    if (pw === undefined) return { ok: false, error: 'Kein gespeichertes sudo-Passwort.' }
+    if (pw === undefined) return { ok: false, error: t('No saved sudo password.') }
     try {
       await sudoFs.validate(connId, pw)
     } catch (err) {

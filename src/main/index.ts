@@ -3,6 +3,7 @@ import { app, BrowserWindow, Menu, nativeTheme, safeStorage, screen, shell } fro
 import { DEFAULT_SETTINGS, SettingsSchema, SessionsFileSchema, DEFAULT_SESSIONS_FILE, WindowStateSchema } from '@shared/types'
 import { ensureUniqueIds } from '@shared/tree'
 import { ActionsFileSchema, DEFAULT_ACTIONS_FILE } from '@shared/actions'
+import { resolveLocale, setLocale } from '@shared/i18n'
 import { JsonFile } from './store/JsonFile'
 import { Secrets } from './store/Secrets'
 import { KnownHosts } from './ssh/KnownHosts'
@@ -42,6 +43,7 @@ async function main(): Promise<void> {
   const sessions = { current: { ...initial, tree: ensureUniqueIds(initial.tree) } }
 
   const settings = { current: await settingsFile.load() }
+  setLocale(resolveLocale(settings.current.language, app.getLocale()))
   const actions = { current: await actionsFile.load() }
   const winState = await windowFile.load()
   const win = createWindow(winState)

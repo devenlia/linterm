@@ -8,6 +8,7 @@ import { activeConn, termTitle, useTabs, type SplitTarget } from '@/stores/tabs'
 import { IconButton, menuContentClass, StatusDot } from '../ui'
 import { SplitTargetItems } from '../terminal/SplitTargetItems'
 import { WindowControls, WindowsControlsSpacer } from '../WindowControls'
+import { t } from '@shared/i18n'
 
 /** Schlanke obere Leiste: Seitenleiste, Name des aktiven Terminals, Aktionen. */
 export function Toolbar() {
@@ -26,7 +27,7 @@ export function Toolbar() {
       {!sidebarVisible && (
         <div className="flex shrink-0 items-center gap-1 pl-1.5">
           <WindowControls />
-          <IconButton label="Seitenleiste einblenden" shortcut={shortcutLabel('B')} onClick={() => update({ sidebarVisible: true })}>
+          <IconButton label={t('Show sidebar')} shortcut={shortcutLabel('B')} onClick={() => update({ sidebarVisible: true })}>
             <PanelLeftOpen size={16} />
           </IconButton>
         </div>
@@ -42,10 +43,10 @@ export function Toolbar() {
       </div>
 
       <div className="flex shrink-0 items-center gap-0.5">
-        <IconButton label="Lokales Terminal" shortcut={shortcutLabel('L')} onClick={() => useTabs.getState().openLocal()} data-testid="open-local">
+        <IconButton label={t('Local terminal')} shortcut={shortcutLabel('L')} onClick={() => useTabs.getState().openLocal()} data-testid="open-local">
           <SquareTerminal size={16} />
         </IconButton>
-        <IconButton label="Neue Verbindung" shortcut={shortcutLabel('T')} onClick={() => useDialogs.getState().setPaletteOpen(true)} data-testid="quick-connect">
+        <IconButton label={t('New connection')} shortcut={shortcutLabel('T')} onClick={() => useDialogs.getState().setPaletteOpen(true)} data-testid="quick-connect">
           <Plus size={16} />
         </IconButton>
         {hasTerms && (
@@ -54,7 +55,7 @@ export function Toolbar() {
             <SplitButton direction="horizontal" />
             <SplitButton direction="vertical" />
             <IconButton
-              label="Dateien (SFTP)"
+              label={t('Files (SFTP)')}
               shortcut={shortcutLabel('O')}
               active={sftpOpen}
               disabled={conn?.kind !== 'ssh'}
@@ -79,7 +80,7 @@ function SplitButton({ direction }: { direction: SplitDirection }) {
     <DropdownMenu.Root>
       <DropdownMenu.Trigger asChild>
         <IconButton
-          label={horizontal ? 'Rechts teilen' : 'Unten teilen'}
+          label={horizontal ? t('Split right') : t('Split down')}
           shortcut={shortcutLabel(horizontal ? 'D' : 'E')}
           data-testid={horizontal ? 'split-right' : 'split-down'}
         >

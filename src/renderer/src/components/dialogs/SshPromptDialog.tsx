@@ -4,6 +4,7 @@ import type { PromptEvent, PromptResponse } from '@shared/types'
 import { useDialogs } from '@/stores/dialogs'
 import { useTabs } from '@/stores/tabs'
 import { Button, Checkbox, Field, Input, Modal } from '../ui'
+import { t } from '@shared/i18n'
 
 export function SshPromptDialog() {
   const prompt = useDialogs((s) => s.sshPrompts[0])
@@ -24,7 +25,7 @@ function PromptView({ prompt }: { prompt: PromptEvent }) {
   if (req.kind === 'hostKey') {
     const changed = !!req.previousFingerprint
     // RDP: TLS-Zertifikat statt SSH-Host-Schlüssel
-    const isCert = req.keyType.startsWith('TLS-Zertifikat')
+    const isCert = req.keyType.startsWith(t('TLS certificate'))
     return (
       <Modal
         open
@@ -34,41 +35,41 @@ function PromptView({ prompt }: { prompt: PromptEvent }) {
         title={
           changed
             ? isCert
-              ? 'Achtung: Das Zertifikat hat sich geändert!'
-              : 'Achtung: Der Host-Schlüssel hat sich geändert!'
+              ? t('Warning: The certificate has changed!')
+              : t('Warning: The host key has changed!')
             : isCert
-              ? 'Unbekanntes Zertifikat'
-              : 'Unbekannter Host'
+              ? t('Unknown certificate')
+              : t('Unknown host')
         }
         description={
           changed
-            ? `Der Server ${req.host}:${req.port} weist sich mit einem anderen Schlüssel aus als bisher. Das kann bedeuten, dass jemand die Verbindung abfängt – oder der Server wurde neu installiert. Verbinde nur, wenn du sicher bist.`
-            : `Die Echtheit von ${req.host}${req.port !== 22 ? ':' + req.port : ''} kann nicht bestätigt werden. Prüfe den Fingerprint, wenn du ihn kennst.`
+            ? t('The server {host}:{port} identifies itself with a different key than before. Someone may be intercepting the connection – or the server was reinstalled. Only connect if you are sure.', { host: req.host, port: req.port })
+            : t('The authenticity of {host} cannot be confirmed. Check the fingerprint if you know it.', { host: `${req.host}${req.port !== 22 ? ':' + req.port : ''}` })
         }
         footer={
           <>
             <Button variant={changed ? 'primary' : 'ghost'} onClick={cancel} autoFocus={changed}>
-              Abbrechen
+              {t('Cancel')}
             </Button>
             <Button variant={changed ? 'danger' : 'primary'} onClick={() => answer({ ok: true })} autoFocus={!changed} data-testid="hostkey-accept">
-              {changed ? 'Trotzdem verbinden' : 'Vertrauen & verbinden'}
+              {changed ? t('Connect anyway') : t('Trust & connect')}
             </Button>
           </>
         }
       >
         <div className="flex flex-col gap-2 rounded-lg bg-window p-3 font-mono text-xs">
           <div>
-            <div className="mb-0.5 font-sans text-[11px] text-fg-3">{isCert ? 'Zertifikat' : 'Schlüsseltyp'}</div>
+            <div className="mb-0.5 font-sans text-[11px] text-fg-3">{isCert ? t('Certificate') : t('Key type')}</div>
             {req.keyType}
           </div>
           {changed && (
             <div>
-              <div className="mb-0.5 font-sans text-[11px] text-fg-3">Bisheriger Fingerprint</div>
+              <div className="mb-0.5 font-sans text-[11px] text-fg-3">{t('Previous fingerprint')}</div>
               <span className="break-all line-through opacity-60">{req.previousFingerprint}</span>
             </div>
           )}
           <div>
-            <div className="mb-0.5 font-sans text-[11px] text-fg-3">{changed ? 'Neuer Fingerprint' : 'Fingerprint'}</div>
+            <div className="mb-0.5 font-sans text-[11px] text-fg-3">{changed ? t('New fingerprint') : t('Fingerprint')}</div>
             <span className="break-all select-text">{req.fingerprint}</span>
           </div>
         </div>
@@ -83,10 +84,10 @@ function PromptView({ prompt }: { prompt: PromptEvent }) {
         open
         onClose={cancel}
         icon={isPw ? <Lock size={26} className="text-accent" /> : <KeyRound size={26} className="text-accent" />}
-        title={isPw ? `Passwort für ${req.username ? req.username + '@' : ''}${req.host}` : 'Passphrase für Schlüssel'}
+        title={isPw ? t('Password for {target}', { target: `${req.username ? req.username + '@' : ''}${req.host}` }) : t('Passphrase for key')}
         description={
           req.retry ? (
-            <span className="text-danger">{isPw ? 'Anmeldung fehlgeschlagen. Bitte erneut versuchen.' : 'Passphrase falsch. Bitte erneut versuchen.'}</span>
+            <span className="text-danger">{isPw ? t('Login failed. Please try again.') : t('Wrong passphrase. Please try again.')}</span>
           ) : isPw ? (
             tabTitle
           ) : (
@@ -96,10 +97,10 @@ function PromptView({ prompt }: { prompt: PromptEvent }) {
         footer={
           <>
             <Button variant="ghost" onClick={cancel}>
-              Abbrechen
+              {t('Cancel')}
             </Button>
             <Button variant="primary" type="submit" form="prompt-form" data-testid="prompt-submit">
-              Verbinden
+              {t('Connect')}
             </Button>
           </>
         }
@@ -113,7 +114,7 @@ function PromptView({ prompt }: { prompt: PromptEvent }) {
           }}
         >
           <Input type="password" autoFocus value={value} onChange={(e) => setValue(e.target.value)} data-testid="prompt-password" />
-          {req.canSave && <Checkbox checked={save} onChange={setSave} label="Im Schlüsselbund speichern" />}
+          {req.canSave && <Checkbox checked={save} onChange={setSave} label={t('Save in keyring')} />}
         </form>
       </Modal>
     )
@@ -125,21 +126,21 @@ function PromptView({ prompt }: { prompt: PromptEvent }) {
         open
         onClose={cancel}
         icon={<ShieldCheck size={26} className="text-accent" />}
-        title={`sudo-Passwort für ${req.username ? req.username + '@' : ''}${req.host}`}
+        title={t('sudo password for {target}', { target: `${req.username ? req.username + '@' : ''}${req.host}` })}
         description={
           req.retry ? (
-            <span className="text-danger">sudo-Passwort falsch. Bitte erneut versuchen.</span>
+            <span className="text-danger">{t('Wrong sudo password. Please try again.')}</span>
           ) : (
-            'Die Aktion soll mit Administratorrechten laufen.'
+            t('The action is to run with administrator rights.')
           )
         }
         footer={
           <>
             <Button variant="ghost" onClick={cancel}>
-              Abbrechen
+              {t('Cancel')}
             </Button>
             <Button variant="primary" type="submit" form="sudo-form" data-testid="prompt-sudo-submit">
-              Ausführen
+              {t('Run')}
             </Button>
           </>
         }
@@ -153,7 +154,7 @@ function PromptView({ prompt }: { prompt: PromptEvent }) {
           }}
         >
           <Input type="password" autoFocus value={value} onChange={(e) => setValue(e.target.value)} data-testid="prompt-sudo-password" />
-          {req.canSave && <Checkbox checked={save} onChange={setSave} label="Im Schlüsselbund speichern" />}
+          {req.canSave && <Checkbox checked={save} onChange={setSave} label={t('Save in keyring')} />}
         </form>
       </Modal>
     )
@@ -165,15 +166,15 @@ function PromptView({ prompt }: { prompt: PromptEvent }) {
         open
         onClose={cancel}
         icon={<UserRound size={26} className="text-accent" />}
-        title={`Benutzername für ${req.host}`}
-        description="Für diese Session ist kein Benutzer eingetragen und kein Standard-Benutzername gesetzt."
+        title={t('Username for {host}', { host: req.host })}
+        description={t('No user is set for this session and no default username is configured.')}
         footer={
           <>
             <Button variant="ghost" onClick={cancel}>
-              Abbrechen
+              {t('Cancel')}
             </Button>
             <Button variant="primary" type="submit" form="user-form" disabled={!value.trim()} data-testid="prompt-username-submit">
-              Weiter
+              {t('Continue')}
             </Button>
           </>
         }
@@ -185,7 +186,7 @@ function PromptView({ prompt }: { prompt: PromptEvent }) {
             if (value.trim()) answer({ ok: true, value: value.trim() })
           }}
         >
-          <Input autoFocus value={value} placeholder="z. B. root" onChange={(e) => setValue(e.target.value)} data-testid="prompt-username" />
+          <Input autoFocus value={value} placeholder={t('e.g. root')} onChange={(e) => setValue(e.target.value)} data-testid="prompt-username" />
         </form>
       </Modal>
     )
@@ -197,15 +198,15 @@ function PromptView({ prompt }: { prompt: PromptEvent }) {
       open
       onClose={cancel}
       icon={<Lock size={26} className="text-accent" />}
-      title={req.name || `Anmeldung bei ${req.host}`}
+      title={req.name || t('Login to {host}', { host: req.host })}
       description={req.instructions || tabTitle}
       footer={
         <>
           <Button variant="ghost" onClick={cancel}>
-            Abbrechen
+            {t('Cancel')}
           </Button>
           <Button variant="primary" type="submit" form="kbd-form">
-            Weiter
+            {t('Continue')}
           </Button>
         </>
       }

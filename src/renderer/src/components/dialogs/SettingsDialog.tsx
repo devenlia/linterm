@@ -11,6 +11,7 @@ import { useSessions } from '@/stores/sessions'
 import { useSettings } from '@/stores/settings'
 import { toast } from '@/stores/toasts'
 import { Button, Input, Modal, Segmented, Select, Switch } from '../ui'
+import { formatNumber, t, type LanguagePref } from '@shared/i18n'
 
 function Section({ title, description, children }: { title: string; description?: ReactNode; children: ReactNode }) {
   return (
@@ -48,14 +49,19 @@ export function SettingsDialog() {
     <Modal
       open={open}
       onClose={() => setOpen(false)}
-      title="Einstellungen"
+      title={t('Settings')}
       width={580}
       noInitialFocus
       footer={
         <>
-          <span className="mr-auto text-xs text-fg-3">LinTerm {version}</span>
+          <span className="mr-auto text-xs text-fg-3">
+            LinTerm {version} ·{' '}
+            <button type="button" className="hover:text-fg hover:underline" onClick={() => void api.app.openExternal('https://linterm.devenlia.com')}>
+              linterm.devenlia.com
+            </button>
+          </span>
           <Button variant="primary" onClick={() => setOpen(false)}>
-            Fertig
+            {t('Done')}
           </Button>
         </>
       }
@@ -63,11 +69,11 @@ export function SettingsDialog() {
       <Segmented<SettingsTab>
         className="mb-4 flex w-full"
         value={tab}
-        onChange={(t) => useDialogs.setState({ settingsTab: t })}
+        onChange={(v) => useDialogs.setState({ settingsTab: v })}
         options={[
-          { value: 'general', label: 'Allgemein' },
+          { value: 'general', label: t('General') },
           { value: 'terminal', label: 'Terminal' },
-          { value: 'ssh', label: 'SSH & Schlüssel' }
+          { value: 'ssh', label: t('SSH & Keys') }
         ]}
       />
       {tab === 'general' && <GeneralTab />}
@@ -94,52 +100,59 @@ function GeneralTab() {
 
   return (
     <>
-      <Section title="Darstellung">
-        <Row label="Erscheinungsbild">
+      <Section title={t('Appearance')}>
+        <Row label={t('Language')}>
+          <Select value={settings.language} onChange={(e) => set('language', e.target.value as LanguagePref)} className="w-44" data-testid="language">
+            <option value="system">{t('System language')}</option>
+            <option value="en">English</option>
+            <option value="de">Deutsch</option>
+          </Select>
+        </Row>
+        <Row label={t('Theme')}>
           <Segmented
             value={settings.theme}
             onChange={(v) => set('theme', v)}
             options={[
-              { value: 'system', label: 'System' },
-              { value: 'light', label: 'Hell' },
-              { value: 'dark', label: 'Dunkel' }
+              { value: 'system', label: t('System') },
+              { value: 'light', label: t('Light') },
+              { value: 'dark', label: t('Dark') }
             ]}
           />
         </Row>
       </Section>
-      <Section title="Verhalten">
+      <Section title={t('Behavior')}>
         <Switch
-          label="Statusleiste mit Server-Auslastung"
-          description="CPU, Speicher, Festplatte, Last und Netzwerk des aktiven Servers (Linux)"
+          label={t('Status bar with server load')}
+          description={t('CPU, memory, disk, load and network of the active server (Linux)')}
           checked={settings.showHostStats}
           onChange={(v) => set('showHostStats', v)}
         />
         <Switch
-          label="Vor dem Schließen von Tabs fragen"
-          description="Nur wenn im Tab noch eine Shell läuft"
+          label={t('Ask before closing tabs')}
+          description={t('Only if a shell is still running in the tab')}
           checked={settings.confirmCloseConnected}
           onChange={(v) => set('confirmCloseConnected', v)}
         />
         <Switch
-          label="Vor dem Beenden der App fragen"
-          description="Nur wenn noch Shells laufen"
+          label={t('Ask before quitting the app')}
+          description={t('Only if shells are still running')}
           checked={settings.confirmQuit}
           onChange={(v) => set('confirmQuit', v)}
         />
       </Section>
-      <Section title="Passwörter">
+      <Section title={t('Passwords')}>
         <div className="flex items-start gap-2.5 py-1.5">
           {info?.available ? <ShieldCheck size={18} className="mt-0.5 shrink-0 text-success" /> : <ShieldAlert size={18} className="mt-0.5 shrink-0 text-warning" />}
           <div className="text-[13px]">
             {info?.available ? (
               <>
-                Passwörter werden verschlüsselt im System-Schlüsselbund gespeichert.
+                {t('Passwords are stored encrypted in the system keyring.')}
                 <div className="text-xs text-fg-3">Backend: {info.backend}</div>
               </>
             ) : (
               <>
-                Kein Schlüsselbund gefunden. Passwörter werden nicht gespeichert und bei jeder Verbindung abgefragt.
-                <div className="text-xs text-fg-3">Unter Linux z. B. „gnome-keyring“ oder „KWallet“ installieren.</div>
+                {t('No keyring found. Passwords are not saved and are asked for on every connection.')}
+                <div className="text-xs text-fg-3">{t('On Linux, install e.g. “gnome-keyring” or “KWallet”.')}</div>
               </>
             )}
           </div>
@@ -158,17 +171,17 @@ function TerminalTab() {
 
   return (
     <>
-      <Section title="Darstellung">
-        <Row label="Farben">
+      <Section title={t('Appearance')}>
+        <Row label={t('Colors')}>
           <Select value={settings.terminalTheme} onChange={(e) => set('terminalTheme', e.target.value as TerminalThemeName)} className="w-64">
-            {TERMINAL_THEMES.map((t) => (
-              <option key={t} value={t}>
-                {TERMINAL_THEME_LABEL[t]}
+            {TERMINAL_THEMES.map((name) => (
+              <option key={name} value={name}>
+                {t(TERMINAL_THEME_LABEL[name])}
               </option>
             ))}
           </Select>
         </Row>
-        <Row label="Schriftart">
+        <Row label={t('Font')}>
           <Input
             className="w-64"
             value={fontDraft}
@@ -177,13 +190,13 @@ function TerminalTab() {
             onKeyDown={(e) => e.key === 'Enter' && set('fontFamily', fontDraft.trim() || 'JetBrains Mono')}
           />
         </Row>
-        <Row label="Schriftgröße">
+        <Row label={t('Font size')}>
           <div className="flex items-center gap-1">
-            <Button size="sm" aria-label="Kleiner" onClick={() => set('fontSize', Math.max(8, settings.fontSize - 1))}>
+            <Button size="sm" aria-label={t('Smaller')} onClick={() => set('fontSize', Math.max(8, settings.fontSize - 1))}>
               <Minus size={12} />
             </Button>
             <span className="w-12 text-center text-[13px] tabular-nums">{settings.fontSize} pt</span>
-            <Button size="sm" aria-label="Größer" onClick={() => set('fontSize', Math.min(32, settings.fontSize + 1))}>
+            <Button size="sm" aria-label={t('Larger')} onClick={() => set('fontSize', Math.min(32, settings.fontSize + 1))}>
               <Plus size={12} />
             </Button>
           </div>
@@ -193,47 +206,47 @@ function TerminalTab() {
             value={settings.cursorStyle}
             onChange={(v) => set('cursorStyle', v)}
             options={[
-              { value: 'block', label: 'Block' },
-              { value: 'bar', label: 'Strich' },
-              { value: 'underline', label: 'Unterstrich' }
+              { value: 'block', label: t('Block') },
+              { value: 'bar', label: t('Bar') },
+              { value: 'underline', label: t('Underline') }
             ]}
           />
         </Row>
-        <Switch label="Cursor blinkt" checked={settings.cursorBlink} onChange={(v) => set('cursorBlink', v)} />
+        <Switch label={t('Blinking cursor')} checked={settings.cursorBlink} onChange={(v) => set('cursorBlink', v)} />
       </Section>
-      <Section title="Verhalten">
-        <Switch label="Markierten Text automatisch kopieren" checked={settings.copyOnSelect} onChange={(v) => set('copyOnSelect', v)} />
-        <Row label="Tab-Darstellung" hint={settings.tabStyle === 'tabs' ? 'Tabs nebeneinander in jeder Gruppe' : 'Kompaktes Menü oben links in jeder Gruppe'}>
+      <Section title={t('Behavior')}>
+        <Switch label={t('Copy selected text automatically')} checked={settings.copyOnSelect} onChange={(v) => set('copyOnSelect', v)} />
+        <Row label={t('Tab style')} hint={settings.tabStyle === 'tabs' ? t('Tabs side by side in each group') : t('Compact menu at the top left of each group')}>
           <Segmented
             value={settings.tabStyle}
             onChange={(v) => set('tabStyle', v)}
             options={[
-              { value: 'tabs', label: 'Tabs' },
-              { value: 'menu', label: 'Menü' }
+              { value: 'tabs', label: t('Tabs') },
+              { value: 'menu', label: t('Menu') }
             ]}
           />
         </Row>
-        <Row label="Rechtsklick" hint={settings.rightClickAction === 'paste' ? 'Wie bei PuTTY und MobaXterm' : 'Kopieren, Einfügen, Suchen, Teilen …'}>
+        <Row label={t('Right click')} hint={settings.rightClickAction === 'paste' ? t('Like PuTTY and MobaXterm') : t('Copy, paste, search, split …')}>
           <Segmented
             value={settings.rightClickAction}
             onChange={(v) => set('rightClickAction', v)}
             options={[
-              { value: 'menu', label: 'Kontextmenü' },
-              { value: 'paste', label: 'Einfügen' }
+              { value: 'menu', label: t('Context menu') },
+              { value: 'paste', label: t('Paste') }
             ]}
           />
         </Row>
         <Switch
-          label="Mittlere Maustaste fügt ein"
-          description={api.platform === 'linux' ? 'Fügt den zuletzt markierten Text ein – wie in jedem Linux-Terminal' : 'Fügt den Inhalt der Zwischenablage ein'}
+          label={t('Middle click pastes')}
+          description={api.platform === 'linux' ? t('Pastes the most recently selected text – like any Linux terminal') : t('Pastes the clipboard content')}
           checked={settings.middleClickPaste}
           onChange={(v) => set('middleClickPaste', v)}
         />
-        <Row label="Zeilen im Verlauf">
+        <Row label={t('Scrollback lines')}>
           <Select value={String(settings.scrollback)} onChange={(e) => set('scrollback', Number(e.target.value))} className="w-32">
             {[1000, 5000, 10000, 50000, 100000].map((n) => (
               <option key={n} value={n}>
-                {n.toLocaleString('de-DE')}
+                {formatNumber(n)}
               </option>
             ))}
           </Select>
@@ -274,59 +287,62 @@ function SshTab() {
     const candidates = [prev, next].filter(Boolean)
     const affected = allSessions(useSessions.getState().tree).filter((s) => candidates.includes(s.config.username.trim()))
     if (affected.length === 0) return
-    const names = [...new Set(affected.map((s) => `„${s.config.username.trim()}“`))].join(' bzw. ')
+    const names = [...new Set(affected.map((s) => `“${s.config.username.trim()}”`))].join(t(' or '))
     const ok = await confirmDialog({
-      title: `${affected.length} ${affected.length === 1 ? 'Session hat' : 'Sessions haben'} ${names} fest eingetragen`,
-      message: `Sollen ${affected.length === 1 ? 'sie' : 'diese'} künftig den Standard-Benutzernamen verwenden? Dann gilt eine spätere Änderung automatisch für alle.`,
-      confirmLabel: 'Auf Standard umstellen',
-      cancelLabel: 'So lassen'
+      title:
+        affected.length === 1
+          ? t('1 session has {names} set explicitly', { names })
+          : t('{count} sessions have {names} set explicitly', { count: affected.length, names }),
+      message: t('Should they use the default username from now on? A later change then applies to all of them automatically.'),
+      confirmLabel: t('Switch to default'),
+      cancelLabel: t('Leave as is')
     })
     if (ok) {
       const n = useSessions.getState().useDefaultUsernameFor(candidates)
-      toast.success(`${n} ${n === 1 ? 'Session verwendet' : 'Sessions verwenden'} jetzt den Standard-Benutzernamen`)
+      toast.success(n === 1 ? t('1 session now uses the default username') : t('{count} sessions now use the default username', { count: n }))
     }
   }
 
   const addKey = async (path: string): Promise<void> => {
     const current = useSettings.getState().settings.agentKeys
     if (current.some((k) => k.path === path)) {
-      toast.info('Dieser Schlüssel ist bereits hinterlegt')
+      toast.info(t('This key has already been added'))
       return
     }
     const info = await api.agent.inspectKey(path)
     if (!info.ok) {
-      toast.error('Schlüssel kann nicht verwendet werden', info.error)
+      toast.error(t('Key cannot be used'), info.error)
       return
     }
     const key: AgentKey = { id: newId(), path, label: info.value.comment || path.split(/[\\/]/).pop() || path, fingerprint: info.value.fingerprint }
     if (info.value.encrypted) {
       for (let attempt = 0; attempt < 3; attempt++) {
         const pass = await textDialog({
-          title: 'Passphrase für den Schlüssel',
-          message: attempt > 0 ? 'Passphrase falsch – bitte erneut versuchen.' : `${path}\nWird sicher im Schlüsselbund gespeichert, damit du sie nicht jedes Mal eingeben musst.`,
-          label: 'Passphrase',
+          title: t('Passphrase for the key'),
+          message: attempt > 0 ? t('Wrong passphrase – please try again.') : `${path}\n${t('It is stored securely in the keyring so you do not have to enter it every time.')}`,
+          label: t('Passphrase'),
           password: true,
-          confirmLabel: 'Speichern',
-          cancelLabel: 'Später beim Verbinden fragen'
+          confirmLabel: t('Save'),
+          cancelLabel: t('Ask later when connecting')
         })
         if (pass === null) break
         const r = await api.agent.savePassphrase(key.id, path, pass)
         if (r.ok) break
-        if (r.error !== 'Passphrase falsch.') {
-          toast.error('Passphrase konnte nicht gespeichert werden', r.error)
+        if (r.error !== t('Wrong passphrase.')) {
+          toast.error(t('Passphrase could not be saved'), r.error)
           break
         }
       }
     }
     set('agentKeys', [...useSettings.getState().settings.agentKeys, key])
-    toast.success(`Schlüssel „${key.label}“ hinzugefügt`)
+    toast.success(t('Key “{name}” added', { name: key.label }))
   }
 
   const removeKey = async (key: AgentKey): Promise<void> => {
     const ok = await confirmDialog({
-      title: `„${key.label}“ entfernen?`,
-      message: 'Die Datei selbst bleibt erhalten. Nur LinTerm verwendet den Schlüssel nicht mehr.',
-      confirmLabel: 'Entfernen',
+      title: t('Remove “{name}”?', { name: key.label }),
+      message: t('The file itself is kept. Only LinTerm stops using the key.'),
+      confirmLabel: t('Remove'),
       danger: true
     })
     if (!ok) return
@@ -335,16 +351,16 @@ function SshTab() {
   }
 
   const suggestions = localKeys.filter((p) => !settings.agentKeys.some((k) => k.path === p))
-  const sourceLabel = status?.source === 'custom' ? 'eigener Pfad' : status?.source === 'env' ? 'aus SSH_AUTH_SOCK' : 'automatisch erkannt'
+  const sourceLabel = status?.source === 'custom' ? t('custom path') : status?.source === 'env' ? t('from SSH_AUTH_SOCK') : t('detected automatically')
 
   return (
     <>
-      <Section title="Benutzername">
-        <Row label="Standard-Benutzername" hint="Gilt für alle Sessions ohne eigenen Benutzer. Leer = beim Verbinden fragen.">
+      <Section title={t('Username')}>
+        <Row label={t('Default username')} hint={t('Applies to all sessions without their own user. Empty = ask when connecting.')}>
           <Input
             className="w-56"
             value={userDraft}
-            placeholder="Nicht gesetzt"
+            placeholder={t('Not set')}
             data-testid="default-username"
             onChange={(e) => setUserDraft(e.target.value)}
             onBlur={() => void commitUsername()}
@@ -360,12 +376,12 @@ function SshTab() {
       </Section>
 
       <Section
-        title="SSH-Agent"
-        description="Sessions mit der Anmeldung „SSH-Agent“ probieren zuerst den Agent deines Systems und danach die Schlüssel, die du unten in LinTerm hinterlegst."
+        title={t('SSH agent')}
+        description={t('Sessions with the “SSH agent” login first try your system’s agent and then the keys you add to LinTerm below.')}
       >
         <Switch
-          label="System-Agent verwenden"
-          description="z. B. GNOME-Schlüsselbund, ssh-agent, 1Password, KeePassXC"
+          label={t('Use system agent')}
+          description={t('e.g. GNOME Keyring, ssh-agent, 1Password, KeePassXC')}
           checked={settings.agentUseSystem}
           onChange={(v) => set('agentUseSystem', v)}
         />
@@ -381,9 +397,9 @@ function SshTab() {
               )}
               <div className="min-w-0 flex-1 text-[13px]">
                 {!status ? (
-                  'Suche Agent …'
+                  t('Looking for agent …')
                 ) : !status.socket ? (
-                  'Kein Agent gefunden. Hinterlege Schlüssel unten direkt in LinTerm oder gib einen Socket-Pfad an.'
+                  t('No agent found. Add keys directly to LinTerm below or enter a socket path.')
                 ) : status.error ? (
                   <>
                     {status.error}
@@ -391,10 +407,12 @@ function SshTab() {
                   </>
                 ) : (
                   <>
-                    Agent gefunden ({sourceLabel}) ·{' '}
+                    {t('Agent found ({source})', { source: sourceLabel })} ·{' '}
                     {status.identities.length === 0
-                      ? 'enthält keine Schlüssel'
-                      : `${status.identities.length} ${status.identities.length === 1 ? 'Schlüssel' : 'Schlüssel'}`}
+                      ? t('contains no keys')
+                      : status.identities.length === 1
+                        ? t('1 key')
+                        : t('{count} keys', { count: status.identities.length })}
                     <div className="truncate font-mono text-xs text-fg-3" title={status.socket}>
                       {status.socket}
                     </div>
@@ -408,11 +426,11 @@ function SshTab() {
                   </>
                 )}
               </div>
-              <Button size="sm" variant="ghost" onClick={() => void refresh()} aria-label="Erneut prüfen">
+              <Button size="sm" variant="ghost" onClick={() => void refresh()} aria-label={t('Check again')}>
                 <RefreshCw size={12} />
               </Button>
             </div>
-            <Row label="Socket-Pfad" hint="Leer lassen = automatisch erkennen">
+            <Row label={t('Socket path')} hint={t('Leave empty = detect automatically')}>
               <Input
                 className="w-56 font-mono text-xs"
                 value={socketDraft}
@@ -430,20 +448,20 @@ function SshTab() {
         )}
       </Section>
 
-      <Section title="Ausweichen">
+      <Section title={t('Fallback')}>
         <Switch
-          label="Standardschlüssel aus ~/.ssh probieren"
-          description="Wie OpenSSH: id_ed25519, id_ecdsa, id_rsa – falls der Agent nicht hilft. Passphrasen werden einmal abgefragt."
+          label={t('Try default keys from ~/.ssh')}
+          description={t('Like OpenSSH: id_ed25519, id_ecdsa, id_rsa – if the agent does not help. Passphrases are asked for once.')}
           checked={settings.agentTryDefaultKeys}
           onChange={(v) => set('agentTryDefaultKeys', v)}
         />
       </Section>
 
       <Section
-        title="Schlüssel in LinTerm"
-        description="Funktioniert auch ohne System-Agent. Passphrasen liegen verschlüsselt im Schlüsselbund."
+        title={t('Keys in LinTerm')}
+        description={t('Works without a system agent too. Passphrases are stored encrypted in the keyring.')}
       >
-        {settings.agentKeys.length === 0 && <p className="py-2 text-[13px] text-fg-3">Noch keine Schlüssel hinterlegt.</p>}
+        {settings.agentKeys.length === 0 && <p className="py-2 text-[13px] text-fg-3">{t('No keys added yet.')}</p>}
         {settings.agentKeys.map((key) => (
           <div key={key.id} className="flex items-center gap-2.5 border-b border-line py-2 last:border-b-0" data-testid="agent-key">
             <Lock size={15} className="shrink-0 text-accent" />
@@ -455,7 +473,7 @@ function SshTab() {
             </div>
             <button
               type="button"
-              aria-label="Entfernen"
+              aria-label={t('Remove')}
               onClick={() => void removeKey(key)}
               className="flex h-6 w-6 shrink-0 items-center justify-center rounded text-fg-3 hover:bg-hover hover:text-danger"
             >
@@ -471,18 +489,18 @@ function SshTab() {
               if (p) await addKey(p)
             }}
           >
-            <Plus size={12} /> Schlüsseldatei hinzufügen …
+            <Plus size={12} /> {t('Add key file …')}
           </Button>
         </div>
         {suggestions.length > 0 && (
           <div className="border-t border-line py-2">
-            <div className="mb-1 text-xs text-fg-3">In ~/.ssh gefunden:</div>
+            <div className="mb-1 text-xs text-fg-3">{t('Found in ~/.ssh:')}</div>
             {suggestions.map((p) => (
               <div key={p} className="flex items-center gap-2 py-0.5">
                 <KeyRound size={13} className="shrink-0 text-fg-3" />
                 <span className="min-w-0 flex-1 truncate font-mono text-xs">{p}</span>
                 <button type="button" className={cn('text-xs font-medium text-accent hover:underline')} onClick={() => void addKey(p)}>
-                  Hinzufügen
+                  {t('Add')}
                 </button>
               </div>
             ))}
