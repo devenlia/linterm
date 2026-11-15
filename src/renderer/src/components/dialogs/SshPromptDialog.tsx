@@ -23,13 +23,23 @@ function PromptView({ prompt }: { prompt: PromptEvent }) {
 
   if (req.kind === 'hostKey') {
     const changed = !!req.previousFingerprint
+    // RDP: TLS-Zertifikat statt SSH-Host-Schlüssel
+    const isCert = req.keyType.startsWith('TLS-Zertifikat')
     return (
       <Modal
         open
         onClose={cancel}
         width={500}
         icon={changed ? <ShieldAlert size={28} className="text-danger" /> : <ShieldQuestion size={28} className="text-accent" />}
-        title={changed ? 'Achtung: Der Host-Schlüssel hat sich geändert!' : 'Unbekannter Host'}
+        title={
+          changed
+            ? isCert
+              ? 'Achtung: Das Zertifikat hat sich geändert!'
+              : 'Achtung: Der Host-Schlüssel hat sich geändert!'
+            : isCert
+              ? 'Unbekanntes Zertifikat'
+              : 'Unbekannter Host'
+        }
         description={
           changed
             ? `Der Server ${req.host}:${req.port} weist sich mit einem anderen Schlüssel aus als bisher. Das kann bedeuten, dass jemand die Verbindung abfängt – oder der Server wurde neu installiert. Verbinde nur, wenn du sicher bist.`
@@ -48,7 +58,7 @@ function PromptView({ prompt }: { prompt: PromptEvent }) {
       >
         <div className="flex flex-col gap-2 rounded-lg bg-window p-3 font-mono text-xs">
           <div>
-            <div className="mb-0.5 font-sans text-[11px] text-fg-3">Schlüsseltyp</div>
+            <div className="mb-0.5 font-sans text-[11px] text-fg-3">{isCert ? 'Zertifikat' : 'Schlüsseltyp'}</div>
             {req.keyType}
           </div>
           {changed && (

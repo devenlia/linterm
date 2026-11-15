@@ -1,0 +1,342 @@
+import { createHash, randomBytes } from 'node:crypto'
+import net from 'node:net'
+import tls from 'node:tls'
+import { WebSocketServer, type WebSocket } from 'ws'
+import {
+  decodeRequest,
+  encodeError,
+  encodeResponse,
+  GENERAL_ERROR,
+  NEGOTIATION_ERROR,
+  RDCLEANPATH_VERSION,
+  selectedProtocol,
+  tpktLength
+} from './rdcleanpath'
+
+/**
+ * Lokaler RDCleanPath-Proxy für IronRDP.
+ * - lauscht nur auf 127.0.0.1
+ * - jede Verbindung braucht ein einmaliges Ticket (Zufallswert) und darf nur das
+ *   dafür freigegebene Ziel ansteuern
+ * - Server-Zertifikat: beim ersten Kontakt bestätigen lassen, danach prüfen (TOFU)
+ */
+
+export interface RdpTicket {
+  connId: string
+  host: string
+  port: number
+  /** Zertifikat prüfen/bestätigen; true = vertrauen */
+  verifyCertificate(fingerprint: string, subject: string): Promise<boolean>
+  /** Fehler beim Aufbau (für verständliche Meldungen) */
+  onError?(message: string): void
+}
+
+const CONNECT_TIMEOUT_MS = 15_000
+const TICKET_TTL_MS = 60_000
+
+export function certFingerprint(der: Buffer): string {
+  return 'SHA256:' + createHash('sha256').update(der).digest('base64').replace(/=+$/, '')
+}
+
+/** Ziel „host:port“ bzw. „[v6]:port“ zerlegen. */
+export function parseDestination(dest: string): { host: string; port: number } | null {
+  const m = /^\[([^\]]+)\]:(\d+)$/.exec(dest) ?? /^([^:]+):(\d+)$/.exec(dest)
+  if (!m) return null
+  const port = Number(m[2])
+  return port > 0 && port < 65536 ? { host: m[1]!, port } : null
+}
+
+export class RdpProxy {
+  private server: WebSocketServer | null = null
+  private port = 0
+  private starting: Promise<number> | null = null
+  private readonly tickets = new Map<string, RdpTicket & { expires: number }>()
+  /** Offene Tunnel je Verbindung (zum Beenden beim Schließen des Tabs) */
+  private readonly active = new Map<string, Set<() => void>>()
+
+  /** Startet den Proxy bei Bedarf und liefert den Port. */
+  start(): Promise<number> {
+    if (this.port) return Promise.resolve(this.port)
+    if (this.starting) return this.starting
+    this.starting = new Promise<number>((resolve, reject) => {
+      const wss = new WebSocketServer({ host: '127.0.0.1', port: 0, maxPayload: 64 * 1024 * 1024 })
+      wss.on('listening', () => {
+        this.server = wss
+        this.port = (wss.address() as net.AddressInfo).port
+        resolve(this.port)
+      })
+      wss.on('error', reject)
+      wss.on('connection', (ws) => this.handle(ws))
+    })
+    return this.starting
+  }
+
+  /** Einmaliges Ticket für eine Verbindung ausstellen. */
+  issue(ticket: RdpTicket): string {
+    const token = randomBytes(32).toString('hex')
+    this.tickets.set(token, { ...ticket, expires: Date.now() + TICKET_TTL_MS })
+    return token
+  }
+
+  /** Alles zu einer Verbindung beenden (Tickets und offene Tunnel). */
+  close(connId: string): void {
+    for (const [token, t] of this.tickets) if (t.connId === connId) this.tickets.delete(token)
+    for (const end of this.active.get(connId) ?? []) end()
+    this.active.delete(connId)
+  }
+
+  stop(): void {
+    for (const id of [...this.active.keys()]) this.close(id)
+    this.server?.close()
+    this.server = null
+    this.port = 0
+    this.starting = null
+  }
+
+  private handle(ws: WebSocket): void {
+    let buf = Buffer.alloc(0)
+    let started = false
+    const fail = (code: number, message: string, details: Parameters<typeof encodeError>[1] = {}, ticket?: RdpTicket): void => {
+      ticket?.onError?.(message)
+      try {
+        if (ws.readyState === ws.OPEN) ws.send(encodeError(code, details))
+      } catch {
+        /* egal */
+      }
+      ws.close()
+    }
+    const onFirst = (data: Buffer): void => {
+      if (started) return
+      buf = Buffer.concat([buf, data])
+      let decoded
+      try {
+        decoded = decodeRequest(buf)
+      } catch {
+        return fail(GENERAL_ERROR, 'Ungültige Anfrage an den RDP-Proxy.')
+      }
+      if (!decoded) return // noch nicht vollständig
+      started = true
+      ws.off('message', onFirst)
+      const { pdu } = decoded
+      const ticket = pdu.proxyAuth ? this.tickets.get(pdu.proxyAuth) : undefined
+      if (pdu.proxyAuth) this.tickets.delete(pdu.proxyAuth) // nur einmal gültig
+      if (!ticket || ticket.expires < Date.now()) return fail(GENERAL_ERROR, 'RDP-Proxy: ungültiges Ticket.', { httpStatusCode: 401 })
+      if (pdu.version !== RDCLEANPATH_VERSION) return fail(GENERAL_ERROR, 'RDP-Proxy: falsche Protokollversion.', {}, ticket)
+      const dest = pdu.destination ? parseDestination(pdu.destination) : null
+      if (!dest || dest.host.toLowerCase() !== ticket.host.toLowerCase() || dest.port !== ticket.port) {
+        return fail(GENERAL_ERROR, 'RDP-Proxy: Ziel nicht freigegeben.', { httpStatusCode: 403 }, ticket)
+      }
+      if (!pdu.x224ConnectionPdu) return fail(GENERAL_ERROR, 'RDP-Proxy: Anfrage ohne X.224-Teil.', {}, ticket)
+      void this.tunnel(ws, ticket, pdu.x224ConnectionPdu, pdu.preconnectionBlob, fail)
+    }
+    ws.on('message', onFirst)
+    ws.on('error', () => undefined)
+  }
+
+  private async tunnel(
+    ws: WebSocket,
+    ticket: RdpTicket,
+    x224Request: Buffer,
+    preconnectionBlob: string | undefined,
+    fail: (code: number, message: string, details?: Parameters<typeof encodeError>[1], ticket?: RdpTicket) => void
+  ): Promise<void> {
+    let tcp: net.Socket | null = null
+    let secure: tls.TLSSocket | null = null
+    let ended = false
+    const end = (): void => {
+      if (ended) return
+      ended = true
+      secure?.destroy()
+      tcp?.destroy()
+      if (ws.readyState === ws.OPEN || ws.readyState === ws.CONNECTING) ws.close()
+      this.active.get(ticket.connId)?.delete(end)
+    }
+    const set = this.active.get(ticket.connId) ?? new Set()
+    set.add(end)
+    this.active.set(ticket.connId, set)
+    ws.on('close', end)
+
+    try {
+      // 1) TCP-Verbindung
+      tcp = await new Promise<net.Socket>((resolve, reject) => {
+        const s = net.connect({ host: ticket.host, port: ticket.port })
+        const timer = setTimeout(() => {
+          s.destroy()
+          reject(Object.assign(new Error('timeout'), { code: 'ETIMEDOUT' }))
+        }, CONNECT_TIMEOUT_MS)
+        s.once('connect', () => {
+          clearTimeout(timer)
+          resolve(s)
+        })
+        s.once('error', (e) => {
+          clearTimeout(timer)
+          reject(e)
+        })
+      })
+      if (ended) return
+      const serverAddr = tcp.remoteAddress ?? ticket.host
+
+      // 2) X.224-Aushandlung durchreichen (optional mit Preconnection-Blob)
+      if (preconnectionBlob) tcp.write(preconnectionPdu(preconnectionBlob))
+      tcp.write(x224Request)
+      const x224Response = await readTpkt(tcp)
+      const sel = selectedProtocol(x224Response)
+      if ('failure' in sel) {
+        return fail(NEGOTIATION_ERROR, negotiationMessage(sel.failure), {}, ticket)
+      }
+      if (sel.protocol === 0) {
+        return fail(NEGOTIATION_ERROR, 'Der Server bietet nur die veraltete RDP-Verschlüsselung ohne TLS an. Bitte TLS/NLA am Server aktivieren.', {}, ticket)
+      }
+
+      // 3) TLS-Handshake (die eigentliche Prüfung erfolgt per Fingerprint, s. u.)
+      const s = tcp
+      secure = await new Promise<tls.TLSSocket>((resolve, reject) => {
+        const t = tls.connect({
+          socket: s,
+          rejectUnauthorized: false,
+          servername: net.isIP(ticket.host) ? undefined : ticket.host,
+          minVersion: 'TLSv1.2'
+        })
+        t.once('secureConnect', () => resolve(t))
+        t.once('error', reject)
+      })
+      const chain = certChain(secure)
+      if (chain.length === 0) return fail(GENERAL_ERROR, 'Der Server hat kein TLS-Zertifikat gesendet.', {}, ticket)
+      const peer = secure.getPeerCertificate()
+      const subject = typeof peer.subject?.CN === 'string' ? peer.subject.CN : ticket.host
+      if (!(await ticket.verifyCertificate(certFingerprint(chain[0]!), subject))) {
+        return fail(GENERAL_ERROR, 'Zertifikat wurde nicht akzeptiert. Verbindung abgebrochen.', {}, ticket)
+      }
+      if (ended) return
+
+      // 4) Antwort an IronRDP, danach Daten tunneln
+      ws.send(encodeResponse(x224Response, chain, serverAddr))
+      const sock = secure
+      ws.on('message', (data: Buffer) => {
+        if (!sock.destroyed) sock.write(data)
+      })
+      sock.on('data', (d: Buffer) => {
+        if (ws.readyState !== ws.OPEN) return
+        ws.send(d)
+        // Gegendruck: bei großem Puffer kurz pausieren
+        if (ws.bufferedAmount > 8 * 1024 * 1024) {
+          sock.pause()
+          const wait = setInterval(() => {
+            if (ws.readyState !== ws.OPEN || ws.bufferedAmount < 1024 * 1024) {
+              clearInterval(wait)
+              sock.resume()
+            }
+          }, 20)
+        }
+      })
+      sock.on('close', end)
+      sock.on('error', end)
+    } catch (err) {
+      const e = err as NodeJS.ErrnoException
+      fail(GENERAL_ERROR, connectMessage(e, ticket.host, ticket.port), wsaCode(e.code), ticket)
+      end()
+    }
+  }
+}
+
+/** Ein TPKT-Paket (X.224-Antwort) vom Socket lesen. */
+function readTpkt(sock: net.Socket): Promise<Buffer> {
+  return new Promise((resolve, reject) => {
+    let buf = Buffer.alloc(0)
+    const timer = setTimeout(() => done(new Error('Zeitüberschreitung bei der RDP-Aushandlung.')), CONNECT_TIMEOUT_MS)
+    const onData = (d: Buffer): void => {
+      buf = Buffer.concat([buf, d])
+      try {
+        const len = tpktLength(buf)
+        if (len !== null && buf.length >= len) {
+          // Überzählige Bytes dürfen hier nicht anfallen (der Server wartet auf TLS)
+          done(null, buf.subarray(0, len))
+        }
+      } catch (err) {
+        done(err as Error)
+      }
+    }
+    const onEnd = (): void => done(new Error('Der Server hat die Verbindung während der Aushandlung beendet.'))
+    function done(err: Error | null, value?: Buffer): void {
+      clearTimeout(timer)
+      sock.off('data', onData)
+      sock.off('end', onEnd)
+      sock.off('error', onErr)
+      sock.pause()
+      if (err) reject(err)
+      else resolve(value!)
+    }
+    const onErr = (e: Error): void => done(e)
+    sock.on('data', onData)
+    sock.once('end', onEnd)
+    sock.once('error', onErr)
+  })
+}
+
+/** Zertifikatskette (DER) vom Server, Blatt-Zertifikat zuerst. */
+function certChain(sock: tls.TLSSocket): Buffer[] {
+  const out: Buffer[] = []
+  const seen = new Set<string>()
+  let cert = sock.getPeerCertificate(true) as tls.DetailedPeerCertificate | undefined
+  while (cert && cert.raw && !seen.has(cert.fingerprint256)) {
+    seen.add(cert.fingerprint256)
+    out.push(Buffer.from(cert.raw))
+    cert = cert.issuerCertificate
+  }
+  return out
+}
+
+/** RDP Preconnection PDU v2 (für Hyper-V-Konsolen u. ä.). */
+function preconnectionPdu(blob: string): Buffer {
+  const text = Buffer.from(blob + '\0', 'utf16le')
+  const size = 16 + 2 + text.length
+  const b = Buffer.alloc(size)
+  b.writeUInt32LE(size, 0) // cbSize
+  b.writeUInt32LE(0, 4) // flags
+  b.writeUInt32LE(2, 8) // version
+  b.writeUInt32LE(0, 12) // id
+  b.writeUInt16LE(blob.length + 1, 16) // cchPCB
+  text.copy(b, 18)
+  return b
+}
+
+function negotiationMessage(code: number): string {
+  switch (code) {
+    case 1:
+      return 'Der Server verlangt TLS, das nicht ausgehandelt werden konnte.'
+    case 2:
+    case 5:
+      return 'Der Server verlangt Netzwerkauthentifizierung (NLA/CredSSP), die nicht ausgehandelt werden konnte.'
+    case 3:
+      return 'Der Server hat kein gültiges Zertifikat für TLS.'
+    case 4:
+      return 'Der Server unterstützt die angebotenen Sicherheitsprotokolle nicht.'
+    default:
+      return `RDP-Aushandlung abgelehnt (Code ${code}).`
+  }
+}
+
+function connectMessage(e: NodeJS.ErrnoException, host: string, port: number): string {
+  const where = `${host}${port !== 3389 ? ':' + port : ''}`
+  switch (e.code) {
+    case 'ENOTFOUND':
+    case 'EAI_AGAIN':
+      return `Host „${host}“ wurde nicht gefunden.`
+    case 'ECONNREFUSED':
+      return `Verbindung zu ${where} abgelehnt. Ist Remotedesktop aktiviert (Port ${port})?`
+    case 'ETIMEDOUT':
+      return `Zeitüberschreitung beim Verbinden mit ${where}.`
+    case 'EHOSTUNREACH':
+    case 'ENETUNREACH':
+      return `${where} ist nicht erreichbar.`
+    case 'ECONNRESET':
+      return 'Der Server hat die Verbindung zurückgesetzt.'
+  }
+  return e.message
+}
+
+/** Windows-Socket-Fehlercodes für IronRDPs Fehleranzeige. */
+function wsaCode(code?: string): { wsaLastError?: number } {
+  const map: Record<string, number> = { ECONNREFUSED: 10061, ETIMEDOUT: 10060, EHOSTUNREACH: 10065, ENETUNREACH: 10051, ECONNRESET: 10054, ENOTFOUND: 11001 }
+  return code && map[code] ? { wsaLastError: map[code] } : {}
+}

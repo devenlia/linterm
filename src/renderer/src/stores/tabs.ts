@@ -3,6 +3,7 @@ import { paneIds, removePane, splitPane, type PaneLayout, type SplitDirection } 
 import { newId } from '@shared/tree'
 import type { ConnectOverride, ConnStatus, SessionColor } from '@shared/types'
 import { setFocusRestorer } from '@/lib/focus'
+import { rdpConnect, rdpDispose, rdpFocus } from '@/lib/rdp'
 import { api } from '@/lib/util'
 import {
   createPane,
@@ -30,7 +31,7 @@ import { flushSettings, userAtHost, useSettings } from './settings'
 
 export interface Conn {
   id: string
-  /** 'rdp' = FreeRDP in eigenem Fenster; der Tab zeigt Status und Protokoll */
+  /** 'rdp' = Remotedesktop im Tab (IronRDP) */
   kind: 'ssh' | 'local' | 'rdp'
   /** Leer bei lokalen Verbindungen */
   sessionId: string
@@ -42,6 +43,8 @@ export interface Conn {
   message?: string
   /** Zuletzt im SFTP-Panel besuchter Ordner */
   sftpPath: string | null
+  /** RDP: letzte Anmeldung fehlgeschlagen → Passwort neu abfragen */
+  retryAuth?: boolean
 }
 
 export interface Term {
@@ -143,7 +146,7 @@ export const useTabs = create<TabsState>((set, get) => ({
   async closeTab(termId) {
     if (!get().terms[termId]) return
     const { confirmCloseConnected } = useSettings.getState().settings
-    if (confirmCloseConnected && getEntry(termId)?.state === 'live') {
+    if (confirmCloseConnected && isLive(termId)) {
       const ok = await confirmDialog({
         title: `„${termTitle(termId)}“ schließen?`,
         message: 'Die Shell wird beendet. Laufende Programme werden beendet.',
@@ -429,6 +432,7 @@ function removeTerm(termId: string): void {
   useTabs.setState({ terms })
   api.ssh.closeShell(termId)
   disposePane(termId)
+  rdpDispose(termId)
   if (useDialogs.getState().searchPaneId === termId) useDialogs.getState().setSearchPane(null)
   // Verbindung trennen, wenn kein Terminal sie mehr nutzt
   if (!Object.values(terms).some((t) => t.connId === term.connId)) dropConn(term.connId)
@@ -453,7 +457,7 @@ function dropConn(connId: string): void {
   })
   useDialogs.getState().cancelSshPromptsFor(connId)
   if (c.kind === 'ssh') void api.ssh.disconnect(connId)
-  if (c.kind === 'rdp') api.rdp.stop(connId)
+  if (c.kind === 'rdp') api.rdp.close(connId)
 }
 
 function termsOfConn(connId: string): string[] {
@@ -468,7 +472,16 @@ function startTermOnConn(conn: Conn, termId: string): void {
 }
 
 function focusSoon(termId: string): void {
-  requestAnimationFrame(() => requestAnimationFrame(() => focusPane(termId)))
+  requestAnimationFrame(() =>
+    requestAnimationFrame(() => (connOfTerm(termId)?.kind === 'rdp' ? rdpFocus(termId) : focusPane(termId)))
+  )
+}
+
+/** Läuft in diesem Tab noch etwas (Shell oder RDP-Sitzung)? */
+export function isLive(termId: string): boolean {
+  const conn = connOfTerm(termId)
+  if (conn?.kind === 'rdp') return conn.status === 'ready'
+  return getEntry(termId)?.state === 'live'
 }
 
 function markDead(termId: string, text: string, hint: string, kind: 'info' | 'error' = 'error'): void {
@@ -496,7 +509,7 @@ async function connectConn(connId: string): Promise<void> {
     patchConn(connId, { status: 'error', message: 'Session gelöscht' })
     return
   }
-  if (conn.kind === 'rdp') return connectRdp(conn, session.config.host, session.config.port)
+  if (conn.kind === 'rdp') return connectRdp(conn)
   connecting.add(connId)
   try {
     const { host, port, username } = session.config
@@ -529,32 +542,32 @@ async function connectConn(connId: string): Promise<void> {
   }
 }
 
-/** RDP: FreeRDP starten (eigenes Fenster); der Tab zeigt Status und Protokoll. */
-async function connectRdp(conn: Conn, host: string, port: number): Promise<void> {
-  const connId = conn.id
-  const termId = termsOfConn(connId)[0]
-  if (!termId || connecting.has(connId)) return
-  connecting.add(connId)
+/** RDP: Sitzung im Tab aufbauen (IronRDP). */
+async function connectRdp(conn: Conn): Promise<void> {
+  const termId = termsOfConn(conn.id)[0]
+  const session = getSession(conn.sessionId)
+  if (!termId || !session || connecting.has(conn.id)) return
+  connecting.add(conn.id)
   try {
-    // Nach fehlgeschlagener Anmeldung nicht wieder das (falsche) gespeicherte Passwort verwenden
-    const retry = /Anmeldung fehlgeschlagen/.test(conn.message ?? '')
-    setPaneState(termId, 'idle')
-    writeStatus(termId, 'info', `Starte RDP-Sitzung mit ${host}${port !== 3389 ? ':' + port : ''} …`)
-    patchConn(connId, { status: 'connecting', message: undefined })
     await Promise.all([whenSaved(), flushSettings()])
-    if (!useTabs.getState().conns[connId]) return
-    const r = await api.rdp.start(connId, conn.sessionId, termId, retry)
-    if (!useTabs.getState().conns[connId]) return
-    if (!r.ok) {
-      patchConn(connId, { status: 'error', message: r.error })
-      markDead(termId, r.error, 'Enter: neuer Versuch · Esc: Tab schließen')
-      return
-    }
-    // Hat sich die Sitzung schon wieder beendet, steht der Status bereits fest
-    if (useTabs.getState().conns[connId]?.status === 'connecting') patchConn(connId, { status: 'ready' })
-    writeStatus(termId, 'ok', 'RDP-Fenster ist geöffnet.', 'Dieser Tab zeigt Status und Protokoll · Tab schließen beendet die Sitzung')
+    if (!useTabs.getState().conns[conn.id]) return
+    const c = session.config
+    await rdpConnect(
+      termId,
+      conn.id,
+      conn.sessionId,
+      { retryAuth: !!conn.retryAuth, clipboard: c.rdpClipboard, resolution: c.rdpResolution },
+      {
+        status: (status, message) => {
+          if (!useTabs.getState().conns[conn.id]) return
+          patchConn(conn.id, { status, message, ...(status === 'ready' ? { retryAuth: false } : {}) })
+          if (status === 'ready' && activeTermId() === termId) requestAnimationFrame(() => rdpFocus(termId))
+        },
+        authFailed: () => patchConn(conn.id, { retryAuth: true })
+      }
+    )
   } finally {
-    connecting.delete(connId)
+    connecting.delete(conn.id)
   }
 }
 
@@ -611,17 +624,6 @@ onTerminalFocus((termId) => {
 
 /* Ereignisse vom Main-Prozess */
 api.ssh.onStatus((e) => {
-  const conn = useTabs.getState().conns[e.connId]
-  if (conn?.kind === 'rdp') {
-    // Ende einer laufenden RDP-Sitzung (Fehler beim Start meldet connectRdp selbst)
-    if ((e.status === 'closed' || e.status === 'error') && conn.status === 'ready') {
-      patchConn(e.connId, { status: e.status, message: e.message })
-      for (const t of termsOfConn(e.connId)) {
-        markDead(t, e.message ?? 'RDP-Sitzung beendet.', 'Enter: neu verbinden · Esc: Tab schließen', e.status === 'closed' ? 'info' : 'error')
-      }
-    }
-    return
-  }
   if (e.status !== 'closed' || !useTabs.getState().conns[e.connId]) return
   patchConn(e.connId, { status: 'closed', message: e.message })
   for (const t of termsOfConn(e.connId)) {
@@ -641,8 +643,6 @@ api.ssh.onStage((e) => {
   if (!text) return
   for (const t of termsOfConn(e.connId)) writeStep(t, text, e.stage === 'agentRefused')
 })
-
-api.rdp.onLog((termId, text) => writeStep(termId, text))
 
 api.ssh.onShellClosed((termId) => {
   if (getEntry(termId)?.state !== 'live') return

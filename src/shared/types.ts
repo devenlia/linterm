@@ -276,4 +276,14 @@ export interface KeyInfo {
   encrypted: boolean
 }
 
+/** Alles, was IronRDP in der Oberfläche zum Verbinden braucht. */
+export interface RdpPrepared {
+  proxyAddress: string
+  token: string
+  destination: string
+  username: string
+  password: string
+  domain: string
+}
+
 export type Result<T = void> = { ok: true; value: T } | { ok: false; error: string }

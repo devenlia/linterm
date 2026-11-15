@@ -2,11 +2,13 @@ import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
 import { ChevronDown, Copy, Plus, Server, SquareTerminal, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { create } from 'zustand'
+import { useShallow } from 'zustand/react/shallow'
 import { cn, SESSION_COLOR_HEX } from '@/lib/util'
 import { useDialogs } from '@/stores/dialogs'
 import { useSettings } from '@/stores/settings'
 import { connOfTerm, termTitle, useTabs, type DropSide, type Group } from '@/stores/tabs'
 import { Kbd, menuContentClass, menuItemClass, StatusDot } from '../ui'
+import { RdpPane } from './RdpPane'
 import { TerminalPane } from './TerminalPane'
 
 /* ------------------------------------------------------------------ */
@@ -119,6 +121,10 @@ export function GroupView({ group, multi }: { group: Group; multi: boolean }) {
   const activeGroupId = useTabs((s) => s.activeGroupId)
   const target = useDrag((s) => (s.termId && s.target?.groupId === group.id ? s.target : null))
   const isActive = activeGroupId === group.id
+  // Art der Verbindung je Tab (RDP wird anders dargestellt als Terminals)
+  const kinds = useTabs(
+    useShallow((s) => Object.fromEntries(group.tabs.map((id) => [id, connOfTerm(id, s)?.kind ?? 'ssh'])))
+  )
 
   return (
     <div className="flex h-full w-full flex-col bg-content" data-testid="group">
@@ -126,7 +132,11 @@ export function GroupView({ group, multi }: { group: Group; multi: boolean }) {
       <div className="relative min-h-0 flex-1" data-group-body={group.id}>
         {group.tabs.map((id) => (
           <div key={id} className={cn('absolute inset-0', id !== group.active && 'invisible pointer-events-none')}>
-            <TerminalPane paneId={id} active={id === group.active} dimmed={multi && !isActive} />
+            {kinds[id] === 'rdp' ? (
+              <RdpPane termId={id} dimmed={multi && !isActive} />
+            ) : (
+              <TerminalPane paneId={id} active={id === group.active} dimmed={multi && !isActive} />
+            )}
           </div>
         ))}
         {target && target.zone !== 'strip' && <DropPreview zone={target.zone} />}

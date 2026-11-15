@@ -35,9 +35,11 @@
 - Übertragungen mit Fortschritt und Abbrechen
 - **sudo**: Bei „Keine Berechtigung“ fragt LinTerm, ob die Aktion mit sudo wiederholt werden soll
 
-**RDP**
-- RDP-Sessions im selben Baum; LinTerm startet [FreeRDP](https://www.freerdp.com/) in einem eigenen Fenster
-- Auflösung, geteilte Zwischenablage, Freigabe des Home-Ordners; Zertifikat wird beim ersten Kontakt gemerkt
+**RDP (Remotedesktop)**
+- Eingebaut, kein Zusatzprogramm nötig: der Remotedesktop läuft direkt im Tab
+- Basiert auf [IronRDP](https://github.com/Devolutions/IronRDP) (Rust/WebAssembly) mit TLS und Netzwerkauthentifizierung (NLA/CredSSP)
+- Auflösung passt sich dem Tab an (oder fest), geteilte Zwischenablage, Strg+Alt+Entf
+- Zertifikat wird beim ersten Kontakt bestätigt und danach geprüft (wie Host-Schlüssel bei SSH)
 
 <p align="center">
   <img src="docs/screenshots/dark.png" width="405" alt="Dunkelmodus">
@@ -54,8 +56,6 @@ sudo apt install ./release/linterm_<version>_amd64.deb
 chmod +x release/LinTerm-<version>-x86_64.AppImage && ./release/LinTerm-<version>-x86_64.AppImage
 ```
 
-**Für RDP** wird FreeRDP benötigt, z. B. `sudo apt install freerdp3-x11` (Ubuntu/Mint) oder `sudo dnf install freerdp` (Fedora).
-
 ## Entwicklung
 
 Voraussetzungen: Node.js ≥ 22, für das native Modul `node-pty` außerdem `python3`, `make` und `g++`.
@@ -71,15 +71,19 @@ npm run logo         # Icons aus build/logo.svg neu erzeugen
 
 Die End-to-End-Tests laufen ohne sichtbares Fenster (`--ozone-platform=headless`). Mit `LINTERM_E2E_VISIBLE=1` sind die Fenster sichtbar; mit `LINTERM_E2E_EXE=release/linux-unpacked/linterm` wird das fertig gepackte Programm getestet.
 
-Für die Tests bringt das Projekt einen eigenen kleinen SSH-Server mit (`tests/support/testServer.ts`, inkl. SFTP und sudo-Nachbildung) – ein echter SSH-Server ist nicht nötig.
+Für die Tests bringt das Projekt einen eigenen kleinen SSH-Server mit (`tests/support/testServer.ts`, inkl. SFTP und sudo-Nachbildung) – ein echter SSH-Server ist nicht nötig. Für RDP gibt es einen nachgebildeten Server (`tests/support/fakeRdp.ts`), der X.224 und TLS beherrscht und prüft, dass IronRDP mit der Anmeldung beginnt.
+
+### RDP-Aufbau
+
+IronRDP läuft als WebAssembly in der Oberfläche und kann dort keine TCP-Verbindungen öffnen. Deshalb enthält der Hintergrundprozess einen kleinen Proxy für das Protokoll *RDCleanPath* (`src/main/rdp/`): Er lauscht nur auf `127.0.0.1`, akzeptiert nur einmalige Tickets für das freigegebene Ziel, reicht die X.224-Aushandlung durch, übernimmt den TLS-Handshake (inkl. Zertifikatsprüfung) und tunnelt danach die Daten.
 
 ### Aufbau
 
 ```
 src/
-  main/        Hintergrundprozess: SSH (ssh2), SFTP, sudo, RDP, lokale Shells (node-pty), Speicher
+  main/        Hintergrundprozess: SSH (ssh2), SFTP, sudo, RDP-Proxy, lokale Shells (node-pty), Speicher
   preload/     schmale, typisierte Brücke zur Oberfläche (contextIsolation, sandbox)
-  renderer/    Oberfläche: React, Tailwind, Radix UI, xterm.js
+  renderer/    Oberfläche: React, Tailwind, Radix UI, xterm.js, IronRDP
   shared/      gemeinsame Typen, Schemas (zod), reine Logik (Baum, Layout, Auslastung)
 tests/
   unit/        Vitest: Logik und Integration gegen den Test-SSH-Server
@@ -90,7 +94,8 @@ tests/
 
 - Die Oberfläche hat keinen Node-Zugriff (`contextIsolation`, `sandbox`); jede IPC-Nachricht wird mit zod geprüft.
 - Gespeicherte Passwörter verlassen nie den Hintergrundprozess.
-- sudo- und RDP-Passwörter gehen nur über die Standardeingabe an `sudo -S` bzw. FreeRDP (`/from-stdin`) – nie in die Befehlszeile.
+- sudo-Passwörter gehen nur über die Standardeingabe an `sudo -S` – nie in die Befehlszeile.
+- Ausnahme RDP: Die Anmeldung (NLA/CredSSP) führt IronRDP in der Oberfläche aus, daher wird das RDP-Passwort für den Verbindungsaufbau dorthin übergeben (nicht gespeichert).
 - Ohne Schlüsselbund werden keine Passwörter gespeichert.
 
 Daten liegen unter `~/.config/LinTerm/` (Sessions, Einstellungen, bekannte Hosts, verschlüsselte Geheimnisse); Speichern erfolgt atomar mit Backup.

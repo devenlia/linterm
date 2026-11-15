@@ -83,10 +83,11 @@ const api: LinTermApi = {
   },
 
   rdp: {
-    start: (connId, sessionId, termId, retry) => invoke(IPC.rdpStart, connId, sessionId, termId, retry),
-    stop: (connId) => send(IPC.rdpStop, connId),
-    check: () => invoke(IPC.rdpCheck),
-    onLog: (cb) => subscribe(IPC.rdpLog, cb)
+    prepare: (connId, sessionId, retry) => invoke(IPC.rdpPrepare, connId, sessionId, retry),
+    connected: (connId) => send(IPC.rdpConnected, connId),
+    authFailed: (connId) => send(IPC.rdpAuthFailed, connId),
+    close: (connId) => send(IPC.rdpClose, connId),
+    onError: (cb) => subscribe(IPC.rdpError, cb)
   },
 
   local: {

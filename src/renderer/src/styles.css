@@ -185,6 +185,17 @@
   background-color: rgba(128, 128, 128, 0.35);
 }
 
+/* RDP: Viewer füllt den Tab */
+.rdp-host {
+  position: absolute;
+  inset: 0;
+}
+.rdp-host iron-remote-desktop {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
 /* ------------------------------------------------------------------ */
 /* Animationen                                                         */
 /* ------------------------------------------------------------------ */

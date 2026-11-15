@@ -11,6 +11,7 @@ import {
   SessionsFileSchema,
   SettingsSchema,
   type KeyInfo,
+  type RdpPrepared,
   type Result,
   type PromptRequest,
   type PromptResponse,
@@ -24,7 +25,7 @@ import { agentStatus, checkPassphrase, defaultKeyPaths, findLocalKeys, inspectKe
 import { SshManager } from './ssh/SshManager'
 import { SftpService } from './sftp/SftpService'
 import { SudoFs } from './sftp/SudoFs'
-import { findRdpClient, installHint, RdpManager } from './rdp/RdpManager'
+import { RdpProxy } from './rdp/RdpProxy'
 import { LocalTerminals } from './local/LocalTerminals'
 import { exec as execChild } from 'node:child_process'
 import { titleBarOverlay } from './windowStyle'
@@ -260,21 +261,88 @@ export function registerIpc(deps: Deps): void {
     }
   })
 
-  /* ---------------- RDP (FreeRDP in eigenem Fenster) ---------------- */
+  /* ---------------- RDP (IronRDP in der Oberfläche, Netzwerk über lokalen Proxy) ---------------- */
 
-  const rdp = new RdpManager({
-    getSession: async (id) => allSessions(deps.sessions.current.tree).find((s) => s.id === id),
-    getDefaultUsername: () => deps.settings.current.defaultUsername,
-    secrets: deps.secrets,
-    status: (e) => send(IPC.sshStatus, e),
-    log: (termId, text) => send(IPC.rdpLog, termId, text),
-    prompt: (connId, request, signal) => promptUser(connId, request, signal)
+  const rdpProxy = new RdpProxy()
+  /** Gewünschtes Speichern des Passworts – erst nach erfolgreicher Anmeldung */
+  const rdpPendingSave = new Map<string, { sessionId: string; password: string; fromStore: boolean }>()
+  /** Offene Rückfragen je Verbindung (werden beim Schließen des Tabs abgebrochen) */
+  const rdpAborts = new Map<string, AbortController>()
+
+  handle(IPC.rdpPrepare, [Id, Id, z.boolean().optional()], async (connId, sessionId, retry): Promise<Result<RdpPrepared>> => {
+    const session = allSessions(deps.sessions.current.tree).find((x) => x.id === sessionId)
+    if (!session) return { ok: false, error: 'Die Session existiert nicht mehr.' }
+    rdpAborts.get(connId)?.abort()
+    const ctrl = new AbortController()
+    rdpAborts.set(connId, ctrl)
+    const c = session.config
+    let username = c.username.trim() || deps.settings.current.defaultUsername.trim()
+    if (!username) {
+      const r = await promptUser(connId, { kind: 'username', host: c.host }, ctrl.signal)
+      if (!r.ok || !r.value?.trim()) return { ok: false, error: 'Abgebrochen' }
+      username = r.value.trim()
+    }
+    let password = retry ? undefined : await deps.secrets.get(session.id, 'password')
+    const fromStore = password !== undefined
+    let save = false
+    if (password === undefined) {
+      const r = await promptUser(
+        connId,
+        { kind: 'password', host: c.host, username, canSave: deps.secrets.info().available, retry: !!retry },
+        ctrl.signal
+      )
+      if (!r.ok) return { ok: false, error: 'Abgebrochen' }
+      password = r.value ?? ''
+      save = !!r.save
+    }
+    rdpPendingSave.set(connId, { sessionId: session.id, password: save ? password : '', fromStore })
+    const port = await rdpProxy.start()
+    const token = rdpProxy.issue({
+      connId,
+      host: c.host,
+      port: c.port,
+      verifyCertificate: async (fp, subject) => {
+        const known = await deps.knownHosts.get(`rdp:${c.host}`, c.port)
+        if (known?.fingerprint === fp) return true
+        const r = await promptUser(
+          connId,
+          { kind: 'hostKey', host: c.host, port: c.port, keyType: `TLS-Zertifikat (${subject})`, fingerprint: fp, previousFingerprint: known?.fingerprint },
+          ctrl.signal
+        )
+        if (!r.ok) return false
+        await deps.knownHosts.trust(`rdp:${c.host}`, c.port, 'tls', fp)
+        return true
+      },
+      onError: (message) => send(IPC.rdpError, connId, message)
+    })
+    return {
+      ok: true,
+      value: {
+        proxyAddress: `ws://127.0.0.1:${port}`,
+        token,
+        destination: `${c.host.includes(':') ? `[${c.host}]` : c.host}:${c.port}`,
+        username,
+        password,
+        domain: c.domain?.trim() ?? ''
+      }
+    }
   })
-  handle(IPC.rdpStart, [Id, Id, Id, z.boolean().optional()], (connId, sessionId, termId, retry) => rdp.start(connId, sessionId, termId, retry))
-  on(IPC.rdpStop, [Id], (connId) => rdp.stop(connId))
-  handle(IPC.rdpCheck, [], () => {
-    const c = findRdpClient()
-    return { found: !!c, client: c?.path, hint: installHint() }
+  on(IPC.rdpConnected, [Id], (connId) => {
+    const p = rdpPendingSave.get(connId)
+    rdpPendingSave.delete(connId)
+    if (p?.password && deps.secrets.info().available) void deps.secrets.set(p.sessionId, 'password', p.password).catch(() => undefined)
+  })
+  on(IPC.rdpAuthFailed, [Id], (connId) => {
+    const p = rdpPendingSave.get(connId)
+    rdpPendingSave.delete(connId)
+    // Gespeichertes Passwort war falsch → vergessen, beim nächsten Mal fragen
+    if (p?.fromStore) void deps.secrets.remove(p.sessionId, 'password').catch(() => undefined)
+  })
+  on(IPC.rdpClose, [Id], (connId) => {
+    rdpAborts.get(connId)?.abort()
+    rdpAborts.delete(connId)
+    rdpPendingSave.delete(connId)
+    rdpProxy.close(connId)
   })
 
   handle(IPC.sshConnect, [Id, Id, ConnectOverrideSchema.optional()], (connId, sessionId, override) =>
@@ -443,10 +511,10 @@ export function registerIpc(deps: Deps): void {
     pendingPrompts.clear()
     ssh.disconnectAll()
     local.closeAll()
-    rdp.stopAll()
+    for (const id of [...rdpPendingSave.keys()]) rdpProxy.close(id)
   })
   win.on('closed', () => {
-    rdp.stopAll()
+    rdpProxy.stop()
     stopMonitor()
     local.closeAll()
     for (const resolve of pendingPrompts.values()) resolve({ ok: false })

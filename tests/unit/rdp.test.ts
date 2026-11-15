@@ -1,135 +1,200 @@
-import { chmodSync, mkdtempSync, promises as fs, rmSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import net from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { DEFAULT_SETTINGS, type ConnStatusEvent, type PromptRequest, type PromptResponse, type SessionNode } from '@shared/types'
-import { buildRdpArgs, describeRdpFailure, RdpManager } from '../../src/main/rdp/RdpManager'
-import { Secrets, type Encryptor } from '../../src/main/store/Secrets'
+import tls from 'node:tls'
+import { afterEach, beforeAll, describe, expect, it } from 'vitest'
+import WebSocket from 'ws'
+import {
+  decodeRequest,
+  decodeResponse,
+  encodeError,
+  encodeRequest,
+  encodeResponse,
+  RDCLEANPATH_VERSION,
+  selectedProtocol
+} from '../../src/main/rdp/rdcleanpath'
+import { certFingerprint, parseDestination, RdpProxy } from '../../src/main/rdp/RdpProxy'
 
-const enc: Encryptor = { available: () => true, backend: () => 't', encrypt: (s) => Buffer.from(s), decrypt: (b) => b.toString() }
-
-const session = (over: Partial<SessionNode['config']> = {}): SessionNode => ({
-  id: 'rdp-1',
-  kind: 'session',
-  name: 'Windows-Server',
-  config: {
-    protocol: 'rdp',
-    host: 'win.example',
-    port: 3389,
-    username: 'admin',
-    auth: 'password',
-    color: 'none',
-    keepaliveSec: 30,
-    domain: 'FIRMA',
-    rdpResolution: 'dynamic',
-    rdpClipboard: true,
-    rdpShareHome: false,
-    ...over
-  }
-})
-
-let dir: string
-beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), 'linterm-rdp-'))
-})
-afterEach(() => rmSync(dir, { recursive: true, force: true }))
-
-/** Schein-FreeRDP: liest das Passwort von stdin, schreibt Argumente mit, verhält sich je nach Passwort. */
-async function fakeClient(): Promise<string> {
-  const path = join(dir, 'xfreerdp3')
-  await fs.writeFile(
-    path,
-    `#!/bin/sh
-printf '%s\\n' "$@" > "${dir}/args.txt"
-read -r PW
-if [ "$PW" = "richtig" ]; then
-  echo "[INFO][com.freerdp.client] connected"
-  sleep 3
-  exit 0
-fi
-echo "[ERROR][com.freerdp.core] ERRCONNECT_LOGON_FAILURE [0x00020014]" >&2
-exit 131
-`
-  )
-  chmodSync(path, 0o755)
-  return path
+/* X.224 Connection Request / Confirm (wie von RDP-Clients/-Servern gesendet) */
+const x224Request = Buffer.from('030000130ee000000000000100080003000000', 'hex')
+const x224Confirm = (protocol: number): Buffer => {
+  const b = Buffer.from('030000130ed000001234000208000000000000', 'hex')
+  b.writeUInt32LE(protocol, 15)
+  return b
 }
 
-describe('RDP', () => {
-  it('baut die Argumente je nach FreeRDP-Version', () => {
-    const v3 = buildRdpArgs({ path: 'x', version: 3 }, session(), 'admin')
-    expect(v3).toEqual(expect.arrayContaining(['/v:win.example:3389', '/u:admin', '/d:FIRMA', '/from-stdin', '/cert:tofu', '/dynamic-resolution', '+clipboard']))
-    const v2 = buildRdpArgs({ path: 'x', version: 2 }, session({ rdpResolution: '1280x720', rdpClipboard: false, rdpShareHome: true, domain: '' }), 'admin')
-    expect(v2).toContain('/cert-tofu')
-    expect(v2).toContain('/size:1280x720')
-    expect(v2).not.toContain('+clipboard')
-    expect(v2.some((a) => a.startsWith('/drive:home,'))).toBe(true)
-    expect(v2.some((a) => a.startsWith('/d:'))).toBe(false)
+describe('RDCleanPath-Kodierung', () => {
+  it('liest Anfragen (EXPLICIT und IMPLICIT getaggt)', () => {
+    const req = encodeRequest({ version: RDCLEANPATH_VERSION, destination: 'win:3389', proxyAuth: 'tok', x224ConnectionPdu: x224Request })
+    const d = decodeRequest(req)!
+    expect(d.size).toBe(req.length)
+    expect(d.pdu).toEqual({ version: 3390, destination: 'win:3389', proxyAuth: 'tok', x224ConnectionPdu: x224Request })
+    // IMPLICIT-Variante: [2] primitiv mit Rohwert
+    const implicit = Buffer.concat([Buffer.from([0x30, 0x0a]), Buffer.from([0xa0, 0x04, 0x02, 0x02, 0x0d, 0x3e]), Buffer.from([0x82, 0x02]), Buffer.from('ab')])
+    expect(decodeRequest(implicit)!.pdu).toEqual({ version: 3390, destination: 'ab' })
   })
 
-  it('übersetzt typische Fehler', () => {
-    expect(describeRdpFailure('ERRCONNECT_LOGON_FAILURE', 131)).toContain('Anmeldung fehlgeschlagen')
-    expect(describeRdpFailure('ERRCONNECT_CONNECT_TRANSPORT_FAILED', 1)).toContain('Port 3389')
-    expect(describeRdpFailure('', 7)).toContain('Code 7')
+  it('erkennt unvollständige Daten', () => {
+    const req = encodeRequest({ version: RDCLEANPATH_VERSION, destination: 'x:1', x224ConnectionPdu: Buffer.alloc(300, 1) })
+    expect(decodeRequest(req.subarray(0, 50))).toBeNull()
+    expect(decodeRequest(req)).not.toBeNull()
   })
 
-  async function manager(client: string | null, respond: (r: PromptRequest) => PromptResponse) {
-    const statuses: ConnStatusEvent[] = []
-    const logs: string[] = []
-    const prompts: PromptRequest[] = []
-    const secrets = new Secrets(join(dir, 'secrets.json'), enc)
-    const m = new RdpManager({
-      getSession: async () => session(),
-      getDefaultUsername: () => DEFAULT_SETTINGS.defaultUsername,
-      secrets,
-      status: (e) => statuses.push(e),
-      log: (_t, text) => logs.push(text),
-      prompt: async (_c, r) => {
-        prompts.push(r)
-        return respond(r)
-      },
-      findClient: () => (client ? { path: client, version: 3 } : null)
+  it('kodiert Antworten und Fehler', () => {
+    const r = decodeResponse(encodeResponse(x224Confirm(2), [Buffer.from('cert1'), Buffer.from('cert2')], '10.0.0.5'))
+    expect(r.version).toBe(3390)
+    expect(r.x224).toEqual(x224Confirm(2))
+    expect(r.certChain.map(String)).toEqual(['cert1', 'cert2'])
+    expect(r.serverAddr).toBe('10.0.0.5')
+    expect(decodeResponse(encodeError(1, { wsaLastError: 10061 })).errorCode).toBe(1)
+  })
+
+  it('liest das gewählte Sicherheitsprotokoll', () => {
+    expect(selectedProtocol(x224Confirm(2))).toEqual({ protocol: 2 })
+    const fail = x224Confirm(5)
+    fail[11] = 0x03
+    expect(selectedProtocol(fail)).toEqual({ failure: 5 })
+  })
+
+  it('zerlegt Ziele', () => {
+    expect(parseDestination('win.example:3389')).toEqual({ host: 'win.example', port: 3389 })
+    expect(parseDestination('[fe80::1]:3390')).toEqual({ host: 'fe80::1', port: 3390 })
+    expect(parseDestination('ohne-port')).toBeNull()
+  })
+})
+
+/* ------------------------------------------------------------------ */
+/* Proxy gegen einen nachgebildeten RDP-Server (X.224 + echtes TLS)    */
+/* ------------------------------------------------------------------ */
+
+const hasOpenssl = ['/usr/bin/openssl', '/bin/openssl', '/usr/local/bin/openssl'].some(existsSync)
+let key = ''
+let cert = ''
+let dir = ''
+beforeAll(() => {
+  if (!hasOpenssl) return
+  dir = mkdtempSync(join(tmpdir(), 'linterm-rdpcert-'))
+  execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '1', '-subj', '/CN=testrdp', '-keyout', join(dir, 'k.pem'), '-out', join(dir, 'c.pem')], { stdio: 'ignore' })
+  key = readFileSync(join(dir, 'k.pem'), 'utf8')
+  cert = readFileSync(join(dir, 'c.pem'), 'utf8')
+  return () => rmSync(dir, { recursive: true, force: true })
+})
+
+/** Nimmt X.224 an, antwortet mit „TLS/NLA gewählt“, macht TLS und spiegelt danach alle Daten. */
+function fakeRdpServer(protocol = 2): Promise<{ port: number; close(): void; received: () => Buffer }> {
+  let received = Buffer.alloc(0)
+  return new Promise((resolve) => {
+    const srv = net.createServer((sock) => {
+      sock.once('data', (d: Buffer) => {
+        expect(d.equals(x224Request)).toBe(true)
+        sock.write(x224Confirm(protocol))
+        if (protocol === 0) return
+        const t = new tls.TLSSocket(sock, { isServer: true, key, cert })
+        t.on('data', (data: Buffer) => {
+          received = Buffer.concat([received, data])
+          t.write(Buffer.concat([Buffer.from('ECHO:'), data]))
+        })
+        t.on('error', () => undefined)
+      })
+      sock.on('error', () => undefined)
     })
-    return { m, statuses, logs, prompts, secrets }
+    srv.listen(0, '127.0.0.1', () =>
+      resolve({ port: (srv.address() as net.AddressInfo).port, close: () => srv.close(), received: () => received })
+    )
+  })
+}
+
+function wsMessages(ws: WebSocket): () => Promise<Buffer> {
+  const queue: Buffer[] = []
+  const waiters: ((b: Buffer) => void)[] = []
+  ws.on('message', (d: Buffer) => {
+    const w = waiters.shift()
+    if (w) w(d)
+    else queue.push(d)
+  })
+  return () => new Promise((res) => (queue.length ? res(queue.shift()!) : waiters.push(res)))
+}
+
+describe.skipIf(!hasOpenssl)('RDP-Proxy', () => {
+  let proxy: RdpProxy
+  afterEach(() => proxy?.stop())
+
+  async function open(ticket: Parameters<RdpProxy['issue']>[0], dest: string, token?: string) {
+    proxy = proxy ?? new RdpProxy()
+    const port = await proxy.start()
+    const t = token ?? proxy.issue(ticket)
+    const ws = new WebSocket(`ws://127.0.0.1:${port}`)
+    await new Promise((r) => ws.once('open', r))
+    const next = wsMessages(ws)
+    ws.send(encodeRequest({ version: RDCLEANPATH_VERSION, destination: dest, proxyAuth: t, x224ConnectionPdu: x224Request }))
+    return { ws, next, token: t }
   }
 
-  it('startet FreeRDP, übergibt das Passwort NUR über stdin und speichert es auf Wunsch', async () => {
-    const client = await fakeClient()
-    const { m, statuses, secrets } = await manager(client, () => ({ ok: true, value: 'richtig', save: true }))
-    const r = await m.start('c1', 'rdp-1', 't1')
-    expect(r.ok).toBe(true)
-    expect(statuses.map((s) => s.status)).toEqual(['connecting', 'ready'])
-    const args = await fs.readFile(join(dir, 'args.txt'), 'utf8')
-    expect(args).toContain('/v:win.example:3389')
-    expect(args).not.toContain('richtig')
-    expect(await secrets.get('rdp-1', 'password')).toBe('richtig')
-    await new Promise((res) => setTimeout(res, 1200))
-    expect(statuses.at(-1)?.status).toBe('closed')
+  it('baut den Tunnel auf: X.224, TLS, Zertifikat, danach Daten in beide Richtungen', async () => {
+    proxy = new RdpProxy()
+    const server = await fakeRdpServer()
+    const seen: string[] = []
+    const { ws, next } = await open(
+      { connId: 'c1', host: '127.0.0.1', port: server.port, verifyCertificate: async (fp, subject) => (seen.push(`${subject} ${fp}`), true) },
+      `127.0.0.1:${server.port}`
+    )
+    const resp = decodeResponse(await next())
+    expect(resp.errorCode).toBeUndefined()
+    expect(resp.x224).toEqual(x224Confirm(2))
+    expect(resp.certChain.length).toBe(1)
+    expect(seen[0]).toBe(`testrdp ${certFingerprint(resp.certChain[0]!)}`)
+    expect(resp.serverAddr).toBe('127.0.0.1')
+    ws.send(Buffer.from('hallo'))
+    expect((await next()).toString()).toBe('ECHO:hallo')
+    expect(server.received().toString()).toBe('hallo')
+    ws.close()
+    server.close()
   })
 
-  it('meldet falsches Passwort verständlich und vergisst ein falsch gespeichertes', async () => {
-    const client = await fakeClient()
-    const { m, secrets, prompts } = await manager(client, () => ({ ok: false }))
-    await secrets.set('rdp-1', 'password', 'falsch')
-    const r = await m.start('c1', 'rdp-1', 't1')
-    expect(!r.ok && r.error).toContain('Anmeldung fehlgeschlagen')
-    expect(prompts).toEqual([]) // gespeichertes Passwort wurde verwendet
-    await new Promise((res) => setTimeout(res, 100))
-    expect(await secrets.get('rdp-1', 'password')).toBeUndefined()
+  it('lehnt falsche Tickets, fremde Ziele und abgelehnte Zertifikate ab', async () => {
+    proxy = new RdpProxy()
+    const server = await fakeRdpServer()
+    const ticket = { connId: 'c1', host: '127.0.0.1', port: server.port, verifyCertificate: async () => true }
+    const bad = await open(ticket, `127.0.0.1:${server.port}`, 'falsch')
+    expect(decodeResponse(await bad.next()).errorCode).toBe(1)
+
+    const other = await open(ticket, `127.0.0.1:${server.port + 1}`)
+    expect(decodeResponse(await other.next()).errorCode).toBe(1)
+    // Ticket war einmalig → zweiter Versuch mit demselben Ticket scheitert
+    const reuse = await open(ticket, `127.0.0.1:${server.port}`, other.token)
+    expect(decodeResponse(await reuse.next()).errorCode).toBe(1)
+
+    const errors: string[] = []
+    const rejected = await open({ ...ticket, verifyCertificate: async () => false, onError: (m) => errors.push(m) }, `127.0.0.1:${server.port}`)
+    expect(decodeResponse(await rejected.next()).errorCode).toBe(1)
+    expect(errors[0]).toContain('Zertifikat wurde nicht akzeptiert')
+    server.close()
   })
 
-  it('kann eine laufende Sitzung beenden', async () => {
-    const client = await fakeClient()
-    const { m, statuses } = await manager(client, () => ({ ok: true, value: 'richtig' }))
-    await m.start('c1', 'rdp-1', 't1')
-    m.stop('c1')
-    await new Promise((res) => setTimeout(res, 300))
-    expect(statuses.at(-1)?.status).toBe('ready') // kein Fehler nach gewolltem Beenden
+  it('meldet nicht erreichbare Server und alte RDP-Verschlüsselung verständlich', async () => {
+    proxy = new RdpProxy()
+    const errors: string[] = []
+    const refused = await open({ connId: 'c1', host: '127.0.0.1', port: 1, verifyCertificate: async () => true, onError: (m) => errors.push(m) }, '127.0.0.1:1')
+    expect(decodeResponse(await refused.next()).errorCode).toBe(1)
+    expect(errors[0]).toContain('abgelehnt')
+
+    const legacy = await fakeRdpServer(0)
+    const old = await open({ connId: 'c2', host: '127.0.0.1', port: legacy.port, verifyCertificate: async () => true, onError: (m) => errors.push(m) }, `127.0.0.1:${legacy.port}`)
+    expect(decodeResponse(await old.next()).errorCode).toBe(2)
+    expect(errors[1]).toContain('veraltete')
+    legacy.close()
   })
 
-  it('nennt den Installationsbefehl, wenn FreeRDP fehlt', async () => {
-    const { m } = await manager(null, () => ({ ok: false }))
-    const r = await m.start('c1', 'rdp-1', 't1')
-    expect(!r.ok && r.error).toMatch(/FreeRDP.*apt install freerdp3-x11/)
+  it('beendet offene Tunnel beim Schließen des Tabs', async () => {
+    proxy = new RdpProxy()
+    const server = await fakeRdpServer()
+    const { ws, next } = await open({ connId: 'tab-x', host: '127.0.0.1', port: server.port, verifyCertificate: async () => true }, `127.0.0.1:${server.port}`)
+    await next()
+    const closed = new Promise((r) => ws.once('close', r))
+    proxy.close('tab-x')
+    await closed
+    server.close()
   })
 })

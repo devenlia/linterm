@@ -109,6 +109,15 @@ function createWindow(state: ReturnType<typeof WindowStateSchema.parse>): Browse
   if (state.maximized) win.maximize()
   win.once('ready-to-show', () => win.show())
 
+  // Zwischenablage für RDP (Kopieren/Einfügen mit dem entfernten Rechner) – nur für das eigene Fenster
+  const own = (url: string): boolean => url.startsWith('file://') || (!!process.env.ELECTRON_RENDERER_URL && url.startsWith(process.env.ELECTRON_RENDERER_URL))
+  win.webContents.session.setPermissionRequestHandler((wc, permission, cb) => {
+    cb(wc === win.webContents && own(wc.getURL()) && (permission === 'clipboard-read' || permission === 'clipboard-sanitized-write'))
+  })
+  win.webContents.session.setPermissionCheckHandler((wc, permission) =>
+    !!wc && wc === win.webContents && (permission === 'clipboard-read' || permission === 'clipboard-sanitized-write')
+  )
+
   // Links nie im App-Fenster öffnen, sondern im Browser.
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (/^https?:\/\//i.test(url)) void shell.openExternal(url)

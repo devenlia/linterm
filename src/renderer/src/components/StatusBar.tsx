@@ -50,7 +50,7 @@ export function StatusBar() {
         <span className="truncate font-medium text-fg">{target}</span>
       </span>
       {isRdp ? (
-        <span className="text-fg-3">{ready ? 'RDP-Sitzung läuft in eigenem Fenster' : status === 'connecting' ? 'Starte …' : 'Beendet'}</span>
+        <span className="text-fg-3">{ready ? 'Remotedesktop verbunden' : status === 'connecting' ? 'Verbinde …' : 'Nicht verbunden'}</span>
       ) : !ready ? (
         <span className="text-fg-3">{status === 'connecting' ? 'Verbinde …' : 'Nicht verbunden'}</span>
       ) : data?.error && !s ? (

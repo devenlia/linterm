@@ -136,7 +136,8 @@ function EditorForm({ target, onClose }: { target: SessionEditorTarget; onClose:
       auth: isRdp ? 'password' : form.auth,
       keyPath: !isRdp && form.auth === 'key' ? form.keyPath.trim() : undefined,
       domain: isRdp && form.domain.trim() ? form.domain.trim() : undefined,
-      rdpResolution: form.rdpResolution,
+      // „Vollbild“ älterer Sessions → an den Tab anpassen
+      rdpResolution: form.rdpResolution === 'fullscreen' ? 'dynamic' : form.rdpResolution,
       rdpClipboard: form.rdpClipboard,
       rdpShareHome: form.rdpShareHome,
       color: form.color,
@@ -221,7 +222,6 @@ function EditorForm({ target, onClose }: { target: SessionEditorTarget; onClose:
             ]}
           />
         </Field>
-        {isRdp && <RdpClientHint />}
 
         <div className="grid grid-cols-[1fr_88px] gap-3">
           <Field label="Host" error={touched ? errors.host : null} hint="Tipp: „benutzer@host:port“ wird automatisch aufgeteilt.">
@@ -271,9 +271,9 @@ function EditorForm({ target, onClose }: { target: SessionEditorTarget; onClose:
             </Field>
             <Field label="Auflösung">
               <Select value={form.rdpResolution} onChange={(e) => set('rdpResolution', e.target.value as RdpResolution)}>
-                {RDP_RESOLUTIONS.map((r) => (
+                {RDP_RESOLUTIONS.filter((r) => r !== 'fullscreen').map((r) => (
                   <option key={r} value={r}>
-                    {r === 'dynamic' ? 'An Fenster anpassen' : r === 'fullscreen' ? 'Vollbild' : r.replace('x', ' × ')}
+                    {r === 'dynamic' ? 'An Tab anpassen' : r.replace('x', ' × ')}
                   </option>
                 ))}
               </Select>
@@ -283,12 +283,6 @@ function EditorForm({ target, onClose }: { target: SessionEditorTarget; onClose:
         {isRdp && (
           <div className="flex flex-col rounded-lg bg-window px-3 py-1">
             <Switch label="Zwischenablage teilen" checked={form.rdpClipboard} onChange={(v) => set('rdpClipboard', v)} />
-            <Switch
-              label="Home-Ordner freigeben"
-              description="Erscheint auf dem entfernten Rechner als Laufwerk „home“"
-              checked={form.rdpShareHome}
-              onChange={(v) => set('rdpShareHome', v)}
-            />
           </div>
         )}
 
@@ -435,25 +429,6 @@ function AgentHint() {
       <button type="button" className="shrink-0 font-medium text-accent hover:underline" onClick={() => useDialogs.getState().setSettingsOpen(true, 'ssh')}>
         Einrichten …
       </button>
-    </div>
-  )
-}
-
-/** Hinweis, falls kein RDP-Client (FreeRDP) installiert ist. */
-function RdpClientHint() {
-  const [state, setState] = useState<{ found: boolean; client?: string; hint: string } | null>(null)
-  useEffect(() => {
-    void api.rdp.check().then(setState)
-  }, [])
-  if (!state) return null
-  return (
-    <div className={cn('flex items-start gap-2 rounded-lg p-2.5 text-xs', state.found ? 'bg-window text-fg-2' : 'bg-warning/15 text-fg')} data-testid="rdp-client-hint">
-      {state.found ? <CheckCircle2 size={14} className="mt-px shrink-0 text-success" /> : <XCircle size={14} className="mt-px shrink-0 text-warning" />}
-      <span>
-        {state.found
-          ? `RDP öffnet sich in einem eigenen Fenster (${state.client?.split('/').pop()}).`
-          : `Kein RDP-Programm gefunden. ${state.hint}`}
-      </span>
     </div>
   )
 }

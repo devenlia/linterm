@@ -1,12 +1,12 @@
 import * as Tooltip from '@radix-ui/react-tooltip'
 import { useEffect, useState } from 'react'
 import { matchShortcut, type ShortcutAction } from '@/lib/shortcuts'
-import { getEntry, setShortcutFilter } from '@/lib/terminals'
+import { setShortcutFilter } from '@/lib/terminals'
 import { api } from '@/lib/util'
 import { anyModalOpen, confirmDialog, useDialogs } from '@/stores/dialogs'
 import { useSessions } from '@/stores/sessions'
 import { useSettings } from '@/stores/settings'
-import { activeConn, activeGroup, activeTermId, allTermIds, useTabs } from '@/stores/tabs'
+import { activeConn, activeGroup, activeTermId, allTermIds, isLive, useTabs } from '@/stores/tabs'
 import { CommandPalette } from './components/dialogs/CommandPalette'
 import { ConnectAsDialog } from './components/dialogs/ConnectAsDialog'
 import { PendingDialog } from './components/dialogs/PendingDialog'
@@ -116,7 +116,7 @@ function useCloseGuard(): void {
     let asking = false
     const onBeforeUnload = (e: BeforeUnloadEvent): void => {
       if (allowClose || !useSettings.getState().settings.confirmQuit) return
-      const live = allTermIds().filter((id) => getEntry(id)?.state === 'live').length
+      const live = allTermIds().filter((id) => isLive(id)).length
       if (live === 0) return
       e.preventDefault()
       e.returnValue = ''

@@ -1,0 +1,57 @@
+/**
+ * Nachgebildeter RDP-Server (nur der Anfang): nimmt die X.224-Anfrage an,
+ * wählt ein Sicherheitsprotokoll, macht echtes TLS (selbstsigniert) und
+ * zeichnet alles auf, was der Client danach schickt.
+ */
+import { execFileSync } from 'node:child_process'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import net from 'node:net'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import tls from 'node:tls'
+
+export function selfSignedCert(cn = 'testrdp'): { key: string; cert: string } {
+  const dir = mkdtempSync(join(tmpdir(), 'linterm-cert-'))
+  try {
+    execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '1', '-subj', `/CN=${cn}`, '-keyout', join(dir, 'k.pem'), '-out', join(dir, 'c.pem')], { stdio: 'ignore' })
+    return { key: readFileSync(join(dir, 'k.pem'), 'utf8'), cert: readFileSync(join(dir, 'c.pem'), 'utf8') }
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+}
+
+export async function startFakeRdp(opts: { protocol: number; key: string; cert: string }): Promise<{
+  port: number
+  x224Requests: Buffer[]
+  afterTls: () => Buffer
+  close(): Promise<void>
+}> {
+  const x224Requests: Buffer[] = []
+  let afterTls = Buffer.alloc(0)
+  const sockets = new Set<net.Socket>()
+  const srv = net.createServer((sock) => {
+    sockets.add(sock)
+    sock.on('close', () => sockets.delete(sock))
+    sock.on('error', () => undefined)
+    sock.once('data', (d: Buffer) => {
+      x224Requests.push(d)
+      const cc = Buffer.from('030000130ed000001234000208000000000000', 'hex')
+      cc.writeUInt32LE(opts.protocol, 15)
+      sock.write(cc)
+      const t = new tls.TLSSocket(sock, { isServer: true, key: opts.key, cert: opts.cert })
+      t.on('data', (data: Buffer) => (afterTls = Buffer.concat([afterTls, data])))
+      t.on('error', () => undefined)
+    })
+  })
+  await new Promise<void>((r) => srv.listen(0, '127.0.0.1', r))
+  return {
+    port: (srv.address() as net.AddressInfo).port,
+    x224Requests,
+    afterTls: () => afterTls,
+    close: () =>
+      new Promise((r) => {
+        for (const s of sockets) s.destroy()
+        srv.close(() => r())
+      })
+  }
+}

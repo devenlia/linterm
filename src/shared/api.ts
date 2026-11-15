@@ -1,6 +1,7 @@
 import type { HostStats } from './monitor'
 import type {
   AgentStatus,
+  RdpPrepared,
   ConnectOverride,
   ConnStageEvent,
   ConnStatusEvent,
@@ -105,12 +106,16 @@ export interface LinTermApi {
   }
 
   rdp: {
-    /** RDP-Sitzung (FreeRDP) starten; `retry` = gespeichertes Passwort nicht verwenden */
-    start(connId: string, sessionId: string, termId: string, retry?: boolean): Promise<Result>
-    stop(connId: string): void
-    /** Ist ein RDP-Client (FreeRDP) installiert? */
-    check(): Promise<{ found: boolean; client?: string; hint: string }>
-    onLog(cb: (termId: string, text: string) => void): Unsubscribe
+    /** Zugangsdaten ermitteln (ggf. nachfragen) und ein Proxy-Ticket ausstellen; `retry` = gespeichertes Passwort nicht verwenden */
+    prepare(connId: string, sessionId: string, retry?: boolean): Promise<Result<RdpPrepared>>
+    /** Anmeldung erfolgreich → gewünschtes Speichern des Passworts ausführen */
+    connected(connId: string): void
+    /** Anmeldung fehlgeschlagen → falsch gespeichertes Passwort vergessen */
+    authFailed(connId: string): void
+    /** Verbindung beenden (Tickets/Tunnel schließen) */
+    close(connId: string): void
+    /** Genaue Fehlermeldung des Proxys */
+    onError(cb: (connId: string, message: string) => void): Unsubscribe
   }
 
   local: {
@@ -180,10 +185,11 @@ export const IPC = {
   sshPrompt: 'ssh:prompt',
   sshPromptCancel: 'ssh:promptCancel',
   localSpawn: 'local:spawn',
-  rdpStart: 'rdp:start',
-  rdpStop: 'rdp:stop',
-  rdpLog: 'rdp:log',
-  rdpCheck: 'rdp:check',
+  rdpPrepare: 'rdp:prepare',
+  rdpConnected: 'rdp:connected',
+  rdpAuthFailed: 'rdp:authFailed',
+  rdpClose: 'rdp:close',
+  rdpError: 'rdp:error',
   monitorStart: 'monitor:start',
   monitorStop: 'monitor:stop',
   monitorStats: 'monitor:stats',

@@ -1,0 +1,251 @@
+import '@devolutions/iron-remote-desktop'
+import type { UserInteraction } from '@devolutions/iron-remote-desktop'
+import { Backend, displayControl, init as initIronRdp } from '@devolutions/iron-remote-desktop-rdp'
+import type { ConnStatus, RdpResolution } from '@shared/types'
+import { api } from './util'
+
+/**
+ * RDP-Sitzungen (IronRDP, WebAssembly) – leben wie die Terminals außerhalb von React,
+ * damit ein Tab in eine andere Gruppe gezogen werden kann, ohne neu zu verbinden.
+ * Netzwerk: über LinTerms lokalen RDCleanPath-Proxy im Hintergrundprozess.
+ */
+
+interface RdpEntry {
+  termId: string
+  /** Bleibender Container; wird in den jeweiligen Tab eingehängt */
+  host: HTMLDivElement
+  viewer: HTMLElement | null
+  ui: UserInteraction | null
+  /** Zählt Verbindungsversuche; ältere Versuche brechen ab */
+  generation: number
+  resizeObserver: ResizeObserver | null
+  resizeTimer: number
+  dynamic: boolean
+}
+
+const entries = new Map<string, RdpEntry>()
+
+/** Das WebAssembly-Modul einmalig starten (vor der ersten Verbindung). */
+let wasmReady: Promise<void> | null = null
+function ensureWasm(): Promise<void> {
+  wasmReady ??= initIronRdp('WARN').catch((err: unknown) => {
+    wasmReady = null // bei Fehler beim nächsten Mal erneut versuchen
+    throw err
+  })
+  return wasmReady
+}
+const lastProxyError = new Map<string, string>()
+
+api.rdp.onError((connId, message) => lastProxyError.set(connId, message))
+
+function entry(termId: string): RdpEntry {
+  let e = entries.get(termId)
+  if (!e) {
+    const host = document.createElement('div')
+    host.className = 'rdp-host'
+    host.dataset.testid = 'rdp-host'
+    e = { termId, host, viewer: null, ui: null, generation: 0, resizeObserver: null, resizeTimer: 0, dynamic: true }
+    entries.set(termId, e)
+  }
+  return e
+}
+
+export function rdpAttach(termId: string, container: HTMLElement): void {
+  const e = entry(termId)
+  if (e.host.parentElement !== container) container.appendChild(e.host)
+  e.resizeObserver?.disconnect()
+  e.resizeObserver = new ResizeObserver(() => scheduleResize(e))
+  e.resizeObserver.observe(container)
+}
+
+export function rdpDetach(termId: string, container: HTMLElement): void {
+  const e = entries.get(termId)
+  if (!e) return
+  e.resizeObserver?.disconnect()
+  e.resizeObserver = null
+  if (e.host.parentElement === container) container.removeChild(e.host)
+}
+
+/** Größe des sichtbaren Bereichs (gerade Werte, Mindestgröße). */
+function sizeOf(e: RdpEntry): { width: number; height: number } {
+  const r = e.host.getBoundingClientRect()
+  const width = Math.max(640, Math.floor(r.width / 2) * 2)
+  const height = Math.max(480, Math.floor(r.height / 2) * 2)
+  return { width, height }
+}
+
+function scheduleResize(e: RdpEntry): void {
+  if (!e.dynamic || !e.ui) return
+  window.clearTimeout(e.resizeTimer)
+  e.resizeTimer = window.setTimeout(() => {
+    const r = e.host.getBoundingClientRect()
+    if (r.width < 50 || r.height < 50) return // unsichtbar
+    const { width, height } = sizeOf(e)
+    try {
+      e.ui?.resize(width, height, window.devicePixelRatio)
+    } catch {
+      /* Sitzung beendet sich gerade */
+    }
+  }, 300)
+}
+
+export interface RdpCallbacks {
+  status(status: ConnStatus, message?: string): void
+  /** Anmeldung fehlgeschlagen (Passwort beim nächsten Mal neu abfragen) */
+  authFailed(): void
+}
+
+/** Verbindung aufbauen; `retryAuth` = gespeichertes Passwort nicht verwenden. */
+export async function rdpConnect(
+  termId: string,
+  connId: string,
+  sessionId: string,
+  opts: { retryAuth: boolean; clipboard: boolean; resolution: RdpResolution },
+  cb: RdpCallbacks
+): Promise<void> {
+  const e = entry(termId)
+  const gen = ++e.generation
+  shutdownViewer(e)
+  lastProxyError.delete(connId)
+  cb.status('connecting')
+
+  const prep = await api.rdp.prepare(connId, sessionId, opts.retryAuth)
+  if (gen !== e.generation) return
+  if (!prep.ok) return cb.status('error', prep.error)
+  try {
+    await ensureWasm()
+  } catch (err) {
+    return cb.status('error', `RDP-Komponente konnte nicht geladen werden: ${(err as Error).message ?? err}`)
+  }
+  if (gen !== e.generation) return
+
+  // Viewer anlegen
+  const viewer = document.createElement('iron-remote-desktop')
+  viewer.setAttribute('scale', 'fit')
+  viewer.setAttribute('flexcenter', 'true')
+  viewer.setAttribute('verbose', 'false')
+  ;(viewer as unknown as { module: unknown }).module = Backend
+  e.viewer = viewer
+  e.host.appendChild(viewer)
+
+  try {
+    const ui = await new Promise<UserInteraction>((resolve, reject) => {
+      const timer = window.setTimeout(() => reject(new Error('Der RDP-Viewer konnte nicht gestartet werden.')), 15000)
+      viewer.addEventListener(
+        'ready',
+        (ev) => {
+          window.clearTimeout(timer)
+          resolve((ev as CustomEvent<{ irgUserInteraction: UserInteraction }>).detail.irgUserInteraction)
+        },
+        { once: true }
+      )
+    })
+    if (gen !== e.generation) return void ui.shutdown()
+    e.ui = ui
+    e.dynamic = opts.resolution === 'dynamic' || opts.resolution === 'fullscreen'
+    ui.setEnableClipboard(opts.clipboard)
+    ui.setEnableAutoClipboard(opts.clipboard)
+    const size = e.dynamic ? sizeOf(e) : parseResolution(opts.resolution)
+    const p = prep.value
+    let builder = ui
+      .configBuilder()
+      .withUsername(p.username)
+      .withPassword(p.password)
+      .withDestination(p.destination)
+      .withProxyAddress(p.proxyAddress)
+      .withAuthToken(p.token)
+      .withDesktopSize(size)
+    if (p.domain) builder = builder.withServerDomain(p.domain)
+    if (e.dynamic) builder = builder.withExtension(displayControl(true))
+    const info = await ui.connect(builder.build())
+    if (gen !== e.generation) return void ui.shutdown()
+    api.rdp.connected(connId)
+    ui.setVisibility(true)
+    cb.status('ready')
+    scheduleResize(e)
+    const end = await info.run()
+    if (gen !== e.generation) return
+    cb.status('closed', describeEnd(end.reason()))
+  } catch (err) {
+    if (gen !== e.generation) return
+    const { message, auth } = describeError(err, lastProxyError.get(connId))
+    if (auth) {
+      api.rdp.authFailed(connId)
+      cb.authFailed()
+    }
+    cb.status('error', message)
+  } finally {
+    if (gen === e.generation) shutdownViewer(e, false)
+  }
+}
+
+function parseResolution(r: RdpResolution): { width: number; height: number } {
+  const m = /^(\d+)x(\d+)$/.exec(r)
+  return m ? { width: Number(m[1]), height: Number(m[2]) } : { width: 1280, height: 720 }
+}
+
+function shutdownViewer(e: RdpEntry, removeViewer = true): void {
+  try {
+    e.ui?.shutdown()
+  } catch {
+    /* schon beendet */
+  }
+  e.ui = null
+  if (removeViewer) {
+    e.viewer?.remove()
+    e.viewer = null
+  }
+}
+
+/** Sitzung beenden und aufräumen (Tab geschlossen). */
+export function rdpDispose(termId: string): void {
+  const e = entries.get(termId)
+  if (!e) return
+  e.generation++
+  shutdownViewer(e)
+  e.resizeObserver?.disconnect()
+  window.clearTimeout(e.resizeTimer)
+  e.host.remove()
+  entries.delete(termId)
+}
+
+/** Strg+Alt+Entf an den entfernten Rechner senden. */
+export function rdpCtrlAltDel(termId: string): void {
+  entries.get(termId)?.ui?.ctrlAltDel()
+}
+
+export function rdpFocus(termId: string): void {
+  entries.get(termId)?.viewer?.shadowRoot?.querySelector<HTMLElement>('canvas')?.focus()
+}
+
+function describeEnd(reason: string): string {
+  if (!reason || /graceful|user|disconnect/i.test(reason)) return 'RDP-Sitzung beendet.'
+  return `RDP-Sitzung beendet: ${reason}`
+}
+
+/** IronRDP-Fehler verständlich machen. */
+function describeError(err: unknown, proxyMessage?: string): { message: string; auth: boolean } {
+  const e = err as { kind?: () => number; backtrace?: () => string; message?: string }
+  const kind = typeof e?.kind === 'function' ? e.kind() : -1
+  // Kinds: 0 General, 1 WrongPassword, 2 LogonFailure, 3 AccessDenied, 4 RDCleanPath, 5 ProxyConnect, 6 NegotiationFailure
+  switch (kind) {
+    case 1:
+    case 2:
+      return { message: 'Anmeldung fehlgeschlagen – Benutzername, Domäne oder Passwort falsch.', auth: true }
+    case 3:
+      return { message: 'Zugriff verweigert – der Benutzer darf sich nicht per Remotedesktop anmelden.', auth: false }
+    case 4:
+    case 5:
+      return { message: proxyMessage ?? 'Verbindung zum Server fehlgeschlagen.', auth: false }
+    case 6:
+      return { message: proxyMessage ?? 'Sicherheitsaushandlung fehlgeschlagen (TLS/NLA).', auth: false }
+  }
+  if (proxyMessage) return { message: proxyMessage, auth: false }
+  const raw = typeof e?.backtrace === 'function' ? e.backtrace().split('\n')[0]! : (e?.message ?? String(err))
+  if (/not enough bytes|unexpected eof|connection (reset|closed)|websocket.*clos|broken pipe/i.test(raw)) {
+    return { message: 'Die Verbindung zum Server wurde unerwartet beendet.', auth: false }
+  }
+  // Interne Quelltext-Angaben („[… @ /pfad/datei.rs:123]“) entfernen
+  const text = raw.replace(/\[[^\]]*@[^\]]*\]\s*/g, '').replace(/^custom error:\s*/i, '').trim()
+  return { message: `RDP-Fehler: ${text || 'unbekannt'}`, auth: false }
+}
