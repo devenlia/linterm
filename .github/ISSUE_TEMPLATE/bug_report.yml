@@ -1,0 +1,40 @@
+name: Bug report
+description: Something does not work as expected
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect, and what happened instead?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. …
+        2. …
+  - type: input
+    id: version
+    attributes:
+      label: LinTerm version
+      description: Shown at the bottom of the settings window
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system
+      options: [Linux, Windows, macOS]
+    validations:
+      required: true
+  - type: input
+    id: os-details
+    attributes:
+      label: Distribution / OS version
+      placeholder: e.g. Ubuntu 24.04 (Wayland), Windows 11, macOS 15
+  - type: markdown
+    attributes:
+      value: "**Security problem?** Please report it privately instead (Security tab → Report a vulnerability)."

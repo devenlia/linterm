@@ -1,0 +1,27 @@
+# Contributing to LinTerm
+
+Thanks for helping! Bug reports, ideas and pull requests are welcome.
+
+## Development setup
+
+Requirements: Node.js ≥ 22; for the native module `node-pty` also `python3`, `make` and `g++`.
+
+```bash
+npm install        # also builds the native modules for Electron
+npm run dev        # start the app with hot reload
+npm run check      # type check, linter, unit and integration tests
+npm run test:e2e   # end-to-end tests of the real app (headless)
+```
+
+No real SSH or RDP server is needed for the tests – the project brings its own test servers (`tests/support/`).
+
+## Pull requests
+
+- Keep changes focused; one topic per pull request.
+- `npm run check` and `npm run test:e2e` must pass (CI runs both).
+- Add or update tests for new behavior.
+- **Texts:** write UI texts in English with `t('…')` and add the German translation to `src/shared/locales/de.ts` – a unit test fails if one is missing.
+
+## Releases
+
+Maintainers create a GitHub release with a tag like `v1.2.3`. The release workflow builds the packages for Linux, Windows and macOS and attaches them to the release; the version is taken from the tag.

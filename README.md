@@ -56,14 +56,14 @@
 
 ## Installation
 
-Ready-made builds are attached to every release – or build it yourself (see below).
+Ready-made packages are attached to every [release](../../releases) – or build it yourself (see below).
 
 | System | File | Note |
 |---|---|---|
 | Linux | `linterm_<version>_amd64.deb` | `sudo apt install ./linterm_<version>_amd64.deb` |
 | Linux | `LinTerm-<version>-linux-x86_64.AppImage` | make it executable and run it |
 | Windows | `LinTerm-<version>-windows-x64-setup.exe` / `…-windows-x64.zip` | not signed yet → SmartScreen: “More info” → “Run anyway” |
-| macOS | `LinTerm-<version>-mac-arm64.zip` (Apple Silicon) / `…-mac-x64.zip` (Intel) | not notarized yet → on first launch right click → “Open”, or `xattr -cr /Applications/LinTerm.app` |
+| macOS | `LinTerm-<version>-mac-arm64.dmg` (Apple Silicon) / `…-mac-x64.dmg` (Intel), also as `.zip` | drag LinTerm into Applications |
 
 No other program is needed for local terminals, SSH, SFTP and RDP.
 
@@ -83,11 +83,17 @@ npm run dist:all     # everything
 npm run logo         # regenerate icons from build/logo.svg
 ```
 
-**Cross-building on Linux:** the Windows installer and the program icon need [Wine](https://www.winehq.org/) (without Wine you only get the ZIP). macOS apps are ad-hoc signed with [rcodesign](https://github.com/indygreg/apple-platform-rs) if it is installed (`cargo install apple-codesign`) – unsigned apps do not start on Apple Silicon. The CI builds all three systems.
+**Cross-building on Linux:** the Windows installer and the program icon need [Wine](https://www.winehq.org/) (without Wine you only get the ZIP). macOS apps are ad-hoc signed with [rcodesign](https://github.com/indygreg/apple-platform-rs) if it is installed (`cargo install apple-codesign`) – unsigned apps do not start on Apple Silicon. The release workflow builds all three systems on their own runners.
 
 The end-to-end tests run without a visible window (`--ozone-platform=headless`) and always in English. `LINTERM_E2E_VISIBLE=1` shows the windows; `LINTERM_E2E_EXE=release/linux-unpacked/linterm` tests the packaged app.
 
 The project ships its own small SSH server for the tests (`tests/support/testServer.ts`, with SFTP, sudo emulation and real command execution) – no real SSH server needed. For RDP there is an emulated server (`tests/support/fakeRdp.ts`) that speaks X.224 and TLS and checks that IronRDP starts the login.
+
+### Releasing
+
+Create a release on GitHub with a new tag like `v1.2.3` and publish it. The workflow [`.github/workflows/release.yml`](.github/workflows/release.yml) then builds the packages for Linux, Windows and macOS on GitHub's runners and attaches them to the release (about 15 minutes). The version is taken from the tag. Every push and pull request runs the checks and the end-to-end tests ([`ci.yml`](.github/workflows/ci.yml)).
+
+For signed and notarized macOS builds, add the secrets listed at the top of `release.yml`; without them the Mac app is only ad-hoc signed.
 
 ### Translations
 

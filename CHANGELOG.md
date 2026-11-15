@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 1.0.0
+
+First public release.
 
 - **English user interface**; German remains available (follows the system language, switchable under Settings › General)
 - **Actions**: run scripts plus files on one host or a whole folder at the push of a button – transferred over the existing SSH connection (no scp, no download on the host), optionally with sudo, with parameters and a template “Install Salt minion”
@@ -10,7 +12,7 @@
 
 ## 0.1.0
 
-First version.
+First internal version.
 
 - Session tree with folders, drag & drop, search, colors
 - SSH with password, key, agent (detected automatically) and 2FA; host key verification

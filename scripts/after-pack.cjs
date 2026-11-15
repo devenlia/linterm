@@ -30,8 +30,13 @@ exports.default = async function afterPack(context) {
   for (const f of findAll(path.join(app, 'Contents', 'Resources'), 'spawn-helper')) fs.chmodSync(f, 0o755)
 
   // 2) Ad-hoc-Signatur: Apple Silicon startet nur signierte Programme.
-  //    Auf macOS übernimmt das electron-builder; unter Linux geht es mit rcodesign.
-  if (process.platform === 'darwin') return
+  //    Mit Developer-ID-Zertifikat (CSC_LINK) signiert electron-builder danach richtig – dann hier nichts tun.
+  if (process.env.CSC_LINK) return
+  if (process.platform === 'darwin') {
+    console.log('  • ad-hoc signature with codesign')
+    execFileSync('codesign', ['--force', '--deep', '--sign', '-', app], { stdio: 'inherit' })
+    return
+  }
   const rcodesign = process.env.RCODESIGN || which('rcodesign')
   if (!rcodesign) {
     console.warn('  • macOS-App NICHT signiert (rcodesign nicht gefunden) – startet auf Apple Silicon nur nach manuellem Signieren')

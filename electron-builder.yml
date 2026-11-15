@@ -88,8 +88,11 @@ mac:
   category: public.app-category.developer-tools
   icon: build/icon.png
   artifactName: LinTerm-${version}-mac-${arch}.${ext}
-  # Nicht signiert (kein Apple-Entwicklerzertifikat) → siehe README
-  identity: null
+  # Signatur: mit Developer-ID-Zertifikat (CSC_LINK) echt signiert und notarisiert (siehe .github/workflows/release.yml),
+  # sonst ad-hoc (scripts/after-pack.cjs) – Apple Silicon startet nur signierte Programme
+  hardenedRuntime: true
+  entitlements: build/entitlements.mac.plist
+  entitlementsInherit: build/entitlements.mac.plist
   files:
     - '!**/node_modules/node-pty/build/**'
     - '!**/node_modules/node-pty/prebuilds/{linux,win32}-*/**'
