@@ -1,15 +1,43 @@
 appId: de.linterm.app
 productName: LinTerm
-copyright: LinTerm
+copyright: LinTerm-Mitwirkende
 directories:
   output: release
   buildResources: build
+
+# Native Module nicht beim Paketieren neu bauen:
+# - Linux: `npm install` baut sie bereits passend zu Electron (postinstall)
+# - Windows/macOS: node-pty bringt fertige Binärdateien mit; ssh2/cpu-features sind optional
+npmRebuild: false
+
+# macOS: Ausführungsrechte reparieren und (falls rcodesign vorhanden) ad-hoc signieren
+afterPack: scripts/after-pack.cjs
+
+# Nur Deutsch und Englisch statt aller 55 Chromium-Sprachdateien
+electronLanguages:
+  - de
+  - en-US
+
 files:
   - out/**
   - resources/**
   - package.json
+  # Ballast der Laufzeit-Module weglassen (Quelltexte, Doku, Tests, Debug-Symbole)
+  - '!**/node_modules/*/{src,deps,doc,docs,test,tests,example,examples,scripts,third_party}/**'
+  - '!**/node_modules/*/{*.md,*.markdown,LICENSE*.txt,CHANGELOG*,README*,binding.gyp,*.gyp,*.gypi,tsconfig*.json}'
+  - '!**/node_modules/**/*.{pdb,map,ts,cc,h,c,cpp,obj,o,mk,lib,exp,ilk}'
+  - '!**/node_modules/**/build/Release/obj.target/**'
+  - '!**/node_modules/**/build/{Makefile,config.gypi,*.Makefile}'
+  - '!**/node_modules/{nan,node-addon-api}/**'
+  - '!**/node_modules/node-pty/lib/**/*.test.js'
+  # Kopien nativer Module, die beim Neubauen entstehen (werden nicht geladen)
+  - '!**/node_modules/{node-pty,cpu-features}/bin/**'
+
 asarUnpack:
   - resources/**
+  # node-pty braucht ausführbare Hilfsprogramme (spawn-helper, winpty-agent.exe) außerhalb des Archivs
+  - '**/node_modules/node-pty/**'
+
 linux:
   target:
     - AppImage
@@ -18,20 +46,51 @@ linux:
   executableName: linterm
   syncDesktopName: true
   icon: build/icons
-  synopsis: Moderner SSH-Client mit Session-Baum
+  synopsis: Moderner SSH- und RDP-Client mit Session-Baum
   maintainer: LinTerm
+  artifactName: LinTerm-${version}-linux-${arch}.${ext}
+  files:
+    # nur die Linux-Binärdateien (node-pty baut für Linux selbst, die Prebuilds sind für macOS/Windows)
+    - '!**/node_modules/node-pty/prebuilds/**'
 deb:
   depends:
     - libsecret-1-0
-appImage:
-  artifactName: LinTerm-${version}-${arch}.AppImage
+  artifactName: linterm_${version}_${arch}.${ext}
+
 win:
-  target: nsis
+  target:
+    - target: nsis
+      arch: [x64]
+    - target: zip
+      arch: [x64]
   icon: build/icon.png
+  artifactName: LinTerm-${version}-windows-${arch}.${ext}
+  # Ohne Code-Signatur-Zertifikat; das Programm-Icon wird per rcedit gesetzt (unter Linux mit Wine)
+  signAndEditExecutable: true
+  files:
+    # Linux-Builds der nativen Module weglassen → node-pty nutzt die Windows-Prebuilds
+    - '!**/node_modules/node-pty/build/**'
+    - '!**/node_modules/node-pty/prebuilds/{darwin,linux}-*/**'
+    - '!**/node_modules/node-pty/prebuilds/win32-arm64/**'
+    - '!**/node_modules/ssh2/lib/protocol/crypto/build/**'
+    - '!**/node_modules/cpu-features/build/**'
 nsis:
   oneClick: false
   allowToChangeInstallationDirectory: true
+  artifactName: LinTerm-${version}-windows-${arch}-setup.${ext}
+
 mac:
-  target: dmg
+  # DMG lässt sich nur auf macOS erstellen; ZIP geht überall
+  target:
+    - target: zip
+      arch: [x64, arm64]
   category: public.app-category.developer-tools
   icon: build/icon.png
+  artifactName: LinTerm-${version}-mac-${arch}.${ext}
+  # Nicht signiert (kein Apple-Entwicklerzertifikat) → siehe README
+  identity: null
+  files:
+    - '!**/node_modules/node-pty/build/**'
+    - '!**/node_modules/node-pty/prebuilds/{linux,win32}-*/**'
+    - '!**/node_modules/ssh2/lib/protocol/crypto/build/**'
+    - '!**/node_modules/cpu-features/build/**'

@@ -1,6 +1,4 @@
-import '@devolutions/iron-remote-desktop'
 import type { UserInteraction } from '@devolutions/iron-remote-desktop'
-import { Backend, displayControl, init as initIronRdp } from '@devolutions/iron-remote-desktop-rdp'
 import type { ConnStatus, RdpResolution } from '@shared/types'
 import { api } from './util'
 
@@ -25,10 +23,20 @@ interface RdpEntry {
 
 const entries = new Map<string, RdpEntry>()
 
-/** Das WebAssembly-Modul einmalig starten (vor der ersten Verbindung). */
-let wasmReady: Promise<void> | null = null
-function ensureWasm(): Promise<void> {
-  wasmReady ??= initIronRdp('WARN').catch((err: unknown) => {
+type IronRdp = typeof import('@devolutions/iron-remote-desktop-rdp')
+
+/**
+ * IronRDP (≈ 6 MB WebAssembly) erst laden, wenn die erste RDP-Session geöffnet wird –
+ * so bleibt der App-Start schnell. Danach einmalig initialisieren.
+ */
+let wasmReady: Promise<IronRdp> | null = null
+function ensureWasm(): Promise<IronRdp> {
+  wasmReady ??= (async () => {
+    await import('@devolutions/iron-remote-desktop') // registriert <iron-remote-desktop>
+    const rdp = await import('@devolutions/iron-remote-desktop-rdp')
+    await rdp.init('WARN')
+    return rdp
+  })().catch((err: unknown) => {
     wasmReady = null // bei Fehler beim nächsten Mal erneut versuchen
     throw err
   })
@@ -112,8 +120,9 @@ export async function rdpConnect(
   const prep = await api.rdp.prepare(connId, sessionId, opts.retryAuth)
   if (gen !== e.generation) return
   if (!prep.ok) return cb.status('error', prep.error)
+  let iron: IronRdp
   try {
-    await ensureWasm()
+    iron = await ensureWasm()
   } catch (err) {
     return cb.status('error', `RDP-Komponente konnte nicht geladen werden: ${(err as Error).message ?? err}`)
   }
@@ -124,7 +133,7 @@ export async function rdpConnect(
   viewer.setAttribute('scale', 'fit')
   viewer.setAttribute('flexcenter', 'true')
   viewer.setAttribute('verbose', 'false')
-  ;(viewer as unknown as { module: unknown }).module = Backend
+  ;(viewer as unknown as { module: unknown }).module = iron.Backend
   e.viewer = viewer
   e.host.appendChild(viewer)
 
@@ -156,7 +165,7 @@ export async function rdpConnect(
       .withAuthToken(p.token)
       .withDesktopSize(size)
     if (p.domain) builder = builder.withServerDomain(p.domain)
-    if (e.dynamic) builder = builder.withExtension(displayControl(true))
+    if (e.dynamic) builder = builder.withExtension(iron.displayControl(true))
     const info = await ui.connect(builder.build())
     if (gen !== e.generation) return void ui.shutdown()
     api.rdp.connected(connId)

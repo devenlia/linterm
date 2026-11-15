@@ -13,9 +13,7 @@
   "type": "commonjs",
   "dependencies": {
     "node-pty": "^1.1.0",
-    "ssh2": "^1.17.0",
-    "ws": "^8.23.0",
-    "zod": "^4.6.7"
+    "ssh2": "^1.17.0"
   },
   "devDependencies": {
     "@devolutions/iron-remote-desktop": "^0.11.0",
@@ -59,6 +57,8 @@
     "typescript-eslint": "^8.72.2",
     "vite": "^8.3.8",
     "vitest": "^5.1.0",
+    "ws": "^8.23.0",
+    "zod": "^4.6.7",
     "zustand": "^5.1.0"
   },
   "scripts": {
@@ -74,7 +74,8 @@
     "dist:win": "electron-vite build && electron-builder --win",
     "dist:mac": "electron-vite build && electron-builder --mac",
     "logo": "electron scripts/render-logo.cjs",
-    "postinstall": "electron-builder install-app-deps"
+    "postinstall": "electron-builder install-app-deps",
+    "dist:all": "electron-vite build && electron-builder --linux --win --mac"
   },
   "homepage": "https://github.com/linterm/linterm",
   "desktopName": "linterm.desktop",

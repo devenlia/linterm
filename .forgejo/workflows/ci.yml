@@ -1,5 +1,12 @@
-# Forgejo Actions: Prüfungen bei jedem Push/PR, Linux-Pakete bei Tags (v*)
-# Der Runner braucht das Label „docker“ (bei Bedarf an die eigene Instanz anpassen).
+# Forgejo Actions für LinTerm
+#
+# - Jeder Push/PR:       Typprüfung, Linter, Unit- und Integrationstests
+# - Tags „v*“ oder manuell (workflow_dispatch): Builds für Linux, Windows und macOS
+# - Tags „v*“:           zusätzlich ein Forgejo-Release mit allen Dateien
+#
+# Voraussetzung: ein Runner mit dem Label „docker“ (bei Bedarf unten anpassen).
+# Für das Release wird der automatische Token verwendet; reichen dessen Rechte nicht,
+# ein Secret RELEASE_TOKEN (Token mit Schreibrechten auf das Repository) anlegen.
 name: CI
 
 on:
@@ -7,6 +14,12 @@ on:
     branches: [main]
     tags: ['v*']
   pull_request:
+  workflow_dispatch:
+
+env:
+  # Electron-Downloads zwischen den Schritten wiederverwenden
+  ELECTRON_CACHE: /tmp/electron-cache
+  ELECTRON_BUILDER_CACHE: /tmp/electron-builder-cache
 
 jobs:
   check:
@@ -24,17 +37,17 @@ jobs:
       - name: Unit- und Integrationstests
         run: npm test
 
-  package:
+  linux:
     needs: check
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
     runs-on: docker
     container:
       image: node:22-bookworm
     steps:
       - uses: https://code.forgejo.org/actions/checkout@v4
-      - name: Abhängigkeiten
+      - name: Abhängigkeiten (baut node-pty passend zu Electron)
         run: npm ci
-      - name: Pakete bauen
+      - name: Linux-Pakete bauen
         run: npx electron-vite build && npx electron-builder --linux AppImage deb --publish never
       - uses: https://code.forgejo.org/actions/upload-artifact@v3
         with:
@@ -42,3 +55,74 @@ jobs:
           path: |
             release/*.AppImage
             release/*.deb
+
+  windows:
+    needs: check
+    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+    runs-on: docker
+    container:
+      image: node:22-bookworm
+    steps:
+      - uses: https://code.forgejo.org/actions/checkout@v4
+      - name: Wine installieren (für Programm-Icon und NSIS-Installer)
+        run: |
+          dpkg --add-architecture i386
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends wine wine32 wine64 xvfb
+      - name: Abhängigkeiten
+        run: npm ci
+      - name: Windows-Installer und ZIP bauen
+        run: npx electron-vite build && xvfb-run -a npx electron-builder --win --publish never
+      - uses: https://code.forgejo.org/actions/upload-artifact@v3
+        with:
+          name: linterm-windows
+          path: |
+            release/*-setup.exe
+            release/*-windows-*.zip
+
+  macos:
+    needs: check
+    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+    runs-on: docker
+    container:
+      image: node:22-bookworm
+    steps:
+      - uses: https://code.forgejo.org/actions/checkout@v4
+      - name: rcodesign installieren (ad-hoc-Signatur für Apple Silicon)
+        run: |
+          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
+          . "$HOME/.cargo/env"
+          cargo install apple-codesign --locked
+          echo "RCODESIGN=$HOME/.cargo/bin/rcodesign" >> "$GITHUB_ENV"
+      - name: Abhängigkeiten
+        run: npm ci
+      - name: macOS-Apps bauen (Intel und Apple Silicon)
+        run: npx electron-vite build && npx electron-builder --mac --publish never
+      - uses: https://code.forgejo.org/actions/upload-artifact@v3
+        with:
+          name: linterm-macos
+          path: release/*-mac-*.zip
+
+  release:
+    needs: [linux, windows, macos]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: docker
+    container:
+      image: node:22-bookworm
+    steps:
+      - uses: https://code.forgejo.org/actions/download-artifact@v3
+        with:
+          path: dist
+      - name: Forgejo-Release anlegen und Dateien hochladen
+        env:
+          TOKEN: ${{ secrets.RELEASE_TOKEN || secrets.GITHUB_TOKEN }}
+          API: ${{ github.server_url }}/api/v1/repos/${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -eu
+          body=$(node -e 'console.log(JSON.stringify({ tag_name: process.env.TAG, name: "LinTerm " + process.env.TAG, body: "Downloads für Linux, Windows und macOS – siehe README." }))')
+          id=$(curl -sSf -X POST -H "Authorization: token $TOKEN" -H "Content-Type: application/json" -d "$body" "$API/releases" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>console.log(JSON.parse(s).id))')
+          find dist -type f | while read -r f; do
+            echo "Lade hoch: $(basename "$f")"
+            curl -sSf -X POST -H "Authorization: token $TOKEN" -F "attachment=@$f" "$API/releases/$id/assets?name=$(basename "$f")" > /dev/null
+          done

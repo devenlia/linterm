@@ -48,13 +48,16 @@
 
 ## Installation
 
-Fertige Pakete (`.deb` und `.AppImage`) entstehen mit `npm run dist:linux` im Ordner `release/`.
+Fertige Builds gibt es bei jedem Release (Tag `v*`) auf Forgejo – oder selbst bauen (siehe unten).
 
-```bash
-sudo apt install ./release/linterm_<version>_amd64.deb
-# oder ohne Installation
-chmod +x release/LinTerm-<version>-x86_64.AppImage && ./release/LinTerm-<version>-x86_64.AppImage
-```
+| System | Datei | Hinweis |
+|---|---|---|
+| Linux | `linterm_<version>_amd64.deb` | `sudo apt install ./linterm_<version>_amd64.deb` |
+| Linux | `LinTerm-<version>-linux-x86_64.AppImage` | ausführbar machen und starten |
+| Windows | `LinTerm-<version>-windows-x64-setup.exe` / `…-windows-x64.zip` | nicht signiert → SmartScreen: „Weitere Informationen“ → „Trotzdem ausführen“ |
+| macOS | `LinTerm-<version>-mac-arm64.zip` (Apple Silicon) / `…-mac-x64.zip` (Intel) | nur ad-hoc signiert, nicht notarisiert → beim ersten Start Rechtsklick → „Öffnen“, oder `xattr -cr /Applications/LinTerm.app` |
+
+Für lokale Terminals, SSH, SFTP und RDP ist kein weiteres Programm nötig.
 
 ## Entwicklung
 
@@ -66,8 +69,13 @@ npm run dev          # App mit Hot Reload starten
 npm run check        # Typprüfung, Linter, Unit- und Integrationstests
 npm run test:e2e     # End-to-End-Tests der echten App (Playwright, unsichtbar)
 npm run dist:linux   # .deb und .AppImage bauen
+npm run dist:win     # Windows: Installer (braucht Wine) und ZIP
+npm run dist:mac     # macOS: ZIP für Intel und Apple Silicon
+npm run dist:all     # alles
 npm run logo         # Icons aus build/logo.svg neu erzeugen
 ```
+
+**Bauen für andere Systeme unter Linux:** Für den Windows-Installer und das Programm-Icon wird [Wine](https://www.winehq.org/) benötigt (ohne Wine entsteht nur das ZIP). macOS-Apps werden mit [rcodesign](https://github.com/indygreg/apple-platform-rs) ad-hoc signiert, wenn es installiert ist (`cargo install apple-codesign`) – ohne Signatur starten sie auf Apple Silicon nicht. Die Forgejo-CI (`.forgejo/workflows/ci.yml`) bringt beides mit und baut alle drei Systeme bei Tags `v*` oder auf Knopfdruck.
 
 Die End-to-End-Tests laufen ohne sichtbares Fenster (`--ozone-platform=headless`). Mit `LINTERM_E2E_VISIBLE=1` sind die Fenster sichtbar; mit `LINTERM_E2E_EXE=release/linux-unpacked/linterm` wird das fertig gepackte Programm getestet.
 

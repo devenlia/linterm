@@ -18,6 +18,8 @@ export default defineConfig({
         '@': resolve('src/renderer/src')
       }
     },
-    plugins: [react(), tailwindcss()]
+    plugins: [react(), tailwindcss()],
+    // electron-vite minimiert die Oberfläche standardmäßig nicht → deutlich kleiner und schneller geladen
+    build: { minify: true, reportCompressedSize: false }
   }
 })
