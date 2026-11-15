@@ -1,0 +1,175 @@
+import * as Tooltip from '@radix-ui/react-tooltip'
+import { useEffect, useState } from 'react'
+import { matchShortcut, type ShortcutAction } from '@/lib/shortcuts'
+import { getEntry, setShortcutFilter } from '@/lib/terminals'
+import { api } from '@/lib/util'
+import { anyModalOpen, confirmDialog, useDialogs } from '@/stores/dialogs'
+import { useSessions } from '@/stores/sessions'
+import { useSettings } from '@/stores/settings'
+import { activeConn, activeGroup, activeTermId, allTermIds, useTabs } from '@/stores/tabs'
+import { CommandPalette } from './components/dialogs/CommandPalette'
+import { ConnectAsDialog } from './components/dialogs/ConnectAsDialog'
+import { PendingDialog } from './components/dialogs/PendingDialog'
+import { SessionEditor } from './components/dialogs/SessionEditor'
+import { SettingsDialog } from './components/dialogs/SettingsDialog'
+import { SshPromptDialog } from './components/dialogs/SshPromptDialog'
+import { Sidebar } from './components/sidebar/Sidebar'
+import { Toolbar } from './components/tabs/Toolbar'
+import { Workspace } from './components/terminal/Workspace'
+import { StatusBar } from './components/StatusBar'
+import { Toasts } from './components/Toasts'
+
+async function loadFonts(): Promise<void> {
+  try {
+    await Promise.race([
+      Promise.all([document.fonts.load('400 14px "JetBrains Mono"'), document.fonts.load('700 14px "JetBrains Mono"')]),
+      new Promise((r) => setTimeout(r, 1500))
+    ])
+  } catch {
+    /* Fallback-Schrift */
+  }
+}
+
+function runShortcut(action: ShortcutAction): void {
+  const tabs = useTabs.getState()
+  const dialogs = useDialogs.getState()
+  const termId = activeTermId()
+  if (typeof action === 'object') {
+    // Strg+⇧+1…9: n-ter Tab der aktiven Gruppe
+    const t = activeGroup()?.tabs[action.tabIndex]
+    if (t) tabs.activate(t)
+    return
+  }
+  switch (action) {
+    case 'palette':
+      dialogs.setPaletteOpen(true)
+      break
+    case 'newSession':
+      dialogs.openSessionEditor({ mode: 'create', parentId: null })
+      break
+    case 'localTerminal':
+      tabs.openLocal()
+      break
+    case 'closeActive':
+      tabs.closeActive()
+      break
+    case 'splitRight':
+      if (termId) tabs.split('horizontal')
+      break
+    case 'splitDown':
+      if (termId) tabs.split('vertical')
+      break
+    case 'search':
+      if (termId) dialogs.setSearchPane(dialogs.searchPaneId === termId ? null : termId)
+      break
+    case 'toggleSidebar': {
+      const s = useSettings.getState()
+      s.update({ sidebarVisible: !s.settings.sidebarVisible })
+      break
+    }
+    case 'toggleSftp':
+      if (activeConn()?.kind === 'ssh') tabs.toggleSftp()
+      break
+    case 'settings':
+      dialogs.setSettingsOpen(true)
+      break
+    case 'nextTab':
+      tabs.cycleTab(1)
+      break
+    case 'prevTab':
+      tabs.cycleTab(-1)
+      break
+    case 'nextPane':
+      tabs.cycleGroup(1)
+      break
+    case 'prevPane':
+      tabs.cycleGroup(-1)
+      break
+  }
+}
+
+setShortcutFilter((e) => matchShortcut(e) !== null)
+
+function useGlobalShortcuts(): void {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent): void => {
+      const action = matchShortcut(e)
+      if (!action) return
+      e.preventDefault()
+      e.stopPropagation()
+      if (e.repeat) return
+      if (anyModalOpen()) {
+        if (action === 'palette' && useDialogs.getState().paletteOpen) useDialogs.getState().setPaletteOpen(false)
+        return
+      }
+      runShortcut(action)
+    }
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
+  }, [])
+}
+
+/** Fragt vor dem Schließen des Fensters, wenn Verbindungen aktiv sind. */
+function useCloseGuard(): void {
+  useEffect(() => {
+    let allowClose = false
+    let asking = false
+    const onBeforeUnload = (e: BeforeUnloadEvent): void => {
+      if (allowClose || !useSettings.getState().settings.confirmQuit) return
+      const live = allTermIds().filter((id) => getEntry(id)?.state === 'live').length
+      if (live === 0) return
+      e.preventDefault()
+      e.returnValue = ''
+      if (asking) return
+      asking = true
+      void confirmDialog({
+        title: 'LinTerm beenden?',
+        message: live === 1 ? 'Eine Verbindung ist noch aktiv und wird getrennt.' : `${live} Verbindungen sind noch aktiv und werden getrennt.`,
+        confirmLabel: 'Beenden',
+        danger: true
+      }).then((ok) => {
+        asking = false
+        if (ok) {
+          allowClose = true
+          api.window.close()
+        }
+      })
+    }
+    window.addEventListener('beforeunload', onBeforeUnload)
+    return () => window.removeEventListener('beforeunload', onBeforeUnload)
+  }, [])
+}
+
+export function App() {
+  const [ready, setReady] = useState(false)
+  const sidebarVisible = useSettings((s) => s.settings.sidebarVisible)
+
+  useEffect(() => {
+    void Promise.all([useSettings.getState().load(), useSessions.getState().load(), loadFonts()]).finally(() => setReady(true))
+  }, [])
+
+  useGlobalShortcuts()
+  useCloseGuard()
+
+  if (!ready) return <div className="h-full bg-window" />
+
+  return (
+    <Tooltip.Provider delayDuration={500} skipDelayDuration={200}>
+      <div className="flex h-full">
+        {sidebarVisible && <Sidebar />}
+        <div className="flex min-w-0 flex-1 flex-col bg-content">
+          <Toolbar />
+          <Workspace />
+          <StatusBar />
+        </div>
+      </div>
+      <SessionEditor />
+      <ConnectAsDialog />
+      <SettingsDialog />
+      <CommandPalette />
+      <SshPromptDialog />
+      <PendingDialog />
+      <Toasts />
+    </Tooltip.Provider>
+  )
+}

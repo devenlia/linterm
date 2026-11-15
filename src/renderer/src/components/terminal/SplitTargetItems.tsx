@@ -1,0 +1,33 @@
+import type * as ContextMenu from '@radix-ui/react-context-menu'
+import type * as DropdownMenu from '@radix-ui/react-dropdown-menu'
+import { Link2, Server, SquareTerminal } from 'lucide-react'
+import type { SplitDirection } from '@shared/layout'
+import { shortcutLabel } from '@/lib/util'
+import { useDialogs } from '@/stores/dialogs'
+import type { SplitTarget } from '@/stores/tabs'
+import { Kbd, menuItemClass } from '../ui'
+
+/** Einträge „Gleiche Verbindung / Lokales Terminal / Andere Session …“ für Dropdown- und Kontextmenüs. */
+export function SplitTargetItems({
+  Item,
+  split,
+  direction
+}: {
+  Item: typeof DropdownMenu.Item | typeof ContextMenu.Item
+  split: (target: SplitTarget) => void
+  direction: SplitDirection
+}) {
+  return (
+    <>
+      <Item className={menuItemClass} onSelect={() => split({ type: 'same' })} data-testid="split-same">
+        <Link2 size={14} /> Gleiche Verbindung <Kbd>{shortcutLabel(direction === 'horizontal' ? 'D' : 'E')}</Kbd>
+      </Item>
+      <Item className={menuItemClass} onSelect={() => split({ type: 'local' })} data-testid="split-local">
+        <SquareTerminal size={14} /> Lokales Terminal
+      </Item>
+      <Item className={menuItemClass} onSelect={() => useDialogs.getState().setPaletteOpen(true, direction)} data-testid="split-session">
+        <Server size={14} /> Andere Session …
+      </Item>
+    </>
+  )
+}

@@ -1,0 +1,389 @@
+import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
+import { ChevronDown, Copy, Plus, Server, SquareTerminal, X } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { create } from 'zustand'
+import { cn, SESSION_COLOR_HEX } from '@/lib/util'
+import { useDialogs } from '@/stores/dialogs'
+import { useSettings } from '@/stores/settings'
+import { connOfTerm, termTitle, useTabs, type DropSide, type Group } from '@/stores/tabs'
+import { Kbd, menuContentClass, menuItemClass, StatusDot } from '../ui'
+import { TerminalPane } from './TerminalPane'
+
+/* ------------------------------------------------------------------ */
+/* Ziehen von Tabs (Zeiger-Ereignisse statt HTML5-DnD → auch Wayland)  */
+/* ------------------------------------------------------------------ */
+
+type DropTarget =
+  | { groupId: string; zone: DropSide | 'center' }
+  /** Auf eine Tab-Leiste: vor dem Tab mit Position `index` einfügen */
+  | { groupId: string; zone: 'strip'; index: number }
+
+const useDrag = create<{ termId: string | null; target: DropTarget | null; x: number; y: number }>(() => ({
+  termId: null,
+  target: null,
+  x: 0,
+  y: 0
+}))
+
+/** Ziel unter dem Mauszeiger bestimmen: Tab-Leiste (mit Position) oder Gruppenfläche (Rand/Mitte). */
+function hitTest(x: number, y: number): DropTarget | null {
+  const hit = document.elementFromPoint(x, y)
+  const strip = hit?.closest<HTMLElement>('[data-group-strip]')
+  if (strip) {
+    const tabs = [...strip.querySelectorAll<HTMLElement>('[role="tab"]')]
+    let index = tabs.length
+    for (let i = 0; i < tabs.length; i++) {
+      const r = tabs[i]!.getBoundingClientRect()
+      if (x < r.left + r.width / 2) {
+        index = i
+        break
+      }
+    }
+    return { groupId: strip.dataset.groupStrip!, zone: 'strip', index }
+  }
+  const el = hit?.closest<HTMLElement>('[data-group-body]')
+  if (!el) return null
+  const r = el.getBoundingClientRect()
+  const fx = (x - r.left) / r.width
+  const fy = (y - r.top) / r.height
+  // Randzonen: äußere 25 %; die nächstgelegene Kante gewinnt
+  const edges: [DropSide, number][] = [
+    ['left', fx],
+    ['right', 1 - fx],
+    ['top', fy],
+    ['bottom', 1 - fy]
+  ]
+  const [side, dist] = edges.sort((a, b) => a[1] - b[1])[0]!
+  return { groupId: el.dataset.groupBody!, zone: dist < 0.25 ? side : 'center' }
+}
+
+function startTabDrag(e: React.PointerEvent, termId: string, onClick: () => void): void {
+  if (e.button !== 0) return
+  const startX = e.clientX
+  const startY = e.clientY
+  let dragging = false
+  const stop = (): void => {
+    window.removeEventListener('pointermove', move)
+    window.removeEventListener('pointerup', up)
+    window.removeEventListener('pointercancel', cancel)
+    document.body.style.cursor = ''
+  }
+  const move = (ev: PointerEvent): void => {
+    if (!dragging && Math.hypot(ev.clientX - startX, ev.clientY - startY) < 6) return
+    if (!dragging) {
+      dragging = true
+      document.body.style.cursor = 'grabbing'
+    }
+    useDrag.setState({ termId, target: hitTest(ev.clientX, ev.clientY), x: ev.clientX, y: ev.clientY })
+  }
+  const up = (): void => {
+    stop()
+    const { target } = useDrag.getState()
+    useDrag.setState({ termId: null, target: null })
+    if (!dragging) return onClick()
+    if (!target) return
+    const tabs = useTabs.getState()
+    if (target.zone === 'strip') tabs.moveTo(termId, target.groupId, target.index)
+    else if (target.zone === 'center') tabs.moveTo(termId, target.groupId)
+    else tabs.moveToSide(termId, target.groupId, target.zone)
+  }
+  const cancel = (): void => {
+    stop()
+    useDrag.setState({ termId: null, target: null })
+  }
+  window.addEventListener('pointermove', move)
+  window.addEventListener('pointerup', up)
+  window.addEventListener('pointercancel', cancel)
+}
+
+/** Schwebende Vorschau beim Ziehen. */
+export function DragGhost() {
+  const { termId, x, y } = useDrag()
+  const title = useTabs((s) => (termId ? termTitle(termId, s) : ''))
+  if (!termId) return null
+  return (
+    <div
+      className="pointer-events-none fixed z-[300] max-w-[220px] truncate rounded-md bg-accent px-2.5 py-1 text-xs font-medium text-accent-fg shadow-[var(--shadow-pop)]"
+      style={{ left: Math.min(x + 12, window.innerWidth - 230), top: y + 10 }}
+    >
+      {title}
+    </div>
+  )
+}
+
+/* ------------------------------------------------------------------ */
+/* Gruppe                                                              */
+/* ------------------------------------------------------------------ */
+
+export function GroupView({ group, multi }: { group: Group; multi: boolean }) {
+  const activeGroupId = useTabs((s) => s.activeGroupId)
+  const target = useDrag((s) => (s.termId && s.target?.groupId === group.id ? s.target : null))
+  const isActive = activeGroupId === group.id
+
+  return (
+    <div className="flex h-full w-full flex-col bg-content" data-testid="group">
+      <TabStrip group={group} active={isActive} dropIndex={target?.zone === 'strip' ? target.index : null} />
+      <div className="relative min-h-0 flex-1" data-group-body={group.id}>
+        {group.tabs.map((id) => (
+          <div key={id} className={cn('absolute inset-0', id !== group.active && 'invisible pointer-events-none')}>
+            <TerminalPane paneId={id} active={id === group.active} dimmed={multi && !isActive} />
+          </div>
+        ))}
+        {target && target.zone !== 'strip' && <DropPreview zone={target.zone} />}
+      </div>
+    </div>
+  )
+}
+
+function DropPreview({ zone }: { zone: DropSide | 'center' }) {
+  const pos: Record<DropSide | 'center', string> = {
+    center: 'inset-2',
+    left: 'top-2 bottom-2 left-2 w-[calc(50%-12px)]',
+    right: 'top-2 bottom-2 right-2 w-[calc(50%-12px)]',
+    top: 'top-2 left-2 right-2 h-[calc(50%-12px)]',
+    bottom: 'bottom-2 left-2 right-2 h-[calc(50%-12px)]'
+  }
+  return (
+    <div
+      className={cn('pointer-events-none absolute z-20 rounded-lg border-2 border-accent bg-accent/15 transition-all duration-100', pos[zone])}
+      data-testid="drop-preview"
+      data-zone={zone}
+    />
+  )
+}
+
+/** Schmale Zeile einer Gruppe: Tabs nebeneinander oder kompaktes Menü (einstellbar). */
+function TabStrip({ group, active, dropIndex }: { group: Group; active: boolean; dropIndex: number | null }) {
+  const style = useSettings((s) => s.settings.tabStyle)
+  const stripRef = useRef<HTMLDivElement>(null)
+  const draggingId = useDrag((s) => s.termId)
+
+  // Aktiven Tab sichtbar halten
+  useEffect(() => {
+    stripRef.current?.querySelector<HTMLElement>('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }, [group.active, group.tabs.length])
+
+  return (
+    <div className="flex h-7 shrink-0 items-center border-b border-line bg-window pl-1">
+      <div
+        ref={stripRef}
+        role="tablist"
+        data-group-strip={group.id}
+        data-testid="tab-strip"
+        className="flex h-full min-w-0 flex-1 items-center gap-0.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        onWheel={(e) => {
+          if (stripRef.current && Math.abs(e.deltaY) > Math.abs(e.deltaX)) stripRef.current.scrollLeft += e.deltaY
+        }}
+      >
+        {style === 'menu' ? (
+          <TabMenu group={group} active={active} highlight={dropIndex !== null} />
+        ) : (
+          group.tabs.map((id, i) => (
+            <TabButton
+              key={id}
+              termId={id}
+              index={i}
+              selected={id === group.active}
+              groupActive={active}
+              dragging={draggingId === id}
+              marker={dropIndex === i ? 'left' : dropIndex === group.tabs.length && i === group.tabs.length - 1 ? 'right' : null}
+            />
+          ))
+        )}
+        {/* freie Fläche hinter den Tabs ist ebenfalls Ablageziel (ans Ende) */}
+        <div className="h-full min-w-6 flex-1" />
+      </div>
+      <NewTabButton group={group} />
+    </div>
+  )
+}
+
+function TabButton({
+  termId,
+  index,
+  selected,
+  groupActive,
+  dragging,
+  marker
+}: {
+  termId: string
+  index: number
+  selected: boolean
+  groupActive: boolean
+  dragging: boolean
+  marker: 'left' | 'right' | null
+}) {
+  const s = useTabs()
+  const conn = connOfTerm(termId, s)
+  const color = conn ? SESSION_COLOR_HEX[conn.color] : null
+  const title = termTitle(termId, s)
+
+  return (
+    <div
+      role="tab"
+      aria-selected={selected}
+      tabIndex={-1}
+      title={title}
+      data-testid={`tab-${index}`}
+      data-title={title}
+      onPointerDown={(e) => startTabDrag(e, termId, () => useTabs.getState().activate(termId))}
+      onAuxClick={(e) => {
+        if (e.button === 1) {
+          e.preventDefault()
+          void useTabs.getState().closeTab(termId)
+        }
+      }}
+      className={cn(
+        'group relative flex h-[22px] max-w-[200px] min-w-[72px] shrink-0 cursor-default items-center gap-1.5 rounded-md pr-0.5 pl-2 text-xs select-none',
+        selected
+          ? cn('bg-elevated shadow-[0_0.5px_2px_rgba(0,0,0,0.12),0_0_0_0.5px_var(--border)]', groupActive ? 'font-medium text-fg' : 'text-fg-2')
+          : 'text-fg-2 hover:bg-hover',
+        dragging && 'opacity-50'
+      )}
+    >
+      {marker && <span className={cn('absolute top-0.5 bottom-0.5 w-0.5 rounded bg-accent', marker === 'left' ? '-left-[2px]' : '-right-[2px]')} />}
+      {color && <span className="absolute top-1 bottom-1 left-0.5 w-[2px] rounded-full" style={{ background: color }} />}
+      <StatusDot status={conn?.status} className="h-1.5 w-1.5" />
+      <span className="min-w-0 flex-1 truncate">{title}</span>
+      <button
+        type="button"
+        aria-label="Tab schließen"
+        data-testid={`tab-close-${index}`}
+        onPointerDown={(e) => e.stopPropagation()}
+        onClick={(e) => {
+          e.stopPropagation()
+          void useTabs.getState().closeTab(termId)
+        }}
+        className={cn(
+          'flex h-4 w-4 shrink-0 items-center justify-center rounded text-fg-3 hover:bg-active hover:text-fg',
+          selected ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'
+        )}
+      >
+        <X size={11} />
+      </button>
+    </div>
+  )
+}
+
+/** „+“ am Ende der Leiste: neuer Tab in dieser Gruppe. */
+function NewTabButton({ group }: { group: Group }) {
+  const conn = useTabs((s) => connOfTerm(group.active, s))
+  const focusGroup = (): void => {
+    if (useTabs.getState().activeGroupId !== group.id) useTabs.getState().activate(group.active)
+  }
+  return (
+    <DropdownMenu.Root>
+      <DropdownMenu.Trigger asChild>
+        <button
+          type="button"
+          aria-label="Neuer Tab"
+          title="Neuer Tab"
+          data-testid="new-tab"
+          className="mx-1 flex h-5 w-5 shrink-0 items-center justify-center rounded text-fg-3 hover:bg-hover hover:text-fg data-[state=open]:bg-active"
+        >
+          <Plus size={13} />
+        </button>
+      </DropdownMenu.Trigger>
+      <DropdownMenu.Portal>
+        <DropdownMenu.Content align="end" sideOffset={4} className={menuContentClass}>
+          {conn?.kind === 'ssh' && (
+            <DropdownMenu.Item className={menuItemClass} onSelect={() => useTabs.getState().duplicate(group.active)} data-testid="new-tab-same">
+              <Copy size={14} /> {conn.label} (gleiche Verbindung)
+            </DropdownMenu.Item>
+          )}
+          <DropdownMenu.Item className={menuItemClass} onSelect={() => useTabs.getState().openLocal(group.id)} data-testid="new-tab-local">
+            <SquareTerminal size={14} /> Lokales Terminal
+          </DropdownMenu.Item>
+          <DropdownMenu.Item
+            className={menuItemClass}
+            onSelect={() => {
+              focusGroup()
+              useDialogs.getState().setPaletteOpen(true)
+            }}
+          >
+            <Server size={14} /> Session …
+          </DropdownMenu.Item>
+        </DropdownMenu.Content>
+      </DropdownMenu.Portal>
+    </DropdownMenu.Root>
+  )
+}
+
+/** Kompakte Variante: aktiver Tab als Knopf, Klick öffnet die Liste, Ziehen verschiebt den Tab. */
+function TabMenu({ group, active, highlight }: { group: Group; active: boolean; highlight: boolean }) {
+  const s = useTabs()
+  const current = group.active
+  const conn = connOfTerm(current, s)
+  const color = conn ? SESSION_COLOR_HEX[conn.color] : null
+  const index = group.tabs.indexOf(current)
+  const [open, setOpen] = useState(false)
+  const focusGroup = (): void => {
+    if (useTabs.getState().activeGroupId !== group.id) useTabs.getState().activate(current)
+  }
+
+  return (
+    <DropdownMenu.Root modal={false} open={open} onOpenChange={setOpen}>
+      <DropdownMenu.Trigger asChild>
+        <button
+          type="button"
+          role="tab"
+          aria-selected
+          data-testid="tab-menu"
+          onPointerDown={(e) => {
+            // Klick öffnet das Menü, Ziehen verschiebt den Tab → sofortiges Öffnen durch Radix unterbinden
+            if (e.button !== 0) return
+            e.preventDefault()
+            startTabDrag(e, current, () => {
+              focusGroup()
+              setOpen((o) => !o)
+            })
+          }}
+          className={cn(
+            'flex h-[22px] max-w-[280px] min-w-0 items-center gap-1.5 rounded-md px-2 text-xs transition-colors hover:bg-hover data-[state=open]:bg-active',
+            active ? 'font-medium text-fg' : 'text-fg-2',
+            highlight && 'ring-2 ring-accent'
+          )}
+        >
+          {color && <span className="h-2.5 w-[3px] shrink-0 rounded-full" style={{ background: color }} />}
+          <StatusDot status={conn?.status} className="h-1.5 w-1.5" />
+          <span className="truncate">{termTitle(current, s)}</span>
+          {group.tabs.length > 1 && (
+            <span className="shrink-0 rounded bg-active px-1 text-[10px] text-fg-2 tabular-nums">
+              {index + 1}/{group.tabs.length}
+            </span>
+          )}
+          <ChevronDown size={12} className="shrink-0 text-fg-3" />
+        </button>
+      </DropdownMenu.Trigger>
+      <DropdownMenu.Portal>
+        <DropdownMenu.Content align="start" sideOffset={4} className={cn(menuContentClass, 'max-h-[60vh] min-w-[240px] overflow-y-auto')}>
+          {group.tabs.map((id, i) => (
+            <DropdownMenu.Item key={id} className={cn(menuItemClass, 'group pr-1')} onSelect={() => useTabs.getState().activate(id)} data-testid={`menu-tab-${i}`}>
+              <StatusDot status={connOfTerm(id, s)?.status} />
+              <span className={cn('min-w-0 flex-1 truncate', id === current && 'font-semibold')}>{termTitle(id, s)}</span>
+              {i < 9 && <Kbd>{i + 1}</Kbd>}
+              <button
+                type="button"
+                aria-label="Tab schließen"
+                className="ml-1 flex h-5 w-5 items-center justify-center rounded opacity-60 hover:bg-black/15 hover:opacity-100"
+                // Das Menü wählt Einträge schon beim Loslassen aus und schließt sich –
+                // daher hier beim Loslassen reagieren und das Ereignis vom Eintrag fernhalten.
+                onPointerDown={(e) => e.stopPropagation()}
+                onPointerUp={(e) => {
+                  e.preventDefault()
+                  e.stopPropagation()
+                  setOpen(false)
+                  void useTabs.getState().closeTab(id)
+                }}
+                onClick={(e) => e.stopPropagation()}
+                data-testid={`menu-tab-close-${i}`}
+              >
+                <X size={12} />
+              </button>
+            </DropdownMenu.Item>
+          ))}
+        </DropdownMenu.Content>
+      </DropdownMenu.Portal>
+    </DropdownMenu.Root>
+  )
+}

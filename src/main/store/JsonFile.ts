@@ -1,0 +1,84 @@
+import { promises as fs } from 'node:fs'
+import { dirname } from 'node:path'
+import type { z } from 'zod'
+
+/**
+ * JSON-Datei mit Schema-Prüfung, atomarem Schreiben und Backup.
+ * - Schreiben: erst in eine temporäre Datei, dann umbenennen (nie halb geschriebene Dateien).
+ * - Vor jedem Überschreiben wird die vorige Version als `.bak` behalten.
+ * - Ist die Datei kaputt, wird sie beiseitegelegt und das Backup verwendet.
+ * - Schreibvorgänge laufen strikt nacheinander.
+ */
+export class JsonFile<T> {
+  private queue: Promise<unknown> = Promise.resolve()
+
+  constructor(
+    readonly path: string,
+    private readonly schema: z.ZodType<T>,
+    private readonly fallback: () => T
+  ) {}
+
+  async load(): Promise<T> {
+    const primary = await this.tryRead(this.path)
+    if (primary.kind === 'ok') return primary.value
+    if (primary.kind === 'missing') {
+      const bak = await this.tryRead(this.path + '.bak')
+      return bak.kind === 'ok' ? bak.value : this.fallback()
+    }
+    // Datei existiert, ist aber kaputt → beiseitelegen, Backup versuchen.
+    await fs
+      .rename(this.path, `${this.path}.corrupt-${Date.now()}`)
+      .catch(() => undefined)
+    const bak = await this.tryRead(this.path + '.bak')
+    if (bak.kind === 'ok') {
+      await this.save(bak.value)
+      return bak.value
+    }
+    return this.fallback()
+  }
+
+  save(value: T): Promise<void> {
+    const run = this.queue.then(() => this.write(value))
+    // Fehler dürfen die Warteschlange nicht blockieren.
+    this.queue = run.catch(() => undefined)
+    return run
+  }
+
+  private async write(value: T): Promise<void> {
+    const parsed = this.schema.parse(value)
+    const json = JSON.stringify(parsed, null, 2) + '\n'
+    await fs.mkdir(dirname(this.path), { recursive: true })
+    const tmp = `${this.path}.tmp-${process.pid}-${Date.now()}`
+    const handle = await fs.open(tmp, 'w', 0o600)
+    try {
+      await handle.writeFile(json, 'utf8')
+      await handle.sync()
+    } finally {
+      await handle.close()
+    }
+    try {
+      await fs.copyFile(this.path, this.path + '.bak')
+    } catch {
+      /* noch keine Datei vorhanden */
+    }
+    await fs.rename(tmp, this.path)
+  }
+
+  private async tryRead(
+    path: string
+  ): Promise<{ kind: 'ok'; value: T } | { kind: 'missing' } | { kind: 'corrupt' }> {
+    let raw: string
+    try {
+      raw = await fs.readFile(path, 'utf8')
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code === 'ENOENT') return { kind: 'missing' }
+      return { kind: 'corrupt' }
+    }
+    try {
+      const result = this.schema.safeParse(JSON.parse(raw))
+      return result.success ? { kind: 'ok', value: result.data } : { kind: 'corrupt' }
+    } catch {
+      return { kind: 'corrupt' }
+    }
+  }
+}

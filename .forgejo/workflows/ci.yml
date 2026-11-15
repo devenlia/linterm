@@ -1,0 +1,44 @@
+# Forgejo Actions: Prüfungen bei jedem Push/PR, Linux-Pakete bei Tags (v*)
+# Der Runner braucht das Label „docker“ (bei Bedarf an die eigene Instanz anpassen).
+name: CI
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+
+jobs:
+  check:
+    runs-on: docker
+    container:
+      image: node:22-bookworm
+    steps:
+      - uses: https://code.forgejo.org/actions/checkout@v4
+      - name: Abhängigkeiten
+        run: npm ci
+      - name: Typprüfung
+        run: npm run typecheck
+      - name: Linter
+        run: npm run lint
+      - name: Unit- und Integrationstests
+        run: npm test
+
+  package:
+    needs: check
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: docker
+    container:
+      image: node:22-bookworm
+    steps:
+      - uses: https://code.forgejo.org/actions/checkout@v4
+      - name: Abhängigkeiten
+        run: npm ci
+      - name: Pakete bauen
+        run: npx electron-vite build && npx electron-builder --linux AppImage deb --publish never
+      - uses: https://code.forgejo.org/actions/upload-artifact@v3
+        with:
+          name: linterm-linux
+          path: |
+            release/*.AppImage
+            release/*.deb

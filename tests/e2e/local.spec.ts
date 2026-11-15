@@ -1,0 +1,190 @@
+import { join } from 'node:path'
+import { expect, test } from '@playwright/test'
+import { launch, SHOTS, tempUserData, terminalText } from './helpers'
+
+const mod = process.platform === 'darwin' ? 'Meta' : 'Control+Shift'
+
+test('lokales Terminal: Befehle, Split, exit und neue Shell, Statusleiste', async () => {
+  const { app, page, errors } = await launch(tempUserData())
+  await page.getByTestId('empty-local').click()
+
+  // Die Shell rechnet selbst → beweist, dass eine echte lokale Shell läuft
+  await expect.poll(() => terminalText(page), { timeout: 10_000 }).toMatch(/\S/)
+  await page.keyboard.type('echo LOKAL-$((40+2))')
+  await page.keyboard.press('Enter')
+  await expect.poll(() => terminalText(page), { timeout: 10_000 }).toContain('LOKAL-42')
+
+  // Statusleiste zeigt diesen Rechner
+  await expect(page.getByTestId('status-bar')).toContainText('Dieser Rechner')
+  await expect(page.getByTestId('status-bar')).toContainText('%', { timeout: 10_000 })
+  await expect(page.getByTestId('toggle-sftp')).toBeDisabled()
+
+  // Teilen → neue Gruppe mit zweiter lokaler Shell
+  await page.keyboard.press(`${mod}+D`)
+  await page.keyboard.type('echo ZWEI-$((1+1))')
+  await page.keyboard.press('Enter')
+  await expect.poll(() => terminalText(page, 1), { timeout: 10_000 }).toContain('ZWEI-2')
+  await page.screenshot({ path: join(SHOTS, '11-local.png') })
+
+  // exit → Hinweis → Enter startet neue Shell
+  await page.keyboard.type('exit')
+  await page.keyboard.press('Enter')
+  await expect.poll(() => terminalText(page, 1), { timeout: 10_000 }).toContain('Sitzung beendet')
+  await page.keyboard.press('Enter')
+  await page.keyboard.type('echo NEU-$((2+3))')
+  await page.keyboard.press('Enter')
+  await expect.poll(() => terminalText(page, 1), { timeout: 10_000 }).toContain('NEU-5')
+
+  // Nochmal beenden → Esc schließt den Tab (die Gruppe verschwindet)
+  await page.keyboard.type('exit')
+  await page.keyboard.press('Enter')
+  await expect.poll(() => terminalText(page, 1), { timeout: 10_000 }).toContain('Esc: Tab schließen')
+  await page.keyboard.press('Escape')
+  await expect(page.locator('[data-testid="group"]')).toHaveCount(1)
+  await page.keyboard.press(`${mod}+D`) // wieder zwei Gruppen für den Rest des Tests
+  await expect(page.locator('[data-testid="group"]')).toHaveCount(2)
+
+  // Weiteres lokales Terminal per Tastenkürzel → neuer Tab in der aktiven Gruppe
+  await page.keyboard.press(`${mod}+L`)
+  await expect(page.getByTestId('active-title')).toContainText('Lokal (3)')
+  await expect(page.getByTestId('group').nth(1).getByRole('tab')).toHaveCount(2)
+
+  expect(errors).toEqual([])
+  const closed = app.waitForEvent('close')
+  await page.evaluate(() => (globalThis as unknown as { close(): void }).close())
+  const ok = page.getByTestId('confirm-ok')
+  if (await ok.isVisible({ timeout: 3000 }).catch(() => false)) await ok.click()
+  await closed
+})
+
+test('Rechtsklick-Menü, mittlere Maustaste und umstellbares Rechtsklick-Verhalten', async () => {
+  const { app, page, errors } = await launch(tempUserData())
+  // Zwischenablage des Benutzers sichern und am Ende wiederherstellen
+  const saved = await app.evaluate(async ({ clipboard }) => ({
+    c: await clipboard.readText(),
+    s: clipboard.selection ? await clipboard.selection.readText() : ''
+  }))
+  const setClip = (text: string, kind: 'clipboard' | 'selection' = 'clipboard'): Promise<void> =>
+    app.evaluate(async ({ clipboard }, [t, k]) => {
+      await (k === 'selection' && clipboard.selection ? clipboard.selection : clipboard).writeText(t)
+    }, [text, kind] as const)
+  try {
+    await page.getByTestId('empty-local').click()
+    await expect.poll(() => terminalText(page), { timeout: 10_000 }).toMatch(/\S/)
+    const pane = page.locator('[data-testid^="pane-"]').first()
+    const box = (await pane.boundingBox())!
+
+    // 1) Standard: Rechtsklick öffnet das Kontextmenü → Einfügen
+    await setClip('echo VIA-MENU-$((6*7))')
+    await page.mouse.click(box.x + 200, box.y + 200, { button: 'right' })
+    await expect(page.getByTestId('terminal-menu')).toBeVisible()
+    await page.screenshot({ path: join(SHOTS, '12-terminal-menu.png') })
+    await page.getByTestId('terminal-menu-paste').click()
+    await expect.poll(() => terminalText(page)).toContain('echo VIA-MENU')
+    await page.keyboard.press('Enter')
+    await expect.poll(() => terminalText(page), { timeout: 10_000 }).toContain('VIA-MENU-42')
+
+    // 2) Mittlere Maustaste fügt den zuletzt markierten Text ein (Linux: primäre Auswahl)
+    await setClip('echo MITTE-$((5+5))', process.platform === 'linux' ? 'selection' : 'clipboard')
+    await page.mouse.click(box.x + 200, box.y + 200, { button: 'middle' })
+    await expect.poll(() => terminalText(page)).toContain('echo MITTE')
+    await page.keyboard.press('Enter')
+    await expect.poll(() => terminalText(page), { timeout: 10_000 }).toContain('MITTE-10')
+
+    // 3) Umstellen: Rechtsklick fügt direkt ein (wie PuTTY/MobaXterm)
+    await page.keyboard.press(process.platform === 'darwin' ? 'Meta+Comma' : 'Control+Comma')
+    await page.getByRole('radio', { name: 'Terminal' }).click()
+    await page.getByRole('radio', { name: 'Einfügen' }).click()
+    await page.getByRole('button', { name: 'Fertig' }).click()
+    await setClip('echo RECHTS-$((1+2))')
+    await page.mouse.click(box.x + 200, box.y + 200, { button: 'right' })
+    await expect(page.getByTestId('terminal-menu')).toHaveCount(0)
+    await expect.poll(() => terminalText(page)).toContain('echo RECHTS')
+    await page.keyboard.press('Enter')
+    await expect.poll(() => terminalText(page), { timeout: 10_000 }).toContain('RECHTS-3')
+
+    // 4) Rückfrage beim Schließen von Tabs abschalten → Tab mit laufender Shell schließt sofort
+    await page.keyboard.press(process.platform === 'darwin' ? 'Meta+Comma' : 'Control+Comma')
+    await page.getByRole('radio', { name: 'Allgemein' }).click()
+    await page.getByRole('switch', { name: /Schließen von Tabs/ }).click()
+    await page.getByRole('switch', { name: /Beenden der App/ }).click()
+    await page.getByRole('button', { name: 'Fertig' }).click()
+    await page.keyboard.press(`${mod}+L`)
+    await expect(page.getByRole('tab')).toHaveCount(2)
+    await expect.poll(() => terminalText(page, 1), { timeout: 10_000 }).toMatch(/\S/)
+    await page.keyboard.press(`${mod}+W`)
+    await expect(page.getByTestId('confirm-ok')).toHaveCount(0)
+    await expect(page.getByRole('tab')).toHaveCount(1)
+
+    expect(errors).toEqual([])
+  } finally {
+    await app.evaluate(async ({ clipboard }, s) => {
+      await clipboard.writeText(s.c)
+      if (clipboard.selection) await clipboard.selection.writeText(s.s)
+    }, saved)
+  }
+  const closed = app.waitForEvent('close')
+  await page.evaluate(() => (globalThis as unknown as { close(): void }).close())
+  const ok = page.getByTestId('confirm-ok')
+  if (await ok.isVisible({ timeout: 3000 }).catch(() => false)) await ok.click()
+  await closed
+})
+
+test('Tabs per Ziehen auf Gruppen verteilen (wie in VS Code), Tab-Darstellung umschaltbar', async () => {
+  const { app, page, errors } = await launch(tempUserData())
+  await page.getByTestId('empty-local').click()
+  await page.keyboard.press(`${mod}+L`) // zweiter Tab in derselben Gruppe
+  const groups = page.locator('[data-testid="group"]')
+  await expect(groups).toHaveCount(1)
+  await expect(page.getByRole('tab')).toHaveCount(2)
+  await expect(page.getByTestId('tab-0')).toHaveAttribute('data-title', 'Lokal')
+
+  const dragTab = async (tab: import('@playwright/test').Locator, toX: number, toY: number): Promise<void> => {
+    const b = (await tab.boundingBox())!
+    await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2)
+    await page.mouse.down()
+    await page.mouse.move(b.x + b.width / 2 + 10, b.y + b.height / 2 + 8, { steps: 3 })
+    await page.mouse.move(toX, toY, { steps: 10 })
+  }
+
+  // 1) Umsortieren in der Leiste: zweiten Tab vor den ersten ziehen
+  const first = (await page.getByTestId('tab-0').boundingBox())!
+  await dragTab(page.getByTestId('tab-1'), first.x + 4, first.y + first.height / 2)
+  await page.mouse.up()
+  await expect(page.getByTestId('tab-0')).toHaveAttribute('data-title', 'Lokal (2)')
+
+  // 2) An den rechten Rand ziehen → Vorschau „rechts“ → neue Gruppe
+  const body = (await page.locator('[data-group-body]').first().boundingBox())!
+  await dragTab(page.getByTestId('tab-0'), body.x + body.width - 20, body.y + body.height / 2)
+  await expect(page.getByTestId('drop-preview')).toHaveAttribute('data-zone', 'right')
+  await page.screenshot({ path: join(SHOTS, '13-drag-preview.png') })
+  await page.mouse.up()
+  await expect(groups).toHaveCount(2)
+
+  // 3) Auf die Tab-Leiste der ersten Gruppe ziehen → zusammengeführt
+  const strip = (await groups.nth(0).getByTestId('tab-strip').boundingBox())!
+  await dragTab(groups.nth(1).getByTestId('tab-0'), strip.x + strip.width - 30, strip.y + strip.height / 2)
+  await page.mouse.up()
+  await expect(groups).toHaveCount(1)
+  await expect(page.getByRole('tab')).toHaveCount(2)
+  await page.screenshot({ path: join(SHOTS, '14-tabs.png') })
+
+  // 4) Auf kompaktes Menü umstellen
+  await page.keyboard.press(process.platform === 'darwin' ? 'Meta+Comma' : 'Control+Comma')
+  await page.getByRole('radio', { name: 'Terminal' }).click()
+  await page.getByRole('radio', { name: 'Menü', exact: true }).click()
+  await page.getByRole('button', { name: 'Fertig' }).click()
+  await expect(page.getByTestId('tab-menu')).toContainText('2/2')
+  await page.getByTestId('tab-menu').click()
+  await page.getByTestId('menu-tab-close-1').click()
+  const ok = page.getByTestId('confirm-ok')
+  if (await ok.isVisible({ timeout: 2000 }).catch(() => false)) await ok.click()
+  await expect(page.getByTestId('tab-menu')).not.toContainText('/')
+  await page.screenshot({ path: join(SHOTS, '15-menu.png') })
+
+  expect(errors).toEqual([])
+  const closed = app.waitForEvent('close')
+  await page.evaluate(() => (globalThis as unknown as { close(): void }).close())
+  if (await ok.isVisible({ timeout: 3000 }).catch(() => false)) await ok.click()
+  await closed
+})

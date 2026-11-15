@@ -1,0 +1,37 @@
+appId: de.linterm.app
+productName: LinTerm
+copyright: LinTerm
+directories:
+  output: release
+  buildResources: build
+files:
+  - out/**
+  - resources/**
+  - package.json
+asarUnpack:
+  - resources/**
+linux:
+  target:
+    - AppImage
+    - deb
+  category: System;TerminalEmulator;Network
+  executableName: linterm
+  syncDesktopName: true
+  icon: build/icons
+  synopsis: Moderner SSH-Client mit Session-Baum
+  maintainer: LinTerm
+deb:
+  depends:
+    - libsecret-1-0
+appImage:
+  artifactName: LinTerm-${version}-${arch}.AppImage
+win:
+  target: nsis
+  icon: build/icon.png
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+mac:
+  target: dmg
+  category: public.app-category.developer-tools
+  icon: build/icon.png

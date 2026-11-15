@@ -1,0 +1,49 @@
+import { mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { _electron as electron, type ElectronApplication, type Page } from '@playwright/test'
+
+export const SHOTS = process.env.LINTERM_SHOTS ?? join(tmpdir(), 'linterm-shots')
+
+export function tempUserData(): string {
+  return mkdtempSync(join(tmpdir(), 'linterm-e2e-'))
+}
+
+export async function launch(userData: string, extraEnv: Record<string, string> = {}): Promise<{ app: ElectronApplication; page: Page; errors: string[] }> {
+  // VS Code setzt ELECTRON_RUN_AS_NODE – damit würde Electron als reines Node starten.
+  const env: Record<string, string> = {}
+  for (const [k, v] of Object.entries(process.env)) if (v !== undefined && k !== 'ELECTRON_RUN_AS_NODE') env[k] = v
+  // LINTERM_E2E_EXE: gegen die fertig gepackte App testen statt gegen den Build-Ordner
+  const exe = process.env.LINTERM_E2E_EXE
+  const app = await electron.launch({
+    ...(exe ? { executablePath: exe } : {}),
+    // Unsichtbar testen (kein Fenster auf dem Bildschirm, keine Störung durch echte Eingaben).
+    // LINTERM_E2E_VISIBLE=1 zeigt die Fenster wieder an.
+    args: [
+      ...(exe ? [] : ['out/main/index.js']),
+      '--password-store=basic',
+      ...(process.env.LINTERM_E2E_VISIBLE ? [] : ['--ozone-platform=headless', '--ozone-override-screen-size=1600,1000'])
+    ],
+    env: { ...env, LINTERM_USER_DATA: userData, LINTERM_E2E: '1', ...extraEnv }
+  })
+  if (process.env.LINTERM_DEBUG_LOG) {
+    const { appendFileSync } = await import('node:fs')
+    app.process().stdout?.on('data', (d) => appendFileSync(process.env.LINTERM_DEBUG_LOG!, String(d)))
+  }
+  const page = await app.firstWindow()
+  const errors: string[] = []
+  page.on('console', (m) => {
+    if (m.type() === 'error') errors.push(m.text())
+  })
+  page.on('pageerror', (e) => errors.push(String(e)))
+  await page.waitForLoadState('domcontentloaded')
+  return { app, page, errors }
+}
+
+export async function terminalText(page: Page, index = 0): Promise<string> {
+  return page.evaluate((i) => {
+    const lt = (globalThis as unknown as { __linterm: { panes(): { paneId: string }[]; text(id: string): string } }).__linterm
+    const pane = lt.panes()[i]
+    return pane ? lt.text(pane.paneId) : ''
+  }, index)
+}

@@ -1,0 +1,391 @@
+import { Terminal } from '@xterm/xterm'
+import { FitAddon } from '@xterm/addon-fit'
+import { SearchAddon } from '@xterm/addon-search'
+import { Unicode11Addon } from '@xterm/addon-unicode11'
+import { WebLinksAddon } from '@xterm/addon-web-links'
+import { WebglAddon } from '@xterm/addon-webgl'
+import type { Settings } from '@shared/types'
+import { useSettings } from '@/stores/settings'
+import { resolveTerminalTheme } from './terminalThemes'
+import { api, isMac } from './util'
+
+const isLinux = api.platform === 'linux'
+
+/**
+ * Terminal-Instanzen leben außerhalb von React. So bleiben Inhalt und Verlauf
+ * erhalten, wenn Bereiche geteilt, verschoben oder Tabs gewechselt werden.
+ */
+
+export type PaneState = 'idle' | 'live' | 'dead'
+
+export interface TermEntry {
+  paneId: string
+  tabId: string
+  term: Terminal
+  fit: FitAddon
+  search: SearchAddon
+  el: HTMLDivElement
+  opened: boolean
+  state: PaneState
+  webgl: WebglAddon | null
+  resizeObserver: ResizeObserver | null
+  fitFrame: number
+}
+
+const entries = new Map<string, TermEntry>()
+
+type Handler = (paneId: string) => void
+let reviveHandler: Handler = () => undefined
+let closeDeadHandler: Handler = () => undefined
+let focusHandler: Handler = () => undefined
+let shortcutFilter: (e: KeyboardEvent) => boolean = () => false
+
+/** Wird aufgerufen, wenn in einem beendeten Bereich Enter gedrückt wird. */
+export function onRevive(fn: Handler): void {
+  reviveHandler = fn
+}
+/** Wird aufgerufen, wenn in einem beendeten/getrennten Terminal Esc gedrückt wird. */
+export function onCloseDead(fn: Handler): void {
+  closeDeadHandler = fn
+}
+/** Wird aufgerufen, wenn ein Terminal den Fokus bekommt. */
+export function onTerminalFocus(fn: Handler): void {
+  focusHandler = fn
+}
+/** Gibt true zurück, wenn die Taste ein App-Kürzel ist (geht dann nicht ans Terminal). */
+export function setShortcutFilter(fn: (e: KeyboardEvent) => boolean): void {
+  shortcutFilter = fn
+}
+
+function fontStack(family: string): string {
+  const clean = family.replace(/["\\]/g, '').trim() || 'JetBrains Mono'
+  return `"${clean}", "JetBrains Mono", "DejaVu Sans Mono", monospace`
+}
+
+function optionsFrom(settings: Settings, dark: boolean): Terminal['options'] {
+  return {
+    fontFamily: fontStack(settings.fontFamily),
+    fontSize: settings.fontSize,
+    cursorStyle: settings.cursorStyle,
+    cursorBlink: settings.cursorBlink,
+    scrollback: settings.scrollback,
+    theme: resolveTerminalTheme(settings.terminalTheme, dark)
+  }
+}
+
+export function createPane(paneId: string, tabId: string): TermEntry {
+  const existing = entries.get(paneId)
+  if (existing) return existing
+  const { settings, dark } = useSettings.getState()
+  const term = new Terminal({
+    ...optionsFrom(settings, dark),
+    allowProposedApi: true,
+    lineHeight: 1.15,
+    macOptionIsMeta: isMac,
+    rightClickSelectsWord: false,
+    drawBoldTextInBrightColors: true,
+    minimumContrastRatio: 1,
+    cursorInactiveStyle: 'outline',
+    fontWeightBold: 'bold'
+  })
+  const fit = new FitAddon()
+  const search = new SearchAddon()
+  term.loadAddon(fit)
+  term.loadAddon(search)
+  term.loadAddon(new Unicode11Addon())
+  term.unicode.activeVersion = '11'
+  term.loadAddon(
+    new WebLinksAddon((event, uri) => {
+      // Links nur mit Strg/⌘ öffnen – verhindert versehentliche Klicks.
+      if (event.ctrlKey || event.metaKey) void api.app.openExternal(uri)
+    })
+  )
+
+  const el = document.createElement('div')
+  el.className = 'terminal-host'
+
+  const entry: TermEntry = {
+    paneId,
+    tabId,
+    term,
+    fit,
+    search,
+    el,
+    opened: false,
+    state: 'idle',
+    webgl: null,
+    resizeObserver: null,
+    fitFrame: 0
+  }
+  entries.set(paneId, entry)
+
+  term.onData((data) => {
+    if (entry.state === 'live') api.ssh.write(paneId, data)
+    else if (entry.state === 'dead' && data === '\x1b') closeDeadHandler(paneId)
+    else if (entry.state === 'dead' && data.includes('\r')) reviveHandler(paneId)
+  })
+  term.onBinary((data) => {
+    if (entry.state === 'live') api.ssh.write(paneId, data)
+  })
+  term.onResize(({ cols, rows }) => {
+    if (entry.state === 'live') api.ssh.resize(paneId, cols, rows)
+  })
+  term.onSelectionChange(() => {
+    if (!term.hasSelection()) return
+    const text = term.getSelection()
+    if (!text) return
+    // Linux: Markiertes steht wie in jedem Terminal für die mittlere Maustaste bereit
+    if (isLinux) void api.clipboard.writeText(text, 'selection')
+    if (useSettings.getState().settings.copyOnSelect) void api.clipboard.writeText(text)
+  })
+
+  term.attachCustomKeyEventHandler((e) => {
+    if (e.type !== 'keydown') return !shortcutFilter(e)
+    // Kopieren / Einfügen
+    const mod = isMac ? e.metaKey && !e.ctrlKey : e.ctrlKey && e.shiftKey && !e.altKey
+    if (mod && e.code === 'KeyC') {
+      if (term.hasSelection()) void api.clipboard.writeText(term.getSelection())
+      return false
+    }
+    if (mod && e.code === 'KeyV') {
+      void paste(entry)
+      e.preventDefault()
+      return false
+    }
+    if (!isMac && e.shiftKey && e.key === 'Insert') {
+      void paste(entry)
+      e.preventDefault()
+      return false
+    }
+    return !shortcutFilter(e)
+  })
+
+  el.addEventListener('contextmenu', (e) => {
+    const { copyOnSelect, rightClickAction } = useSettings.getState().settings
+    // 'menu': das Kontextmenü (in TerminalPane) übernimmt
+    if (rightClickAction === 'menu') return
+    e.preventDefault()
+    e.stopPropagation()
+    if (term.hasSelection() && !copyOnSelect) {
+      void api.clipboard.writeText(term.getSelection())
+      term.clearSelection()
+    } else {
+      void paste(entry)
+    }
+  })
+
+  // Mittlere Maustaste: einfügen – außer ein Programm (vim, tmux, htop …) nutzt die Maus selbst
+  const appUsesMouse = (): boolean => term.modes.mouseTrackingMode !== 'none'
+  el.addEventListener(
+    'mousedown',
+    (e) => {
+      if (e.button === 1 && !appUsesMouse()) e.preventDefault() // kein Autoscroll
+    },
+    true
+  )
+  el.addEventListener(
+    'mouseup',
+    (e) => {
+      if (e.button !== 1 || appUsesMouse()) return
+      e.preventDefault()
+      if (!useSettings.getState().settings.middleClickPaste) return
+      term.focus()
+      void paste(entry, 'selection')
+    },
+    true
+  )
+  el.addEventListener('focusin', () => focusHandler(paneId))
+
+  return entry
+}
+
+async function paste(entry: TermEntry, kind: 'clipboard' | 'selection' = 'clipboard'): Promise<void> {
+  let text = await api.clipboard.readText(kind)
+  // Leere primäre Auswahl → normale Zwischenablage
+  if (!text && kind === 'selection') text = await api.clipboard.readText()
+  if (text && entry.state === 'live') entry.term.paste(text)
+}
+
+/* Aktionen für das Kontextmenü im Terminal */
+export const terminalActions = {
+  hasSelection: (paneId: string): boolean => !!entries.get(paneId)?.term.hasSelection(),
+  copy(paneId: string): void {
+    const term = entries.get(paneId)?.term
+    if (term?.hasSelection()) void api.clipboard.writeText(term.getSelection())
+  },
+  paste(paneId: string): void {
+    const entry = entries.get(paneId)
+    if (entry) void paste(entry)
+  },
+  selectAll(paneId: string): void {
+    entries.get(paneId)?.term.selectAll()
+  },
+  clear(paneId: string): void {
+    entries.get(paneId)?.term.clear()
+  },
+  canPaste: (paneId: string): boolean => entries.get(paneId)?.state === 'live'
+}
+
+export function getEntry(paneId: string): TermEntry | undefined {
+  return entries.get(paneId)
+}
+
+/** Hängt das Terminal in einen Container (beim ersten Mal wird es geöffnet). */
+export function attach(paneId: string, container: HTMLElement): void {
+  const entry = entries.get(paneId)
+  if (!entry) return
+  if (entry.el.parentElement !== container) container.appendChild(entry.el)
+  if (!entry.opened) {
+    entry.term.open(entry.el)
+    entry.opened = true
+    loadWebgl(entry)
+  }
+  entry.resizeObserver?.disconnect()
+  entry.resizeObserver = new ResizeObserver(() => scheduleFit(entry))
+  entry.resizeObserver.observe(container)
+  scheduleFit(entry)
+}
+
+export function detach(paneId: string, container: HTMLElement): void {
+  const entry = entries.get(paneId)
+  if (!entry) return
+  entry.resizeObserver?.disconnect()
+  entry.resizeObserver = null
+  if (entry.el.parentElement === container) container.removeChild(entry.el)
+}
+
+function loadWebgl(entry: TermEntry): void {
+  try {
+    const webgl = new WebglAddon()
+    webgl.onContextLoss(() => {
+      // Zu viele GPU-Kontexte o. Ä. → auf normalen Renderer zurückfallen.
+      webgl.dispose()
+      entry.webgl = null
+    })
+    entry.term.loadAddon(webgl)
+    entry.webgl = webgl
+  } catch {
+    entry.webgl = null
+  }
+}
+
+function scheduleFit(entry: TermEntry): void {
+  cancelAnimationFrame(entry.fitFrame)
+  entry.fitFrame = requestAnimationFrame(() => fitNow(entry))
+}
+
+function fitNow(entry: TermEntry): void {
+  if (!entry.opened || !entry.el.isConnected) return
+  const { clientWidth, clientHeight } = entry.el
+  if (clientWidth < 20 || clientHeight < 20) return // unsichtbar
+  try {
+    const dims = entry.fit.proposeDimensions()
+    if (!dims || !Number.isFinite(dims.cols) || !Number.isFinite(dims.rows)) return
+    const cols = Math.max(2, dims.cols)
+    const rows = Math.max(1, dims.rows)
+    if (cols !== entry.term.cols || rows !== entry.term.rows) entry.term.resize(cols, rows)
+  } catch {
+    /* Terminal noch nicht bereit */
+  }
+}
+
+export function refit(paneId: string): void {
+  const entry = entries.get(paneId)
+  if (entry) scheduleFit(entry)
+}
+
+export function focusPane(paneId: string): void {
+  const entry = entries.get(paneId)
+  if (entry?.opened) entry.term.focus()
+}
+
+export function setPaneState(paneId: string, state: PaneState): void {
+  const entry = entries.get(paneId)
+  if (!entry) return
+  entry.state = state
+  if (state === 'live') api.ssh.resize(paneId, entry.term.cols, entry.term.rows)
+}
+
+const DIM = '\x1b[2m'
+const RESET = '\x1b[0m'
+const RED = '\x1b[31m'
+const GREEN = '\x1b[32m'
+const BLUE = '\x1b[34m'
+
+export function writeStatus(paneId: string, kind: 'info' | 'error' | 'ok', text: string, hint?: string): void {
+  const entry = entries.get(paneId)
+  if (!entry) return
+  const color = kind === 'error' ? RED : kind === 'ok' ? GREEN : BLUE
+  const atLineStart = entry.term.buffer.active.cursorX === 0
+  let out = atLineStart ? '' : '\r\n'
+  out += `${color}●${RESET} ${text.replace(/\n/g, '\r\n  ')}\r\n`
+  if (hint) out += `${DIM}  ${hint}${RESET}\r\n`
+  entry.term.write(out)
+}
+
+/** Kleiner, gedimmter Fortschrittsschritt beim Verbinden. */
+export function writeStep(paneId: string, text: string, warn = false): void {
+  const entry = entries.get(paneId)
+  if (!entry || entry.state === 'live') return
+  entry.term.write(`${DIM}  ${warn ? '\x1b[33m!' : '→'} ${text}${RESET}\r\n`)
+}
+
+export function disposePane(paneId: string): void {
+  const entry = entries.get(paneId)
+  if (!entry) return
+  entries.delete(paneId)
+  cancelAnimationFrame(entry.fitFrame)
+  entry.resizeObserver?.disconnect()
+  entry.el.remove()
+  try {
+    entry.term.dispose()
+  } catch {
+    /* egal */
+  }
+}
+
+export function panesOfTab(tabId: string): TermEntry[] {
+  return [...entries.values()].filter((e) => e.tabId === tabId)
+}
+
+/* Testmodus: Terminalinhalt für automatische Tests lesbar machen */
+if (api.testMode) {
+  ;(window as unknown as Record<string, unknown>).__linterm = {
+    panes: () => [...entries.values()].map((e) => ({ paneId: e.paneId, tabId: e.tabId, state: e.state })),
+    text: (paneId: string) => {
+      const e = entries.get(paneId)
+      if (!e) return ''
+      const buf = e.term.buffer.active
+      // Umgebrochene Zeilen wieder zusammensetzen (so wie man sie liest)
+      const lines: string[] = []
+      for (let i = 0; i < buf.length; i++) {
+        const line = buf.getLine(i)
+        const text = line?.translateToString(true) ?? ''
+        if (line?.isWrapped && lines.length > 0) lines[lines.length - 1] += text
+        else lines.push(text)
+      }
+      return lines.join('\n')
+    }
+  }
+}
+
+/* Eingehende Daten verteilen */
+api.ssh.onData((paneId, data) => {
+  entries.get(paneId)?.term.write(data)
+})
+
+/* Einstellungen live auf alle Terminals anwenden */
+useSettings.subscribe((state, prev) => {
+  if (state.settings === prev.settings && state.dark === prev.dark) return
+  const opts = optionsFrom(state.settings, state.dark)
+  for (const entry of entries.values()) {
+    const fontChanged =
+      entry.term.options.fontFamily !== opts.fontFamily || entry.term.options.fontSize !== opts.fontSize
+    entry.term.options = opts
+    if (fontChanged) {
+      // WebGL-Zeichenatlas neu aufbauen, dann neu einpassen.
+      entry.webgl?.clearTextureAtlas()
+      scheduleFit(entry)
+    }
+  }
+})

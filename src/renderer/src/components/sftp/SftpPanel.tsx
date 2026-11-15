@@ -1,0 +1,653 @@
+import * as ContextMenu from '@radix-ui/react-context-menu'
+import {
+  ArrowUp,
+  Copy,
+  Download,
+  Eye,
+  EyeOff,
+  File,
+  FileSymlink,
+  Folder,
+  FolderPlus,
+  Home,
+  Loader2,
+  RefreshCw,
+  TextCursorInput,
+  Trash2,
+  Upload,
+  X, ShieldAlert } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import type { RemoteEntry, Result } from '@shared/types'
+import { api, cn, formatBytes, formatDate } from '@/lib/util'
+import { confirmDialog, textDialog } from '@/stores/dialogs'
+import { useSettings } from '@/stores/settings'
+import { useTabs } from '@/stores/tabs'
+import { toast } from '@/stores/toasts'
+import { onTransferFinished, useTransfers } from '@/stores/transfers'
+import { Button, Checkbox, Field, IconButton, Input, Kbd, menuContentClass, menuDangerClass, menuItemClass, menuSeparatorClass, Modal } from '../ui'
+
+const parentOf = (p: string): string => {
+  if (p === '/' || !p) return '/'
+  const trimmed = p.replace(/\/+$/, '')
+  const i = trimmed.lastIndexOf('/')
+  return i <= 0 ? '/' : trimmed.slice(0, i)
+}
+const joinPath = (dir: string, name: string): string => (dir.endsWith('/') ? dir + name : `${dir}/${name}`)
+
+function validName(v: string): string | null {
+  if (!v.trim()) return 'Bitte einen Namen eingeben.'
+  if (v.includes('/')) return 'Der Name darf kein „/“ enthalten.'
+  if (v === '.' || v === '..') return 'Ungültiger Name.'
+  return null
+}
+
+/** Dateien der Verbindung `connId` (die des aktiven Terminals). */
+export function SftpPanel({ connId }: { connId: string }) {
+  const status = useTabs((s) => s.conns[connId]?.status)
+  const isLocal = useTabs((s) => s.conns[connId]?.kind === 'local')
+  const showHidden = useSettings((s) => s.settings.showHiddenFiles)
+  const updateSettings = useSettings((s) => s.update)
+  const [path, setPath] = useState<string | null>(() => useTabs.getState().conns[connId]?.sftpPath ?? null)
+  const [entries, setEntries] = useState<RemoteEntry[]>([])
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [selected, setSelected] = useState<Set<string>>(new Set())
+  const [anchor, setAnchor] = useState<string | null>(null)
+  const [dropTarget, setDropTarget] = useState<string | null>(null)
+  const [editingPath, setEditingPath] = useState(false)
+  const loadSeq = useRef(0)
+  const ready = status === 'ready'
+
+  /* ---------------- sudo ---------------- */
+  const [sudoActive, setSudoActive] = useState(false)
+  const sudoActiveRef = useRef(false)
+  const [sudoAsk, setSudoAsk] = useState<{ resolve: (ok: boolean) => void; canSave: boolean } | null>(null)
+  const setSudo = (active: boolean): void => {
+    sudoActiveRef.current = active
+    setSudoActive(active)
+  }
+  useEffect(() => {
+    if (ready) void api.sftp.sudoState(connId).then((s) => setSudo(s.active))
+  }, [connId, ready])
+
+  /** Nach sudo fragen (gespeichertes Passwort wird zuerst versucht). */
+  const askSudo = async (): Promise<boolean> => {
+    const state = await api.sftp.sudoState(connId)
+    if (state.active) return true
+    if (state.saved && (await api.sftp.sudoEnable(connId)).ok) {
+      setSudo(true)
+      return true
+    }
+    const ok = await new Promise<boolean>((resolve) => setSudoAsk({ resolve, canSave: state.canSave }))
+    setSudoAsk(null)
+    if (ok) setSudo(true)
+    return ok
+  }
+
+  /** Aktion ausführen; bei „Keine Berechtigung“ sudo anbieten und wiederholen. */
+  const withSudo = async <T,>(op: () => Promise<Result<T>>): Promise<Result<T>> => {
+    const r = await op()
+    if (r.ok || sudoActiveRef.current || !/Keine Berechtigung/.test(r.error)) return r
+    return (await askSudo()) ? op() : r
+  }
+  // Für stabile Callbacks (useCallback) immer die aktuelle Version verwenden
+  const withSudoRef = useRef(withSudo)
+  withSudoRef.current = withSudo
+
+  const load = useCallback(
+    async (target: string, opts: { keepSelection?: boolean } = {}) => {
+      const seq = ++loadSeq.current
+      setLoading(true)
+      const r = await withSudoRef.current(() => api.sftp.list(connId, target))
+      if (seq !== loadSeq.current) return
+      setLoading(false)
+      if (!r.ok) {
+        setError(r.error)
+        return
+      }
+      setError(null)
+      setEntries(r.value)
+      setPath(target)
+      useTabs.getState().setSftpPath(connId, target)
+      if (!opts.keepSelection) {
+        setSelected(new Set())
+        setAnchor(null)
+      }
+    },
+    [connId]
+  )
+
+  // Beim Verbinden: Startordner (zuletzt besuchter oder Home) laden.
+  useEffect(() => {
+    if (!ready) return
+    let cancelled = false
+    void (async () => {
+      let start = useTabs.getState().conns[connId]?.sftpPath ?? null
+      if (!start) {
+        const home = await api.sftp.home(connId)
+        if (cancelled) return
+        if (!home.ok) {
+          setError(home.error)
+          return
+        }
+        start = home.value
+      }
+      if (!cancelled) await load(start)
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [ready, connId, load])
+
+  // Nach abgeschlossenen Uploads neu laden.
+  useEffect(
+    () =>
+      onTransferFinished((e) => {
+        if (e.connId === connId && e.direction === 'upload' && path) void load(path, { keepSelection: true })
+      }),
+    [connId, path, load]
+  )
+
+  const visible = useMemo(() => (showHidden ? entries : entries.filter((e) => !e.name.startsWith('.'))), [entries, showHidden])
+  const selectedEntries = visible.filter((e) => selected.has(e.path))
+
+  const clickEntry = (e: React.MouseEvent, entry: RemoteEntry): void => {
+    if (e.shiftKey && anchor) {
+      const a = visible.findIndex((x) => x.path === anchor)
+      const b = visible.findIndex((x) => x.path === entry.path)
+      if (a !== -1 && b !== -1) {
+        const [from, to] = a < b ? [a, b] : [b, a]
+        setSelected(new Set(visible.slice(from, to + 1).map((x) => x.path)))
+        return
+      }
+    }
+    if (e.ctrlKey || e.metaKey) {
+      const next = new Set(selected)
+      if (next.has(entry.path)) next.delete(entry.path)
+      else next.add(entry.path)
+      setSelected(next)
+      setAnchor(entry.path)
+      return
+    }
+    setSelected(new Set([entry.path]))
+    setAnchor(entry.path)
+  }
+
+  const open = (entry: RemoteEntry): void => {
+    if (entry.isDir) void load(entry.path)
+    else void download([entry])
+  }
+
+  const download = async (items: RemoteEntry[]): Promise<void> => {
+    if (items.length === 0) return
+    const dir = await api.dialog.pickDirectory()
+    if (!dir) return
+    const r = await withSudo(() => api.sftp.download(connId, items.map((i) => i.path), dir))
+    if (!r.ok) toast.error('Download fehlgeschlagen', r.error)
+  }
+
+  const upload = async (localPaths: string[], targetDir = path): Promise<void> => {
+    if (!targetDir || localPaths.length === 0) return
+    const r = await withSudo(() => api.sftp.upload(connId, localPaths, targetDir))
+    if (!r.ok) toast.error('Upload fehlgeschlagen', r.error)
+    if (path) void load(path, { keepSelection: true })
+  }
+
+  const remove = async (items: RemoteEntry[]): Promise<void> => {
+    if (items.length === 0 || !path) return
+    const ok = await confirmDialog({
+      title: items.length === 1 ? `„${items[0]!.name}“ löschen?` : `${items.length} Elemente löschen?`,
+      message: items.some((i) => i.isDir)
+        ? 'Ordner werden mitsamt Inhalt gelöscht. Das kann nicht rückgängig gemacht werden.'
+        : 'Das kann nicht rückgängig gemacht werden.',
+      confirmLabel: 'Löschen',
+      danger: true
+    })
+    if (!ok) return
+    const r = await withSudo(() => api.sftp.remove(connId, items.map((i) => i.path)))
+    if (!r.ok) toast.error('Löschen fehlgeschlagen', r.error)
+    void load(path)
+  }
+
+  const rename = async (entry: RemoteEntry): Promise<void> => {
+    if (!path) return
+    const name = await textDialog({
+      title: 'Umbenennen',
+      label: 'Neuer Name',
+      initial: entry.name,
+      confirmLabel: 'Umbenennen',
+      validate: validName,
+      selectBaseName: !entry.isDir
+    })
+    if (!name || name === entry.name) return
+    const r = await withSudo(() => api.sftp.rename(connId, entry.path, joinPath(path, name)))
+    if (!r.ok) toast.error('Umbenennen fehlgeschlagen', r.error)
+    void load(path)
+  }
+
+  const mkdir = async (): Promise<void> => {
+    if (!path) return
+    const name = await textDialog({ title: 'Neuer Ordner', label: 'Name', initial: 'Neuer Ordner', confirmLabel: 'Anlegen', validate: validName })
+    if (!name) return
+    const r = await withSudo(() => api.sftp.mkdir(connId, joinPath(path, name)))
+    if (!r.ok) toast.error('Ordner konnte nicht angelegt werden', r.error)
+    void load(path)
+  }
+
+  const onDrop = (e: React.DragEvent, targetDir?: string): void => {
+    e.preventDefault()
+    e.stopPropagation()
+    setDropTarget(null)
+    const files = [...e.dataTransfer.files].map((f) => api.files.pathForFile(f)).filter(Boolean)
+    if (files.length) void upload(files, targetDir ?? path)
+  }
+
+  const isFileDrag = (e: React.DragEvent): boolean => e.dataTransfer.types.includes('Files')
+
+  if (isLocal) {
+    return (
+      <div className="flex w-full flex-col bg-sidebar">
+        <PanelHeader title="Dateien" onClose={() => useTabs.getState().toggleSftp(false)} />
+        <div className="flex flex-1 items-center justify-center p-6 text-center text-xs text-fg-3">
+          Das aktive Terminal ist lokal. Wähle ein SSH-Terminal, um dessen Dateien zu sehen.
+        </div>
+      </div>
+    )
+  }
+
+  if (!ready) {
+    return (
+      <div className="flex w-full flex-col bg-sidebar">
+        <PanelHeader title="Dateien" onClose={() => useTabs.getState().toggleSftp(false)} />
+        <div className="flex flex-1 items-center justify-center p-6 text-center text-xs text-fg-3">
+          {status === 'connecting' ? 'Verbinde …' : 'Nicht verbunden. Dateien erscheinen, sobald die Verbindung steht.'}
+        </div>
+      </div>
+    )
+  }
+
+  return (
+    <div className="flex w-full min-w-0 flex-col bg-sidebar" data-testid="sftp-panel">
+      <PanelHeader title="Dateien" onClose={() => useTabs.getState().toggleSftp(false)}>
+        {sudoActive && (
+          <button
+            type="button"
+            title="sudo-Modus beenden"
+            data-testid="sudo-badge"
+            onClick={async () => {
+              await api.sftp.sudoDisable(connId)
+              setSudo(false)
+              if (path) void load(path, { keepSelection: true })
+            }}
+            className="mr-1 inline-flex h-5 items-center gap-1 rounded-full bg-warning px-2 text-[10px] font-bold tracking-wide text-black/80 uppercase hover:brightness-110"
+          >
+            sudo <X size={10} />
+          </button>
+        )}
+        <IconButton label="Übergeordneter Ordner" disabled={!path || path === '/'} onClick={() => path && void load(parentOf(path))}>
+          <ArrowUp size={15} />
+        </IconButton>
+        <IconButton
+          label="Home-Verzeichnis"
+          onClick={async () => {
+            const r = await api.sftp.home(connId)
+            if (r.ok) void load(r.value)
+          }}
+        >
+          <Home size={15} />
+        </IconButton>
+        <IconButton label="Aktualisieren" onClick={() => path && void load(path, { keepSelection: true })}>
+          <RefreshCw size={14} className={cn(loading && 'animate-spin')} />
+        </IconButton>
+        <IconButton label={showHidden ? 'Versteckte Dateien ausblenden' : 'Versteckte Dateien anzeigen'} active={showHidden} onClick={() => updateSettings({ showHiddenFiles: !showHidden })}>
+          {showHidden ? <Eye size={15} /> : <EyeOff size={15} />}
+        </IconButton>
+        <IconButton label="Neuer Ordner" onClick={() => void mkdir()}>
+          <FolderPlus size={15} />
+        </IconButton>
+        <IconButton
+          label="Dateien hochladen"
+          onClick={async () => {
+            const files = await api.dialog.pickFiles()
+            if (files) void upload(files)
+          }}
+        >
+          <Upload size={15} />
+        </IconButton>
+      </PanelHeader>
+
+      {/* Pfadleiste */}
+      <div className="border-b border-line px-2 pb-2">
+        {editingPath ? (
+          <input
+            autoFocus
+            defaultValue={path ?? ''}
+            spellCheck={false}
+            className="h-6 w-full rounded-md border border-accent bg-input px-2 font-mono text-xs shadow-[var(--focus-ring)]"
+            onBlur={() => setEditingPath(false)}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') setEditingPath(false)
+              if (e.key === 'Enter') {
+                const v = e.currentTarget.value.trim()
+                setEditingPath(false)
+                if (!v) return
+                if (v === '~' || v.startsWith('~/')) {
+                  void api.sftp.home(connId).then((h) => {
+                    if (h.ok) void load(v === '~' ? h.value : joinPath(h.value, v.slice(2)))
+                  })
+                } else {
+                  void load(v.startsWith('/') ? v : joinPath(path ?? '/', v))
+                }
+              }
+            }}
+          />
+        ) : (
+          <Breadcrumbs path={path ?? ''} onNavigate={(p) => void load(p)} onEdit={() => setEditingPath(true)} />
+        )}
+      </div>
+
+      {/* Liste */}
+      <ContextMenu.Root>
+        <ContextMenu.Trigger asChild>
+          <div
+            className={cn('relative min-h-0 flex-1 overflow-y-auto py-1 outline-none', dropTarget === '.' && 'bg-accent/10 ring-2 ring-accent ring-inset')}
+            tabIndex={0}
+            onMouseDown={(e) => {
+              if (e.target === e.currentTarget) setSelected(new Set())
+            }}
+            onDragOver={(e) => {
+              if (!isFileDrag(e)) return
+              e.preventDefault()
+              e.dataTransfer.dropEffect = 'copy'
+              if (dropTarget === null) setDropTarget('.')
+            }}
+            onDragLeave={(e) => {
+              if (!e.currentTarget.contains(e.relatedTarget as Node)) setDropTarget(null)
+            }}
+            onDrop={(e) => onDrop(e)}
+            onKeyDown={(e) => {
+              if (e.key === 'Delete') void remove(selectedEntries)
+              if (e.key === 'F2' && selectedEntries.length === 1) void rename(selectedEntries[0]!)
+              if (e.key === 'Enter' && selectedEntries.length === 1) open(selectedEntries[0]!)
+              if (e.key === 'Backspace' && path) void load(parentOf(path))
+              if ((e.ctrlKey || e.metaKey) && e.key === 'a') {
+                e.preventDefault()
+                setSelected(new Set(visible.map((x) => x.path)))
+              }
+            }}
+          >
+            {error && (
+              <div className="m-2 rounded-md bg-danger/10 p-2 text-xs text-danger">
+                {error}
+                <button type="button" className="ml-2 underline" onClick={() => path && void load(path)}>
+                  Erneut versuchen
+                </button>
+              </div>
+            )}
+            {!error && visible.length === 0 && !loading && (
+              <div className="p-6 text-center text-xs text-fg-3">Ordner ist leer. Dateien hierher ziehen zum Hochladen.</div>
+            )}
+            {visible.map((entry) => (
+              <div
+                key={entry.path}
+                data-testid={`sftp-entry-${entry.name}`}
+                className={cn(
+                  'mx-1 flex h-[26px] items-center gap-2 rounded-md px-2 text-[13px]',
+                  selected.has(entry.path) ? 'bg-selected' : 'hover:bg-hover',
+                  dropTarget === entry.path && 'bg-accent/15 ring-1 ring-accent ring-inset'
+                )}
+                title={`${entry.name}\n${entry.isDir ? 'Ordner' : formatBytes(entry.size)} · ${formatDate(entry.mtime)}`}
+                onMouseDown={(e) => {
+                  if (e.button === 0) clickEntry(e, entry)
+                  if (e.button === 2 && !selected.has(entry.path)) {
+                    setSelected(new Set([entry.path]))
+                    setAnchor(entry.path)
+                  }
+                }}
+                onDoubleClick={() => open(entry)}
+                onDragOver={(e) => {
+                  if (!entry.isDir || !isFileDrag(e)) return
+                  e.preventDefault()
+                  e.stopPropagation()
+                  e.dataTransfer.dropEffect = 'copy'
+                  setDropTarget(entry.path)
+                }}
+                onDrop={(e) => entry.isDir && onDrop(e, entry.path)}
+              >
+                {entry.isDir ? (
+                  <Folder size={15} className="shrink-0 text-accent" />
+                ) : entry.isLink ? (
+                  <FileSymlink size={15} className="shrink-0 text-fg-3" />
+                ) : (
+                  <File size={15} className="shrink-0 text-fg-3" />
+                )}
+                <span className={cn('min-w-0 flex-1 truncate', entry.name.startsWith('.') && 'opacity-60')}>{entry.name}</span>
+                <span className="shrink-0 text-[11px] text-fg-3 tabular-nums">{entry.isDir ? '' : formatBytes(entry.size)}</span>
+              </div>
+            ))}
+          </div>
+        </ContextMenu.Trigger>
+        <ContextMenu.Portal>
+          <ContextMenu.Content className={menuContentClass}>
+            {selectedEntries.length > 0 && (
+              <>
+                <ContextMenu.Item className={menuItemClass} onSelect={() => void download(selectedEntries)}>
+                  <Download size={14} /> Herunterladen …
+                </ContextMenu.Item>
+                <ContextMenu.Item className={menuItemClass} disabled={selectedEntries.length !== 1} onSelect={() => void rename(selectedEntries[0]!)}>
+                  <TextCursorInput size={14} /> Umbenennen <Kbd>F2</Kbd>
+                </ContextMenu.Item>
+                <ContextMenu.Item className={menuItemClass} onSelect={() => void api.clipboard.writeText(selectedEntries.map((e) => e.path).join('\n'))}>
+                  <Copy size={14} /> Pfad kopieren
+                </ContextMenu.Item>
+                <ContextMenu.Separator className={menuSeparatorClass} />
+              </>
+            )}
+            <ContextMenu.Item className={menuItemClass} onSelect={() => void mkdir()}>
+              <FolderPlus size={14} /> Neuer Ordner …
+            </ContextMenu.Item>
+            <ContextMenu.Item
+              className={menuItemClass}
+              onSelect={async () => {
+                const files = await api.dialog.pickFiles()
+                if (files) void upload(files)
+              }}
+            >
+              <Upload size={14} /> Hochladen …
+            </ContextMenu.Item>
+            <ContextMenu.Item className={menuItemClass} onSelect={() => path && void load(path, { keepSelection: true })}>
+              <RefreshCw size={14} /> Aktualisieren
+            </ContextMenu.Item>
+            {selectedEntries.length > 0 && (
+              <>
+                <ContextMenu.Separator className={menuSeparatorClass} />
+                <ContextMenu.Item className={cn(menuItemClass, menuDangerClass)} onSelect={() => void remove(selectedEntries)}>
+                  <Trash2 size={14} /> Löschen <Kbd>Entf</Kbd>
+                </ContextMenu.Item>
+              </>
+            )}
+          </ContextMenu.Content>
+        </ContextMenu.Portal>
+      </ContextMenu.Root>
+
+      <TransferList connId={connId} />
+      {sudoAsk && <SudoDialog connId={connId} canSave={sudoAsk.canSave} onDone={sudoAsk.resolve} />}
+    </div>
+  )
+}
+
+function PanelHeader({ title, onClose, children }: { title: string; onClose: () => void; children?: React.ReactNode }) {
+  return (
+    <div className="flex h-10 shrink-0 items-center gap-0.5 px-2">
+      <span className="mr-auto pl-1 text-xs font-semibold tracking-wide text-fg-2 uppercase">{title}</span>
+      {children}
+      <IconButton label="Schließen" onClick={onClose}>
+        <X size={15} />
+      </IconButton>
+    </div>
+  )
+}
+
+function Breadcrumbs({ path, onNavigate, onEdit }: { path: string; onNavigate: (p: string) => void; onEdit: () => void }) {
+  const parts = path.split('/').filter(Boolean)
+  const ref = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (ref.current) ref.current.scrollLeft = ref.current.scrollWidth
+  }, [path])
+  return (
+    <div
+      ref={ref}
+      className="flex h-6 items-center overflow-x-auto rounded-md bg-active px-1.5 font-mono text-xs whitespace-nowrap [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+      onDoubleClick={onEdit}
+      title="Doppelklick zum Bearbeiten"
+    >
+      <button type="button" className="rounded px-0.5 text-fg-2 hover:text-fg" onClick={() => onNavigate('/')}>
+        /
+      </button>
+      {parts.map((part, i) => (
+        <span key={i} className="flex items-center">
+          <button
+            type="button"
+            className={cn('rounded px-0.5 hover:text-fg', i === parts.length - 1 ? 'text-fg' : 'text-fg-2')}
+            onClick={() => onNavigate('/' + parts.slice(0, i + 1).join('/'))}
+          >
+            {part}
+          </button>
+          {i < parts.length - 1 && <span className="text-fg-3">/</span>}
+        </span>
+      ))}
+      <span className="min-w-4 flex-1 self-stretch" onClick={onEdit} />
+    </div>
+  )
+}
+
+function TransferList({ connId }: { connId: string }) {
+  const byId = useTransfers((s) => s.byId)
+  const order = useTransfers((s) => s.order)
+  const items = order.map((id) => byId[id]!).filter((t) => t && t.connId === connId)
+  if (items.length === 0) return null
+  const hasFinished = items.some((t) => t.status !== 'running')
+
+  return (
+    <div className="max-h-[40%] shrink-0 overflow-y-auto border-t border-line" data-testid="transfer-list">
+      <div className="flex h-8 items-center px-3">
+        <span className="text-xs font-semibold tracking-wide text-fg-2 uppercase">Übertragungen</span>
+        {hasFinished && (
+          <button type="button" className="ml-auto text-xs text-accent hover:underline" onClick={() => useTransfers.getState().clearFinished(connId)}>
+            Erledigte entfernen
+          </button>
+        )}
+      </div>
+      {items
+        .slice()
+        .reverse()
+        .map((t) => {
+          const pct = t.total > 0 ? Math.min(100, Math.round((t.bytes / t.total) * 100)) : t.status === 'done' ? 100 : 0
+          return (
+            <div key={t.id} className="flex items-center gap-2 px-3 py-1.5">
+              {t.status === 'running' ? (
+                <Loader2 size={13} className="shrink-0 animate-spin text-accent" />
+              ) : t.direction === 'upload' ? (
+                <Upload size={13} className="shrink-0 text-fg-3" />
+              ) : (
+                <Download size={13} className="shrink-0 text-fg-3" />
+              )}
+              <div className="min-w-0 flex-1">
+                <div className="flex items-baseline gap-2">
+                  <span className="min-w-0 flex-1 truncate text-xs">{t.name}</span>
+                  <span
+                    className={cn(
+                      'shrink-0 text-[11px] tabular-nums',
+                      t.status === 'error' ? 'text-danger' : t.status === 'done' ? 'text-success' : 'text-fg-3'
+                    )}
+                  >
+                    {t.status === 'running'
+                      ? `${pct} %`
+                      : t.status === 'done'
+                        ? 'Fertig'
+                        : t.status === 'cancelled'
+                          ? 'Abgebrochen'
+                          : 'Fehler'}
+                  </span>
+                </div>
+                {t.status === 'running' ? (
+                  <div className="mt-1 h-1 overflow-hidden rounded-full bg-active">
+                    <div className="h-full rounded-full bg-accent transition-[width] duration-150" style={{ width: `${pct}%` }} />
+                  </div>
+                ) : (
+                  <div className="truncate text-[11px] text-fg-3" title={t.message}>
+                    {t.message ?? formatBytes(t.total)}
+                  </div>
+                )}
+              </div>
+              {t.status === 'running' && (
+                <button
+                  type="button"
+                  aria-label="Abbrechen"
+                  onClick={() => api.sftp.cancelTransfer(t.id)}
+                  className="flex h-5 w-5 shrink-0 items-center justify-center rounded text-fg-3 hover:bg-hover hover:text-fg"
+                >
+                  <X size={12} />
+                </button>
+              )}
+            </div>
+          )
+        })}
+    </div>
+  )
+}
+
+/** Rückfrage bei „Keine Berechtigung“: mit sudo erneut versuchen. */
+function SudoDialog({ connId, canSave, onDone }: { connId: string; canSave: boolean; onDone: (ok: boolean) => void }) {
+  const [password, setPassword] = useState('')
+  const [save, setSave] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+
+  const submit = async (): Promise<void> => {
+    if (busy) return
+    setBusy(true)
+    const r = await api.sftp.sudoEnable(connId, password, save)
+    setBusy(false)
+    if (r.ok) onDone(true)
+    else {
+      setError(r.error)
+      setPassword('')
+    }
+  }
+
+  return (
+    <Modal
+      open
+      onClose={() => onDone(false)}
+      width={420}
+      icon={<ShieldAlert size={26} className="text-warning" />}
+      title="Keine Berechtigung"
+      description="Mit sudo erneut versuchen? Danach laufen Dateiaktionen dieser Verbindung mit Administratorrechten, bis du den sudo-Modus beendest oder die Verbindung trennst."
+      footer={
+        <>
+          <Button variant="ghost" onClick={() => onDone(false)}>
+            Abbrechen
+          </Button>
+          <Button variant="primary" type="submit" form="sudo-form" disabled={busy} data-testid="sudo-submit">
+            Mit sudo fortfahren
+          </Button>
+        </>
+      }
+    >
+      <form
+        id="sudo-form"
+        className="flex flex-col gap-3"
+        onSubmit={(e) => {
+          e.preventDefault()
+          void submit()
+        }}
+      >
+        <Field label="sudo-Passwort" error={error}>
+          <Input type="password" autoFocus value={password} invalid={!!error} onChange={(e) => setPassword(e.target.value)} data-testid="sudo-password" />
+        </Field>
+        {canSave && <Checkbox checked={save} onChange={setSave} label="Für diese Session im Schlüsselbund speichern" />}
+      </form>
+    </Modal>
+  )
+}

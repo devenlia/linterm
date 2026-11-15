@@ -1,0 +1,279 @@
+import { z } from 'zod'
+
+/* ------------------------------------------------------------------ */
+/* Sessions & Baum                                                     */
+/* ------------------------------------------------------------------ */
+
+export const AUTH_METHODS = ['password', 'key', 'agent'] as const
+export type AuthMethod = (typeof AUTH_METHODS)[number]
+
+export const SESSION_COLORS = [
+  'none',
+  'red',
+  'orange',
+  'yellow',
+  'green',
+  'teal',
+  'blue',
+  'purple',
+  'pink',
+  'gray'
+] as const
+export type SessionColor = (typeof SESSION_COLORS)[number]
+
+export const PROTOCOLS = ['ssh', 'rdp'] as const
+export type Protocol = (typeof PROTOCOLS)[number]
+
+export const RDP_RESOLUTIONS = ['dynamic', 'fullscreen', '1920x1080', '1600x900', '1366x768', '1280x720'] as const
+export type RdpResolution = (typeof RDP_RESOLUTIONS)[number]
+
+export const SessionConfigSchema = z.object({
+  /** Fehlt bei älteren Sessions → SSH */
+  protocol: z.enum(PROTOCOLS).catch('ssh'),
+  host: z.string().trim().min(1),
+  port: z.number().int().min(1).max(65535),
+  username: z.string().trim(),
+  auth: z.enum(AUTH_METHODS),
+  keyPath: z.string().optional(),
+  color: z.enum(SESSION_COLORS).catch('none'),
+  keepaliveSec: z.number().int().min(0).max(3600).catch(30),
+  startDir: z.string().optional(),
+  startCommand: z.string().optional(),
+  notes: z.string().optional(),
+  /* RDP */
+  domain: z.string().optional(),
+  rdpResolution: z.enum(RDP_RESOLUTIONS).catch('dynamic'),
+  rdpClipboard: z.boolean().catch(true),
+  rdpShareHome: z.boolean().catch(false)
+})
+export type SessionConfig = z.infer<typeof SessionConfigSchema>
+
+export interface FolderNode {
+  id: string
+  kind: 'folder'
+  name: string
+  children: TreeNode[]
+}
+
+export interface SessionNode {
+  id: string
+  kind: 'session'
+  name: string
+  config: SessionConfig
+}
+
+export type TreeNode = FolderNode | SessionNode
+
+const IdSchema = z.string().min(1)
+const NameSchema = z.string()
+
+export const TreeNodeSchema: z.ZodType<TreeNode> = z.lazy(() =>
+  z.union([
+    z.object({
+      id: IdSchema,
+      kind: z.literal('folder'),
+      name: NameSchema,
+      children: z.array(TreeNodeSchema)
+    }),
+    z.object({
+      id: IdSchema,
+      kind: z.literal('session'),
+      name: NameSchema,
+      config: SessionConfigSchema
+    })
+  ])
+)
+
+export const SessionsFileSchema = z.object({
+  version: z.literal(1),
+  tree: z.array(TreeNodeSchema),
+  openFolders: z.array(z.string()).catch([])
+})
+export type SessionsFile = z.infer<typeof SessionsFileSchema>
+
+export const DEFAULT_SESSIONS_FILE: SessionsFile = { version: 1, tree: [], openFolders: [] }
+
+/* ------------------------------------------------------------------ */
+/* Einstellungen                                                       */
+/* ------------------------------------------------------------------ */
+
+export const TERMINAL_THEMES = ['auto', 'graphite', 'paper', 'midnight', 'solarized-dark'] as const
+export type TerminalThemeName = (typeof TERMINAL_THEMES)[number]
+
+export const AgentKeySchema = z.object({
+  id: z.string().min(1),
+  path: z.string().min(1),
+  /** Anzeige (z. B. Kommentar aus dem Schlüssel) */
+  label: z.string().catch(''),
+  fingerprint: z.string().catch('')
+})
+export type AgentKey = z.infer<typeof AgentKeySchema>
+
+/** ID, unter der die Passphrase eines LinTerm-Schlüssels im Schlüsselbund liegt. */
+export const agentKeySecretId = (keyId: string): string => `agentkey:${keyId}`
+/** ID für die Passphrase eines Standardschlüssels aus ~/.ssh */
+export const defaultKeySecretId = (path: string): string => `defaultkey:${path}`
+
+export const SettingsSchema = z.object({
+  /** Wird verwendet, wenn eine Session keinen Benutzernamen hat. Leer = Benutzername des Rechners. */
+  defaultUsername: z.string().trim().max(200).catch(''),
+  /** System-Agent (z. B. GNOME-Schlüsselbund) verwenden */
+  agentUseSystem: z.boolean().catch(true),
+  /** Eigener Agent-Socket; leer = automatisch erkennen */
+  agentSocket: z.string().trim().max(1000).catch(''),
+  /** Von LinTerm verwaltete Schlüssel für Agent-Sessions */
+  agentKeys: z.array(AgentKeySchema).catch([]),
+  /** Wie OpenSSH: Standardschlüssel aus ~/.ssh (id_ed25519, id_rsa …) automatisch probieren */
+  agentTryDefaultKeys: z.boolean().catch(true),
+  theme: z.enum(['system', 'light', 'dark']).catch('system'),
+  terminalTheme: z.enum(TERMINAL_THEMES).catch('auto'),
+  fontSize: z.number().int().min(8).max(32).catch(14),
+  fontFamily: z.string().min(1).catch('JetBrains Mono'),
+  cursorStyle: z.enum(['block', 'bar', 'underline']).catch('block'),
+  cursorBlink: z.boolean().catch(true),
+  scrollback: z.number().int().min(100).max(200000).catch(10000),
+  copyOnSelect: z.boolean().catch(true),
+  /** Rechtsklick im Terminal: Kontextmenü oder direkt einfügen (wie PuTTY/MobaXterm) */
+  rightClickAction: z.enum(['menu', 'paste']).catch('menu'),
+  /** Mittlere Maustaste fügt ein (Linux: zuletzt markierter Text) */
+  middleClickPaste: z.boolean().catch(true),
+  /** Vor dem Schließen eines Tabs mit laufender Shell fragen */
+  confirmCloseConnected: z.boolean().catch(true),
+  /** Vor dem Beenden der App mit laufenden Shells fragen */
+  confirmQuit: z.boolean().catch(true),
+  sidebarVisible: z.boolean().catch(true),
+  sidebarWidth: z.number().min(180).max(600).catch(260),
+  sftpWidth: z.number().min(220).max(900).catch(340),
+  showHiddenFiles: z.boolean().catch(false),
+  /** Tabs je Gruppe als Leiste oder als kompaktes Menü */
+  tabStyle: z.enum(['tabs', 'menu']).catch('tabs'),
+  /** Statusleiste mit Auslastung des Servers */
+  showHostStats: z.boolean().catch(true)
+})
+export type Settings = z.infer<typeof SettingsSchema>
+export const DEFAULT_SETTINGS: Settings = SettingsSchema.parse({})
+
+export const WindowStateSchema = z.object({
+  x: z.number().optional(),
+  y: z.number().optional(),
+  width: z.number().min(400).catch(1280),
+  height: z.number().min(300).catch(800),
+  maximized: z.boolean().catch(false)
+})
+export type WindowState = z.infer<typeof WindowStateSchema>
+
+/* ------------------------------------------------------------------ */
+/* SSH                                                                 */
+/* ------------------------------------------------------------------ */
+
+/** Einmalige Abweichung für „Verbinden als …“ (ändert die Session nicht). */
+export const ConnectOverrideSchema = z.object({
+  username: z.string().trim().max(200).optional(),
+  auth: z.enum(AUTH_METHODS).optional(),
+  keyPath: z.string().max(4096).optional()
+})
+export type ConnectOverride = z.infer<typeof ConnectOverrideSchema>
+
+/** Fortschritt beim Verbindungsaufbau (für die Anzeige im Terminal). */
+export type ConnStage = 'tcp' | 'handshake' | 'auth' | 'agentRefused' | 'keyRejected'
+
+export interface ConnStageEvent {
+  connId: string
+  stage: ConnStage
+  detail?: string
+}
+
+export type ConnStatus = 'idle' | 'connecting' | 'ready' | 'closed' | 'error'
+
+export interface ConnStatusEvent {
+  connId: string
+  status: ConnStatus
+  message?: string
+}
+
+export type PromptRequest =
+  | { kind: 'username'; host: string }
+  | {
+      kind: 'hostKey'
+      host: string
+      port: number
+      keyType: string
+      fingerprint: string
+      /** gesetzt, wenn sich der Schlüssel geändert hat */
+      previousFingerprint?: string
+    }
+  | {
+      kind: 'password'
+      host: string
+      username: string
+      canSave: boolean
+      retry: boolean
+    }
+  | {
+      kind: 'passphrase'
+      keyPath: string
+      canSave: boolean
+      retry: boolean
+    }
+  | {
+      kind: 'keyboardInteractive'
+      host: string
+      name: string
+      instructions: string
+      prompts: { prompt: string; echo: boolean }[]
+    }
+
+export type PromptResponse =
+  | { ok: false }
+  | { ok: true; value?: string; values?: string[]; save?: boolean }
+
+export interface PromptEvent {
+  requestId: string
+  connId: string
+  request: PromptRequest
+}
+
+/* ------------------------------------------------------------------ */
+/* SFTP                                                                */
+/* ------------------------------------------------------------------ */
+
+export interface RemoteEntry {
+  name: string
+  path: string
+  isDir: boolean
+  isLink: boolean
+  size: number
+  mtime: number
+  mode: number
+}
+
+export type TransferDirection = 'upload' | 'download'
+export type TransferStatus = 'running' | 'done' | 'error' | 'cancelled'
+
+export interface TransferEvent {
+  id: string
+  connId: string
+  direction: TransferDirection
+  name: string
+  bytes: number
+  total: number
+  status: TransferStatus
+  message?: string
+}
+
+export interface AgentStatus {
+  socket: string | null
+  source: 'custom' | 'env' | 'detected' | null
+  /** Schlüssel im System-Agent, oder Fehlermeldung */
+  identities: { type: string; comment: string; fingerprint: string }[]
+  error?: string
+}
+
+export interface KeyInfo {
+  type: string
+  comment: string
+  fingerprint: string
+  encrypted: boolean
+}
+
+export type Result<T = void> = { ok: true; value: T } | { ok: false; error: string }

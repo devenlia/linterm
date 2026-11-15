@@ -1,0 +1,136 @@
+import { posix } from 'node:path'
+import type { Readable } from 'node:stream'
+import type { ClientChannel } from 'ssh2'
+import type { RemoteEntry } from '@shared/types'
+import { shellQuote } from '../ssh/SshManager'
+
+/**
+ * Dateizugriff mit sudo über Befehle auf der bestehenden SSH-Verbindung
+ * (SFTP selbst kennt kein sudo).
+ *
+ * Sicherheit:
+ * - Das Passwort geht nur über die Standardeingabe an `sudo -S`, nie in die Befehlszeile.
+ * - Kein Befehl liest selbst von der Standardeingabe – so kann das Passwort nie in einer Datei landen
+ *   (auch nicht, wenn sudo gar kein Passwort verlangt).
+ */
+
+const S_IFDIR = 0o040000
+const S_IFREG = 0o100000
+const S_IFLNK = 0o120000
+
+export class SudoError extends Error {}
+
+function sudoMessage(stderr: string, code: number | null): string {
+  if (/incorrect password|Sorry, try again/i.test(stderr)) return 'sudo-Passwort falsch.'
+  if (/not in the sudoers|is not allowed to/i.test(stderr)) return 'Dieser Benutzer darf sudo nicht verwenden.'
+  if (/command not found|sudo: not found/i.test(stderr) && /sudo/.test(stderr)) return 'sudo ist auf dem Server nicht installiert.'
+  // sudo-eigene Hinweise ("We trust you have received …") ausblenden
+  const lines = stderr
+    .split('\n')
+    .map((l) => l.trim())
+    .filter((l) => l && !/lecture|trust you have|Respect the privacy|Think before|great power|^#\d/i.test(l))
+  return lines.at(-1) ?? `Befehl fehlgeschlagen (Code ${code ?? '?'})`
+}
+
+export class SudoFs {
+  constructor(private readonly execStream: (connId: string, command: string) => Promise<ClientChannel>) {}
+
+  /** Startet `sudo <cmd>`; liefert den Kanal und ein Promise auf das Ergebnis. */
+  private async start(
+    connId: string,
+    password: string,
+    cmd: string
+  ): Promise<{ stdout: Readable; done: Promise<void> }> {
+    // LC_ALL=C: feste, englische Ausgaben (z. B. „regular file“ statt „Normale Datei“) – über `env`,
+    // damit sudo-Richtlinien das Setzen der Variable nicht verhindern
+    const stream = await this.execStream(connId, `sudo -S -p '' env LC_ALL=C ${cmd}`)
+    let stderr = ''
+    stream.stderr.on('data', (d: Buffer) => {
+      if (stderr.length < 64 * 1024) stderr += d.toString('utf8')
+    })
+    const done = new Promise<void>((resolve, reject) => {
+      let code: number | null = null
+      stream.on('exit', (c: number | null) => (code = c))
+      stream.on('close', () => (code === 0 ? resolve() : reject(new SudoError(sudoMessage(stderr, code)))))
+      stream.on('error', (e: Error) => reject(e))
+    })
+    stream.end(password + '\n')
+    return { stdout: stream, done }
+  }
+
+  private async run(connId: string, password: string, cmd: string): Promise<Buffer> {
+    const { stdout, done } = await this.start(connId, password, cmd)
+    const chunks: Buffer[] = []
+    let size = 0
+    stdout.on('data', (d: Buffer) => {
+      if (size < 32 * 1024 * 1024) chunks.push(d)
+      size += d.length
+    })
+    await done
+    return Buffer.concat(chunks)
+  }
+
+  /** Prüft das Passwort (ohne etwas zu ändern). */
+  async validate(connId: string, password: string): Promise<void> {
+    await this.run(connId, password, 'true')
+  }
+
+  async list(connId: string, password: string, path: string): Promise<RemoteEntry[]> {
+    // %y Typ, %Y Typ des Ziels (bei Links), %s Größe, %T@ Änderungszeit, %m Rechte (oktal), %f Name; Trenner \0
+    const out = await this.run(connId, password, `find ${shellQuote(path)} -mindepth 1 -maxdepth 1 -printf '%y\\t%Y\\t%s\\t%T@\\t%m\\t%f\\0'`)
+    const entries: RemoteEntry[] = []
+    for (const rec of out.toString('utf8').split('\0')) {
+      if (!rec) continue
+      const [type, target, size, mtime, perm, ...nameParts] = rec.split('\t')
+      const name = nameParts.join('\t')
+      if (!name || name === '.' || name === '..') continue
+      const isLink = type === 'l'
+      const isDir = (isLink ? target : type) === 'd'
+      const mode = (isLink ? S_IFLNK : isDir ? S_IFDIR : S_IFREG) | (parseInt(perm ?? '0', 8) || 0)
+      entries.push({
+        name,
+        path: posix.join(path, name),
+        isDir,
+        isLink,
+        size: Number(size) || 0,
+        mtime: Math.round((Number(mtime) || 0) * 1000),
+        mode
+      })
+    }
+    return entries
+  }
+
+  /** Infos zu einem Pfad (folgt Links); null, wenn er nicht existiert. */
+  async stat(connId: string, password: string, path: string): Promise<{ isDir: boolean; isFile: boolean; size: number; mode: number } | null> {
+    try {
+      const out = (await this.run(connId, password, `stat -L -c '%F\t%s\t%a' -- ${shellQuote(path)}`)).toString('utf8').trim()
+      const [kind, size, perm] = out.split('\t')
+      return { isDir: kind === 'directory', isFile: /regular/.test(kind ?? ''), size: Number(size) || 0, mode: parseInt(perm ?? '0', 8) || 0 }
+    } catch (err) {
+      if (err instanceof SudoError && /No such file|kann nicht|cannot stat/i.test(err.message)) return null
+      throw err
+    }
+  }
+
+  async mkdir(connId: string, password: string, path: string, parents = false): Promise<void> {
+    await this.run(connId, password, `mkdir ${parents ? '-p ' : ''}-- ${shellQuote(path)}`)
+  }
+
+  async rename(connId: string, password: string, from: string, to: string): Promise<void> {
+    await this.run(connId, password, `mv -T -- ${shellQuote(from)} ${shellQuote(to)}`)
+  }
+
+  async remove(connId: string, password: string, paths: string[]): Promise<void> {
+    await this.run(connId, password, `rm -rf -- ${paths.map(shellQuote).join(' ')}`)
+  }
+
+  /** Datei als Datenstrom lesen. */
+  readStream(connId: string, password: string, path: string): Promise<{ stdout: Readable; done: Promise<void> }> {
+    return this.start(connId, password, `cat -- ${shellQuote(path)}`)
+  }
+
+  /** Temporäre (mit Benutzerrechten hochgeladene) Datei an ihr Ziel kopieren. */
+  async copyFrom(connId: string, password: string, tmp: string, target: string): Promise<void> {
+    await this.run(connId, password, `cp -- ${shellQuote(tmp)} ${shellQuote(target)}`)
+  }
+}

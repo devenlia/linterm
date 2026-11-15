@@ -1,0 +1,135 @@
+import { join } from 'node:path'
+import { app, BrowserWindow, Menu, nativeTheme, safeStorage, screen, shell } from 'electron'
+import { DEFAULT_SETTINGS, SettingsSchema, SessionsFileSchema, DEFAULT_SESSIONS_FILE, WindowStateSchema } from '@shared/types'
+import { ensureUniqueIds } from '@shared/tree'
+import { JsonFile } from './store/JsonFile'
+import { Secrets } from './store/Secrets'
+import { KnownHosts } from './ssh/KnownHosts'
+import { registerIpc } from './ipc'
+import { titleBarOverlay } from './windowStyle'
+
+// Für Tests: eigenes Datenverzeichnis über Umgebungsvariable.
+if (process.env.LINTERM_USER_DATA) app.setPath('userData', process.env.LINTERM_USER_DATA)
+
+if (!app.requestSingleInstanceLock()) {
+  app.quit()
+} else {
+  void main()
+}
+
+async function main(): Promise<void> {
+  await app.whenReady()
+  Menu.setApplicationMenu(process.platform === 'darwin' ? macMenu() : null)
+
+  const dir = app.getPath('userData')
+  const sessionsFile = new JsonFile(join(dir, 'sessions.json'), SessionsFileSchema, () => structuredClone(DEFAULT_SESSIONS_FILE))
+  const settingsFile = new JsonFile(join(dir, 'settings.json'), SettingsSchema, () => ({ ...DEFAULT_SETTINGS }))
+  const windowFile = new JsonFile(join(dir, 'window.json'), WindowStateSchema, () => WindowStateSchema.parse({}))
+  const secrets = new Secrets(join(dir, 'secrets.json'), {
+    available: () =>
+      safeStorage.isEncryptionAvailable() &&
+      (process.platform !== 'linux' || safeStorage.getSelectedStorageBackend() !== 'basic_text'),
+    backend: () => (process.platform === 'linux' ? safeStorage.getSelectedStorageBackend() : 'system'),
+    encrypt: (s) => safeStorage.encryptString(s),
+    decrypt: (b) => safeStorage.decryptString(b)
+  })
+  const knownHosts = new KnownHosts(join(dir, 'known_hosts.json'))
+
+  // Session-Daten einmal laden und im Speicher halten (Quelle für SSH-Verbindungen).
+  const initial = await sessionsFile.load()
+  const sessions = { current: { ...initial, tree: ensureUniqueIds(initial.tree) } }
+
+  const settings = { current: await settingsFile.load() }
+  const winState = await windowFile.load()
+  const win = createWindow(winState)
+
+  registerIpc({ win, sessionsFile, sessions, settingsFile, settings, secrets, knownHosts })
+
+  let saveTimer: NodeJS.Timeout | null = null
+  const saveWindowState = (): void => {
+    if (saveTimer) clearTimeout(saveTimer)
+    saveTimer = setTimeout(() => {
+      if (win.isDestroyed()) return
+      const maximized = win.isMaximized()
+      const b = maximized ? win.getNormalBounds() : win.getBounds()
+      void windowFile.save({ ...b, maximized }).catch(() => undefined)
+    }, 400)
+  }
+  win.on('resize', saveWindowState)
+  win.on('move', saveWindowState)
+  win.on('maximize', saveWindowState)
+  win.on('unmaximize', saveWindowState)
+
+  app.on('second-instance', () => {
+    if (win.isMinimized()) win.restore()
+    win.focus()
+  })
+  app.on('window-all-closed', () => app.quit())
+}
+
+function createWindow(state: ReturnType<typeof WindowStateSchema.parse>): BrowserWindow {
+  const isMac = process.platform === 'darwin'
+  let { x, y } = state
+  // Fenster nicht außerhalb des sichtbaren Bereichs öffnen (z. B. Monitor abgesteckt).
+  if (x !== undefined && y !== undefined) {
+    const visible = screen.getAllDisplays().some((d) => {
+      const a = d.workArea
+      return x! >= a.x - 50 && y! >= a.y - 50 && x! < a.x + a.width - 100 && y! < a.y + a.height - 100
+    })
+    if (!visible) x = y = undefined
+  }
+
+  const win = new BrowserWindow({
+    x,
+    y,
+    width: state.width,
+    height: state.height,
+    minWidth: 720,
+    minHeight: 460,
+    show: false,
+    // Fensterknöpfe kommen immer vom Betriebssystem:
+    // macOS → echte Ampeln, Windows → native Knöpfe als Overlay, Linux → Titelleiste des Fenstermanagers.
+    ...(isMac
+      ? { titleBarStyle: 'hiddenInset' as const, trafficLightPosition: { x: 14, y: 14 } }
+      : process.platform === 'win32'
+        ? { titleBarStyle: 'hidden' as const, titleBarOverlay: titleBarOverlay(nativeTheme.shouldUseDarkColors) }
+        : { frame: true }),
+    backgroundColor: nativeTheme.shouldUseDarkColors ? '#1c1c1e' : '#f5f5f7',
+    title: 'LinTerm',
+    icon: join(__dirname, '../../resources/icon.png'),
+    webPreferences: {
+      preload: join(__dirname, '../preload/index.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+      spellcheck: false,
+      additionalArguments: process.env.LINTERM_E2E ? ['--linterm-e2e'] : []
+    }
+  })
+  if (state.maximized) win.maximize()
+  win.once('ready-to-show', () => win.show())
+
+  // Links nie im App-Fenster öffnen, sondern im Browser.
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    if (/^https?:\/\//i.test(url)) void shell.openExternal(url)
+    return { action: 'deny' }
+  })
+  win.webContents.on('will-navigate', (e, url) => {
+    if (url !== win.webContents.getURL()) e.preventDefault()
+  })
+
+  if (process.env.ELECTRON_RENDERER_URL) {
+    void win.loadURL(process.env.ELECTRON_RENDERER_URL)
+  } else {
+    void win.loadFile(join(__dirname, '../renderer/index.html'))
+  }
+  return win
+}
+
+function macMenu(): Menu {
+  return Menu.buildFromTemplate([
+    { role: 'appMenu' },
+    { role: 'editMenu' },
+    { role: 'windowMenu' }
+  ])
+}

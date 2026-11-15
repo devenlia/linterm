@@ -1,0 +1,9 @@
+node_modules
+out
+dist
+release
+*.log
+test-results
+playwright-report
+.DS_Store
+*.tsbuildinfo

@@ -1,0 +1,202 @@
+import type { HostStats } from './monitor'
+import type {
+  AgentStatus,
+  ConnectOverride,
+  ConnStageEvent,
+  ConnStatusEvent,
+  KeyInfo,
+  PromptEvent,
+  PromptResponse,
+  RemoteEntry,
+  Result,
+  SessionsFile,
+  Settings,
+  TransferEvent
+} from './types'
+
+export type Unsubscribe = () => void
+export type ClipboardKind = 'clipboard' | 'selection'
+
+export interface MonitorEvent {
+  connId: string
+  stats?: HostStats
+  error?: string
+}
+
+export interface SecretsInfo {
+  /** Passwörter können sicher im System-Schlüsselbund gespeichert werden. */
+  available: boolean
+  backend: string
+}
+
+export interface LinTermApi {
+  platform: string
+  /** Nur in automatischen Tests gesetzt */
+  testMode: boolean
+
+  app: {
+    version(): Promise<string>
+    openExternal(url: string): Promise<void>
+  }
+
+  window: {
+    close(): void
+    setTheme(theme: 'system' | 'light' | 'dark'): void
+  }
+
+  clipboard: {
+    /** 'selection' = primäre Auswahl unter Linux (zuletzt markierter Text); sonst wie 'clipboard' */
+    readText(kind?: ClipboardKind): Promise<string>
+    writeText(text: string, kind?: ClipboardKind): Promise<void>
+  }
+
+  sessions: {
+    load(): Promise<SessionsFile>
+    save(data: SessionsFile): Promise<Result>
+  }
+
+  settings: {
+    load(): Promise<Settings>
+    save(data: Settings): Promise<Result>
+  }
+
+  secrets: {
+    info(): Promise<SecretsInfo>
+    has(sessionId: string): Promise<{ password: boolean; passphrase: boolean }>
+    set(sessionId: string, kind: 'password' | 'passphrase', value: string): Promise<Result>
+    remove(sessionId: string, kind?: 'password' | 'passphrase'): Promise<Result>
+  }
+
+  agent: {
+    status(): Promise<AgentStatus>
+    /** Schlüsseldatei prüfen (Typ, Fingerprint, verschlüsselt?) */
+    inspectKey(path: string): Promise<Result<KeyInfo>>
+    /** Passphrase prüfen und im Schlüsselbund speichern */
+    savePassphrase(keyId: string, path: string, passphrase: string): Promise<Result>
+    /** Private Schlüssel in ~/.ssh finden */
+    findLocalKeys(): Promise<string[]>
+  }
+
+  dialog: {
+    pickKeyFile(): Promise<string | null>
+    pickDirectory(): Promise<string | null>
+    pickFiles(): Promise<string[] | null>
+  }
+
+  files: {
+    /** Lokaler Pfad einer per Drag & Drop abgelegten Datei. */
+    pathForFile(file: File): string
+  }
+
+  ssh: {
+    connect(connId: string, sessionId: string, override?: ConnectOverride): Promise<Result>
+    disconnect(connId: string): Promise<void>
+    openShell(connId: string, paneId: string, cols: number, rows: number, runStartup: boolean): Promise<Result>
+    closeShell(paneId: string): void
+    write(paneId: string, data: string): void
+    resize(paneId: string, cols: number, rows: number): void
+    respondPrompt(requestId: string, response: PromptResponse): void
+    onData(cb: (paneId: string, data: string) => void): Unsubscribe
+    onShellClosed(cb: (paneId: string) => void): Unsubscribe
+    onStatus(cb: (e: ConnStatusEvent) => void): Unsubscribe
+    onStage(cb: (e: ConnStageEvent) => void): Unsubscribe
+    onPrompt(cb: (e: PromptEvent) => void): Unsubscribe
+    onPromptCancel(cb: (requestId: string) => void): Unsubscribe
+  }
+
+  rdp: {
+    /** RDP-Sitzung (FreeRDP) starten; `retry` = gespeichertes Passwort nicht verwenden */
+    start(connId: string, sessionId: string, termId: string, retry?: boolean): Promise<Result>
+    stop(connId: string): void
+    /** Ist ein RDP-Client (FreeRDP) installiert? */
+    check(): Promise<{ found: boolean; client?: string; hint: string }>
+    onLog(cb: (termId: string, text: string) => void): Unsubscribe
+  }
+
+  local: {
+    /** Startet eine lokale Shell in diesem Bereich (Ein-/Ausgabe wie bei SSH über ssh.write/onData) */
+    spawn(paneId: string, cols: number, rows: number): Promise<Result>
+  }
+
+  monitor: {
+    /** Auslastung regelmäßig abfragen (nur eine gleichzeitig); `local` = dieser Rechner */
+    start(connId: string, local?: boolean): void
+    stop(connId: string): void
+    onStats(cb: (e: MonitorEvent) => void): Unsubscribe
+  }
+
+  sftp: {
+    home(connId: string): Promise<Result<string>>
+    list(connId: string, path: string): Promise<Result<RemoteEntry[]>>
+    mkdir(connId: string, path: string): Promise<Result>
+    rename(connId: string, from: string, to: string): Promise<Result>
+    remove(connId: string, paths: string[]): Promise<Result>
+    upload(connId: string, localPaths: string[], remoteDir: string): Promise<Result>
+    download(connId: string, remotePaths: string[], localDir: string): Promise<Result>
+    cancelTransfer(id: string): void
+    /** sudo-Modus für den Dateibrowser: Zustand */
+    sudoState(connId: string): Promise<{ active: boolean; saved: boolean; canSave: boolean }>
+    /** sudo einschalten; ohne Passwort wird das gespeicherte verwendet */
+    sudoEnable(connId: string, password?: string, save?: boolean): Promise<Result>
+    sudoDisable(connId: string): Promise<void>
+    onTransfer(cb: (e: TransferEvent) => void): Unsubscribe
+  }
+}
+
+/** Kanalnamen – an genau einer Stelle definiert. */
+export const IPC = {
+  appVersion: 'app:version',
+  openExternal: 'app:openExternal',
+  winClose: 'win:close',
+  winSetTheme: 'win:setTheme',
+  clipRead: 'clip:read',
+  clipWrite: 'clip:write',
+  sessionsLoad: 'sessions:load',
+  sessionsSave: 'sessions:save',
+  settingsLoad: 'settings:load',
+  settingsSave: 'settings:save',
+  secretsInfo: 'secrets:info',
+  secretsHas: 'secrets:has',
+  secretsSet: 'secrets:set',
+  secretsRemove: 'secrets:remove',
+  pickKeyFile: 'dialog:pickKeyFile',
+  agentStatus: 'agent:status',
+  agentInspectKey: 'agent:inspectKey',
+  agentSavePassphrase: 'agent:savePassphrase',
+  agentFindLocalKeys: 'agent:findLocalKeys',
+  pickDirectory: 'dialog:pickDirectory',
+  pickFiles: 'dialog:pickFiles',
+  sshConnect: 'ssh:connect',
+  sshDisconnect: 'ssh:disconnect',
+  sshOpenShell: 'ssh:openShell',
+  sshCloseShell: 'ssh:closeShell',
+  sshWrite: 'ssh:write',
+  sshResize: 'ssh:resize',
+  sshPromptReply: 'ssh:promptReply',
+  sshData: 'ssh:data',
+  sshShellClosed: 'ssh:shellClosed',
+  sshStatus: 'ssh:status',
+  sshStage: 'ssh:stage',
+  sshPrompt: 'ssh:prompt',
+  sshPromptCancel: 'ssh:promptCancel',
+  localSpawn: 'local:spawn',
+  rdpStart: 'rdp:start',
+  rdpStop: 'rdp:stop',
+  rdpLog: 'rdp:log',
+  rdpCheck: 'rdp:check',
+  monitorStart: 'monitor:start',
+  monitorStop: 'monitor:stop',
+  monitorStats: 'monitor:stats',
+  sftpHome: 'sftp:home',
+  sftpList: 'sftp:list',
+  sftpMkdir: 'sftp:mkdir',
+  sftpRename: 'sftp:rename',
+  sftpRemove: 'sftp:remove',
+  sftpUpload: 'sftp:upload',
+  sftpDownload: 'sftp:download',
+  sftpCancel: 'sftp:cancel',
+  sftpSudoState: 'sftp:sudoState',
+  sftpSudoEnable: 'sftp:sudoEnable',
+  sftpSudoDisable: 'sftp:sudoDisable',
+  sftpTransfer: 'sftp:transfer'
+} as const

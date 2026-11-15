@@ -1,0 +1,662 @@
+import { create } from 'zustand'
+import { paneIds, removePane, splitPane, type PaneLayout, type SplitDirection } from '@shared/layout'
+import { newId } from '@shared/tree'
+import type { ConnectOverride, ConnStatus, SessionColor } from '@shared/types'
+import { setFocusRestorer } from '@/lib/focus'
+import { api } from '@/lib/util'
+import {
+  createPane,
+  disposePane,
+  focusPane,
+  getEntry,
+  onCloseDead,
+  onRevive,
+  onTerminalFocus,
+  setPaneState,
+  writeStatus,
+  writeStep
+} from '@/lib/terminals'
+import { anyModalOpen, confirmDialog, useDialogs } from './dialogs'
+import { getSession, whenSaved } from './sessions'
+import { flushSettings, userAtHost, useSettings } from './settings'
+
+/**
+ * Arbeitsbereich wie in VS Code:
+ * - Das Layout teilt den Bereich in Gruppen (nebeneinander/untereinander).
+ * - Jede Gruppe hat eigene Tabs; jeder Tab ist ein Terminal.
+ * - Jedes Terminal nutzt eine Verbindung. Mehrere Terminals können sich eine
+ *   SSH-Verbindung teilen (keine neue Anmeldung).
+ */
+
+export interface Conn {
+  id: string
+  /** 'rdp' = FreeRDP in eigenem Fenster; der Tab zeigt Status und Protokoll */
+  kind: 'ssh' | 'local' | 'rdp'
+  /** Leer bei lokalen Verbindungen */
+  sessionId: string
+  /** „Verbinden als …“: einmalig anderer Benutzer/andere Anmeldung */
+  override?: ConnectOverride
+  label: string
+  color: SessionColor
+  status: ConnStatus
+  message?: string
+  /** Zuletzt im SFTP-Panel besuchter Ordner */
+  sftpPath: string | null
+}
+
+export interface Term {
+  /** Gleichzeitig die ID des xterm-Bereichs */
+  id: string
+  connId: string
+  /** Feste Nummer bei gleichnamigen Terminals („Lokal (2)“) – ändert sich nicht beim Umsortieren */
+  seq: number
+}
+
+export interface Group {
+  id: string
+  /** Terminal-IDs in Tab-Reihenfolge */
+  tabs: string[]
+  active: string
+}
+
+/** Womit ein neues Terminal gefüllt wird. */
+export type SplitTarget =
+  | { type: 'same' }
+  | { type: 'local' }
+  | { type: 'session'; sessionId: string; override?: ConnectOverride }
+
+export type DropSide = 'left' | 'right' | 'top' | 'bottom'
+
+interface TabsState {
+  terms: Record<string, Term>
+  groups: Record<string, Group>
+  /** Blätter = Gruppen-IDs; null = nichts offen */
+  layout: PaneLayout | null
+  activeGroupId: string | null
+  conns: Record<string, Conn>
+  sftpOpen: boolean
+
+  openSession(sessionId: string, opts?: { background?: boolean; override?: ConnectOverride; groupId?: string }): string | null
+  /** Lokales Terminal (Shell auf diesem Rechner) öffnen */
+  openLocal(groupId?: string): string
+  /** Neues Terminal mit gleicher Verbindung wie `termId` in derselben Gruppe */
+  duplicate(termId: string): void
+  closeTab(termId: string): Promise<void>
+  closeActive(): void
+  activate(termId: string): void
+  cycleTab(delta: number): void
+  cycleGroup(delta: number): void
+  /** Terminal in eine Gruppe verschieben (auch Umsortieren innerhalb einer Gruppe); ohne `index` ans Ende */
+  moveTo(termId: string, groupId: string, index?: number): void
+  /** Terminal an den Rand einer Gruppe ziehen → neue Gruppe daneben */
+  moveToSide(termId: string, groupId: string, side: DropSide): void
+  /** Neue Gruppe rechts/unten der aktiven Gruppe mit neuem Terminal */
+  split(direction: SplitDirection, target?: SplitTarget): void
+  toggleSftp(open?: boolean): void
+  setSftpPath(connId: string, path: string): void
+  reconnect(termId: string): void
+}
+
+export const useTabs = create<TabsState>((set, get) => ({
+  terms: {},
+  groups: {},
+  layout: null,
+  activeGroupId: null,
+  conns: {},
+  sftpOpen: false,
+
+  openSession(sessionId, opts) {
+    const conn = newSshConn(sessionId, opts?.override)
+    if (!conn) return null
+    set({ conns: { ...get().conns, [conn.id]: conn } })
+    const termId = addTerm(conn.id, opts?.groupId, { activate: !opts?.background })
+    void connectConn(conn.id)
+    return termId
+  },
+
+  openLocal(groupId) {
+    const conn = newLocalConn()
+    set({ conns: { ...get().conns, [conn.id]: conn } })
+    const termId = addTerm(conn.id, groupId)
+    void openShellFor(conn.id, termId, false)
+    return termId
+  },
+
+  duplicate(termId) {
+    const term = get().terms[termId]
+    const group = groupOf(termId)
+    if (!term || !group) return
+    const conn = get().conns[term.connId]
+    if (!conn) return
+    if (conn.kind === 'local') {
+      get().openLocal(group.id)
+      return
+    }
+    if (conn.kind === 'rdp') {
+      get().openSession(conn.sessionId, { groupId: group.id })
+      return
+    }
+    const id = addTerm(conn.id, group.id)
+    startTermOnConn(conn, id)
+  },
+
+  async closeTab(termId) {
+    if (!get().terms[termId]) return
+    const { confirmCloseConnected } = useSettings.getState().settings
+    if (confirmCloseConnected && getEntry(termId)?.state === 'live') {
+      const ok = await confirmDialog({
+        title: `„${termTitle(termId)}“ schließen?`,
+        message: 'Die Shell wird beendet. Laufende Programme werden beendet.',
+        confirmLabel: 'Schließen',
+        danger: true
+      })
+      if (!ok) return
+    }
+    removeTerm(termId)
+  },
+
+  closeActive() {
+    const id = activeTermId()
+    if (id) void get().closeTab(id)
+  },
+
+  activate(termId) {
+    const group = groupOf(termId)
+    if (!group) return
+    set({ activeGroupId: group.id, groups: { ...get().groups, [group.id]: { ...group, active: termId } } })
+    focusSoon(termId)
+  },
+
+  cycleTab(delta) {
+    const group = activeGroup()
+    if (!group || group.tabs.length < 2) return
+    const i = group.tabs.indexOf(group.active)
+    get().activate(group.tabs[(i + delta + group.tabs.length) % group.tabs.length]!)
+  },
+
+  cycleGroup(delta) {
+    const { layout, activeGroupId, groups } = get()
+    if (!layout) return
+    const ids = paneIds(layout)
+    if (ids.length < 2) return
+    const i = ids.indexOf(activeGroupId ?? '')
+    const next = groups[ids[(i + delta + ids.length) % ids.length]!]
+    if (next) get().activate(next.active)
+  },
+
+  moveTo(termId, groupId, index) {
+    const from = groupOf(termId)
+    const target = get().groups[groupId]
+    if (!from || !target) return
+    if (from.id === groupId) {
+      // Umsortieren: `index` bezieht sich auf die Liste VOR dem Entfernen
+      const tabs = from.tabs.filter((t) => t !== termId)
+      const oldIndex = from.tabs.indexOf(termId)
+      let i = index ?? from.tabs.length
+      if (oldIndex < i) i--
+      tabs.splice(Math.max(0, Math.min(i, tabs.length)), 0, termId)
+      set({ groups: { ...get().groups, [groupId]: { ...from, tabs, active: termId } }, activeGroupId: groupId })
+      focusSoon(termId)
+      return
+    }
+    detachTerm(termId)
+    const to = get().groups[groupId]
+    if (!to) return
+    const tabs = [...to.tabs]
+    tabs.splice(Math.max(0, Math.min(index ?? tabs.length, tabs.length)), 0, termId)
+    set({ groups: { ...get().groups, [groupId]: { ...to, tabs, active: termId } }, activeGroupId: groupId })
+    focusSoon(termId)
+  },
+
+  moveToSide(termId, groupId, side) {
+    const from = groupOf(termId)
+    const target = get().groups[groupId]
+    if (!from || !target) return
+    // Einziges Terminal einer Gruppe an deren eigenen Rand → nichts zu tun
+    if (from.id === groupId && from.tabs.length === 1) return
+    detachTerm(termId)
+    const { layout } = get()
+    if (!layout || !paneIds(layout).includes(groupId)) {
+      // Zielgruppe ist beim Herauslösen verschwunden → einfach neue Gruppe
+      createGroupWith(termId, null, 'horizontal', 'after')
+      return
+    }
+    const direction: SplitDirection = side === 'left' || side === 'right' ? 'horizontal' : 'vertical'
+    createGroupWith(termId, groupId, direction, side === 'left' || side === 'top' ? 'before' : 'after')
+  },
+
+  split(direction, target = { type: 'same' }) {
+    const group = activeGroup()
+    const sourceTerm = group ? get().terms[group.active] : undefined
+    let conn: Conn | undefined
+    let isNew = false
+    if (target.type === 'same') {
+      conn = sourceTerm ? get().conns[sourceTerm.connId] : undefined
+      if (conn?.kind === 'local') {
+        conn = newLocalConn()
+        isNew = true
+      } else if (conn?.kind === 'rdp') {
+        conn = newSshConn(conn.sessionId)
+        isNew = true
+      }
+    } else if (target.type === 'local') {
+      conn = newLocalConn()
+      isNew = true
+    } else {
+      conn = newSshConn(target.sessionId, target.override)
+      isNew = true
+    }
+    if (!conn) return
+    if (isNew) set({ conns: { ...get().conns, [conn.id]: conn } })
+    const termId = newId()
+    createPane(termId, termId)
+    set({ terms: { ...get().terms, [termId]: { id: termId, connId: conn.id, seq: nextSeq(conn.id) } } })
+    createGroupWith(termId, group?.id ?? null, direction, 'after')
+    if (conn.kind === 'local') void openShellFor(conn.id, termId, false)
+    else if (isNew) void connectConn(conn.id)
+    else startTermOnConn(conn, termId)
+  },
+
+  toggleSftp(open) {
+    set({ sftpOpen: open ?? !get().sftpOpen })
+  },
+
+  setSftpPath(connId, path) {
+    patchConn(connId, { sftpPath: path })
+  },
+
+  reconnect(termId) {
+    const conn = connOfTerm(termId)
+    if (!conn || conn.status === 'connecting') return
+    if (conn.kind === 'local') {
+      if (getEntry(termId)?.state !== 'live') void openShellFor(conn.id, termId, false)
+      return
+    }
+    if (conn.status !== 'ready') void connectConn(conn.id)
+  }
+}))
+
+/* ------------------------------------------------------------------ */
+/* Abfragen                                                            */
+/* ------------------------------------------------------------------ */
+
+export function activeGroup(): Group | undefined {
+  const { groups, activeGroupId } = useTabs.getState()
+  return activeGroupId ? groups[activeGroupId] : undefined
+}
+
+export function activeTermId(): string | undefined {
+  return activeGroup()?.active
+}
+
+export function groupOf(termId: string, groups = useTabs.getState().groups): Group | undefined {
+  return Object.values(groups).find((g) => g.tabs.includes(termId))
+}
+
+export function connOfTerm(termId: string | undefined, s = useTabs.getState()): Conn | undefined {
+  if (!termId) return undefined
+  const t = s.terms[termId]
+  return t ? s.conns[t.connId] : undefined
+}
+
+/** Verbindung des aktiven Terminals. */
+export function activeConn(s = useTabs.getState()): Conn | undefined {
+  const g = s.activeGroupId ? s.groups[s.activeGroupId] : undefined
+  return connOfTerm(g?.active, s)
+}
+
+/** Anzeigename eines Terminals; gleiche Namen werden durchnummeriert. */
+export function termTitle(termId: string, s = useTabs.getState()): string {
+  const conn = connOfTerm(termId, s)
+  const seq = s.terms[termId]?.seq ?? 1
+  if (!conn) return 'Terminal'
+  return seq > 1 ? `${conn.label} (${seq})` : conn.label
+}
+
+/** Kleinste freie Nummer unter den Terminals mit gleichem Namen. */
+function nextSeq(connId: string): number {
+  const s = useTabs.getState()
+  const label = s.conns[connId]?.label
+  const used = new Set(
+    Object.values(s.terms)
+      .filter((t) => s.conns[t.connId]?.label === label)
+      .map((t) => t.seq)
+  )
+  let n = 1
+  while (used.has(n)) n++
+  return n
+}
+
+/** Alle Terminals in Anzeigereihenfolge (Gruppen nach Layout, dann Tabs). */
+export function allTermIds(s = useTabs.getState()): string[] {
+  if (!s.layout) return []
+  return paneIds(s.layout).flatMap((g) => s.groups[g]?.tabs ?? [])
+}
+
+/* ------------------------------------------------------------------ */
+/* Interne Helfer                                                      */
+/* ------------------------------------------------------------------ */
+
+function newSshConn(sessionId: string, override?: ConnectOverride): Conn | undefined {
+  const session = getSession(sessionId)
+  if (!session) return undefined
+  return {
+    id: newId(),
+    kind: session.config.protocol === 'rdp' ? 'rdp' : 'ssh',
+    sessionId,
+    override,
+    label: override?.username ? `${session.name} (als ${override.username})` : session.name,
+    color: session.config.color,
+    status: 'idle',
+    sftpPath: null
+  }
+}
+
+function newLocalConn(): Conn {
+  return { id: newId(), kind: 'local', sessionId: '', label: 'Lokal', color: 'none', status: 'ready', sftpPath: null }
+}
+
+/** Neues Terminal in eine (bestehende oder neue) Gruppe legen. */
+function addTerm(connId: string, groupId: string | undefined, opts: { activate?: boolean } = {}): string {
+  const termId = newId()
+  createPane(termId, termId)
+  const s = useTabs.getState()
+  const terms = { ...s.terms, [termId]: { id: termId, connId, seq: nextSeq(connId) } }
+  const target = (groupId && s.groups[groupId]) || (s.activeGroupId ? s.groups[s.activeGroupId] : undefined)
+  const activate = opts.activate !== false || !target
+  if (target) {
+    useTabs.setState({
+      terms,
+      groups: { ...s.groups, [target.id]: { ...target, tabs: [...target.tabs, termId], active: activate ? termId : target.active } },
+      activeGroupId: activate ? target.id : s.activeGroupId
+    })
+  } else {
+    const gid = newId()
+    useTabs.setState({
+      terms,
+      groups: { ...s.groups, [gid]: { id: gid, tabs: [termId], active: termId } },
+      layout: { type: 'pane', id: gid },
+      activeGroupId: gid
+    })
+  }
+  if (activate) focusSoon(termId)
+  return termId
+}
+
+/** Neue Gruppe mit `termId` neben `besideGroupId` anlegen (oder als einzige Gruppe). */
+function createGroupWith(termId: string, besideGroupId: string | null, direction: SplitDirection, position: 'before' | 'after'): void {
+  const s = useTabs.getState()
+  const gid = newId()
+  const groups = { ...s.groups, [gid]: { id: gid, tabs: [termId], active: termId } }
+  const layout: PaneLayout =
+    s.layout && besideGroupId && paneIds(s.layout).includes(besideGroupId)
+      ? splitPane(s.layout, besideGroupId, gid, direction, newId(), position)
+      : s.layout
+        ? splitPane(s.layout, paneIds(s.layout).at(-1)!, gid, direction, newId(), position)
+        : { type: 'pane', id: gid }
+  useTabs.setState({ groups, layout, activeGroupId: gid })
+  focusSoon(termId)
+}
+
+/** Terminal aus seiner Gruppe lösen; leere Gruppen verschwinden. */
+function detachTerm(termId: string): void {
+  const s = useTabs.getState()
+  const group = groupOf(termId, s.groups)
+  if (!group) return
+  const tabs = group.tabs.filter((t) => t !== termId)
+  const groups = { ...s.groups }
+  let layout = s.layout
+  let activeGroupId = s.activeGroupId
+  if (tabs.length === 0) {
+    delete groups[group.id]
+    layout = layout ? removePane(layout, group.id) : null
+    if (activeGroupId === group.id) activeGroupId = layout ? (paneIds(layout)[0] ?? null) : null
+  } else {
+    const i = group.tabs.indexOf(termId)
+    const active = group.active === termId ? (tabs[Math.min(i, tabs.length - 1)] ?? tabs[0]!) : group.active
+    groups[group.id] = { ...group, tabs, active }
+  }
+  useTabs.setState({ groups, layout, activeGroupId })
+}
+
+function removeTerm(termId: string): void {
+  const s = useTabs.getState()
+  const term = s.terms[termId]
+  if (!term) return
+  detachTerm(termId)
+  const terms = { ...useTabs.getState().terms }
+  delete terms[termId]
+  useTabs.setState({ terms })
+  api.ssh.closeShell(termId)
+  disposePane(termId)
+  if (useDialogs.getState().searchPaneId === termId) useDialogs.getState().setSearchPane(null)
+  // Verbindung trennen, wenn kein Terminal sie mehr nutzt
+  if (!Object.values(terms).some((t) => t.connId === term.connId)) dropConn(term.connId)
+  const next = activeTermId()
+  if (next) focusSoon(next)
+}
+
+function patchConn(connId: string, patch: Partial<Conn>): void {
+  useTabs.setState((s) => {
+    const c = s.conns[connId]
+    return c ? { conns: { ...s.conns, [connId]: { ...c, ...patch } } } : s
+  })
+}
+
+function dropConn(connId: string): void {
+  const c = useTabs.getState().conns[connId]
+  if (!c) return
+  useTabs.setState((s) => {
+    const conns = { ...s.conns }
+    delete conns[connId]
+    return { conns }
+  })
+  useDialogs.getState().cancelSshPromptsFor(connId)
+  if (c.kind === 'ssh') void api.ssh.disconnect(connId)
+  if (c.kind === 'rdp') api.rdp.stop(connId)
+}
+
+function termsOfConn(connId: string): string[] {
+  return allTermIds().filter((id) => useTabs.getState().terms[id]?.connId === connId)
+}
+
+/** Neues Terminal auf einer bestehenden SSH-Verbindung starten. */
+function startTermOnConn(conn: Conn, termId: string): void {
+  if (conn.status === 'ready') void openShellFor(conn.id, termId, false)
+  else if (conn.status === 'closed' || conn.status === 'error') markDead(termId, 'Nicht verbunden.', 'Enter: verbinden · Esc: Tab schließen')
+  // 'connecting': connectConn öffnet die Shell, sobald die Verbindung steht
+}
+
+function focusSoon(termId: string): void {
+  requestAnimationFrame(() => requestAnimationFrame(() => focusPane(termId)))
+}
+
+function markDead(termId: string, text: string, hint: string, kind: 'info' | 'error' = 'error'): void {
+  setPaneState(termId, 'dead')
+  writeStatus(termId, kind, text, hint)
+}
+
+/* ------------------------------------------------------------------ */
+/* Verbindungsablauf                                                   */
+/* ------------------------------------------------------------------ */
+
+const connecting = new Set<string>()
+
+async function connectConn(connId: string): Promise<void> {
+  if (connecting.has(connId)) return
+  const conn = useTabs.getState().conns[connId]
+  if (!conn) return
+  if (conn.kind === 'local') {
+    for (const t of termsOfConn(connId)) if (getEntry(t)?.state !== 'live') void openShellFor(connId, t, false)
+    return
+  }
+  const session = getSession(conn.sessionId)
+  if (!session) {
+    for (const t of termsOfConn(connId)) markDead(t, 'Diese Session wurde gelöscht.', 'Esc: Tab schließen')
+    patchConn(connId, { status: 'error', message: 'Session gelöscht' })
+    return
+  }
+  if (conn.kind === 'rdp') return connectRdp(conn, session.config.host, session.config.port)
+  connecting.add(connId)
+  try {
+    const { host, port, username } = session.config
+    const target = `${userAtHost(conn.override?.username ?? username, host)}${port !== 22 ? ':' + port : ''}`
+    for (const t of termsOfConn(connId)) {
+      setPaneState(t, 'idle')
+      writeStatus(t, 'info', `Verbinde mit ${target} …`)
+    }
+    patchConn(connId, { status: 'connecting', message: undefined })
+    // Der Main-Prozess liest Session und Einstellungen aus seinem gespeicherten Stand → erst Speichern abwarten.
+    await Promise.all([whenSaved(), flushSettings()])
+    if (!useTabs.getState().conns[connId]) return
+    const result = await api.ssh.connect(connId, conn.sessionId, conn.override)
+    if (!useTabs.getState().conns[connId]) return
+    if (!result.ok) {
+      patchConn(connId, { status: 'error', message: result.error })
+      for (const t of termsOfConn(connId)) {
+        markDead(t, result.error, result.error === 'Abgebrochen' ? 'Enter: verbinden · Esc: Tab schließen' : 'Enter: neuer Versuch · Esc: Tab schließen')
+      }
+      return
+    }
+    patchConn(connId, { status: 'ready' })
+    let first = true
+    for (const t of termsOfConn(connId)) {
+      await openShellFor(connId, t, first)
+      first = false
+    }
+  } finally {
+    connecting.delete(connId)
+  }
+}
+
+/** RDP: FreeRDP starten (eigenes Fenster); der Tab zeigt Status und Protokoll. */
+async function connectRdp(conn: Conn, host: string, port: number): Promise<void> {
+  const connId = conn.id
+  const termId = termsOfConn(connId)[0]
+  if (!termId || connecting.has(connId)) return
+  connecting.add(connId)
+  try {
+    // Nach fehlgeschlagener Anmeldung nicht wieder das (falsche) gespeicherte Passwort verwenden
+    const retry = /Anmeldung fehlgeschlagen/.test(conn.message ?? '')
+    setPaneState(termId, 'idle')
+    writeStatus(termId, 'info', `Starte RDP-Sitzung mit ${host}${port !== 3389 ? ':' + port : ''} …`)
+    patchConn(connId, { status: 'connecting', message: undefined })
+    await Promise.all([whenSaved(), flushSettings()])
+    if (!useTabs.getState().conns[connId]) return
+    const r = await api.rdp.start(connId, conn.sessionId, termId, retry)
+    if (!useTabs.getState().conns[connId]) return
+    if (!r.ok) {
+      patchConn(connId, { status: 'error', message: r.error })
+      markDead(termId, r.error, 'Enter: neuer Versuch · Esc: Tab schließen')
+      return
+    }
+    // Hat sich die Sitzung schon wieder beendet, steht der Status bereits fest
+    if (useTabs.getState().conns[connId]?.status === 'connecting') patchConn(connId, { status: 'ready' })
+    writeStatus(termId, 'ok', 'RDP-Fenster ist geöffnet.', 'Dieser Tab zeigt Status und Protokoll · Tab schließen beendet die Sitzung')
+  } finally {
+    connecting.delete(connId)
+  }
+}
+
+async function openShellFor(connId: string, termId: string, runStartup: boolean): Promise<void> {
+  const entry = getEntry(termId)
+  const conn = useTabs.getState().conns[connId]
+  if (!entry || !conn) return
+  const r =
+    conn.kind === 'local'
+      ? await api.local.spawn(termId, entry.term.cols, entry.term.rows)
+      : await api.ssh.openShell(connId, termId, entry.term.cols, entry.term.rows, runStartup)
+  if (!getEntry(termId)) {
+    // Terminal wurde inzwischen geschlossen.
+    if (r.ok) api.ssh.closeShell(termId)
+    return
+  }
+  if (r.ok) {
+    setPaneState(termId, 'live')
+    if (activeTermId() === termId && !anyModalOpen()) focusSoon(termId)
+  } else markDead(termId, r.error, 'Enter: neuer Versuch · Esc: Tab schließen')
+}
+
+/** Enter in einem beendeten Terminal → neu starten bzw. neu verbinden. */
+/** Esc in einem getrennten/beendeten Terminal → Tab schließen (läuft nichts mehr, also ohne Rückfrage). */
+onCloseDead((termId) => removeTerm(termId))
+
+onRevive((termId) => {
+  const conn = connOfTerm(termId)
+  if (!conn || conn.status === 'connecting') return
+  if (conn.kind === 'rdp') {
+    void connectConn(conn.id)
+  } else if (conn.kind === 'local' || conn.status === 'ready') {
+    setPaneState(termId, 'idle')
+    void openShellFor(conn.id, termId, false)
+  } else {
+    void connectConn(conn.id)
+  }
+})
+
+setFocusRestorer(() => {
+  const id = activeTermId()
+  if (!id) return false
+  focusSoon(id)
+  return true
+})
+
+onTerminalFocus((termId) => {
+  const group = groupOf(termId)
+  if (!group) return
+  const s = useTabs.getState()
+  if (s.activeGroupId === group.id && group.active === termId) return
+  useTabs.setState({ activeGroupId: group.id, groups: { ...s.groups, [group.id]: { ...group, active: termId } } })
+})
+
+/* Ereignisse vom Main-Prozess */
+api.ssh.onStatus((e) => {
+  const conn = useTabs.getState().conns[e.connId]
+  if (conn?.kind === 'rdp') {
+    // Ende einer laufenden RDP-Sitzung (Fehler beim Start meldet connectRdp selbst)
+    if ((e.status === 'closed' || e.status === 'error') && conn.status === 'ready') {
+      patchConn(e.connId, { status: e.status, message: e.message })
+      for (const t of termsOfConn(e.connId)) {
+        markDead(t, e.message ?? 'RDP-Sitzung beendet.', 'Enter: neu verbinden · Esc: Tab schließen', e.status === 'closed' ? 'info' : 'error')
+      }
+    }
+    return
+  }
+  if (e.status !== 'closed' || !useTabs.getState().conns[e.connId]) return
+  patchConn(e.connId, { status: 'closed', message: e.message })
+  for (const t of termsOfConn(e.connId)) {
+    if (getEntry(t)?.state === 'live') markDead(t, e.message ?? 'Verbindung getrennt.', 'Enter: neu verbinden · Esc: Tab schließen')
+  }
+})
+
+const STAGE_TEXT: Record<string, string> = {
+  tcp: 'Netzwerkverbindung hergestellt',
+  handshake: 'Verschlüsselung ausgehandelt',
+  agentRefused: 'SSH-Agent hat die Signatur verweigert – probiere weitere Schlüssel …'
+}
+const AUTH_TEXT: Record<string, string> = { password: 'Passwort', key: 'SSH-Schlüssel', agent: 'SSH-Agent / Schlüssel' }
+
+api.ssh.onStage((e) => {
+  const text = e.stage === 'auth' ? `Anmeldung per ${AUTH_TEXT[e.detail ?? ''] ?? e.detail} …` : STAGE_TEXT[e.stage]
+  if (!text) return
+  for (const t of termsOfConn(e.connId)) writeStep(t, text, e.stage === 'agentRefused')
+})
+
+api.rdp.onLog((termId, text) => writeStep(termId, text))
+
+api.ssh.onShellClosed((termId) => {
+  if (getEntry(termId)?.state !== 'live') return
+  markDead(termId, 'Sitzung beendet.', 'Enter: neue Shell starten · Esc: Tab schließen', 'info')
+})
+
+api.ssh.onPrompt((e) => {
+  if (!useTabs.getState().conns[e.connId]) {
+    api.ssh.respondPrompt(e.requestId, { ok: false })
+    return
+  }
+  useDialogs.getState().pushSshPrompt(e)
+})
+
+api.ssh.onPromptCancel((requestId) => {
+  useDialogs.setState((s) => ({ sshPrompts: s.sshPrompts.filter((p) => p.requestId !== requestId) }))
+})

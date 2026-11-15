@@ -1,0 +1,118 @@
+import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from 'electron'
+import { IPC, type LinTermApi, type Unsubscribe } from '@shared/api'
+
+function subscribe<A extends unknown[]>(channel: string, cb: (...args: A) => void): Unsubscribe {
+  const listener = (_e: IpcRendererEvent, ...args: unknown[]): void => cb(...(args as A))
+  ipcRenderer.on(channel, listener)
+  return () => {
+    ipcRenderer.removeListener(channel, listener)
+  }
+}
+
+const invoke = ipcRenderer.invoke.bind(ipcRenderer)
+const send = ipcRenderer.send.bind(ipcRenderer)
+
+const api: LinTermApi = {
+  platform: process.platform,
+  testMode: process.argv.includes('--linterm-e2e'),
+
+  app: {
+    version: () => invoke(IPC.appVersion),
+    openExternal: (url) => invoke(IPC.openExternal, url)
+  },
+
+  window: {
+    close: () => send(IPC.winClose),
+    setTheme: (theme) => send(IPC.winSetTheme, theme)
+  },
+
+  clipboard: {
+    readText: (kind) => invoke(IPC.clipRead, kind),
+    writeText: (text, kind) => invoke(IPC.clipWrite, text, kind)
+  },
+
+  sessions: {
+    load: () => invoke(IPC.sessionsLoad),
+    save: (data) => invoke(IPC.sessionsSave, data)
+  },
+
+  settings: {
+    load: () => invoke(IPC.settingsLoad),
+    save: (data) => invoke(IPC.settingsSave, data)
+  },
+
+  secrets: {
+    info: () => invoke(IPC.secretsInfo),
+    has: (id) => invoke(IPC.secretsHas, id),
+    set: (id, kind, value) => invoke(IPC.secretsSet, id, kind, value),
+    remove: (id, kind) => invoke(IPC.secretsRemove, id, kind)
+  },
+
+  agent: {
+    status: () => invoke(IPC.agentStatus),
+    inspectKey: (path) => invoke(IPC.agentInspectKey, path),
+    savePassphrase: (keyId, path, passphrase) => invoke(IPC.agentSavePassphrase, keyId, path, passphrase),
+    findLocalKeys: () => invoke(IPC.agentFindLocalKeys)
+  },
+
+  dialog: {
+    pickKeyFile: () => invoke(IPC.pickKeyFile),
+    pickDirectory: () => invoke(IPC.pickDirectory),
+    pickFiles: () => invoke(IPC.pickFiles)
+  },
+
+  files: {
+    pathForFile: (file) => webUtils.getPathForFile(file)
+  },
+
+  ssh: {
+    connect: (connId, sessionId, override) => invoke(IPC.sshConnect, connId, sessionId, override),
+    disconnect: (connId) => invoke(IPC.sshDisconnect, connId),
+    openShell: (connId, paneId, cols, rows, runStartup) =>
+      invoke(IPC.sshOpenShell, connId, paneId, cols, rows, runStartup),
+    closeShell: (paneId) => send(IPC.sshCloseShell, paneId),
+    write: (paneId, data) => send(IPC.sshWrite, paneId, data),
+    resize: (paneId, cols, rows) => send(IPC.sshResize, paneId, cols, rows),
+    respondPrompt: (requestId, response) => send(IPC.sshPromptReply, requestId, response),
+    onData: (cb) => subscribe(IPC.sshData, cb),
+    onShellClosed: (cb) => subscribe(IPC.sshShellClosed, cb),
+    onStatus: (cb) => subscribe(IPC.sshStatus, cb),
+    onStage: (cb) => subscribe(IPC.sshStage, cb),
+    onPrompt: (cb) => subscribe(IPC.sshPrompt, cb),
+    onPromptCancel: (cb) => subscribe(IPC.sshPromptCancel, cb)
+  },
+
+  rdp: {
+    start: (connId, sessionId, termId, retry) => invoke(IPC.rdpStart, connId, sessionId, termId, retry),
+    stop: (connId) => send(IPC.rdpStop, connId),
+    check: () => invoke(IPC.rdpCheck),
+    onLog: (cb) => subscribe(IPC.rdpLog, cb)
+  },
+
+  local: {
+    spawn: (paneId, cols, rows) => invoke(IPC.localSpawn, paneId, cols, rows)
+  },
+
+  monitor: {
+    start: (connId, local) => send(IPC.monitorStart, connId, !!local),
+    stop: (connId) => send(IPC.monitorStop, connId),
+    onStats: (cb) => subscribe(IPC.monitorStats, cb)
+  },
+
+  sftp: {
+    home: (connId) => invoke(IPC.sftpHome, connId),
+    list: (connId, path) => invoke(IPC.sftpList, connId, path),
+    mkdir: (connId, path) => invoke(IPC.sftpMkdir, connId, path),
+    rename: (connId, from, to) => invoke(IPC.sftpRename, connId, from, to),
+    remove: (connId, paths) => invoke(IPC.sftpRemove, connId, paths),
+    upload: (connId, localPaths, remoteDir) => invoke(IPC.sftpUpload, connId, localPaths, remoteDir),
+    download: (connId, remotePaths, localDir) => invoke(IPC.sftpDownload, connId, remotePaths, localDir),
+    cancelTransfer: (id) => send(IPC.sftpCancel, id),
+    sudoState: (connId) => invoke(IPC.sftpSudoState, connId),
+    sudoEnable: (connId, password, save) => invoke(IPC.sftpSudoEnable, connId, password, save),
+    sudoDisable: (connId) => invoke(IPC.sftpSudoDisable, connId),
+    onTransfer: (cb) => subscribe(IPC.sftpTransfer, cb)
+  }
+}
+
+contextBridge.exposeInMainWorld('linterm', api)
