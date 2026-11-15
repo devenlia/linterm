@@ -473,7 +473,13 @@ function startTermOnConn(conn: Conn, termId: string): void {
 
 function focusSoon(termId: string): void {
   requestAnimationFrame(() =>
-    requestAnimationFrame(() => (connOfTerm(termId)?.kind === 'rdp' ? rdpFocus(termId) : focusPane(termId)))
+    requestAnimationFrame(() => {
+      // Ist inzwischen ein Dialog offen (z. B. Passwortabfrage direkt nach dem Host-Schlüssel),
+      // darf ihm der Fokus nicht weggenommen werden – sonst landen Eingaben im falschen Feld.
+      if (anyModalOpen() || document.activeElement?.closest('[role="dialog"], [role="menu"]')) return
+      if (connOfTerm(termId)?.kind === 'rdp') rdpFocus(termId)
+      else focusPane(termId)
+    })
   )
 }
 
