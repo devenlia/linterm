@@ -216,6 +216,14 @@ export type PromptRequest =
       retry: boolean
     }
   | {
+      /** sudo-Passwort für eine Aktion */
+      kind: 'sudo'
+      host: string
+      username: string
+      canSave: boolean
+      retry: boolean
+    }
+  | {
       kind: 'keyboardInteractive'
       host: string
       name: string

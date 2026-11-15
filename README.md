@@ -25,7 +25,7 @@
 **Arbeitsbereich**
 - Tabs in Gruppen wie in VS Code: Tabs per Maus an den Rand ziehen → neue Gruppe nebeneinander/untereinander
 - Jeder Tab hat eine eigene Verbindung – SSH, RDP und lokale Terminals beliebig gemischt
-- Lokales Terminal (eigene Shell)
+- Lokales Terminal (eigene Shell), fest oben in der Seitenleiste
 - Terminal mit Suche, Kopieren beim Markieren, Rechtsklick-Menü oder Rechtsklick = Einfügen, mittlere Maustaste = Einfügen
 - Statusleiste mit CPU, RAM, Festplatte, Last, Laufzeit und Netzwerk des aktiven Servers
 - Befehlspalette (`Strg+⇧+P`), Hell- und Dunkelmodus, native Fensterknöpfe
@@ -34,6 +34,12 @@
 - Dateibrowser neben dem Terminal: Hoch-/Herunterladen (auch Ordner, Drag & Drop vom Desktop), Umbenennen, Löschen, Ordner anlegen
 - Übertragungen mit Fortschritt und Abbrechen
 - **sudo**: Bei „Keine Berechtigung“ fragt LinTerm, ob die Aktion mit sudo wiederholt werden soll
+
+**Aktionen (Skripte per Knopfdruck)**
+- Eigene Skripte plus Dateien (z. B. `bootstrap-salt.sh`, Konfigurationen, Pakete) auf einem Host oder allen Hosts eines Ordners ausführen: Rechtsklick → „Aktion ausführen“
+- LinTerm überträgt alles über die bestehende SSH-Verbindung – der Host lädt nichts herunter, es braucht weder scp noch Firewall-Freigaben zu einem Dateiserver
+- Parameter (z. B. Salt-Master) werden vor dem Start abgefragt, optional mit sudo (Passwort-Abfrage, auf Wunsch im Schlüsselbund)
+- Ausgabe live im Tab, ✓/✗ mit Exit-Code, Enter führt erneut aus; Vorlage „Salt-Minion installieren“ inklusive
 
 **RDP (Remotedesktop)**
 - Eingebaut, kein Zusatzprogramm nötig: der Remotedesktop läuft direkt im Tab
@@ -81,6 +87,16 @@ Die End-to-End-Tests laufen ohne sichtbares Fenster (`--ozone-platform=headless`
 
 Für die Tests bringt das Projekt einen eigenen kleinen SSH-Server mit (`tests/support/testServer.ts`, inkl. SFTP und sudo-Nachbildung) – ein echter SSH-Server ist nicht nötig. Für RDP gibt es einen nachgebildeten Server (`tests/support/fakeRdp.ts`), der X.224 und TLS beherrscht und prüft, dass IronRDP mit der Anmeldung beginnt.
 
+### Aktionen: Ablauf
+
+Alles läuft über die schon bestehende SSH-Verbindung (`src/main/actions/`, `src/shared/actions.ts`):
+
+1. `mktemp -d` legt einen nur für den Benutzer lesbaren Arbeitsordner an.
+2. Skript, Dateien und Parameterwerte gehen jeweils über die Standardeingabe eines eigenen exec-Kanals (`cat > …`) hinüber; die Größe wird mit `wc -c` geprüft.
+3. Ein kleiner Starter läuft in einem Terminal (PTY), bei Bedarf über `sudo`. Er liest die Variablen und startet das Skript mit dem Interpreter aus der Shebang-Zeile (funktioniert auch bei `noexec`-`/tmp`). Danach löscht er den Ordner, auch bei Abbruch.
+
+Benutzerinhalte stehen nie in einer Befehlszeile. Die Befehle selbst enthalten weder `'`, `\` noch Zeilenumbrüche, deshalb verstehen sh, bash, zsh, fish und tcsh als Login-Shell sie gleich. Die sudo-Abfrage erkennt LinTerm an einer zufälligen Markierung im Datenstrom; das Passwort geht nur in das Terminal, nie in eine Befehlszeile oder Datei.
+
 ### RDP-Aufbau
 
 IronRDP läuft als WebAssembly in der Oberfläche und kann dort keine TCP-Verbindungen öffnen. Deshalb enthält der Hintergrundprozess einen kleinen Proxy für das Protokoll *RDCleanPath* (`src/main/rdp/`): Er lauscht nur auf `127.0.0.1`, akzeptiert nur einmalige Tickets für das freigegebene Ziel, reicht die X.224-Aushandlung durch, übernimmt den TLS-Handshake (inkl. Zertifikatsprüfung) und tunnelt danach die Daten.
@@ -106,7 +122,7 @@ tests/
 - Ausnahme RDP: Die Anmeldung (NLA/CredSSP) führt IronRDP in der Oberfläche aus, daher wird das RDP-Passwort für den Verbindungsaufbau dorthin übergeben (nicht gespeichert).
 - Ohne Schlüsselbund werden keine Passwörter gespeichert.
 
-Daten liegen unter `~/.config/LinTerm/` (Sessions, Einstellungen, bekannte Hosts, verschlüsselte Geheimnisse); Speichern erfolgt atomar mit Backup.
+Daten liegen unter `~/.config/LinTerm/` (Sessions, Aktionen, Einstellungen, bekannte Hosts, verschlüsselte Geheimnisse); Speichern erfolgt atomar mit Backup.
 
 ## Lizenz
 

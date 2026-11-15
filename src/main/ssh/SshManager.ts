@@ -46,6 +46,17 @@ interface Shell {
   flushScheduled: boolean
 }
 
+/** exec-Kanal mit mitgeschriebenem Exit-Code (gültig ab dem Ereignis 'close') */
+export type ExecChannel = ClientChannel & { exitCode: number | null; exitSignal?: string }
+
+/** Befehl in einem Terminal ausführen (Aktionen) */
+export interface ExecInTerminalOptions {
+  /** Ausgabe vor der Anzeige filtern (`emit` gibt Text ans Terminal weiter) */
+  intercept?: (data: string, emit: (text: string) => void) => void
+  /** Befehl beendet (Exit-Code; null bei Signal) – statt `shellClosed` */
+  onExit?: (code: number | null, signal?: string) => void
+}
+
 interface Connection {
   id: string
   sessionId: string
@@ -525,56 +536,92 @@ export class SshManager {
   /* ---------------------------------------------------------------- */
 
   openShell(connId: string, paneId: string, cols: number, rows: number, runStartup: boolean): Promise<Result> {
+    return this.openTerminal(connId, paneId, cols, rows, null, {}, (stream, conn) => {
+      if (runStartup && conn.session) {
+        const { startDir, startCommand } = conn.session.config
+        const lines: string[] = []
+        if (startDir?.trim()) lines.push(`cd -- ${shellQuote(startDir.trim())}`)
+        if (startCommand?.trim()) lines.push(startCommand.trim())
+        if (lines.length) stream.write(lines.join(' && ') + '\r')
+      }
+    })
+  }
+
+  /** Befehl in einem Terminal (PTY) ausführen – Ein-/Ausgabe wie bei einer Shell. */
+  execInTerminal(connId: string, paneId: string, cols: number, rows: number, command: string, opts: ExecInTerminalOptions): Promise<Result> {
+    return this.openTerminal(connId, paneId, cols, rows, command, opts)
+  }
+
+  private openTerminal(
+    connId: string,
+    paneId: string,
+    cols: number,
+    rows: number,
+    command: string | null,
+    opts: ExecInTerminalOptions,
+    onOpen?: (stream: ClientChannel, conn: Connection) => void
+  ): Promise<Result> {
     const conn = this.conns.get(connId)
     if (!conn || conn.status !== 'ready' || !conn.client) {
       return Promise.resolve({ ok: false, error: 'Nicht verbunden.' })
     }
     const existing = conn.shells.get(paneId)
-    if (existing) return Promise.resolve({ ok: true, value: undefined })
+    if (existing) {
+      if (command === null) return Promise.resolve({ ok: true, value: undefined })
+      // Neuer Befehl im selben Bereich: alten Kanal schließen
+      this.closeShell(paneId)
+    }
     const client = conn.client
+    const pty = { term: 'xterm-256color', cols: clampDim(cols, 80), rows: clampDim(rows, 24), width: 0, height: 0 }
     return new Promise((resolve) => {
+      const ready = (err: Error | undefined, stream: ClientChannel): void => {
+        if (err) {
+          resolve({ ok: false, error: `${command === null ? 'Shell' : 'Befehl'} konnte nicht gestartet werden: ${err.message}` })
+          return
+        }
+        if (conn.cancelled || conn.client !== client) {
+          stream.close()
+          resolve({ ok: false, error: 'Nicht verbunden.' })
+          return
+        }
+        const shell: Shell = { paneId, stream, buffer: '', flushScheduled: false }
+        conn.shells.set(paneId, shell)
+        this.paneConn.set(paneId, connId)
+
+        const out = new StringDecoder('utf8')
+        const errOut = new StringDecoder('utf8')
+        const emit = (text: string): void => this.push(shell, text)
+        const deliver = (text: string): void => {
+          if (!text) return
+          if (opts.intercept) opts.intercept(text, emit)
+          else emit(text)
+        }
+        let exitCode: number | null = null
+        let exitSignal: string | undefined
+        stream.on('exit', (code: number | null, signal?: string) => {
+          exitCode = typeof code === 'number' ? code : null
+          exitSignal = signal ?? undefined
+        })
+        stream.on('data', (chunk: Buffer) => deliver(out.write(chunk)))
+        stream.stderr.on('data', (chunk: Buffer) => deliver(errOut.write(chunk)))
+        stream.on('close', () => {
+          deliver(out.end() + errOut.end())
+          if (conn.shells.get(paneId) !== shell) return
+          conn.shells.delete(paneId)
+          this.paneConn.delete(paneId)
+          // Kurz warten: Bricht gerade die ganze Verbindung ab, meldet das der Status.
+          setTimeout(() => {
+            if (conn.status !== 'ready' || conn.cancelled) return
+            if (opts.onExit) opts.onExit(exitCode, exitSignal)
+            else this.deps.events.shellClosed(paneId)
+          }, 150)
+        })
+        onOpen?.(stream, conn)
+        resolve({ ok: true, value: undefined })
+      }
       try {
-        client.shell(
-          { term: 'xterm-256color', cols: clampDim(cols, 80), rows: clampDim(rows, 24), width: 0, height: 0 },
-          (err, stream) => {
-            if (err) {
-              resolve({ ok: false, error: `Shell konnte nicht geöffnet werden: ${err.message}` })
-              return
-            }
-            if (conn.cancelled || conn.client !== client) {
-              stream.close()
-              resolve({ ok: false, error: 'Nicht verbunden.' })
-              return
-            }
-            const shell: Shell = { paneId, stream, buffer: '', flushScheduled: false }
-            conn.shells.set(paneId, shell)
-            this.paneConn.set(paneId, connId)
-
-            const out = new StringDecoder('utf8')
-            const errOut = new StringDecoder('utf8')
-            stream.on('data', (chunk: Buffer) => this.push(shell, out.write(chunk)))
-            stream.stderr.on('data', (chunk: Buffer) => this.push(shell, errOut.write(chunk)))
-            stream.on('close', () => {
-              this.push(shell, out.end() + errOut.end())
-              if (conn.shells.get(paneId) !== shell) return
-              conn.shells.delete(paneId)
-              this.paneConn.delete(paneId)
-              // Kurz warten: Bricht gerade die ganze Verbindung ab, meldet das der Status.
-              setTimeout(() => {
-                if (conn.status === 'ready' && !conn.cancelled) this.deps.events.shellClosed(paneId)
-              }, 150)
-            })
-
-            if (runStartup && conn.session) {
-              const { startDir, startCommand } = conn.session.config
-              const lines: string[] = []
-              if (startDir?.trim()) lines.push(`cd -- ${shellQuote(startDir.trim())}`)
-              if (startCommand?.trim()) lines.push(startCommand.trim())
-              if (lines.length) stream.write(lines.join(' && ') + '\r')
-            }
-            resolve({ ok: true, value: undefined })
-          }
-        )
+        if (command === null) client.shell(pty, ready)
+        else client.exec(command, { pty }, ready)
       } catch (err) {
         resolve({ ok: false, error: describeError(err) })
       }
@@ -635,14 +682,34 @@ export class SshManager {
     return conn.sessionId
   }
 
-  /** Startet einen Befehl und liefert den Kanal (für Ein-/Ausgabe als Datenstrom). */
-  execStream(connId: string, command: string): Promise<ClientChannel> {
+  /** Ziel einer Verbindung (für Aktionen) */
+  targetOf(connId: string): { host: string; port: number; name: string } | undefined {
+    const conn = this.conns.get(connId)
+    if (!conn?.session) return undefined
+    return { host: conn.session.config.host, port: conn.session.config.port, name: conn.session.name }
+  }
+
+  /**
+   * Startet einen Befehl und liefert den Kanal (für Ein-/Ausgabe als Datenstrom).
+   * Der Exit-Code wird sofort mitgeschrieben (`exitCode`): Endet der Befehl sehr schnell, kann er
+   * eintreffen, bevor der Aufrufer seine Listener angehängt hat – dann ginge er sonst verloren.
+   */
+  execStream(connId: string, command: string): Promise<ExecChannel> {
     const conn = this.conns.get(connId)
     if (!conn || conn.status !== 'ready' || !conn.client) return Promise.reject(new Error('Nicht verbunden.'))
     const client = conn.client
     return new Promise((resolve, reject) => {
       try {
-        client.exec(command, (err, stream) => (err ? reject(err) : resolve(stream)))
+        client.exec(command, (err, stream) => {
+          if (err) return reject(err)
+          const ch = stream as ExecChannel
+          ch.exitCode = null
+          stream.on('exit', (code: number | null, signal?: string) => {
+            ch.exitCode = typeof code === 'number' ? code : null
+            ch.exitSignal = signal ?? undefined
+          })
+          resolve(ch)
+        })
       } catch (err) {
         reject(err as Error)
       }

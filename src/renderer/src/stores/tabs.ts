@@ -17,6 +17,7 @@ import {
   writeStatus,
   writeStep
 } from '@/lib/terminals'
+import { getAction, whenActionsSaved } from './actions'
 import { anyModalOpen, confirmDialog, useDialogs } from './dialogs'
 import { getSession, whenSaved } from './sessions'
 import { flushSettings, userAtHost, useSettings } from './settings'
@@ -53,6 +54,16 @@ export interface Term {
   connId: string
   /** Feste Nummer bei gleichnamigen Terminals („Lokal (2)“) – ändert sich nicht beim Umsortieren */
   seq: number
+  /** Tab führt eine Aktion aus (statt einer Shell) */
+  action?: TermAction
+}
+
+export interface TermAction {
+  actionId: string
+  /** Name beim Start (für den Titel, auch wenn die Aktion später umbenannt wird) */
+  name: string
+  params: Record<string, string>
+  state: 'pending' | 'running' | 'ok' | 'failed'
 }
 
 export interface Group {
@@ -95,6 +106,10 @@ interface TabsState {
   moveToSide(termId: string, groupId: string, side: DropSide): void
   /** Neue Gruppe rechts/unten der aktiven Gruppe mit neuem Terminal */
   split(direction: SplitDirection, target?: SplitTarget): void
+  /** Aktion auf Sessions ausführen (je Session ein Tab; mehrere landen in einer neuen Gruppe) */
+  runAction(actionId: string, sessionIds: string[], params: Record<string, string>): void
+  /** Aktion auf der Verbindung eines offenen Tabs ausführen (neuer Tab, keine neue Anmeldung) */
+  runActionOnTerm(termId: string, actionId: string, params: Record<string, string>): void
   toggleSftp(open?: boolean): void
   setSftpPath(connId: string, path: string): void
   reconnect(termId: string): void
@@ -147,9 +162,10 @@ export const useTabs = create<TabsState>((set, get) => ({
     if (!get().terms[termId]) return
     const { confirmCloseConnected } = useSettings.getState().settings
     if (confirmCloseConnected && isLive(termId)) {
+      const running = !!get().terms[termId]?.action
       const ok = await confirmDialog({
         title: `„${termTitle(termId)}“ schließen?`,
-        message: 'Die Shell wird beendet. Laufende Programme werden beendet.',
+        message: running ? 'Die Aktion läuft noch und wird abgebrochen.' : 'Die Shell wird beendet. Laufende Programme werden beendet.',
         confirmLabel: 'Schließen',
         danger: true
       })
@@ -260,6 +276,42 @@ export const useTabs = create<TabsState>((set, get) => ({
     else startTermOnConn(conn, termId)
   },
 
+  runAction(actionId, sessionIds, params) {
+    const def = getAction(actionId)
+    if (!def) return
+    const ids = sessionIds.filter((id) => getSession(id)?.config.protocol === 'ssh')
+    const multi = ids.length > 1 && get().layout !== null
+    let groupId: string | undefined
+    ids.forEach((sessionId, i) => {
+      const conn = newSshConn(sessionId)
+      if (!conn) return
+      set({ conns: { ...get().conns, [conn.id]: conn } })
+      const action: TermAction = { actionId, name: def.name, params, state: 'pending' }
+      let termId: string
+      if (i === 0 && multi) {
+        // Mehrere Hosts: eigene Gruppe rechts daneben
+        termId = newId()
+        createPane(termId, termId)
+        set({ terms: { ...get().terms, [termId]: { id: termId, connId: conn.id, seq: nextSeq(conn.id), action } } })
+        createGroupWith(termId, get().activeGroupId, 'horizontal', 'after')
+      } else {
+        termId = addTerm(conn.id, groupId, { activate: i === 0, action })
+      }
+      groupId ??= groupOf(termId)?.id
+      void connectConn(conn.id)
+    })
+  },
+
+  runActionOnTerm(termId, actionId, params) {
+    const def = getAction(actionId)
+    const conn = connOfTerm(termId)
+    const group = groupOf(termId)
+    if (!def || !conn || conn.kind !== 'ssh' || !group) return
+    const id = addTerm(conn.id, group.id, { action: { actionId, name: def.name, params, state: 'pending' } })
+    if (conn.status === 'ready') void startAction(conn.id, id)
+    else if (conn.status !== 'connecting') void connectConn(conn.id)
+  },
+
   toggleSftp(open) {
     set({ sftpOpen: open ?? !get().sftpOpen })
   },
@@ -313,7 +365,9 @@ export function termTitle(termId: string, s = useTabs.getState()): string {
   const conn = connOfTerm(termId, s)
   const seq = s.terms[termId]?.seq ?? 1
   if (!conn) return 'Terminal'
-  return seq > 1 ? `${conn.label} (${seq})` : conn.label
+  const base = seq > 1 ? `${conn.label} (${seq})` : conn.label
+  const action = s.terms[termId]?.action
+  return action ? `${action.name} · ${base}` : base
 }
 
 /** Kleinste freie Nummer unter den Terminals mit gleichem Namen. */
@@ -360,11 +414,11 @@ function newLocalConn(): Conn {
 }
 
 /** Neues Terminal in eine (bestehende oder neue) Gruppe legen. */
-function addTerm(connId: string, groupId: string | undefined, opts: { activate?: boolean } = {}): string {
+function addTerm(connId: string, groupId: string | undefined, opts: { activate?: boolean; action?: TermAction } = {}): string {
   const termId = newId()
   createPane(termId, termId)
   const s = useTabs.getState()
-  const terms = { ...s.terms, [termId]: { id: termId, connId, seq: nextSeq(connId) } }
+  const terms = { ...s.terms, [termId]: { id: termId, connId, seq: nextSeq(connId), ...(opts.action ? { action: opts.action } : {}) } }
   const target = (groupId && s.groups[groupId]) || (s.activeGroupId ? s.groups[s.activeGroupId] : undefined)
   const activate = opts.activate !== false || !target
   if (target) {
@@ -447,6 +501,13 @@ function patchConn(connId: string, patch: Partial<Conn>): void {
   })
 }
 
+function patchAction(termId: string, patch: Partial<TermAction>): void {
+  useTabs.setState((s) => {
+    const t = s.terms[termId]
+    return t?.action ? { terms: { ...s.terms, [termId]: { ...t, action: { ...t.action, ...patch } } } } : s
+  })
+}
+
 function dropConn(connId: string): void {
   const c = useTabs.getState().conns[connId]
   if (!c) return
@@ -490,7 +551,7 @@ export function isLive(termId: string): boolean {
   return getEntry(termId)?.state === 'live'
 }
 
-function markDead(termId: string, text: string, hint: string, kind: 'info' | 'error' = 'error'): void {
+function markDead(termId: string, text: string, hint: string, kind: 'info' | 'error' | 'ok' = 'error'): void {
   setPaneState(termId, 'dead')
   writeStatus(termId, kind, text, hint)
 }
@@ -533,6 +594,7 @@ async function connectConn(connId: string): Promise<void> {
     if (!result.ok) {
       patchConn(connId, { status: 'error', message: result.error })
       for (const t of termsOfConn(connId)) {
+        if (useTabs.getState().terms[t]?.action) patchAction(t, { state: 'failed' })
         markDead(t, result.error, result.error === 'Abgebrochen' ? 'Enter: verbinden · Esc: Tab schließen' : 'Enter: neuer Versuch · Esc: Tab schließen')
       }
       return
@@ -581,6 +643,7 @@ async function openShellFor(connId: string, termId: string, runStartup: boolean)
   const entry = getEntry(termId)
   const conn = useTabs.getState().conns[connId]
   if (!entry || !conn) return
+  if (useTabs.getState().terms[termId]?.action) return startAction(connId, termId)
   const r =
     conn.kind === 'local'
       ? await api.local.spawn(termId, entry.term.cols, entry.term.rows)
@@ -594,6 +657,37 @@ async function openShellFor(connId: string, termId: string, runStartup: boolean)
     setPaneState(termId, 'live')
     if (activeTermId() === termId && !anyModalOpen()) focusSoon(termId)
   } else markDead(termId, r.error, 'Enter: neuer Versuch · Esc: Tab schließen')
+}
+
+const ACTION_HINT = 'Enter: erneut ausführen · Esc: Tab schließen'
+
+/** Aktion im Tab starten (Verbindung steht bereits). */
+async function startAction(connId: string, termId: string): Promise<void> {
+  const entry = getEntry(termId)
+  const action = useTabs.getState().terms[termId]?.action
+  if (!entry || !action) return
+  if (!getAction(action.actionId)) {
+    patchAction(termId, { state: 'failed' })
+    markDead(termId, `Die Aktion „${action.name}“ existiert nicht mehr.`, 'Esc: Tab schließen')
+    return
+  }
+  patchAction(termId, { state: 'running' })
+  setPaneState(termId, 'idle')
+  writeStatus(termId, 'info', `Führe „${action.name}“ aus …`)
+  writeStep(termId, 'Übertrage Skript und Dateien über die SSH-Verbindung')
+  await whenActionsSaved()
+  const r = await api.actions.run(connId, termId, action.actionId, action.params, entry.term.cols, entry.term.rows)
+  if (!getEntry(termId)) {
+    if (r.ok) api.ssh.closeShell(termId)
+    return
+  }
+  if (r.ok) {
+    setPaneState(termId, 'live')
+    if (activeTermId() === termId && !anyModalOpen()) focusSoon(termId)
+  } else {
+    patchAction(termId, { state: 'failed' })
+    markDead(termId, r.error, ACTION_HINT)
+  }
 }
 
 /** Enter in einem beendeten Terminal → neu starten bzw. neu verbinden. */
@@ -633,6 +727,8 @@ api.ssh.onStatus((e) => {
   if (e.status !== 'closed' || !useTabs.getState().conns[e.connId]) return
   patchConn(e.connId, { status: 'closed', message: e.message })
   for (const t of termsOfConn(e.connId)) {
+    const action = useTabs.getState().terms[t]?.action
+    if (action && (action.state === 'running' || action.state === 'pending')) patchAction(t, { state: 'failed' })
     if (getEntry(t)?.state === 'live') markDead(t, e.message ?? 'Verbindung getrennt.', 'Enter: neu verbinden · Esc: Tab schließen')
   }
 })
@@ -648,6 +744,19 @@ api.ssh.onStage((e) => {
   const text = e.stage === 'auth' ? `Anmeldung per ${AUTH_TEXT[e.detail ?? ''] ?? e.detail} …` : STAGE_TEXT[e.stage]
   if (!text) return
   for (const t of termsOfConn(e.connId)) writeStep(t, text, e.stage === 'agentRefused')
+})
+
+api.actions.onExit((termId, code, signal) => {
+  const action = useTabs.getState().terms[termId]?.action
+  if (!action || getEntry(termId)?.state !== 'live') return
+  const ok = code === 0
+  patchAction(termId, { state: ok ? 'ok' : 'failed' })
+  const text = ok
+    ? `„${action.name}“ erfolgreich abgeschlossen.`
+    : code === null
+      ? `„${action.name}“ abgebrochen${signal ? ` (${signal})` : ''}.`
+      : `„${action.name}“ fehlgeschlagen (Exit-Code ${code}).`
+  markDead(termId, text, ACTION_HINT, ok ? 'ok' : 'error')
 })
 
 api.ssh.onShellClosed((termId) => {

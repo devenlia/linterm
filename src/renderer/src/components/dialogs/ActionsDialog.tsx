@@ -1,0 +1,300 @@
+import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
+import { ArrowDown, ArrowUp, Copy, FilePlus2, FileText, Minus, Plus, Sparkles, Trash2, Zap } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { baseName, BUILTIN_VARS, validateAction, type ActionDef } from '@shared/actions'
+import { api, cn } from '@/lib/util'
+import { useActions } from '@/stores/actions'
+import { confirmDialog, useDialogs } from '@/stores/dialogs'
+import { Button, Field, IconButton, Input, menuContentClass, menuItemClass, Modal, Switch } from '../ui'
+
+/** Aktionen anlegen und bearbeiten. Änderungen werden automatisch gespeichert. */
+export function ActionsDialog() {
+  const open = useDialogs((s) => s.actionsManager)
+  if (!open) return null
+  return <ActionsManager initial={typeof open === 'string' ? open : null} />
+}
+
+function ActionsManager({ initial }: { initial: string | null }) {
+  const actions = useActions((s) => s.actions)
+  const [selected, setSelected] = useState<string | null>(initial ?? actions[0]?.id ?? null)
+  const close = (): void => useDialogs.getState().closeActionsManager()
+  const current = actions.find((a) => a.id === selected) ?? null
+
+  useEffect(() => {
+    if (selected && !actions.some((a) => a.id === selected)) setSelected(actions[0]?.id ?? null)
+  }, [actions, selected])
+
+  const create = (template: 'empty' | 'salt'): void => setSelected(useActions.getState().create(template))
+
+  return (
+    <Modal
+      open
+      onClose={close}
+      width={900}
+      icon={<Zap size={24} className="text-accent" />}
+      title="Aktionen"
+      description="Skripte, die LinTerm über die bestehende SSH-Verbindung auf den Host bringt und dort ausführt – ohne scp, ohne Download auf dem Host."
+      footer={
+        <Button variant="primary" onClick={close} data-testid="actions-done">
+          Fertig
+        </Button>
+      }
+    >
+      {/* Feste Höhe: Liste und Editor scrollen getrennt, der Dialog selbst nicht */}
+      <div className="flex h-[min(600px,calc(85vh-190px))] min-h-[300px] gap-4">
+        <div className="flex w-56 shrink-0 flex-col gap-2">
+          <div className="flex-1 overflow-y-auto rounded-lg bg-window p-1" role="listbox" aria-label="Aktionen">
+            {actions.length === 0 && <div className="p-3 text-xs text-fg-3">Noch keine Aktionen.</div>}
+            {actions.map((a) => (
+              <button
+                key={a.id}
+                type="button"
+                role="option"
+                aria-selected={a.id === selected}
+                onClick={() => setSelected(a.id)}
+                data-testid="action-item"
+                className={cn(
+                  'flex h-7 w-full items-center gap-2 rounded-md px-2 text-left text-[13px]',
+                  a.id === selected ? 'bg-accent text-accent-fg' : 'hover:bg-hover'
+                )}
+              >
+                <Zap size={13} className="shrink-0 opacity-70" />
+                <span className="truncate">{a.name || 'Ohne Namen'}</span>
+              </button>
+            ))}
+          </div>
+          <DropdownMenu.Root>
+            <DropdownMenu.Trigger asChild>
+              <Button data-testid="action-new">
+                <Plus size={13} /> Neue Aktion
+              </Button>
+            </DropdownMenu.Trigger>
+            <DropdownMenu.Portal>
+              <DropdownMenu.Content className={menuContentClass} sideOffset={4} align="start">
+                <DropdownMenu.Item className={menuItemClass} onSelect={() => create('empty')} data-testid="action-new-empty">
+                  <FileText size={14} /> Leere Aktion
+                </DropdownMenu.Item>
+                <DropdownMenu.Item className={menuItemClass} onSelect={() => create('salt')} data-testid="action-new-salt">
+                  <Sparkles size={14} /> Vorlage: Salt-Minion installieren
+                </DropdownMenu.Item>
+              </DropdownMenu.Content>
+            </DropdownMenu.Portal>
+          </DropdownMenu.Root>
+        </div>
+        <div className="-mr-2 min-w-0 flex-1 overflow-y-auto pt-0.5 pr-2 pl-0.5" data-testid="action-editor">
+          {current ? (
+            <ActionEditor key={current.id} action={current} />
+          ) : (
+            <div className="flex h-full flex-col items-center justify-center gap-2 text-center text-[13px] text-fg-3">
+              <Zap size={28} />
+              Lege eine Aktion an – z. B. aus der Vorlage „Salt-Minion installieren“.
+            </div>
+          )}
+        </div>
+      </div>
+    </Modal>
+  )
+}
+
+function ActionEditor({ action }: { action: ActionDef }) {
+  const [draft, setDraft] = useState(action)
+  const timer = useRef<number | undefined>(undefined)
+  const latest = useRef(draft)
+  latest.current = draft
+
+  // Automatisch speichern (kurz verzögert); beim Wechseln/Schließen sofort
+  useEffect(() => {
+    return () => {
+      window.clearTimeout(timer.current)
+      if (latest.current !== action) useActions.getState().save(latest.current)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  const update = (patch: Partial<ActionDef>): void => {
+    const next = { ...latest.current, ...patch }
+    latest.current = next
+    setDraft(next)
+    window.clearTimeout(timer.current)
+    timer.current = window.setTimeout(() => useActions.getState().save(next), 400)
+  }
+  /** Ausstehende Änderung sofort speichern */
+  const flush = (): void => {
+    window.clearTimeout(timer.current)
+    if (latest.current !== action) useActions.getState().save(latest.current)
+  }
+
+  const error = validateAction(draft)
+  const list = useActions((s) => s.actions)
+  const index = list.findIndex((a) => a.id === action.id)
+
+  const addFiles = async (): Promise<void> => {
+    const paths = await api.actions.pickFiles()
+    if (paths?.length) update({ files: [...draft.files, ...paths.filter((p) => !draft.files.includes(p))] })
+  }
+
+  const remove = async (): Promise<void> => {
+    const ok = await confirmDialog({ title: `„${draft.name}“ löschen?`, confirmLabel: 'Löschen', danger: true })
+    if (ok) {
+      window.clearTimeout(timer.current)
+      latest.current = action // nicht beim Aufräumen wieder speichern
+      useActions.getState().remove(action.id)
+    }
+  }
+
+  return (
+    <div className="flex flex-col gap-3.5">
+      <div className="flex items-end gap-2">
+        <Field label="Name" className="flex-1">
+          <Input value={draft.name} onChange={(e) => update({ name: e.target.value })} data-testid="action-name" />
+        </Field>
+        <IconButton
+          label="Nach oben"
+          disabled={index <= 0}
+          onClick={() => {
+            flush()
+            useActions.getState().move(action.id, -1)
+          }}
+        >
+          <ArrowUp size={14} />
+        </IconButton>
+        <IconButton
+          label="Nach unten"
+          disabled={index === -1 || index >= list.length - 1}
+          onClick={() => {
+            flush()
+            useActions.getState().move(action.id, 1)
+          }}
+        >
+          <ArrowDown size={14} />
+        </IconButton>
+        <IconButton
+          label="Duplizieren"
+          onClick={() => {
+            flush()
+            useActions.getState().duplicate(action.id)
+          }}
+        >
+          <Copy size={14} />
+        </IconButton>
+        <IconButton label="Löschen" onClick={() => void remove()} data-testid="action-delete">
+          <Trash2 size={14} />
+        </IconButton>
+      </div>
+      <Field label="Beschreibung (optional)">
+        <Input value={draft.description} onChange={(e) => update({ description: e.target.value })} />
+      </Field>
+      <Field
+        label="Skript"
+        hint={
+          <>
+            Läuft im Arbeitsordner mit den Dateien. Interpreter aus der ersten Zeile (z. B. <code>#!/bin/bash</code>), sonst <code>sh</code>. Variablen:{' '}
+            {[...BUILTIN_VARS, ...draft.params.map((p) => p.name)].map((v, i) => (
+              <code key={v}>
+                {i > 0 ? ', ' : ''}${v}
+              </code>
+            ))}
+          </>
+        }
+      >
+        <textarea
+          value={draft.script}
+          spellCheck={false}
+          onChange={(e) => update({ script: e.target.value })}
+          onKeyDown={(e) => {
+            // Tab rückt ein statt den Fokus zu wechseln
+            if (e.key === 'Tab' && !e.shiftKey && !e.ctrlKey && !e.altKey) {
+              e.preventDefault()
+              const el = e.currentTarget
+              const { selectionStart: a, selectionEnd: b } = el
+              const value = el.value.slice(0, a) + '  ' + el.value.slice(b)
+              update({ script: value })
+              requestAnimationFrame(() => el.setSelectionRange(a + 2, a + 2))
+            }
+          }}
+          rows={12}
+          data-testid="action-script"
+          className="w-full resize-y rounded-md border border-line-strong bg-input px-2 py-1.5 font-mono text-xs leading-relaxed text-fg transition-shadow focus:border-accent focus:shadow-[var(--focus-ring)]"
+        />
+      </Field>
+
+      <Field label="Dateien mitschicken" group hint="Werden bei jedem Start frisch von deinem Rechner gelesen und liegen auf dem Host unter ihrem Namen neben dem Skript (z. B. ./bootstrap-salt.sh).">
+        <div className="flex flex-col gap-1">
+          {draft.files.map((f) => (
+            <div key={f} className="flex items-center gap-2 rounded-md bg-window px-2 py-1 text-xs">
+              <FileText size={13} className="shrink-0 text-fg-3" />
+              <span className="font-mono">{baseName(f)}</span>
+              <span className="min-w-0 flex-1 truncate text-fg-3" title={f}>
+                {f}
+              </span>
+              <button
+                type="button"
+                aria-label={`${baseName(f)} entfernen`}
+                onClick={() => update({ files: draft.files.filter((x) => x !== f) })}
+                className="flex h-5 w-5 items-center justify-center rounded text-fg-3 hover:bg-hover hover:text-fg"
+              >
+                <Minus size={12} />
+              </button>
+            </div>
+          ))}
+          <div>
+            <Button size="sm" onClick={() => void addFiles()} data-testid="action-add-files">
+              <FilePlus2 size={12} /> Dateien hinzufügen …
+            </Button>
+          </div>
+        </div>
+      </Field>
+
+      <Field label="Parameter" group hint="Werden vor dem Start abgefragt und stehen im Skript als Umgebungsvariablen bereit.">
+        <div className="flex flex-col gap-1.5">
+          {draft.params.length > 0 && (
+            <div className="grid grid-cols-[1fr_1.3fr_1.3fr_auto] gap-1.5 text-[11px] text-fg-3">
+              <span>Variable</span>
+              <span>Beschriftung</span>
+              <span>Standardwert</span>
+              <span className="w-5" />
+            </div>
+          )}
+          {draft.params.map((p, i) => {
+            const set = (patch: Partial<typeof p>): void => update({ params: draft.params.map((x, j) => (j === i ? { ...x, ...patch } : x)) })
+            return (
+              <div key={i} className="grid grid-cols-[1fr_1.3fr_1.3fr_auto] items-center gap-1.5">
+                <Input className="font-mono" value={p.name} placeholder="NAME" onChange={(e) => set({ name: e.target.value.toUpperCase().replace(/[^A-Z0-9_]/g, '_') })} data-testid={`action-param-name-${i}`} />
+                <Input value={p.label} placeholder="z. B. Salt-Master" onChange={(e) => set({ label: e.target.value })} />
+                <Input value={p.default} onChange={(e) => set({ default: e.target.value })} data-testid={`action-param-default-${i}`} />
+                <button
+                  type="button"
+                  aria-label="Parameter entfernen"
+                  onClick={() => update({ params: draft.params.filter((_, j) => j !== i) })}
+                  className="flex h-5 w-5 items-center justify-center rounded text-fg-3 hover:bg-hover hover:text-fg"
+                >
+                  <Minus size={12} />
+                </button>
+              </div>
+            )
+          })}
+          <div>
+            <Button size="sm" onClick={() => update({ params: [...draft.params, { name: '', label: '', default: '' }] })} data-testid="action-add-param">
+              <Plus size={12} /> Parameter hinzufügen
+            </Button>
+          </div>
+        </div>
+      </Field>
+
+      <div className="rounded-lg bg-window px-3 py-1">
+        <Switch
+          label="Mit sudo ausführen"
+          description="Als root; das sudo-Passwort wird bei Bedarf abgefragt (als root angemeldet: ohne sudo)."
+          checked={draft.sudo}
+          onChange={(v) => update({ sudo: v })}
+        />
+      </div>
+
+      {error && (
+        <div className="rounded-md bg-warning/10 px-3 py-2 text-xs text-warning" data-testid="action-error">
+          {error}
+        </div>
+      )}
+    </div>
+  )
+}

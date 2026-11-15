@@ -26,7 +26,37 @@ export interface TestServerOptions {
   protectedPaths?: string[]
   /** sudo nachbilden: Passwort, oder null = sudo ohne Passwort (NOPASSWD) */
   sudoPassword?: string | null
+  /**
+   * Befehle wirklich ausführen (für Aktionen): mit dieser Login-Shell (Standard: sh),
+   * TMPDIR = root, und einem nachgebildeten `sudo` im PATH (Passwort wie `sudoPassword`).
+   */
+  realExec?: { shell?: string[] }
 }
+
+/** Nachgebildetes sudo: Prompt (-p) ausgeben, Passwort von der Eingabe lesen (3 Versuche), dann ausführen. */
+const FAKE_SUDO = `#!/bin/sh
+prompt='[sudo] password: '
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -p) prompt="$2"; shift 2 ;;
+    --) shift; break ;;
+    -*) shift ;;
+    *) break ;;
+  esac
+done
+if [ "$FAKE_SUDO_MODE" = password ]; then
+  n=0
+  while :; do
+    printf '%s' "$prompt"
+    IFS= read -r pw || exit 1
+    [ "$pw" = "$FAKE_SUDO_PASSWORD" ] && break
+    n=$((n + 1))
+    echo "Sorry, try again."
+    if [ $n -ge 3 ]; then echo "sudo: 3 incorrect password attempts"; exit 1; fi
+  done
+fi
+FAKE_SUDO_ACTIVE=1 exec "$@"
+`
 
 export interface TestServer {
   port: number
@@ -47,6 +77,11 @@ export async function startTestServer(opts: TestServerOptions): Promise<TestServ
   const clients = new Set<Connection>()
   let execCount = 0
   const authKey = opts.authorizedKey ? (utils.parseKey(opts.authorizedKey) as ParsedKey) : null
+  let fakeBin: string | null = null
+  if (opts.realExec) {
+    fakeBin = await fs.mkdtemp(join(opts.root, '..', 'fakebin-'))
+    await fs.writeFile(join(fakeBin, 'sudo'), FAKE_SUDO, { mode: 0o755 })
+  }
 
   const server = new Server({ hostKeys: [hostKey] }, (client) => {
     clients.add(client)
@@ -90,9 +125,11 @@ export async function startTestServer(opts: TestServerOptions): Promise<TestServ
         const session = acceptSession()
         let cols = 80
         let rows = 24
+        let pty = false
         session.on('pty', (accept, _reject, info) => {
           cols = info.cols
           rows = info.rows
+          pty = true
           accept?.()
         })
         session.on('window-change', (accept, _reject, info) => {
@@ -141,6 +178,10 @@ export async function startTestServer(opts: TestServerOptions): Promise<TestServ
           const SUDO = "sudo -S -p '' "
           if (opts.sudoPassword !== undefined && info.command.startsWith(SUDO)) {
             emulateSudo(stream, info.command.slice(SUDO.length), opts.sudoPassword, opts.root)
+            return
+          }
+          if (opts.realExec && fakeBin) {
+            realExec(stream, info.command, opts, fakeBin, pty)
             return
           }
           if (info.command.includes('/proc/stat')) {
@@ -241,6 +282,53 @@ function emulateSudo(stream: import('ssh2').ServerChannel, cmd: string, password
     })
     child.stdin.on('error', () => undefined) // Befehl liest keine Eingabe → egal
     child.stdin.end(rest)
+  })
+}
+
+/** Befehl wirklich ausführen (Login-Shell -c Befehl), Ein-/Ausgabe über den Kanal. */
+function realExec(stream: import('ssh2').ServerChannel, command: string, opts: TestServerOptions, fakeBin: string, pty: boolean): void {
+  const [shell, ...shellArgs] = opts.realExec?.shell ?? ['sh']
+  const child = spawn(shell!, [...shellArgs, '-c', command], {
+    cwd: opts.root,
+    // Eigene Prozessgruppe: Signale gehen wie bei einem PTY an alle Prozesse des Befehls
+    detached: true,
+    env: {
+      ...process.env,
+      PATH: `${fakeBin}:${process.env.PATH ?? '/usr/bin:/bin'}`,
+      TMPDIR: opts.root,
+      FAKE_SUDO_MODE: opts.sudoPassword === undefined || opts.sudoPassword === null ? 'nopasswd' : 'password',
+      FAKE_SUDO_PASSWORD: opts.sudoPassword ?? ''
+    }
+  })
+  const killGroup = (sig: NodeJS.Signals): void => {
+    try {
+      process.kill(-child.pid!, sig)
+    } catch {
+      /* schon beendet */
+    }
+  }
+  child.stdout.on('data', (d: Buffer) => stream.write(d))
+  // Im Terminal (PTY) landen Ausgabe und Fehlerausgabe im selben Strom
+  child.stderr.on('data', (d: Buffer) => (pty ? stream.write(d) : stream.stderr.write(d)))
+  child.stdin.on('error', () => undefined)
+  stream.on('data', (d: Buffer) => {
+    // Strg+C im Terminal → SIGINT (wie ein echtes PTY)
+    if (pty && d.includes(3)) killGroup('SIGINT')
+    else child.stdin.write(d)
+  })
+  stream.on('end', () => child.stdin.end())
+  // Kanal geschlossen (Tab zu) → SIGHUP wie bei einem echten PTY
+  stream.on('close', () => {
+    if (child.exitCode === null && child.signalCode === null) killGroup('SIGHUP')
+  })
+  child.on('close', (code, signal) => {
+    try {
+      if (signal) stream.exit(signal.replace(/^SIG/, ''), false, '')
+      else stream.exit(code ?? 1)
+      stream.end()
+    } catch {
+      /* Kanal schon zu */
+    }
   })
 }
 

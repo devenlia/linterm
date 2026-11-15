@@ -40,6 +40,14 @@ type Pending =
 /* Globaler Dialog-Zustand                                             */
 /* ------------------------------------------------------------------ */
 
+/** Ziel für „Aktion ausführen“ */
+export type ActionTarget = { kind: 'sessions'; sessionIds: string[] } | { kind: 'term'; termId: string }
+
+export interface RunActionRequest {
+  actionId: string
+  target: ActionTarget
+}
+
 export type SessionEditorTarget =
   | { mode: 'create'; parentId: string | null; prefill?: Partial<{ host: string; port: number; username: string }> }
   | { mode: 'edit'; sessionId: string }
@@ -57,6 +65,10 @@ interface DialogState {
   /** Palette dient zur Auswahl für eine neue Gruppe (Teilen mit anderer Session) */
   paletteSplit: SplitDirection | null
   searchPaneId: string | null
+  /** Aktionen verwalten (true = offen; Zeichenkette = diese Aktion auswählen) */
+  actionsManager: true | string | null
+  /** Rückfrage vor dem Ausführen einer Aktion */
+  runAction: RunActionRequest | null
 
   openSessionEditor(target: SessionEditorTarget): void
   closeSessionEditor(): void
@@ -64,6 +76,9 @@ interface DialogState {
   setConnectAs(sessionId: string | null): void
   setPaletteOpen(open: boolean, split?: SplitDirection): void
   setSearchPane(paneId: string | null): void
+  openActionsManager(selectId?: string): void
+  closeActionsManager(): void
+  setRunAction(req: RunActionRequest | null): void
 
   pushSshPrompt(e: PromptEvent): void
   answerSshPrompt(requestId: string, response: PromptResponse): void
@@ -80,6 +95,8 @@ export const useDialogs = create<DialogState>((set, get) => ({
   paletteOpen: false,
   paletteSplit: null,
   searchPaneId: null,
+  actionsManager: null,
+  runAction: null,
 
   openSessionEditor: (target) => set({ sessionEditor: target, paletteOpen: false }),
   closeSessionEditor: () => set({ sessionEditor: null }),
@@ -87,6 +104,9 @@ export const useDialogs = create<DialogState>((set, get) => ({
   setPaletteOpen: (open, split) => set({ paletteOpen: open, paletteSplit: open ? (split ?? null) : null }),
   setConnectAs: (sessionId) => set({ connectAs: sessionId, paletteOpen: false }),
   setSearchPane: (paneId) => set({ searchPaneId: paneId }),
+  openActionsManager: (selectId) => set({ actionsManager: selectId ?? true, paletteOpen: false }),
+  closeActionsManager: () => set({ actionsManager: null }),
+  setRunAction: (req) => set({ runAction: req, paletteOpen: false }),
 
   pushSshPrompt: (e) => set({ sshPrompts: [...get().sshPrompts, e] }),
   answerSshPrompt(requestId, response) {
@@ -142,5 +162,14 @@ export function textDialog(req: TextRequest): Promise<string | null> {
 /** Ist gerade irgendein modaler Dialog offen? (Tastenkürzel dann ignorieren) */
 export function anyModalOpen(): boolean {
   const s = useDialogs.getState()
-  return !!(s.pending || s.sshPrompts.length || s.sessionEditor || s.settingsOpen || s.paletteOpen || s.connectAs)
+  return !!(
+    s.pending ||
+    s.sshPrompts.length ||
+    s.sessionEditor ||
+    s.settingsOpen ||
+    s.paletteOpen ||
+    s.connectAs ||
+    s.actionsManager ||
+    s.runAction
+  )
 }

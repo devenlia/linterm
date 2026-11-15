@@ -13,6 +13,7 @@ import { targetFolderFor, useSessions } from '@/stores/sessions'
 import { userAtHost } from '@/stores/settings'
 import { useTabs } from '@/stores/tabs'
 import { Kbd, menuContentClass, menuDangerClass, menuItemClass, menuSeparatorClass, StatusDot } from '../ui'
+import { ActionSubmenu } from '../ActionSubmenu'
 
 const ROW_HEIGHT = 28
 
@@ -352,6 +353,17 @@ function TreeMenu({ targetId, treeRef }: { targetId: string | null; treeRef: Rea
     return targetId ? [targetId] : []
   }
 
+  /** SSH-Sessions der Auswahl (Ordner = alle Sessions darin) */
+  const selectedSessionIds = (): string[] => {
+    const ids = new Set<string>()
+    for (const id of selectedIds()) {
+      const n = findNode(tree, id)
+      const list = !n ? [] : n.kind === 'folder' ? allSessions(n.children) : [n]
+      for (const s of list) if (s.config.protocol === 'ssh') ids.add(s.id)
+    }
+    return [...ids]
+  }
+
   return (
     <ContextMenu.Content className={menuContentClass} data-testid="tree-menu" onCloseAutoFocus={(e) => e.preventDefault()}>
       {node?.kind === 'session' && (
@@ -373,6 +385,7 @@ function TreeMenu({ targetId, treeRef }: { targetId: string | null; treeRef: Rea
             <UserRoundCog size={14} /> Verbinden als …
           </ContextMenu.Item>
           )}
+          {node.config.protocol !== 'rdp' && <ActionSubmenu target={{ kind: 'sessions', sessionIds: selectedSessionIds() }} />}
           <ContextMenu.Item className={menuItemClass} onSelect={() => openSessionEditor({ mode: 'edit', sessionId: node.id })}>
             <Pencil size={14} /> Bearbeiten …
           </ContextMenu.Item>
@@ -391,6 +404,10 @@ function TreeMenu({ targetId, treeRef }: { targetId: string | null; treeRef: Rea
           >
             <PlugZap size={14} /> Alle verbinden ({allSessions(node.children).length})
           </ContextMenu.Item>
+          <ActionSubmenu
+            target={{ kind: 'sessions', sessionIds: selectedSessionIds() }}
+            disabled={selectedSessionIds().length === 0}
+          />
           <ContextMenu.Separator className={menuSeparatorClass} />
         </>
       )}

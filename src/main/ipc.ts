@@ -3,6 +3,7 @@ import { z } from 'zod'
 import pkg from '../../package.json'
 import { MONITOR_COMMAND, parseStats, type MonitorCounters } from '@shared/monitor'
 import { IPC } from '@shared/api'
+import { ActionsFileSchema, type ActionsFile } from '@shared/actions'
 import { allSessions } from '@shared/tree'
 import {
   agentKeySecretId,
@@ -27,6 +28,7 @@ import { SftpService } from './sftp/SftpService'
 import { SudoFs } from './sftp/SudoFs'
 import { RdpProxy } from './rdp/RdpProxy'
 import { LocalTerminals } from './local/LocalTerminals'
+import { ActionRunner, readActionFiles } from './actions/ActionRunner'
 import { exec as execChild } from 'node:child_process'
 import { titleBarOverlay } from './windowStyle'
 
@@ -36,6 +38,8 @@ interface Deps {
   sessions: { current: SessionsFile }
   settingsFile: JsonFile<Settings>
   settings: { current: Settings }
+  actionsFile: JsonFile<ActionsFile>
+  actions: { current: ActionsFile }
   secrets: Secrets
   knownHosts: KnownHosts
 }
@@ -251,7 +255,10 @@ export function registerIpc(deps: Deps): void {
     knownHosts: deps.knownHosts,
     events: {
       status: (e) => {
-        if (e.status !== 'ready') sudoPasswords.delete(e.connId)
+        if (e.status !== 'ready') {
+          sudoPasswords.delete(e.connId)
+          actionSudo.delete(e.connId)
+        }
         send(IPC.sshStatus, e)
       },
       stage: (e) => send(IPC.sshStage, e),
@@ -350,6 +357,7 @@ export function registerIpc(deps: Deps): void {
   )
   handle(IPC.sshDisconnect, [Id], (connId) => {
     sudoPasswords.delete(connId)
+    actionSudo.delete(connId)
     if (monitor?.connId === connId) stopMonitor()
     sftp.cancelAllFor(connId)
     ssh.disconnect(connId)
@@ -364,7 +372,11 @@ export function registerIpc(deps: Deps): void {
   })
   handle(IPC.localSpawn, [Id, Dim, Dim], (paneId, cols, rows) => local.spawn(paneId, cols, rows))
 
-  on(IPC.sshCloseShell, [Id], (paneId) => (local.has(paneId) ? local.close(paneId) : ssh.closeShell(paneId)))
+  on(IPC.sshCloseShell, [Id], (paneId) => {
+    actionRunner.cancel(paneId)
+    if (local.has(paneId)) local.close(paneId)
+    else ssh.closeShell(paneId)
+  })
   on(IPC.sshWrite, [Id, z.string()], (paneId, data) => (local.has(paneId) ? local.write(paneId, data) : ssh.write(paneId, data)))
   on(IPC.sshResize, [Id, Dim, Dim], (paneId, cols, rows) =>
     local.has(paneId) ? local.resize(paneId, cols, rows) : ssh.resize(paneId, cols, rows)
@@ -374,6 +386,65 @@ export function registerIpc(deps: Deps): void {
     if (!resolve) return
     pendingPrompts.delete(requestId)
     resolve(response)
+  })
+
+  /* ---------------- Aktionen ---------------- */
+
+  /** sudo-Passwörter für Aktionen (nur im Speicher, solange die Verbindung besteht) */
+  const actionSudo = new Map<string, string>()
+  const actionRunner = new ActionRunner({
+    ssh,
+    prompt: (connId, request, signal) => promptUser(connId, request, signal),
+    secrets: {
+      available: () => deps.secrets.info().available,
+      get: (sessionId) => deps.secrets.get(sessionId, 'sudo'),
+      set: (sessionId, value) => deps.secrets.set(sessionId, 'sudo', value),
+      remove: (sessionId) => deps.secrets.remove(sessionId, 'sudo')
+    },
+    memory: {
+      // Ein im Dateibrowser schon eingegebenes sudo-Passwort mitverwenden
+      get: (connId) => actionSudo.get(connId) ?? sudoPasswords.get(connId),
+      set: (connId, password) => actionSudo.set(connId, password),
+      delete: (connId) => actionSudo.delete(connId)
+    },
+    onExit: (paneId, code, signal) => send(IPC.actionsExit, paneId, code, signal)
+  })
+  const findAction = (id: string) => deps.actions.current.actions.find((a) => a.id === id)
+
+  handle(IPC.actionsLoad, [], () => deps.actions.current)
+  handle(IPC.actionsSave, [z.unknown()], async (raw): Promise<Result> => {
+    const parsed = ActionsFileSchema.safeParse(raw)
+    if (!parsed.success) return { ok: false, error: 'Ungültige Aktionen' }
+    deps.actions.current = parsed.data
+    try {
+      await deps.actionsFile.save(parsed.data)
+      return { ok: true, value: undefined }
+    } catch (err) {
+      return { ok: false, error: `Speichern fehlgeschlagen: ${errorText(err)}` }
+    }
+  })
+  handle(IPC.actionsCheck, [Id], async (actionId): Promise<Result<{ files: number; bytes: number }>> => {
+    const action = findAction(actionId)
+    if (!action) return { ok: false, error: 'Die Aktion existiert nicht mehr.' }
+    const r = await readActionFiles(action, false)
+    if (!r.ok) return r
+    return { ok: true, value: { files: r.value.length, bytes: r.value.reduce((n, f) => n + f.size, 0) } }
+  })
+  handle(
+    IPC.actionsRun,
+    [Id, Id, Id, z.record(z.string().max(64), z.string().max(10_000)), Dim, Dim],
+    async (connId, paneId, actionId, params, cols, rows): Promise<Result> => {
+      const action = findAction(actionId)
+      if (!action) return { ok: false, error: 'Die Aktion existiert nicht mehr.' }
+      return actionRunner.run({ connId, paneId, cols, rows, action, params })
+    }
+  )
+  handle(IPC.actionsPickFiles, [], async () => {
+    const res = await dialog.showOpenDialog(win, {
+      title: 'Dateien zum Mitschicken auswählen',
+      properties: ['openFile', 'multiSelections', 'showHiddenFiles']
+    })
+    return res.canceled ? null : res.filePaths
   })
 
   /* ---------------- Auslastung (Statusleiste) ---------------- */

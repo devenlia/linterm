@@ -2,6 +2,7 @@ import { join } from 'node:path'
 import { app, BrowserWindow, Menu, nativeTheme, safeStorage, screen, shell } from 'electron'
 import { DEFAULT_SETTINGS, SettingsSchema, SessionsFileSchema, DEFAULT_SESSIONS_FILE, WindowStateSchema } from '@shared/types'
 import { ensureUniqueIds } from '@shared/tree'
+import { ActionsFileSchema, DEFAULT_ACTIONS_FILE } from '@shared/actions'
 import { JsonFile } from './store/JsonFile'
 import { Secrets } from './store/Secrets'
 import { KnownHosts } from './ssh/KnownHosts'
@@ -34,16 +35,18 @@ async function main(): Promise<void> {
     decrypt: (b) => safeStorage.decryptString(b)
   })
   const knownHosts = new KnownHosts(join(dir, 'known_hosts.json'))
+  const actionsFile = new JsonFile(join(dir, 'actions.json'), ActionsFileSchema, () => structuredClone(DEFAULT_ACTIONS_FILE))
 
   // Session-Daten einmal laden und im Speicher halten (Quelle für SSH-Verbindungen).
   const initial = await sessionsFile.load()
   const sessions = { current: { ...initial, tree: ensureUniqueIds(initial.tree) } }
 
   const settings = { current: await settingsFile.load() }
+  const actions = { current: await actionsFile.load() }
   const winState = await windowFile.load()
   const win = createWindow(winState)
 
-  registerIpc({ win, sessionsFile, sessions, settingsFile, settings, secrets, knownHosts })
+  registerIpc({ win, sessionsFile, sessions, settingsFile, settings, actionsFile, actions, secrets, knownHosts })
 
   let saveTimer: NodeJS.Timeout | null = null
   const saveWindowState = (): void => {

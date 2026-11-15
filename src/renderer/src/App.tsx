@@ -4,12 +4,15 @@ import { matchShortcut, type ShortcutAction } from '@/lib/shortcuts'
 import { setShortcutFilter } from '@/lib/terminals'
 import { api } from '@/lib/util'
 import { anyModalOpen, confirmDialog, useDialogs } from '@/stores/dialogs'
+import { useActions } from '@/stores/actions'
 import { useSessions } from '@/stores/sessions'
 import { useSettings } from '@/stores/settings'
 import { activeConn, activeGroup, activeTermId, allTermIds, isLive, useTabs } from '@/stores/tabs'
+import { ActionsDialog } from './components/dialogs/ActionsDialog'
 import { CommandPalette } from './components/dialogs/CommandPalette'
 import { ConnectAsDialog } from './components/dialogs/ConnectAsDialog'
 import { PendingDialog } from './components/dialogs/PendingDialog'
+import { RunActionDialog } from './components/dialogs/RunActionDialog'
 import { SessionEditor } from './components/dialogs/SessionEditor'
 import { SettingsDialog } from './components/dialogs/SettingsDialog'
 import { SshPromptDialog } from './components/dialogs/SshPromptDialog'
@@ -145,7 +148,9 @@ export function App() {
   const sidebarVisible = useSettings((s) => s.settings.sidebarVisible)
 
   useEffect(() => {
-    void Promise.all([useSettings.getState().load(), useSessions.getState().load(), loadFonts()]).finally(() => setReady(true))
+    void Promise.all([useSettings.getState().load(), useSessions.getState().load(), useActions.getState().load(), loadFonts()]).finally(() =>
+      setReady(true)
+    )
   }, [])
 
   useGlobalShortcuts()
@@ -167,6 +172,8 @@ export function App() {
       <ConnectAsDialog />
       <SettingsDialog />
       <CommandPalette />
+      <ActionsDialog />
+      <RunActionDialog />
       <SshPromptDialog />
       <PendingDialog />
       <Toasts />

@@ -1,5 +1,5 @@
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
-import { ChevronDown, Copy, Plus, Server, SquareTerminal, X } from 'lucide-react'
+import { Check, ChevronDown, Copy, Loader2, Plus, Server, SquareTerminal, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { create } from 'zustand'
 import { useShallow } from 'zustand/react/shallow'
@@ -253,7 +253,7 @@ function TabButton({
     >
       {marker && <span className={cn('absolute top-0.5 bottom-0.5 w-0.5 rounded bg-accent', marker === 'left' ? '-left-[2px]' : '-right-[2px]')} />}
       {color && <span className="absolute top-1 bottom-1 left-0.5 w-[2px] rounded-full" style={{ background: color }} />}
-      <StatusDot status={conn?.status} className="h-1.5 w-1.5" />
+      <TermIndicator termId={termId} status={conn?.status} className="h-1.5 w-1.5" />
       <span className="min-w-0 flex-1 truncate">{title}</span>
       <button
         type="button"
@@ -273,6 +273,15 @@ function TabButton({
       </button>
     </div>
   )
+}
+
+/** Status eines Tabs: Verbindungspunkt, bei Aktionen Fortschritt/Ergebnis. */
+function TermIndicator({ termId, status, className }: { termId: string; status?: string; className?: string }) {
+  const state = useTabs((s) => s.terms[termId]?.action?.state)
+  if (!state) return <StatusDot status={status} className={className} />
+  if (state === 'ok') return <Check size={11} strokeWidth={3} className="shrink-0 text-success" data-testid="action-state-ok" aria-label="Erfolgreich" />
+  if (state === 'failed') return <X size={11} strokeWidth={3} className="shrink-0 text-danger" data-testid="action-state-failed" aria-label="Fehlgeschlagen" />
+  return <Loader2 size={11} className="shrink-0 animate-spin text-accent" data-testid="action-state-running" aria-label="Läuft" />
 }
 
 /** „+“ am Ende der Leiste: neuer Tab in dieser Gruppe. */
@@ -355,7 +364,7 @@ function TabMenu({ group, active, highlight }: { group: Group; active: boolean; 
           )}
         >
           {color && <span className="h-2.5 w-[3px] shrink-0 rounded-full" style={{ background: color }} />}
-          <StatusDot status={conn?.status} className="h-1.5 w-1.5" />
+          <TermIndicator termId={current} status={conn?.status} className="h-1.5 w-1.5" />
           <span className="truncate">{termTitle(current, s)}</span>
           {group.tabs.length > 1 && (
             <span className="shrink-0 rounded bg-active px-1 text-[10px] text-fg-2 tabular-nums">
@@ -369,7 +378,7 @@ function TabMenu({ group, active, highlight }: { group: Group; active: boolean; 
         <DropdownMenu.Content align="start" sideOffset={4} className={cn(menuContentClass, 'max-h-[60vh] min-w-[240px] overflow-y-auto')}>
           {group.tabs.map((id, i) => (
             <DropdownMenu.Item key={id} className={cn(menuItemClass, 'group pr-1')} onSelect={() => useTabs.getState().activate(id)} data-testid={`menu-tab-${i}`}>
-              <StatusDot status={connOfTerm(id, s)?.status} />
+              <TermIndicator termId={id} status={connOfTerm(id, s)?.status} />
               <span className={cn('min-w-0 flex-1 truncate', id === current && 'font-semibold')}>{termTitle(id, s)}</span>
               {i < 9 && <Kbd>{i + 1}</Kbd>}
               <button

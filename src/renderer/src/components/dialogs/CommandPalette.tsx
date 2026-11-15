@@ -1,9 +1,10 @@
 import * as Dialog from '@radix-ui/react-dialog'
-import { Columns2, FolderTree, PanelLeft, Plus, Rows2, Search, Settings as SettingsIcon, SquareTerminal, Zap, Link2 } from 'lucide-react'
+import { Columns2, FolderTree, PanelLeft, Plus, Rows2, Search, Settings as SettingsIcon, Settings2, SquareTerminal, Zap, Link2 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { allSessions, folderPath } from '@shared/tree'
 import { restoreFocusAfterDialog } from '@/lib/focus'
 import { cn, fuzzyScore, SESSION_COLOR_HEX, shortcutLabel } from '@/lib/util'
+import { useActions } from '@/stores/actions'
 import { useDialogs } from '@/stores/dialogs'
 import { useSessions } from '@/stores/sessions'
 import { userAtHost, useSettings } from '@/stores/settings'
@@ -17,7 +18,7 @@ interface Item {
   hint?: string
   run: () => void
   score: number
-  section: 'Sessions' | 'Aktionen'
+  section: 'Sessions' | 'Befehle' | 'Aktionen'
 }
 
 /** Erkennt "user@host[:port]" für Schnellverbindungen. */
@@ -55,6 +56,7 @@ function PaletteBody({ onClose }: { onClose: () => void }) {
   const listRef = useRef<HTMLDivElement>(null)
   const tree = useSessions((s) => s.tree)
   const split = useDialogs((s) => s.paletteSplit)
+  const actionDefs = useActions((s) => s.actions)
 
   const items = useMemo(() => {
     const run = (fn: () => void) => () => {
@@ -79,8 +81,8 @@ function PaletteBody({ onClose }: { onClose: () => void }) {
     if (split) {
       // Auswahl für eine neue Gruppe: Sessions plus „gleiche Verbindung“ / „lokal“
       const extra: Item[] = [
-        { id: 'same', section: 'Aktionen', title: 'Gleiche Verbindung', icon: <Link2 size={15} />, run: run(() => useTabs.getState().split(split, { type: 'same' })), score: query ? fuzzyScore('Gleiche Verbindung', query) : 0 },
-        { id: 'local', section: 'Aktionen', title: 'Lokales Terminal', icon: <SquareTerminal size={15} />, run: run(() => useTabs.getState().split(split, { type: 'local' })), score: query ? fuzzyScore('Lokales Terminal', query) : 0 }
+        { id: 'same', section: 'Befehle', title: 'Gleiche Verbindung', icon: <Link2 size={15} />, run: run(() => useTabs.getState().split(split, { type: 'same' })), score: query ? fuzzyScore('Gleiche Verbindung', query) : 0 },
+        { id: 'local', section: 'Befehle', title: 'Lokales Terminal', icon: <SquareTerminal size={15} />, run: run(() => useTabs.getState().split(split, { type: 'local' })), score: query ? fuzzyScore('Lokales Terminal', query) : 0 }
       ]
       const list = [...sessionItems, ...extra]
       return query ? list.filter((i) => i.score >= 0).sort((a, b) => b.score - a.score).slice(0, 50) : list.slice(0, 60)
@@ -100,15 +102,32 @@ function PaletteBody({ onClose }: { onClose: () => void }) {
               ? [{ id: 'sftp', title: 'Dateien (SFTP) ein-/ausblenden', icon: <FolderTree size={15} />, hint: shortcutLabel('O'), run: run(() => useTabs.getState().toggleSftp()) }]
               : [])
           ]
-        : [])
-    ].map((a) => ({ ...a, section: 'Aktionen' as const, score: query ? fuzzyScore(a.title, query) : 0 }))
+        : []),
+      { id: 'actions', title: 'Aktionen verwalten …', icon: <Settings2 size={15} />, run: run(() => useDialogs.getState().openActionsManager()) }
+    ].map((a) => ({ ...a, section: 'Befehle' as const, score: query ? fuzzyScore(a.title, query) : 0 }))
+
+    // Aktionen (Skripte) auf dem aktiven SSH-Tab
+    const termId = activeTermId()
+    const conn = activeConn()
+    const actionItems: Item[] =
+      termId && conn?.kind === 'ssh'
+        ? actionDefs.map((a) => ({
+            id: `action:${a.id}`,
+            section: 'Aktionen' as const,
+            title: `${a.name || 'Ohne Namen'} → ${conn.label}`,
+            subtitle: a.description || undefined,
+            icon: <Zap size={15} />,
+            run: run(() => useDialogs.getState().setRunAction({ actionId: a.id, target: { kind: 'term', termId } })),
+            score: query ? fuzzyScore(a.name, query) : 0
+          }))
+        : []
 
     const quick = parseQuick(query)
     const quickItems: Item[] = quick
       ? [
           {
             id: 'quick',
-            section: 'Aktionen',
+            section: 'Befehle',
             title: `Neue Session für ${query.trim()} anlegen …`,
             icon: <Zap size={15} />,
             score: 2000,
@@ -123,10 +142,10 @@ function PaletteBody({ onClose }: { onClose: () => void }) {
         ]
       : []
 
-    const all = [...sessionItems, ...actions, ...quickItems]
-    if (!query) return [...sessionItems.slice(0, 50), ...actions]
+    const all = [...sessionItems, ...actionItems, ...actions, ...quickItems]
+    if (!query) return [...sessionItems.slice(0, 50), ...actionItems, ...actions]
     return all.filter((i) => i.score >= 0).sort((a, b) => b.score - a.score).slice(0, 50)
-  }, [tree, query, onClose, split])
+  }, [tree, query, onClose, split, actionDefs])
 
   useEffect(() => setIndex(0), [query])
   useEffect(() => {

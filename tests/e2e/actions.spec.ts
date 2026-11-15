@@ -1,0 +1,154 @@
+import { mkdtempSync, promises as fs, readdirSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { expect, test, type Page } from '@playwright/test'
+import { startTestServer } from '../support/testServer'
+import { launch, SHOTS, tempUserData } from './helpers'
+
+/** Terminaltext eines Tabs (über seine Bereichs-ID). */
+async function paneText(page: Page, paneId: string): Promise<string> {
+  return page.evaluate((id) => (globalThis as unknown as { __linterm: { text(id: string): string } }).__linterm.text(id), paneId)
+}
+
+/** Bereichs-ID des aktiven Terminals */
+async function activePane(page: Page): Promise<string> {
+  const id = await page.locator('[data-pane-active="true"]').first().getAttribute('data-testid')
+  return id!.replace(/^pane-/, '')
+}
+
+async function answerConnectPrompts(page: Page): Promise<void> {
+  // Host-Schlüssel nur beim ersten Mal; Passwort jedes Mal (Test ohne Schlüsselbund)
+  const accept = page.getByTestId('hostkey-accept')
+  const pw = page.getByTestId('prompt-password')
+  await expect(accept.or(pw)).toBeVisible()
+  if (await accept.isVisible()) await accept.click()
+  await pw.fill('pw')
+  await page.getByTestId('prompt-submit').click()
+}
+
+test('Aktion: Skript mit Datei und sudo auf einem Host und auf einem ganzen Ordner', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'linterm-act-e2e-'))
+  const local = mkdtempSync(join(tmpdir(), 'linterm-act-local-'))
+  await fs.writeFile(join(local, 'install.sh'), 'echo "installiere fuer master $1"\n')
+  const server = await startTestServer({ root, password: 'pw', realExec: {}, sudoPassword: 'sudo-pw' })
+  const ud = tempUserData()
+  const session = (name: string) => ({
+    id: `s-${name}`,
+    kind: 'session',
+    name,
+    config: { host: '127.0.0.1', port: server.port, username: 'tester', auth: 'password', color: 'none', keepaliveSec: 30 }
+  })
+  await fs.writeFile(
+    join(ud, 'sessions.json'),
+    JSON.stringify({
+      version: 1,
+      openFolders: ['f1'],
+      tree: [session('web-01'), { id: 'f1', kind: 'folder', name: 'Neue Hosts', children: [session('neu-01'), session('neu-02')] }]
+    })
+  )
+  await fs.writeFile(
+    join(ud, 'actions.json'),
+    JSON.stringify({
+      version: 1,
+      actions: [
+        {
+          id: 'a1',
+          name: 'Minion',
+          description: 'Testaktion',
+          script: '#!/bin/sh\nset -e\nsh ./install.sh "$MASTER"\necho "root=$FAKE_SUDO_ACTIVE"\n',
+          files: [join(local, 'install.sh')],
+          params: [{ name: 'MASTER', label: 'Master', default: 'salt' }],
+          sudo: true
+        }
+      ]
+    })
+  )
+  const { app, page, errors } = await launch(ud)
+  try {
+    // 1. Einzelner Host über das Kontextmenü
+    await page.getByTestId('tree-item-web-01').click({ button: 'right' })
+    await page.getByTestId('action-submenu').click()
+    await page.getByTestId('run-action-Minion').click()
+    await expect(page.getByTestId('run-action-targets')).toHaveText('web-01')
+    await page.getByTestId('run-param-MASTER').fill('salt.example')
+    await page.screenshot({ path: join(SHOTS, '20-aktion-start.png') })
+    await page.getByTestId('run-action-submit').click()
+
+    await answerConnectPrompts(page)
+    // sudo-Abfrage
+    await page.getByTestId('prompt-sudo-password').fill('sudo-pw')
+    await page.getByTestId('prompt-sudo-submit').click()
+
+    await expect(page.getByTestId('action-state-ok')).toBeVisible({ timeout: 15_000 })
+    const pane = await activePane(page)
+    const text = await paneText(page, pane)
+    expect(text).toContain('installiere fuer master salt.example')
+    expect(text).toContain('root=1')
+    expect(text).toContain('„Minion“ erfolgreich abgeschlossen.')
+    expect(text).not.toContain('linterm-')
+    await expect(page.getByTestId('tab-0')).toHaveAttribute('data-title', 'Minion · web-01')
+    await page.screenshot({ path: join(SHOTS, '21-aktion-fertig.png') })
+
+    // Enter → erneut ausführen (sudo-Passwort ist für diese Verbindung bekannt → keine Abfrage)
+    await page.locator(`[data-testid="pane-${pane}"] .xterm`).click()
+    await page.keyboard.press('Enter')
+    await expect.poll(async () => (await paneText(page, pane)).split('erfolgreich abgeschlossen').length - 1, { timeout: 15_000 }).toBe(2)
+    expect(readdirSync(root).filter((n) => n.startsWith('linterm-action.'))).toEqual([])
+
+    // Esc schließt den beendeten Tab
+    await page.keyboard.press('Escape')
+    await expect(page.getByTestId('tab-0')).toHaveCount(0)
+
+    // 2. Ganzer Ordner → zwei Tabs
+    await page.getByTestId('tree-item-Neue Hosts').click({ button: 'right' })
+    await page.getByTestId('action-submenu').click()
+    await page.getByTestId('run-action-Minion').click()
+    await expect(page.getByTestId('run-action-targets')).toHaveText('neu-01, neu-02')
+    await page.getByTestId('run-action-submit').click()
+    // Beide Verbindungen fragen parallel – Rückfragen in beliebiger Reihenfolge beantworten
+    const deadline = Date.now() + 30_000
+    while ((await page.getByTestId('action-state-ok').count()) < 2) {
+      if (Date.now() > deadline) throw new Error('Aktionen auf dem Ordner wurden nicht fertig')
+      if (await page.getByTestId('prompt-password').isVisible()) {
+        await page.getByTestId('prompt-password').fill('pw')
+        await page.getByTestId('prompt-submit').click()
+      } else if (await page.getByTestId('prompt-sudo-password').isVisible()) {
+        await page.getByTestId('prompt-sudo-password').fill('sudo-pw')
+        await page.getByTestId('prompt-sudo-submit').click()
+      } else {
+        await page.waitForTimeout(100)
+      }
+    }
+    await expect(page.getByTestId('action-state-failed')).toHaveCount(0)
+    await page.screenshot({ path: join(SHOTS, '22-aktion-ordner.png') })
+
+    // 3. Verwalten: Vorlage anlegen
+    await page.getByTestId('tree-item-web-01').click({ button: 'right' })
+    await page.getByTestId('action-submenu').click()
+    await page.getByTestId('manage-actions').click()
+    await page.getByTestId('action-new').click()
+    await page.getByTestId('action-new-salt').click()
+    await expect(page.getByTestId('action-name')).toHaveValue('Salt-Minion installieren')
+    await expect(page.getByTestId('action-item')).toHaveCount(2)
+    await page.screenshot({ path: join(SHOTS, '23-aktionen-verwalten.png') })
+    await page.getByTestId('actions-done').click()
+    await expect.poll(async () => JSON.parse(await fs.readFile(join(ud, 'actions.json'), 'utf8')).actions.length).toBe(2)
+
+    expect(errors).toEqual([])
+  } catch (err) {
+    // Bei Fehlern den Inhalt aller Terminals ausgeben (erleichtert die Diagnose)
+    const texts = await page.evaluate(() => {
+      const lt = (globalThis as unknown as { __linterm: { panes(): { paneId: string }[]; text(id: string): string } }).__linterm
+      return lt.panes().map((p) => lt.text(p.paneId).trim())
+    })
+    console.log('Terminals:\n' + texts.join('\n-----\n'))
+    throw err
+  } finally {
+    const closed = app.waitForEvent('close')
+    await page.evaluate(() => (globalThis as unknown as { close(): void }).close())
+    const ok = page.getByTestId('confirm-ok')
+    if (await ok.isVisible({ timeout: 3000 }).catch(() => false)) await ok.click()
+    await closed
+    await server.close()
+  }
+})

@@ -1,4 +1,4 @@
-import { KeyRound, Lock, ShieldAlert, ShieldQuestion, UserRound } from 'lucide-react'
+import { KeyRound, Lock, ShieldAlert, ShieldCheck, ShieldQuestion, UserRound } from 'lucide-react'
 import { useState } from 'react'
 import type { PromptEvent, PromptResponse } from '@shared/types'
 import { useDialogs } from '@/stores/dialogs'
@@ -113,6 +113,46 @@ function PromptView({ prompt }: { prompt: PromptEvent }) {
           }}
         >
           <Input type="password" autoFocus value={value} onChange={(e) => setValue(e.target.value)} data-testid="prompt-password" />
+          {req.canSave && <Checkbox checked={save} onChange={setSave} label="Im Schlüsselbund speichern" />}
+        </form>
+      </Modal>
+    )
+  }
+
+  if (req.kind === 'sudo') {
+    return (
+      <Modal
+        open
+        onClose={cancel}
+        icon={<ShieldCheck size={26} className="text-accent" />}
+        title={`sudo-Passwort für ${req.username ? req.username + '@' : ''}${req.host}`}
+        description={
+          req.retry ? (
+            <span className="text-danger">sudo-Passwort falsch. Bitte erneut versuchen.</span>
+          ) : (
+            'Die Aktion soll mit Administratorrechten laufen.'
+          )
+        }
+        footer={
+          <>
+            <Button variant="ghost" onClick={cancel}>
+              Abbrechen
+            </Button>
+            <Button variant="primary" type="submit" form="sudo-form" data-testid="prompt-sudo-submit">
+              Ausführen
+            </Button>
+          </>
+        }
+      >
+        <form
+          id="sudo-form"
+          className="flex flex-col gap-3"
+          onSubmit={(e) => {
+            e.preventDefault()
+            answer({ ok: true, value, save })
+          }}
+        >
+          <Input type="password" autoFocus value={value} onChange={(e) => setValue(e.target.value)} data-testid="prompt-sudo-password" />
           {req.canSave && <Checkbox checked={save} onChange={setSave} label="Im Schlüsselbund speichern" />}
         </form>
       </Modal>

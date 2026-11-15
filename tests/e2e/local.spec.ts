@@ -49,6 +49,15 @@ test('lokales Terminal: Befehle, Split, exit und neue Shell, Statusleiste', asyn
   await expect(page.getByTestId('active-title')).toContainText('Lokal (3)')
   await expect(page.getByTestId('group').nth(1).getByRole('tab')).toHaveCount(2)
 
+  // Eintrag „Lokales Terminal“ über dem Session-Baum: zählt offene lokale Terminals,
+  // „+“ öffnet ein weiteres, Klick springt zum lokalen Terminal
+  await expect(page.getByTestId('sidebar-local-count')).toHaveText('3')
+  await page.getByTestId('sidebar-local').hover()
+  await page.getByTestId('sidebar-local-new').click()
+  await expect(page.getByTestId('sidebar-local-count')).toHaveText('4')
+  await expect(page.getByTestId('active-title')).toContainText('Lokal (4)')
+  await page.screenshot({ path: join(SHOTS, '12-local-sidebar.png') })
+
   expect(errors).toEqual([])
   const closed = app.waitForEvent('close')
   await page.evaluate(() => (globalThis as unknown as { close(): void }).close())

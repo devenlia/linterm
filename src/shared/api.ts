@@ -1,3 +1,4 @@
+import type { ActionsFile } from './actions'
 import type { HostStats } from './monitor'
 import type {
   AgentStatus,
@@ -118,6 +119,19 @@ export interface LinTermApi {
     onError(cb: (connId: string, message: string) => void): Unsubscribe
   }
 
+  actions: {
+    load(): Promise<ActionsFile>
+    save(data: ActionsFile): Promise<Result>
+    /** Aktion prüfen (Dateien vorhanden, Namen gültig); liefert Anzahl und Größe der Dateien */
+    check(actionId: string): Promise<Result<{ files: number; bytes: number }>>
+    /** Aktion auf einer bestehenden SSH-Verbindung im Terminalbereich `paneId` ausführen */
+    run(connId: string, paneId: string, actionId: string, params: Record<string, string>, cols: number, rows: number): Promise<Result>
+    /** Lokale Dateien zum Mitschicken auswählen */
+    pickFiles(): Promise<string[] | null>
+    /** Aktion beendet (Exit-Code; null = durch Signal beendet) */
+    onExit(cb: (paneId: string, code: number | null, signal?: string) => void): Unsubscribe
+  }
+
   local: {
     /** Startet eine lokale Shell in diesem Bereich (Ein-/Ausgabe wie bei SSH über ssh.write/onData) */
     spawn(paneId: string, cols: number, rows: number): Promise<Result>
@@ -185,6 +199,12 @@ export const IPC = {
   sshPrompt: 'ssh:prompt',
   sshPromptCancel: 'ssh:promptCancel',
   localSpawn: 'local:spawn',
+  actionsLoad: 'actions:load',
+  actionsSave: 'actions:save',
+  actionsCheck: 'actions:check',
+  actionsRun: 'actions:run',
+  actionsPickFiles: 'actions:pickFiles',
+  actionsExit: 'actions:exit',
   rdpPrepare: 'rdp:prepare',
   rdpConnected: 'rdp:connected',
   rdpAuthFailed: 'rdp:authFailed',

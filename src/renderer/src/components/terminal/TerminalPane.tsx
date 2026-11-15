@@ -1,5 +1,6 @@
 import * as ContextMenu from '@radix-ui/react-context-menu'
-import { ArrowDown, ArrowUp, CaseSensitive, ChevronRight, ClipboardPaste, Columns2, Copy, Eraser, Rows2, Search, SquareX, TextSelect, X } from 'lucide-react'
+import { ArrowDown, ArrowUp, CaseSensitive, ChevronRight, ClipboardPaste, Columns2, Copy, Eraser, Rows2, Search, SquareTerminal, SquareX, TextSelect, X } from 'lucide-react'
+import { ActionSubmenu } from '../ActionSubmenu'
 import type { SplitDirection } from '@shared/layout'
 import { SplitTargetItems } from './SplitTargetItems'
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
@@ -9,7 +10,7 @@ import { cn, isMac, shortcutLabel } from '@/lib/util'
 import { Kbd, menuContentClass, menuItemClass, menuSeparatorClass } from '../ui'
 import { useDialogs } from '@/stores/dialogs'
 import { useSettings } from '@/stores/settings'
-import { useTabs, type SplitTarget } from '@/stores/tabs'
+import { connOfTerm, useTabs, type SplitTarget } from '@/stores/tabs'
 
 export function TerminalPane({ paneId, active, dimmed }: { paneId: string; active: boolean; dimmed: boolean }) {
   const hostRef = useRef<HTMLDivElement>(null)
@@ -126,6 +127,8 @@ function SearchBar({ paneId }: { paneId: string }) {
 function TerminalMenu({ paneId, children }: { paneId: string; children: ReactNode }) {
   const mode = useSettings((s) => s.settings.rightClickAction)
   const [state, setState] = useState({ hasSelection: false, canPaste: false })
+  const isSsh = useTabs((s) => connOfTerm(paneId, s)?.kind === 'ssh')
+  const isAction = useTabs((s) => !!s.terms[paneId]?.action)
   const copyKey = isMac ? '⌘C' : 'Strg+⇧+C'
   const pasteKey = isMac ? '⌘V' : 'Strg+⇧+V'
   const split = (direction: SplitDirection, target: SplitTarget): void => {
@@ -167,6 +170,17 @@ function TerminalMenu({ paneId, children }: { paneId: string; children: ReactNod
           <ContextMenu.Item className={menuItemClass} onSelect={() => terminalActions.clear(paneId)}>
             <Eraser size={14} /> Verlauf leeren
           </ContextMenu.Item>
+          {isSsh && (
+            <>
+              <ContextMenu.Separator className={menuSeparatorClass} />
+              {isAction && (
+                <ContextMenu.Item className={menuItemClass} onSelect={() => useTabs.getState().duplicate(paneId)} data-testid="action-open-shell">
+                  <SquareTerminal size={14} /> Shell auf diesem Host öffnen
+                </ContextMenu.Item>
+              )}
+              <ActionSubmenu target={{ kind: 'term', termId: paneId }} />
+            </>
+          )}
           <ContextMenu.Separator className={menuSeparatorClass} />
           {(['horizontal', 'vertical'] as const).map((dir) => (
             <ContextMenu.Sub key={dir}>

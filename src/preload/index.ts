@@ -90,6 +90,15 @@ const api: LinTermApi = {
     onError: (cb) => subscribe(IPC.rdpError, cb)
   },
 
+  actions: {
+    load: () => invoke(IPC.actionsLoad),
+    save: (data) => invoke(IPC.actionsSave, data),
+    check: (actionId) => invoke(IPC.actionsCheck, actionId),
+    run: (connId, paneId, actionId, params, cols, rows) => invoke(IPC.actionsRun, connId, paneId, actionId, params, cols, rows),
+    pickFiles: () => invoke(IPC.actionsPickFiles),
+    onExit: (cb) => subscribe(IPC.actionsExit, cb)
+  },
+
   local: {
     spawn: (paneId, cols, rows) => invoke(IPC.localSpawn, paneId, cols, rows)
   },

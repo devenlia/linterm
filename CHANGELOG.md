@@ -1,5 +1,11 @@
 # Änderungen
 
+## Unveröffentlicht
+
+- **Aktionen**: Skripte samt Dateien per Knopfdruck auf einem Host oder einem ganzen Ordner ausführen – übertragen über die bestehende SSH-Verbindung (kein scp, kein Download auf dem Host), optional mit sudo, mit Parametern und Vorlage „Salt-Minion installieren“
+- Lokales Terminal als fester Eintrag über dem Session-Baum
+- Behoben: Sehr schnell endende Befehle konnten ihren Exit-Code verlieren (betraf auch den sudo-Modus des Dateibrowsers)
+
 ## 0.1.0
 
 Erste Version.

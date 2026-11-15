@@ -1,6 +1,6 @@
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
 import type { TreeApi } from 'react-arborist'
-import { FolderPlus, PanelLeftClose, Plus, Search, Settings as SettingsIcon, ShieldAlert, X } from 'lucide-react'
+import { FolderPlus, PanelLeftClose, Plus, Search, Settings as SettingsIcon, ShieldAlert, SquareTerminal, X, Zap } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import type { TreeNode } from '@shared/types'
 import { startHorizontalDrag } from '@/lib/hooks'
@@ -8,7 +8,8 @@ import { api, shortcutLabel } from '@/lib/util'
 import { useDialogs } from '@/stores/dialogs'
 import { useSessions } from '@/stores/sessions'
 import { useSettings } from '@/stores/settings'
-import { IconButton, menuContentClass, menuItemClass, Tip } from '../ui'
+import { useTabs } from '@/stores/tabs'
+import { IconButton, menuContentClass, menuItemClass, menuSeparatorClass, Tip } from '../ui'
 import { WindowControls } from '../WindowControls'
 import { editWhenReady, SessionTree } from './SessionTree'
 
@@ -105,11 +106,19 @@ export function Sidebar() {
               <DropdownMenu.Item className={menuItemClass} data-testid="new-folder" onSelect={newFolder}>
                 <FolderPlus size={14} /> Neuer Ordner
               </DropdownMenu.Item>
+              <DropdownMenu.Separator className={menuSeparatorClass} />
+              <DropdownMenu.Item className={menuItemClass} data-testid="new-local" onSelect={() => useTabs.getState().openLocal()}>
+                <SquareTerminal size={14} /> Lokales Terminal
+              </DropdownMenu.Item>
+              <DropdownMenu.Item className={menuItemClass} data-testid="open-actions" onSelect={() => useDialogs.getState().openActionsManager()}>
+                <Zap size={14} /> Aktionen verwalten …
+              </DropdownMenu.Item>
             </DropdownMenu.Content>
           </DropdownMenu.Portal>
         </DropdownMenu.Root>
       </div>
 
+      <LocalTerminalEntry />
       <SessionTree search={search} treeRef={treeRef} />
 
       <div className="flex h-10 shrink-0 items-center gap-1 border-t border-line px-2">
@@ -137,5 +146,77 @@ export function Sidebar() {
         onDoubleClick={() => update({ sidebarWidth: 260 })}
       />
     </aside>
+  )
+}
+
+/**
+ * Lokales Terminal als feste „Standardverbindung“ über dem Session-Baum.
+ * Klick: zum zuletzt geöffneten lokalen Terminal springen (oder eins öffnen); „+“: weiteres öffnen.
+ */
+function LocalTerminalEntry() {
+  // Als Zeichenkette auswählen: ein neues Array bei jedem Aufruf würde endlos neu rendern
+  const localKey = useTabs((s) =>
+    Object.values(s.terms)
+      .filter((t) => s.conns[t.connId]?.kind === 'local')
+      .map((t) => t.id)
+      .join(',')
+  )
+  const localTerms = localKey ? localKey.split(',') : []
+  const activeIsLocal = useTabs((s) => {
+    const g = s.activeGroupId ? s.groups[s.activeGroupId] : undefined
+    const t = g ? s.terms[g.active] : undefined
+    return !!t && s.conns[t.connId]?.kind === 'local'
+  })
+  const count = localTerms.length
+
+  const open = (): void => {
+    const tabs = useTabs.getState()
+    const last = localTerms.at(-1)
+    if (last && !activeIsLocal) tabs.activate(last)
+    else tabs.openLocal()
+  }
+
+  return (
+    <div className="shrink-0 px-2 pb-1.5">
+      <div
+        role="button"
+        tabIndex={0}
+        data-testid="sidebar-local"
+        title={count ? 'Zum lokalen Terminal wechseln' : 'Lokales Terminal öffnen'}
+        onClick={open}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault()
+            open()
+          }
+        }}
+        className={
+          'group flex h-7 cursor-default items-center gap-1.5 rounded-md pr-1 pl-2 text-[13px] outline-none select-none ' +
+          'focus-visible:shadow-[var(--focus-ring)] ' +
+          (activeIsLocal ? 'bg-selected' : 'hover:bg-hover')
+        }
+      >
+        <span className="flex h-[15px] w-[15px] shrink-0 items-center justify-center rounded-[4px] bg-fg-2 text-sidebar">
+          <SquareTerminal size={11} strokeWidth={2.5} />
+        </span>
+        <span className="min-w-0 flex-1 truncate">Lokales Terminal</span>
+        {count > 0 && <span className="text-[11px] text-fg-3 tabular-nums" data-testid="sidebar-local-count">{count}</span>}
+        <Tip label="Weiteres lokales Terminal" shortcut={shortcutLabel('L')}>
+          <button
+            type="button"
+            aria-label="Weiteres lokales Terminal"
+            data-testid="sidebar-local-new"
+            onClick={(e) => {
+              e.stopPropagation()
+              useTabs.getState().openLocal()
+            }}
+            className="flex h-5 w-5 items-center justify-center rounded text-fg-3 opacity-0 group-hover:opacity-100 hover:bg-active hover:text-fg focus-visible:opacity-100"
+          >
+            <Plus size={13} />
+          </button>
+        </Tip>
+      </div>
+      <div className="mx-1 mt-1.5 h-px bg-line" />
+    </div>
   )
 }

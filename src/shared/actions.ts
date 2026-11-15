@@ -1,0 +1,288 @@
+import { z } from 'zod'
+
+/**
+ * Aktionen: Skripte (plus mitgeschickte Dateien) per Knopfdruck auf einem Host ausführen.
+ *
+ * Transport (siehe main/actions/ActionRunner):
+ * 1. Arbeitsordner per `mktemp -d` anlegen (nur für den Benutzer lesbar).
+ * 2. Jede Datei über die Standardeingabe eines exec-Kanals schreiben (`cat > …`), Größe prüfen.
+ * 3. Einen Starter ausführen – in einem PTY, optional mit sudo.
+ *
+ * Grundregel: Benutzerinhalte (Skript, Dateien, Parameterwerte) gehen nur über die
+ * Standardeingabe als Dateien hinüber. Die Befehlszeilen bestehen ausschließlich aus
+ * festen Bausteinen ohne ', \ und Zeilenumbruch – so werden sie von sh, bash, zsh,
+ * fish und tcsh als Login-Shell gleich verstanden.
+ */
+
+/** Name einer mitgeschickten Datei auf dem Host (nur unkritische Zeichen) */
+export const REMOTE_NAME = /^[A-Za-z0-9][A-Za-z0-9._+-]{0,199}$/
+/** Name eines Parameters (Umgebungsvariable) */
+export const PARAM_NAME = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/
+/** Obergrenze für alle Dateien einer Aktion zusammen */
+export const MAX_ACTION_BYTES = 100 * 1024 * 1024
+
+export const ActionParamSchema = z.object({
+  name: z.string(),
+  label: z.string().max(200).catch(''),
+  default: z.string().max(10_000).catch('')
+})
+export type ActionParam = z.infer<typeof ActionParamSchema>
+
+export const ActionDefSchema = z.object({
+  id: z.string().min(1).max(200),
+  name: z.string().max(200),
+  description: z.string().max(2000).catch(''),
+  script: z.string().max(1_000_000),
+  /** Lokale Pfade; auf dem Host liegen sie unter ihrem Dateinamen im Arbeitsordner */
+  files: z.array(z.string().min(1).max(4096)).max(50).catch([]),
+  params: z.array(ActionParamSchema).max(30).catch([]),
+  sudo: z.boolean().catch(false)
+})
+export type ActionDef = z.infer<typeof ActionDefSchema>
+
+export const ActionsFileSchema = z.object({
+  version: z.literal(1),
+  actions: z.array(ActionDefSchema)
+})
+export type ActionsFile = z.infer<typeof ActionsFileSchema>
+export const DEFAULT_ACTIONS_FILE: ActionsFile = { version: 1, actions: [] }
+
+/** Immer gesetzte Variablen */
+export const BUILTIN_VARS = ['LINTERM_HOST', 'LINTERM_PORT', 'LINTERM_USER', 'LINTERM_SESSION'] as const
+
+/** Dateiname (ohne Ordner), plattformunabhängig */
+export function baseName(path: string): string {
+  return path.split(/[\\/]/).filter(Boolean).at(-1) ?? ''
+}
+
+/** Prüft eine Aktion; liefert die erste Fehlermeldung oder null. */
+export function validateAction(a: Pick<ActionDef, 'name' | 'script' | 'files' | 'params'>): string | null {
+  if (!a.name.trim()) return 'Bitte einen Namen eingeben.'
+  if (!a.script.trim()) return 'Das Skript ist leer.'
+  const names = new Set<string>()
+  for (const f of a.files) {
+    const n = baseName(f)
+    if (!REMOTE_NAME.test(n)) {
+      return `Dateiname „${n || f}“ nicht möglich – erlaubt sind Buchstaben, Ziffern, Punkt, Minus, Plus und Unterstrich (nicht am Anfang).`
+    }
+    if (names.has(n)) return `Zwei Dateien heißen „${n}“.`
+    names.add(n)
+  }
+  const params = new Set<string>()
+  for (const p of a.params) {
+    if (!PARAM_NAME.test(p.name)) return `Parametername „${p.name}“ ungültig – nur Buchstaben, Ziffern und _ (nicht am Anfang eine Ziffer).`
+    if (p.name.startsWith('LINTERM_')) return `„${p.name}“: Namen mit LINTERM_ sind reserviert.`
+    if (params.has(p.name)) return `Parameter „${p.name}“ ist doppelt.`
+    params.add(p.name)
+  }
+  return null
+}
+
+/** Sicheres Quoting für POSIX-sh (nur für Dateiinhalte, nie für Befehlszeilen). */
+export function posixQuote(s: string): string {
+  return `'${s.replace(/'/g, `'\\''`)}'`
+}
+
+/** Interpreter aus der Shebang-Zeile; ohne Shebang `sh`. */
+export function interpreterOf(script: string): string[] {
+  const first = script.replace(/^\uFEFF/, '').split('\n', 1)[0] ?? ''
+  if (!first.startsWith('#!')) return ['sh']
+  const parts = first.slice(2).trim().split(/\s+/).filter(Boolean)
+  return parts.length ? parts : ['sh']
+}
+
+/** Datei mit Umgebungsvariablen (wird vom Starter eingelesen). */
+export function envFile(vars: Record<string, string>): string {
+  const lines = ['# Von LinTerm erzeugt']
+  for (const [k, v] of Object.entries(vars)) {
+    if (!PARAM_NAME.test(k)) throw new Error(`Ungültiger Variablenname: ${k}`)
+    lines.push(`${k}=${posixQuote(v)}`, `export ${k}`)
+  }
+  return lines.join('\n') + '\n'
+}
+
+/** Dateinamen im Arbeitsordner, die LinTerm selbst verwendet */
+export const LAUNCH_FILE = '.linterm-launch'
+export const ENV_FILE = '.linterm-env'
+export const SCRIPT_FILE = '.linterm-run'
+
+/**
+ * Starter (läuft – ggf. per sudo – im Arbeitsordner):
+ * meldet per Markierung, dass er läuft (= sudo-Anmeldung erfolgreich), liest die Variablen,
+ * startet das Skript mit seinem Interpreter (kein Ausführungsrecht nötig → auch bei noexec-/tmp)
+ * und löscht den Ordner am Ende – auch bei Abbruch.
+ */
+export function launcherScript(interpreter: string[], startedMarker: string): string {
+  return [
+    '#!/bin/sh',
+    'D=$(cd "$(dirname "$0")" && pwd) || exit 1',
+    `trap 'cd / && rm -rf "$D"' EXIT`,
+    `trap 'exit 129' HUP`,
+    `trap 'exit 130' INT`,
+    `trap 'exit 143' TERM`,
+    'cd "$D" || exit 1',
+    `printf '%s' ${posixQuote(startedMarker)}`,
+    `. ./${ENV_FILE}`,
+    `${interpreter.map(posixQuote).join(' ')} ./${SCRIPT_FILE}`,
+    'rc=$?',
+    'exit $rc',
+    ''
+  ].join('\n')
+}
+
+/** Befehlszeile prüfen: keine Zeichen, die eine Login-Shell anders verstehen könnte. */
+export function assertPortableCommand(inner: string): string {
+  if (/['\\\n\r]/.test(inner)) throw new Error('interner Fehler: Befehl enthält unzulässige Zeichen')
+  return `sh -c '${inner}'`
+}
+
+/** Arbeitsordner anlegen; Ausgabe: Pfad und Benutzername (je eine Zeile). */
+export const WORKDIR_COMMAND = assertPortableCommand(
+  'umask 077 && d=$(mktemp -d "${TMPDIR:-/tmp}/linterm-action.XXXXXX") && echo "$d" && id -un'
+)
+
+/** Vom Host gemeldeter Arbeitsordner – nur unkritische Zeichen erlaubt. */
+export const WORKDIR_PATTERN = /^\/[A-Za-z0-9._/-]+\/linterm-action\.[A-Za-z0-9]+$/
+
+/** Eine Datei über die Standardeingabe schreiben; Ausgabe: geschriebene Bytes. */
+export function uploadCommand(dir: string, name: string): string {
+  if (!WORKDIR_PATTERN.test(dir)) throw new Error('Ungültiger Arbeitsordner')
+  if (!REMOTE_NAME.test(name) && name !== LAUNCH_FILE && name !== ENV_FILE && name !== SCRIPT_FILE) {
+    throw new Error(`Ungültiger Dateiname: ${name}`)
+  }
+  return assertPortableCommand(`cat > "${dir}/${name}" && wc -c < "${dir}/${name}"`)
+}
+
+/** Arbeitsordner wieder entfernen (wenn die Übertragung scheitert). */
+export function cleanupCommand(dir: string): string {
+  if (!WORKDIR_PATTERN.test(dir)) throw new Error('Ungültiger Arbeitsordner')
+  return assertPortableCommand(`rm -rf "${dir}"`)
+}
+
+/**
+ * Starter ausführen. Mit `sudoPrompt`: als root über sudo (Prompt = Markierung, die LinTerm
+ * im Datenstrom erkennt); ist der Benutzer schon root, ohne sudo.
+ * Der äußere Teil räumt den Ordner auf, falls der Starter gar nicht erst läuft (z. B. sudo abgelehnt).
+ */
+export function runCommand(dir: string, sudoPrompt: string | null): string {
+  if (!WORKDIR_PATTERN.test(dir)) throw new Error('Ungültiger Arbeitsordner')
+  if (sudoPrompt !== null && !/^[A-Za-z0-9:[\]_-]+$/.test(sudoPrompt)) throw new Error('Ungültige Markierung')
+  const launch = `sh "${dir}/${LAUNCH_FILE}"`
+  const cleanup = `trap "rm -rf ${dir}" EXIT; trap "exit 129" HUP; trap "exit 130" INT; trap "exit 143" TERM`
+  const body =
+    sudoPrompt === null
+      ? launch
+      : `if [ "$(id -u)" = 0 ]; then ${launch}; else sudo -p "${sudoPrompt}" -- ${launch}; fi`
+  return assertPortableCommand(`${cleanup}; ${body}`)
+}
+
+/** Zufällige Kennung für Markierungen */
+export function randomTag(bytes = 12): string {
+  const a = new Uint8Array(bytes)
+  crypto.getRandomValues(a)
+  return Array.from(a, (b) => b.toString(16).padStart(2, '0')).join('')
+}
+
+/**
+ * Erkennt Markierungen im Datenstrom eines Terminals und entfernt sie aus der Ausgabe.
+ * Markierungen können auf mehrere Datenpakete verteilt ankommen; ein möglicher Anfang
+ * am Ende eines Pakets wird kurz zurückgehalten (höchstens `holdMs`).
+ */
+export class MarkerFilter {
+  private pending = ''
+  private timer: ReturnType<typeof setTimeout> | null = null
+
+  constructor(
+    private readonly markers: Record<string, () => void>,
+    private readonly emit: (text: string) => void,
+    private readonly holdMs = 60
+  ) {}
+
+  push(data: string): void {
+    if (this.timer) {
+      clearTimeout(this.timer)
+      this.timer = null
+    }
+    let s = this.pending + data
+    this.pending = ''
+    let out = ''
+    for (;;) {
+      let best: { idx: number; marker: string } | null = null
+      for (const m of Object.keys(this.markers)) {
+        const idx = s.indexOf(m)
+        if (idx !== -1 && (!best || idx < best.idx)) best = { idx, marker: m }
+      }
+      if (!best) break
+      out += s.slice(0, best.idx)
+      s = s.slice(best.idx + best.marker.length)
+      if (out) this.emit(out)
+      out = ''
+      this.markers[best.marker]!()
+    }
+    // Möglichen Anfang einer Markierung am Ende zurückhalten
+    let keep = 0
+    for (const m of Object.keys(this.markers)) {
+      for (let n = Math.min(m.length - 1, s.length); n > keep; n--) {
+        if (s.endsWith(m.slice(0, n))) {
+          keep = n
+          break
+        }
+      }
+    }
+    out += s.slice(0, s.length - keep)
+    this.pending = s.slice(s.length - keep)
+    if (out) this.emit(out)
+    if (this.pending) this.timer = setTimeout(() => this.flush(), this.holdMs)
+  }
+
+  /** Zurückgehaltenen Rest ausgeben. */
+  flush(): void {
+    if (this.timer) clearTimeout(this.timer)
+    this.timer = null
+    const p = this.pending
+    this.pending = ''
+    if (p) this.emit(p)
+  }
+}
+
+/** Vorlage: Salt-Minion installieren */
+export function saltMinionTemplate(id: string): ActionDef {
+  return {
+    id,
+    name: 'Salt-Minion installieren',
+    description: 'Installiert den Salt-Minion mit dem offiziellen Bootstrap-Skript und trägt den Master ein.',
+    script: [
+      '#!/bin/sh',
+      '# Salt-Minion mit dem offiziellen Bootstrap-Skript installieren.',
+      '# bootstrap-salt.sh einmal herunterladen (https://github.com/saltstack/salt-bootstrap/releases)',
+      '# und unten unter „Dateien“ hinzufügen – der Host muss den Master dafür nicht erreichen.',
+      'set -e',
+      'if [ ! -f ./bootstrap-salt.sh ]; then',
+      '  echo "bootstrap-salt.sh fehlt – bitte in der Aktion unter „Dateien“ hinzufügen." >&2',
+      '  exit 1',
+      'fi',
+      'set -- -A "$SALT_MASTER"',
+      'if [ -n "$MINION_ID" ]; then set -- "$@" -i "$MINION_ID"; fi',
+      'sh ./bootstrap-salt.sh "$@" stable',
+      ''
+    ].join('\n'),
+    files: [],
+    params: [
+      { name: 'SALT_MASTER', label: 'Salt-Master (Adresse)', default: 'salt' },
+      { name: 'MINION_ID', label: 'Minion-ID (leer = Hostname)', default: '' }
+    ],
+    sudo: true
+  }
+}
+
+export function emptyAction(id: string): ActionDef {
+  return {
+    id,
+    name: 'Neue Aktion',
+    description: '',
+    script: '#!/bin/sh\nset -e\necho "Hallo von $(hostname)"\n',
+    files: [],
+    params: [],
+    sudo: false
+  }
+}

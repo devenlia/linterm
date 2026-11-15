@@ -1,8 +1,7 @@
 import { posix } from 'node:path'
 import type { Readable } from 'node:stream'
-import type { ClientChannel } from 'ssh2'
 import type { RemoteEntry } from '@shared/types'
-import { shellQuote } from '../ssh/SshManager'
+import { shellQuote, type ExecChannel } from '../ssh/SshManager'
 
 /**
  * Dateizugriff mit sudo über Befehle auf der bestehenden SSH-Verbindung
@@ -33,7 +32,7 @@ function sudoMessage(stderr: string, code: number | null): string {
 }
 
 export class SudoFs {
-  constructor(private readonly execStream: (connId: string, command: string) => Promise<ClientChannel>) {}
+  constructor(private readonly execStream: (connId: string, command: string) => Promise<ExecChannel>) {}
 
   /** Startet `sudo <cmd>`; liefert den Kanal und ein Promise auf das Ergebnis. */
   private async start(
@@ -49,9 +48,8 @@ export class SudoFs {
       if (stderr.length < 64 * 1024) stderr += d.toString('utf8')
     })
     const done = new Promise<void>((resolve, reject) => {
-      let code: number | null = null
-      stream.on('exit', (c: number | null) => (code = c))
-      stream.on('close', () => (code === 0 ? resolve() : reject(new SudoError(sudoMessage(stderr, code)))))
+      // Exit-Code schreibt execStream sofort mit (er kann vor diesem Listener eintreffen)
+      stream.on('close', () => (stream.exitCode === 0 ? resolve() : reject(new SudoError(sudoMessage(stderr, stream.exitCode)))))
       stream.on('error', (e: Error) => reject(e))
     })
     stream.end(password + '\n')
