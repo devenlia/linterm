@@ -540,4 +540,25 @@ export const de: Record<string, string> = {
   'Folder': 'Ordner',
   '{name} (as {user})': '{name} (als {user})',
   'Tab': 'Tab',
+
+  /* Updates */
+  'Unexpected answer from the update server.': 'Unerwartete Antwort vom Update-Server.',
+  'The update server could not be reached: {msg}': 'Der Update-Server ist nicht erreichbar: {msg}',
+  'The update server answered with an error (HTTP {status}).': 'Der Update-Server hat mit einem Fehler geantwortet (HTTP {status}).',
+  'Update check failed': 'Suche nach Updates fehlgeschlagen',
+  'LinTerm is up to date': 'LinTerm ist aktuell',
+  'Version {version}': 'Version {version}',
+  'LinTerm {version} is available': 'LinTerm {version} ist verfügbar',
+  'You are using version {version}.': 'Du verwendest Version {version}.',
+  'Download': 'Herunterladen',
+  'Look for updates automatically?': 'Automatisch nach Updates suchen?',
+  'LinTerm can ask GitHub at startup and once a day whether a new version is available, and then shows a notice. Nothing is downloaded or installed, and no data about you or your sessions is sent. You can change this at any time in the settings.':
+    'LinTerm kann beim Start und einmal am Tag bei GitHub nachfragen, ob es eine neue Version gibt, und zeigt dann einen Hinweis. Es wird nichts heruntergeladen oder installiert, und es werden keine Daten über dich oder deine Sessions gesendet. Du kannst das jederzeit in den Einstellungen ändern.',
+  'Look for updates': 'Nach Updates suchen',
+  'Not now': 'Jetzt nicht',
+  'Updates': 'Updates',
+  'Look for updates automatically': 'Automatisch nach Updates suchen',
+  'Asks GitHub at startup and once a day. Nothing is downloaded or installed.': 'Fragt beim Start und einmal am Tag bei GitHub nach. Es wird nichts heruntergeladen oder installiert.',
+  'Look for a new version now': 'Jetzt nach einer neuen Version suchen',
+  'Check now': 'Jetzt prüfen',
 }

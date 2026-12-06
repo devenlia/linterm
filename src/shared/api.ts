@@ -1,5 +1,6 @@
 import type { ActionsFile } from './actions'
 import type { HostStats } from './monitor'
+import type { UpdateInfo } from './update'
 import type {
   AgentStatus,
   RdpPrepared,
@@ -39,6 +40,8 @@ export interface LinTermApi {
   app: {
     version(): Promise<string>
     openExternal(url: string): Promise<void>
+    /** Asks GitHub for the latest release (only on request or with the setting turned on) */
+    checkUpdate(): Promise<Result<UpdateInfo>>
   }
 
   window: {
@@ -166,6 +169,7 @@ export interface LinTermApi {
 export const IPC = {
   appVersion: 'app:version',
   openExternal: 'app:openExternal',
+  updateCheck: 'app:updateCheck',
   winClose: 'win:close',
   winSetTheme: 'win:setTheme',
   clipRead: 'clip:read',
