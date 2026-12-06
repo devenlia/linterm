@@ -19,7 +19,8 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for setup, checks (`npm run check`, `npm 
   - In one commit `Release x.y.z`, bump the version (`npm version x.y.z --no-git-tag-version`, updates `package.json` and `package-lock.json`) and add a `## x.y.z` section to `CHANGELOG.md` that describes the changes for users.
   - Push to `main`, then create the GitHub release with the tag `vx.y.z` (`gh release create`) using the changelog section as notes. The release workflow builds and attaches the packages; check that it succeeds.
 - Small changes that do not change behavior (typos, docs, comments) may go directly to `main`, but only when the user asks for a commit.
-- Before every commit and every PR, `npm run check` must pass. Run `npm run test:e2e` too when the change touches the UI, IPC, SSH, SFTP or RDP. If a check fails or was skipped, say so in the PR – never hide it.
+- Before every commit and every PR that changes the app (source code, tests, dependencies, build or release configuration), `npm run check` must pass. Run `npm run test:e2e` too when the change touches the UI, IPC, SSH, SFTP or RDP. If a check fails or was skipped, say so in the PR – never hide it.
+- Changes that do not affect the app (docs such as README, CLAUDE.md, CONTRIBUTING.md, issue/PR templates) need no checks.
 - Commit messages: English, one line summary in the style of the history (`Area: what changed`, e.g. `SFTP: reject unsafe file names from the server when downloading`), body only when the reason is not obvious.
 
 ## Language
