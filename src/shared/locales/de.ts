@@ -364,6 +364,22 @@ export const de: Record<string, string> = {
   'Clear finished': 'Erledigte entfernen',
   'Error': 'Fehler',
   'Permission denied': 'Keine Berechtigung',
+  'Use sudo mode?': 'sudo-Modus verwenden?',
+  'In sudo mode, the file browser works with administrator rights (root) on this server.':
+    'Im sudo-Modus arbeitet der Dateibrowser auf diesem Server mit Administratorrechten (root).',
+  'You can read, change and delete every file on the server, including system files. Nothing protects you from mistakes.':
+    'Du kannst jede Datei auf dem Server lesen, ändern und löschen, auch Systemdateien. Nichts schützt dich vor Fehlern.',
+  'Deleting or overwriting the wrong file (for example in /etc or /boot) can break the server or lock you out. There is no undo.':
+    'Löschst oder überschreibst du die falsche Datei (zum Beispiel in /etc oder /boot), kann der Server kaputtgehen oder du sperrst dich aus. Rückgängig machen geht nicht.',
+  'Uploaded files and new folders belong to root. Other users and services may not be able to use them until you change the owner.':
+    'Hochgeladene Dateien und neue Ordner gehören root. Andere Benutzer und Dienste können sie eventuell erst nutzen, wenn du den Besitzer änderst.',
+  'LinTerm keeps the sudo password in memory until you end sudo mode or disconnect. It is only saved if you choose to save it in the keyring.':
+    'LinTerm behält das sudo-Passwort im Arbeitsspeicher, bis du den sudo-Modus beendest oder die Verbindung trennst. Gespeichert wird es nur, wenn du es im Schlüsselbund speicherst.',
+  'I understand, continue': 'Verstanden, fortfahren',
+  'Don’t show this warning again': 'Diese Warnung nicht mehr anzeigen',
+  'You can turn the warning back on in the settings.': 'Du kannst die Warnung in den Einstellungen wieder einschalten.',
+  'Warn before sudo mode': 'Vor dem sudo-Modus warnen',
+  'Show the risks before the file browser uses administrator rights': 'Risiken anzeigen, bevor der Dateibrowser Administratorrechte nutzt',
   'Try again with sudo? File operations on this connection then run with administrator rights until you end sudo mode or disconnect.': 'Mit sudo erneut versuchen? Danach laufen Dateiaktionen dieser Verbindung mit Administratorrechten, bis du den sudo-Modus beendest oder die Verbindung trennst.',
   'Continue with sudo': 'Mit sudo fortfahren',
   'sudo password': 'sudo-Passwort',

@@ -139,6 +139,12 @@ function GeneralTab() {
           checked={settings.confirmQuit}
           onChange={(v) => set('confirmQuit', v)}
         />
+        <Switch
+          label={t('Warn before sudo mode')}
+          description={t('Show the risks before the file browser uses administrator rights')}
+          checked={settings.sudoWarning}
+          onChange={(v) => set('sudoWarning', v)}
+        />
       </Section>
       <Section title={t('Passwords')}>
         <div className="flex items-start gap-2.5 py-1.5">

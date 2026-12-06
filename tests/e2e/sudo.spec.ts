@@ -32,6 +32,20 @@ test('Dateibrowser: Keine Berechtigung → mit sudo erneut versuchen', async () 
     await expect(page.getByTestId('sftp-entry-protected')).toBeVisible()
     await page.getByTestId('sftp-entry-protected').dblclick()
 
+    // The warning names the risks first; cancelling it keeps normal rights
+    await expect(page.getByTestId('sudo-warning')).toBeVisible()
+    await expect(page.getByText('including system files', { exact: false })).toBeVisible()
+    await page.getByRole('button', { name: 'Cancel' }).click()
+    await expect(page.getByTestId('sudo-warning')).toHaveCount(0)
+    await expect(page.getByText('Try again with sudo?', { exact: false })).toHaveCount(0)
+    await expect(page.getByText('Permission denied.')).toBeVisible()
+
+    // Accept it and turn it off for good
+    await page.getByTestId('sftp-entry-protected').dblclick()
+    await expect(page.getByTestId('sudo-warning')).toBeVisible()
+    await page.getByText('Don’t show this warning again').click()
+    await page.getByTestId('sudo-warning-accept').click()
+
     // Rückfrage erscheint; falsches Passwort → Hinweis
     await expect(page.getByText('Try again with sudo?', { exact: false })).toBeVisible()
     await page.getByTestId('sudo-password').fill('falsch')
@@ -45,12 +59,24 @@ test('Dateibrowser: Keine Berechtigung → mit sudo erneut versuchen', async () 
     await expect(page.getByTestId('sudo-badge')).toBeVisible()
     await page.screenshot({ path: join(SHOTS, '16-sudo.png') })
 
-    // sudo beenden → wieder normale Rechte → keine Berechtigung
+    // sudo beenden → wieder normale Rechte → keine Berechtigung (the warning stays off)
     await page.getByTestId('sudo-badge').click()
     await expect(page.getByTestId('sudo-badge')).toHaveCount(0)
     await expect(page.getByText('Try again with sudo?', { exact: false })).toBeVisible()
+    await expect(page.getByTestId('sudo-warning')).toHaveCount(0)
     await page.getByRole('button', { name: 'Cancel' }).click()
     await expect(page.getByText('Permission denied.')).toBeVisible()
+
+    // The warning can be turned back on in the settings
+    await page.keyboard.press(process.platform === 'darwin' ? 'Meta+Comma' : 'Control+Comma')
+    const warnSwitch = page.getByRole('switch', { name: /Warn before sudo mode/ })
+    await expect(warnSwitch).toHaveAttribute('aria-checked', 'false')
+    await warnSwitch.click()
+    await expect(warnSwitch).toHaveAttribute('aria-checked', 'true')
+    await page.getByRole('button', { name: 'Done' }).click()
+    await expect
+      .poll(async () => JSON.parse(await fs.readFile(join(ud, 'settings.json'), 'utf8').catch(() => '{}')).sudoWarning)
+      .toBe(true)
 
     expect(errors).toEqual([])
   } finally {

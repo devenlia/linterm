@@ -63,6 +63,7 @@ export function SftpPanel({ connId }: { connId: string }) {
   const [sudoActive, setSudoActive] = useState(false)
   const sudoActiveRef = useRef(false)
   const [sudoAsk, setSudoAsk] = useState<{ resolve: (ok: boolean) => void; canSave: boolean } | null>(null)
+  const [sudoWarn, setSudoWarn] = useState<{ resolve: (ok: boolean) => void } | null>(null)
   const setSudo = (active: boolean): void => {
     sudoActiveRef.current = active
     setSudoActive(active)
@@ -75,6 +76,12 @@ export function SftpPanel({ connId }: { connId: string }) {
   const askSudo = async (): Promise<boolean> => {
     const state = await api.sftp.sudoState(connId)
     if (state.active) return true
+    // Name the risks first (also when a saved password would turn sudo on without asking)
+    if (useSettings.getState().settings.sudoWarning) {
+      const accepted = await new Promise<boolean>((resolve) => setSudoWarn({ resolve }))
+      setSudoWarn(null)
+      if (!accepted) return false
+    }
     if (state.saved && (await api.sftp.sudoEnable(connId)).ok) {
       setSudo(true)
       return true
@@ -472,6 +479,7 @@ export function SftpPanel({ connId }: { connId: string }) {
       </ContextMenu.Root>
 
       <TransferList connId={connId} />
+      {sudoWarn && <SudoWarningDialog onDone={sudoWarn.resolve} />}
       {sudoAsk && <SudoDialog connId={connId} canSave={sudoAsk.canSave} onDone={sudoAsk.resolve} />}
     </div>
   )
@@ -595,6 +603,47 @@ function TransferList({ connId }: { connId: string }) {
           )
         })}
     </div>
+  )
+}
+
+/** Names the risks of sudo mode before it is turned on; can be switched off for good. */
+function SudoWarningDialog({ onDone }: { onDone: (ok: boolean) => void }) {
+  const [hide, setHide] = useState(false)
+  const accept = (): void => {
+    if (hide) useSettings.getState().update({ sudoWarning: false })
+    onDone(true)
+  }
+
+  return (
+    <Modal
+      open
+      onClose={() => onDone(false)}
+      width={480}
+      icon={<ShieldAlert size={26} className="text-warning" />}
+      title={t('Use sudo mode?')}
+      description={t('In sudo mode, the file browser works with administrator rights (root) on this server.')}
+      footer={
+        <>
+          <Button variant="ghost" onClick={() => onDone(false)}>
+            {t('Cancel')}
+          </Button>
+          <Button variant="primary" onClick={accept} data-testid="sudo-warning-accept">
+            {t('I understand, continue')}
+          </Button>
+        </>
+      }
+    >
+      <div className="flex flex-col gap-3" data-testid="sudo-warning">
+        <ul className="list-disc space-y-1.5 pl-5 text-[13px]">
+          <li>{t('You can read, change and delete every file on the server, including system files. Nothing protects you from mistakes.')}</li>
+          <li>{t('Deleting or overwriting the wrong file (for example in /etc or /boot) can break the server or lock you out. There is no undo.')}</li>
+          <li>{t('Uploaded files and new folders belong to root. Other users and services may not be able to use them until you change the owner.')}</li>
+          <li>{t('LinTerm keeps the sudo password in memory until you end sudo mode or disconnect. It is only saved if you choose to save it in the keyring.')}</li>
+        </ul>
+        <Checkbox checked={hide} onChange={setHide} label={t('Don’t show this warning again')} />
+        <div className="text-xs text-fg-3">{t('You can turn the warning back on in the settings.')}</div>
+      </div>
+    </Modal>
   )
 }
 
