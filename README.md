@@ -61,7 +61,7 @@ LinTerm brings everything you need to manage Linux and Windows servers into one 
 **Files (SFTP)**
 - File browser next to the terminal: upload/download (folders too, drag & drop from the desktop), rename, delete, create folders
 - Transfers with progress and cancel
-- **sudo**: on “Permission denied” LinTerm offers to retry with sudo
+- **sudo**: on “Permission denied” LinTerm offers to retry with sudo. A warning names the risks first; you can turn it off in the dialog and back on in Settings → Behavior
 
 **Actions (scripts at the push of a button)**
 - Run your own scripts plus files (e.g. `bootstrap-salt.sh`, configs, packages) on one host or on every host in a folder: right click → “Run action”

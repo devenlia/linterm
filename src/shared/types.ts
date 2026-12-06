@@ -144,6 +144,8 @@ export const SettingsSchema = z.object({
   confirmCloseConnected: z.boolean().catch(true),
   /** Vor dem Beenden der App mit laufenden Shells fragen */
   confirmQuit: z.boolean().catch(true),
+  /** Show the risks before sudo mode is turned on in the file browser */
+  sudoWarning: z.boolean().catch(true),
   sidebarVisible: z.boolean().catch(true),
   sidebarWidth: z.number().min(180).max(600).catch(260),
   sftpWidth: z.number().min(220).max(900).catch(340),
