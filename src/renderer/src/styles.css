@@ -200,14 +200,17 @@
 /* Animationen                                                         */
 /* ------------------------------------------------------------------ */
 
+/* Only a small offset here: dialogs are centred with Tailwind's `translate`
+   property, which is applied in addition to `transform`. Repeating the
+   -50% centring here would shift the dialog during the animation. */
 @keyframes sheet-in {
   from {
     opacity: 0;
-    transform: translate(-50%, -48%) scale(0.97);
+    transform: translateY(1%) scale(0.97);
   }
   to {
     opacity: 1;
-    transform: translate(-50%, -50%) scale(1);
+    transform: none;
   }
 }
 @keyframes fade-in {

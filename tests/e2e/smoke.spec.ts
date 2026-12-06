@@ -25,3 +25,27 @@ test('switches the language at runtime (English ↔ German)', async () => {
   expect(errors).toEqual([])
   await app.close()
 })
+
+test('dialogs open centred, without moving into place', async () => {
+  const { app, page, errors } = await launch(tempUserData())
+  await expect(page.getByText('Welcome to LinTerm')).toBeVisible()
+  await page.keyboard.press(process.platform === 'darwin' ? 'Meta+Comma' : 'Control+Comma')
+  const dialog = page.getByRole('dialog')
+  await expect(dialog).toBeVisible()
+  // Rewind the opening animation to its first frame and measure there
+  const offset = await dialog.evaluate((el) => {
+    for (const a of el.getAnimations()) {
+      a.pause()
+      a.currentTime = 0
+    }
+    const r = el.getBoundingClientRect()
+    return {
+      x: Math.abs(r.left + r.width / 2 - el.ownerDocument.documentElement.clientWidth / 2),
+      y: Math.abs(r.top + r.height / 2 - el.ownerDocument.documentElement.clientHeight / 2)
+    }
+  })
+  expect(offset.x).toBeLessThan(4)
+  expect(offset.y).toBeLessThan(12)
+  expect(errors).toEqual([])
+  await app.close()
+})
