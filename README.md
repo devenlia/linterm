@@ -56,6 +56,7 @@ LinTerm brings everything you need to manage Linux and Windows servers into one 
 - Status bar with CPU, memory, disk, load, uptime and network of the active server
 - Command palette (`Ctrl+⇧+P`), light and dark mode, native window controls
 - English and German (follows the system language, switchable in the settings)
+- Update notice: if you agree at the first start, LinTerm asks GitHub at startup and once a day for a new version and shows a download link – nothing is installed automatically, no data about you is sent; “Check now” in the settings works anytime
 
 **Files (SFTP)**
 - File browser next to the terminal: upload/download (folders too, drag & drop from the desktop), rename, delete, create folders
@@ -178,8 +179,7 @@ These are the next steps to make LinTerm ready for use in companies and larger t
 - macOS packages always signed with a Developer ID and notarized
 
 **Updates**
-- Built-in update check and installation, so security updates of LinTerm and Electron/Chromium reach every installation quickly
-- Opt-in setting, off until the user turns it on – LinTerm makes no network calls that the user did not start
+- Download and install new versions from within LinTerm (today LinTerm only shows a notice with a download link), so security updates of LinTerm and Electron/Chromium reach every installation quickly
 
 **Central management**
 - Preset settings and policies for a whole team, set by an administrator (e.g. a file deployed by Group Policy, Intune or configuration management)

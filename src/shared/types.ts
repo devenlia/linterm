@@ -151,7 +151,9 @@ export const SettingsSchema = z.object({
   /** Tabs je Gruppe als Leiste oder als kompaktes Menü */
   tabStyle: z.enum(['tabs', 'menu']).catch('tabs'),
   /** Statusleiste mit Auslastung des Servers */
-  showHostStats: z.boolean().catch(true)
+  showHostStats: z.boolean().catch(true),
+  /** Look for new versions on GitHub; 'ask' = not decided yet, the user is asked once at startup */
+  updateCheck: z.enum(['ask', 'on', 'off']).catch('ask')
 })
 export type Settings = z.infer<typeof SettingsSchema>
 export const DEFAULT_SETTINGS: Settings = SettingsSchema.parse({})

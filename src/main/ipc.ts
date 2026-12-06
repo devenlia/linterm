@@ -1,8 +1,9 @@
-import { app, clipboard, dialog, ipcMain, nativeTheme, shell, type BrowserWindow, type IpcMainInvokeEvent } from 'electron'
+import { app, clipboard, dialog, ipcMain, nativeTheme, net, shell, type BrowserWindow, type IpcMainInvokeEvent } from 'electron'
 import { z } from 'zod'
 import pkg from '../../package.json'
 import { MONITOR_COMMAND, parseStats, type MonitorCounters } from '@shared/monitor'
 import { IPC } from '@shared/api'
+import { fetchLatestRelease, RELEASES_API_URL, type UpdateInfo } from '@shared/update'
 import { ActionsFileSchema, type ActionsFile } from '@shared/actions'
 import { allSessions } from '@shared/tree'
 import {
@@ -103,6 +104,15 @@ export function registerIpc(deps: Deps): void {
   handle(IPC.appVersion, [], () => pkg.version)
   handle(IPC.openExternal, [Str], async (url) => {
     if (/^https?:\/\//i.test(url)) await shell.openExternal(url)
+  })
+  // Update check: only the end-to-end tests may point it at a local test server
+  const updateUrl = (process.env.LINTERM_E2E && process.env.LINTERM_UPDATE_URL) || RELEASES_API_URL
+  handle(IPC.updateCheck, [], async (): Promise<Result<UpdateInfo>> => {
+    try {
+      return { ok: true, value: await fetchLatestRelease((url, init) => net.fetch(url, init), pkg.version, updateUrl) }
+    } catch (err) {
+      return { ok: false, error: errorText(err) }
+    }
   })
   on(IPC.winClose, [], () => win.close())
   // Native Fensterelemente (Titelleiste, Knöpfe, Dialoge) passend zum Erscheinungsbild der App
