@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.1
+
+Security release – please update.
+
+- **Security**: when downloading a folder, a malicious or compromised server could send file names like `../../.bashrc` and so write files outside the chosen destination folder (e.g. into the autostart folder on Windows). LinTerm now rejects such names and only ever writes into the destination folder. Affects the normal file browser and the sudo mode.
+- Build tools updated (cross-spawn, tar, typescript-eslint); the app itself was not affected
+
 ## 1.0.0
 
 First public release.

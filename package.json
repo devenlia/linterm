@@ -1,7 +1,7 @@
 {
   "name": "linterm",
   "productName": "LinTerm",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Modern SSH and RDP client with a session tree",
   "main": "./out/main/index.js",
   "author": {
