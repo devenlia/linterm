@@ -78,6 +78,13 @@
     "dist:all": "electron-vite build && electron-builder --linux --win --mac"
   },
   "homepage": "https://linterm.devenlia.com",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/devenlia/linterm.git"
+  },
+  "bugs": {
+    "url": "https://github.com/devenlia/linterm/issues"
+  },
   "desktopName": "linterm.desktop",
   "engines": {
     "node": ">=22"

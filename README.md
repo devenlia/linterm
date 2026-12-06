@@ -10,6 +10,12 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/devenlia/linterm/actions/workflows/ci.yml"><img src="https://github.com/devenlia/linterm/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="https://github.com/devenlia/linterm/releases/latest"><img src="https://img.shields.io/github/v/release/devenlia/linterm" alt="Latest release"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT license"></a>
+</p>
+
+<p align="center">
   <img src="docs/screenshots/split-sftp.png" width="820" alt="Two terminals side by side, the file browser on the right, server load at the bottom">
 </p>
 
@@ -56,7 +62,7 @@
 
 ## Installation
 
-Ready-made packages are attached to every [release](../../releases) – or build it yourself (see below).
+Ready-made packages are attached to every [release](https://github.com/devenlia/linterm/releases) – or build it yourself (see below).
 
 | System | File | Note |
 |---|---|---|
