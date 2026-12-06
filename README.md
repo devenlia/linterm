@@ -93,6 +93,8 @@ Ready-made packages are attached to every [release](https://github.com/devenlia/
 
 No other program is needed for local terminals, SSH, SFTP and RDP.
 
+**Windows builds are not code signed yet.** Windows SmartScreen therefore shows “Windows protected your PC” when you start the installer or the app for the first time. Click “More info” and then “Run anyway”. If you want to check the download, compare it with the release on GitHub or build LinTerm yourself from source. A signed Windows build is planned (see [Planned features](#planned-features)).
+
 ## Development
 
 Requirements: Node.js ≥ 22; for the native module `node-pty` also `python3`, `make` and `g++`.
