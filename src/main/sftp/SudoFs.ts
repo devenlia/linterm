@@ -20,6 +20,16 @@ const S_IFLNK = 0o120000
 
 export class SudoError extends Error {}
 
+/**
+ * Only absolute paths (or paths in the home folder) are passed to commands that run as root.
+ * A relative path starting with `-` would otherwise be read as an option – `find` in particular
+ * has no `--` to end its options.
+ */
+export function sudoPath(path: string): string {
+  if (path === '~' || path.startsWith('/') || path.startsWith('~/')) return shellQuote(path)
+  throw new SudoError(t('Invalid path.'))
+}
+
 function sudoMessage(stderr: string, code: number | null): string {
   if (/incorrect password|Sorry, try again/i.test(stderr)) return t('Wrong sudo password.')
   if (/not in the sudoers|is not allowed to/i.test(stderr)) return t('This user is not allowed to use sudo.')
@@ -76,7 +86,7 @@ export class SudoFs {
 
   async list(connId: string, password: string, path: string): Promise<RemoteEntry[]> {
     // %y Typ, %Y Typ des Ziels (bei Links), %s Größe, %T@ Änderungszeit, %m Rechte (oktal), %f Name; Trenner \0
-    const out = await this.run(connId, password, `find ${shellQuote(path)} -mindepth 1 -maxdepth 1 -printf '%y\\t%Y\\t%s\\t%T@\\t%m\\t%f\\0'`)
+    const out = await this.run(connId, password, `find ${sudoPath(path)} -mindepth 1 -maxdepth 1 -printf '%y\\t%Y\\t%s\\t%T@\\t%m\\t%f\\0'`)
     const entries: RemoteEntry[] = []
     for (const rec of out.toString('utf8').split('\0')) {
       if (!rec) continue
@@ -102,7 +112,7 @@ export class SudoFs {
   /** Infos zu einem Pfad (folgt Links); null, wenn er nicht existiert. */
   async stat(connId: string, password: string, path: string): Promise<{ isDir: boolean; isFile: boolean; size: number; mode: number } | null> {
     try {
-      const out = (await this.run(connId, password, `stat -L -c '%F\t%s\t%a' -- ${shellQuote(path)}`)).toString('utf8').trim()
+      const out = (await this.run(connId, password, `stat -L -c '%F\t%s\t%a' -- ${sudoPath(path)}`)).toString('utf8').trim()
       const [kind, size, perm] = out.split('\t')
       return { isDir: kind === 'directory', isFile: /regular/.test(kind ?? ''), size: Number(size) || 0, mode: parseInt(perm ?? '0', 8) || 0 }
     } catch (err) {
@@ -112,24 +122,24 @@ export class SudoFs {
   }
 
   async mkdir(connId: string, password: string, path: string, parents = false): Promise<void> {
-    await this.run(connId, password, `mkdir ${parents ? '-p ' : ''}-- ${shellQuote(path)}`)
+    await this.run(connId, password, `mkdir ${parents ? '-p ' : ''}-- ${sudoPath(path)}`)
   }
 
   async rename(connId: string, password: string, from: string, to: string): Promise<void> {
-    await this.run(connId, password, `mv -T -- ${shellQuote(from)} ${shellQuote(to)}`)
+    await this.run(connId, password, `mv -T -- ${sudoPath(from)} ${sudoPath(to)}`)
   }
 
   async remove(connId: string, password: string, paths: string[]): Promise<void> {
-    await this.run(connId, password, `rm -rf -- ${paths.map(shellQuote).join(' ')}`)
+    await this.run(connId, password, `rm -rf -- ${paths.map(sudoPath).join(' ')}`)
   }
 
   /** Datei als Datenstrom lesen. */
-  readStream(connId: string, password: string, path: string): Promise<{ stdout: Readable; done: Promise<void> }> {
-    return this.start(connId, password, `cat -- ${shellQuote(path)}`)
+  async readStream(connId: string, password: string, path: string): Promise<{ stdout: Readable; done: Promise<void> }> {
+    return this.start(connId, password, `cat -- ${sudoPath(path)}`)
   }
 
   /** Temporäre (mit Benutzerrechten hochgeladene) Datei an ihr Ziel kopieren. */
   async copyFrom(connId: string, password: string, tmp: string, target: string): Promise<void> {
-    await this.run(connId, password, `cp -- ${shellQuote(tmp)} ${shellQuote(target)}`)
+    await this.run(connId, password, `cp -- ${sudoPath(tmp)} ${sudoPath(target)}`)
   }
 }

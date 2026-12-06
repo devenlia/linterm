@@ -327,6 +327,7 @@ export const de: Record<string, string> = {
   'Set up …': 'Einrichten …',
   'The name must not contain “/”.': 'Der Name darf kein „/“ enthalten.',
   'Invalid name.': 'Ungültiger Name.',
+  'Invalid path.': 'Ungültiger Pfad.',
   'Download failed': 'Download fehlgeschlagen',
   'Upload failed': 'Upload fehlgeschlagen',
   'Delete “{name}”?': '„{name}“ löschen?',
