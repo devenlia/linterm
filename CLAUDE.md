@@ -30,7 +30,7 @@ Every text the user sees (labels, hints, dialogs, toasts, error messages, the fi
 - **No shorthand** like "Empty = ask when connecting" or "0 = off" in sentences; write "Leave empty to be asked when connecting". Use "for example" / "e.g.", not dashes, to add details.
 - **Consistent terms:** session, host, key, passphrase, keyring, sudo mode, action, attached files; "Select" (not "Choose") for picking files or items; "Incorrect" (not "Wrong") password/passphrase; "&" only in fixed names such as "SSH & Keys".
 - **Sentence case** for labels and buttons, "…" (with a space) for entries that open a dialog.
-- **German** (`de.ts`): always the formal "Sie" form, never "du". Use the same terms as the rest of `de.ts` (Session, Schlüsselbund, Host-Schlüssel, Anmeldung) and German quotes „…“.
+- **German** (`de.ts`): always the formal "Sie" form, never "du". Use the same terms as the rest of `de.ts` (Sitzung – never “Session” –, Schlüsselbund, Host-Schlüssel, Anmeldung) and German quotes „…“.
 - Privacy and update notices: state precisely what is and is not sent or done, without marketing language.
 
 ## Security baseline
