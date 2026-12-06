@@ -35,11 +35,11 @@ test('asks at the first start and only looks for updates after the user agreed',
   const ud = tempUserData({})
   const { app, page, errors } = await launch(ud, { LINTERM_UPDATE_URL: server.url })
   try {
-    await expect(page.getByText('Look for updates automatically?')).toBeVisible()
+    await expect(page.getByText('Enable automatic update checks?')).toBeVisible()
     // Nothing was sent before the user decided
     expect(server.requests()).toBe(0)
 
-    await page.getByRole('button', { name: 'Look for updates', exact: true }).click()
+    await page.getByRole('button', { name: 'Enable', exact: true }).click()
     await expect(page.getByText('LinTerm 99.0.0 is available')).toBeVisible()
     await expect(page.getByRole('button', { name: 'Download' })).toBeVisible()
     expect(server.requests()).toBe(1)
@@ -58,7 +58,7 @@ test('“Not now” is remembered and nothing is sent – checking by hand still
     const { app, page, errors } = await launch(ud, { LINTERM_UPDATE_URL: server.url })
     try {
       await page.getByRole('button', { name: 'Not now' }).click()
-      await expect(page.getByText('Look for updates automatically?')).toHaveCount(0)
+      await expect(page.getByText('Enable automatic update checks?')).toHaveCount(0)
       await expect.poll(() => savedSetting(ud)).toBe('off')
       expect(errors).toEqual([])
     } finally {
@@ -69,7 +69,7 @@ test('“Not now” is remembered and nothing is sent – checking by hand still
   const { app, page, errors } = await launch(ud, { LINTERM_UPDATE_URL: server.url })
   try {
     await expect(page.getByText('Welcome to LinTerm')).toBeVisible()
-    await expect(page.getByText('Look for updates automatically?')).toHaveCount(0)
+    await expect(page.getByText('Enable automatic update checks?')).toHaveCount(0)
     expect(server.requests()).toBe(0)
 
     await page.keyboard.press(process.platform === 'darwin' ? 'Meta+Comma' : 'Control+Comma')

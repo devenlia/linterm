@@ -31,8 +31,8 @@ export function sudoPath(path: string): string {
 }
 
 function sudoMessage(stderr: string, code: number | null): string {
-  if (/incorrect password|Sorry, try again/i.test(stderr)) return t('Wrong sudo password.')
-  if (/not in the sudoers|is not allowed to/i.test(stderr)) return t('This user is not allowed to use sudo.')
+  if (/incorrect password|Sorry, try again/i.test(stderr)) return t('Incorrect sudo password.')
+  if (/not in the sudoers|is not allowed to/i.test(stderr)) return t('This user is not permitted to use sudo.')
   if (/command not found|sudo: not found/i.test(stderr) && /sudo/.test(stderr)) return t('sudo is not installed on the server.')
   // sudo-eigene Hinweise ("We trust you have received …") ausblenden
   const lines = stderr

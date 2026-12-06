@@ -37,7 +37,7 @@ describe('parseLatestRelease', () => {
   })
 
   it.each([null, {}, { tag_name: 5 }, { tag_name: 'nightly' }, { tag_name: 'v1.0.0/../../x' }])('rejects unexpected data %j', (json) => {
-    expect(() => parseLatestRelease(json, '1.0.0')).toThrow(/Unexpected answer/)
+    expect(() => parseLatestRelease(json, '1.0.0')).toThrow(/Unexpected response/)
   })
 })
 
@@ -70,9 +70,9 @@ describe('fetchLatestRelease', () => {
   })
 
   it('rejects invalid and oversized answers', async () => {
-    await expect(fetchLatestRelease(answer('<html>'), '1.0.0')).rejects.toThrow(/Unexpected answer/)
+    await expect(fetchLatestRelease(answer('<html>'), '1.0.0')).rejects.toThrow(/Unexpected response/)
     await expect(fetchLatestRelease(answer(JSON.stringify({ tag_name: 'v9.0.0', pad: 'x'.repeat(2 * 1024 * 1024) })), '1.0.0')).rejects.toThrow(
-      /Unexpected answer/
+      /Unexpected response/
     )
   })
 })

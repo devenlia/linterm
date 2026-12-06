@@ -99,7 +99,7 @@ const solarizedDark: ITheme = {
 }
 
 export const TERMINAL_THEME_LABEL: Record<TerminalThemeName, string> = {
-  auto: tk('Automatic (matches the appearance)'),
+  auto: tk('Automatic (follows the theme)'),
   graphite: tk('Graphite (dark)'),
   paper: tk('Paper (light)'),
   midnight: tk('Midnight (dark)'),

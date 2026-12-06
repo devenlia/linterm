@@ -205,7 +205,7 @@ export function encodeRequest(req: RDCleanPathRequest): Buffer {
 /** Länge eines TPKT-Pakets (RFC 1006) oder null, wenn der Kopf noch fehlt. */
 export function tpktLength(buf: Buffer): number | null {
   if (buf.length < 4) return null
-  if (buf[0] !== 3) throw new Error(t('Not a TPKT packet (not an RDP server?)'))
+  if (buf[0] !== 3) throw new Error(t('Unexpected response (not a TPKT packet). The server may not be an RDP server.'))
   return buf.readUInt16BE(2)
 }
 

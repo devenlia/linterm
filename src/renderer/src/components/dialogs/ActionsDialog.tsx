@@ -34,7 +34,7 @@ function ActionsManager({ initial }: { initial: string | null }) {
       width={900}
       icon={<Zap size={24} className="text-accent" />}
       title={t('Actions')}
-      description={t('Scripts that LinTerm brings to the host over the existing SSH connection and runs there – no scp, no download on the host.')}
+      description={t('Scripts that LinTerm transfers to the host over the existing SSH connection and runs there. No scp or downloads on the host are required.')}
       footer={
         <Button variant="primary" onClick={close} data-testid="actions-done">
           {t('Done')}
@@ -45,7 +45,7 @@ function ActionsManager({ initial }: { initial: string | null }) {
       <div className="flex h-[min(600px,calc(85vh-190px))] min-h-[300px] gap-4">
         <div className="flex w-56 shrink-0 flex-col gap-2">
           <div className="flex-1 overflow-y-auto rounded-lg bg-window p-1" role="listbox" aria-label={t('Actions')}>
-            {actions.length === 0 && <div className="p-3 text-xs text-fg-3">{t('No actions yet.')}</div>}
+            {actions.length === 0 && <div className="p-3 text-xs text-fg-3">{t('No actions have been created.')}</div>}
             {actions.map((a) => (
               <button
                 key={a.id}
@@ -88,7 +88,7 @@ function ActionsManager({ initial }: { initial: string | null }) {
           ) : (
             <div className="flex h-full flex-col items-center justify-center gap-2 text-center text-[13px] text-fg-3">
               <Zap size={28} />
-              {t('Create an action – for example from the template “Install Salt minion”.')}
+              {t('Create an action from scratch or from a template such as “Install Salt minion”.')}
             </div>
           )}
         </div>
@@ -189,7 +189,7 @@ function ActionEditor({ action }: { action: ActionDef }) {
         label={t('Script')}
         hint={
           <>
-            {t('Runs in the working folder next to the files. Interpreter from the first line (e.g. #!/bin/bash), otherwise sh. Variables:')}{' '}
+            {t('Runs in the working folder alongside the attached files. The interpreter is taken from the first line (e.g. #!/bin/bash); the default is sh. Variables:')}{' '}
             {[...BUILTIN_VARS, ...draft.params.map((p) => p.name)].map((v, i) => (
               <code key={v}>
                 {i > 0 ? ', ' : ''}${v}
@@ -219,7 +219,7 @@ function ActionEditor({ action }: { action: ActionDef }) {
         />
       </Field>
 
-      <Field label={t('Files to send along')} group hint={t('Read fresh from your computer on every run and placed on the host under their name next to the script (e.g. ./bootstrap-salt.sh).')}>
+      <Field label={t('Attached files')} group hint={t('Read from this computer on every run and placed next to the script on the host under their original name (e.g. ./bootstrap-salt.sh).')}>
         <div className="flex flex-col gap-1">
           {draft.files.map((f) => (
             <div key={f} className="flex items-center gap-2 rounded-md bg-window px-2 py-1 text-xs">
@@ -246,7 +246,7 @@ function ActionEditor({ action }: { action: ActionDef }) {
         </div>
       </Field>
 
-      <Field label={t('Parameters')} group hint={t('Asked for before each run and available to the script as environment variables.')}>
+      <Field label={t('Parameters')} group hint={t('Requested before each run and passed to the script as environment variables.')}>
         <div className="flex flex-col gap-1.5">
           {draft.params.length > 0 && (
             <div className="grid grid-cols-[1fr_1.3fr_1.3fr_auto] gap-1.5 text-[11px] text-fg-3">
@@ -285,7 +285,7 @@ function ActionEditor({ action }: { action: ActionDef }) {
       <div className="rounded-lg bg-window px-3 py-1">
         <Switch
           label={t('Run with sudo')}
-          description={t('As root; the sudo password is asked for when needed (logged in as root: without sudo).')}
+          description={t('Runs as root. The sudo password is requested when required; sudo is not used when logged in as root.')}
           checked={draft.sudo}
           onChange={(v) => update({ sudo: v })}
         />

@@ -44,7 +44,7 @@ const LatestReleaseSchema = z.object({ tag_name: z.string().max(100) })
 export function parseLatestRelease(json: unknown, current: string): UpdateInfo {
   const parsed = LatestReleaseSchema.safeParse(json)
   const version = parsed.success ? parseVersion(parsed.data.tag_name) : null
-  if (!version) throw new Error(t('Unexpected answer from the update server.'))
+  if (!version) throw new Error(t('Unexpected response from the update server.'))
   const latest = version.join('.')
   return { current, latest, available: isNewer(latest, current), url: `${RELEASE_PAGE_URL}v${latest}` }
 }
@@ -63,14 +63,14 @@ export async function fetchLatestRelease(fetchFn: FetchFn, current: string, url 
   } catch (err) {
     throw new Error(t('The update server could not be reached: {msg}', { msg: err instanceof Error ? err.message : String(err) }), { cause: err })
   }
-  if (!res.ok) throw new Error(t('The update server answered with an error (HTTP {status}).', { status: res.status }))
+  if (!res.ok) throw new Error(t('The update server returned an error (HTTP {status}).', { status: res.status }))
   const text = await res.text()
-  if (text.length > MAX_RESPONSE_BYTES) throw new Error(t('Unexpected answer from the update server.'))
+  if (text.length > MAX_RESPONSE_BYTES) throw new Error(t('Unexpected response from the update server.'))
   let json: unknown
   try {
     json = JSON.parse(text)
   } catch (err) {
-    throw new Error(t('Unexpected answer from the update server.'), { cause: err })
+    throw new Error(t('Unexpected response from the update server.'), { cause: err })
   }
   return parseLatestRelease(json, current)
 }

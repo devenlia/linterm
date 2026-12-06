@@ -30,11 +30,11 @@ function sftpMessage(err: unknown): string {
   // SFTP-Statuscodes
   switch (e?.code) {
     case 2:
-      return t('File or folder does not exist.')
+      return t('The file or folder does not exist.')
     case 3:
       return t('Permission denied.')
     case 4:
-      return e.message && !/^failure$/i.test(e.message) ? e.message : t('Operation failed (folder not empty or already exists?).')
+      return e.message && !/^failure$/i.test(e.message) ? e.message : t('The operation failed. The folder may not be empty or may already exist.')
   }
   return describeError(err)
 }
@@ -170,7 +170,7 @@ export class SftpService {
   }
 
   private async removeRecursive(sftp: SFTPWrapper, path: string, depth: number): Promise<void> {
-    if (depth > MAX_DEPTH) throw new Error(t('Folder structure is nested too deeply.'))
+    if (depth > MAX_DEPTH) throw new Error(t('The folder structure is nested too deeply.'))
     const st = await p<Stats>((cb) => sftp.lstat(path, cb))
     if (st.isDirectory()) {
       const items = await p<FileEntryWithStats[]>((cb) => sftp.readdir(path, cb))
@@ -280,7 +280,7 @@ export class SftpService {
   }
 
   private async uploadItem(sftp: SFTPWrapper, tr: Transfer, local: string, remote: string, depth: number): Promise<void> {
-    if (depth > MAX_DEPTH) throw new Error(t('Folder structure is nested too deeply.'))
+    if (depth > MAX_DEPTH) throw new Error(t('The folder structure is nested too deeply.'))
     tr.abort.signal.throwIfAborted()
     const st = await fs.stat(local)
     if (st.isDirectory()) {
@@ -321,7 +321,7 @@ export class SftpService {
     remote: string,
     depth: number
   ): Promise<void> {
-    if (depth > MAX_DEPTH) throw new Error(t('Folder structure is nested too deeply.'))
+    if (depth > MAX_DEPTH) throw new Error(t('The folder structure is nested too deeply.'))
     tr.abort.signal.throwIfAborted()
     const st = await fs.stat(local)
     if (st.isDirectory()) {
@@ -409,10 +409,10 @@ export class SftpService {
     local: string,
     depth: number
   ): Promise<void> {
-    if (depth > MAX_DEPTH) throw new Error(t('Folder structure is nested too deeply.'))
+    if (depth > MAX_DEPTH) throw new Error(t('The folder structure is nested too deeply.'))
     tr.abort.signal.throwIfAborted()
     const st = await sudoFs.stat(connId, pw, remote)
-    if (!st) throw new Error(t('File or folder does not exist.'))
+    if (!st) throw new Error(t('The file or folder does not exist.'))
     if (st.isDir) {
       await fs.mkdir(local, { recursive: true })
       for (const e of await sudoFs.list(connId, pw, remote)) {
@@ -433,7 +433,7 @@ export class SftpService {
   }
 
   private async downloadItem(sftp: SFTPWrapper, tr: Transfer, remote: string, local: string, depth: number): Promise<void> {
-    if (depth > MAX_DEPTH) throw new Error(t('Folder structure is nested too deeply.'))
+    if (depth > MAX_DEPTH) throw new Error(t('The folder structure is nested too deeply.'))
     tr.abort.signal.throwIfAborted()
     const st = await p<Stats>((cb) => sftp.stat(remote, cb))
     if (st.isDirectory()) {
@@ -467,7 +467,7 @@ function sortEntries(entries: RemoteEntry[]): RemoteEntry[] {
 async function sudoSize([sudoFs, pw]: [SudoFs, string], connId: string, path: string, depth: number): Promise<number> {
   if (depth > MAX_DEPTH) return 0
   const st = await sudoFs.stat(connId, pw, path)
-  if (!st) throw new Error(t('File or folder does not exist.'))
+  if (!st) throw new Error(t('The file or folder does not exist.'))
   if (!st.isDir) return st.isFile ? st.size : 0
   let sum = 0
   for (const e of await sudoFs.list(connId, pw, path)) sum += await sudoSize([sudoFs, pw], connId, e.path, depth + 1).catch(() => 0)

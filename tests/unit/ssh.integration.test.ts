@@ -774,7 +774,7 @@ describe('Dateibrowser mit sudo', () => {
     expect(!denied.ok && denied.error).toBe('Permission denied.')
 
     // falsches Passwort → verständliche Meldung
-    await expect(sudoFs.validate('c1', 'falsch')).rejects.toThrow('Wrong sudo password.')
+    await expect(sudoFs.validate('c1', 'falsch')).rejects.toThrow('Incorrect sudo password.')
     await sudoFs.validate('c1', 'sudo-pw')
     passwords.set('c1', 'sudo-pw')
 

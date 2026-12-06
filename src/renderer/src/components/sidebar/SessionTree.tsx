@@ -323,8 +323,8 @@ function RenameInput({ node }: { node: NodeApi<TreeNode> }) {
 function EmptyTree() {
   return (
     <div className="flex h-full flex-col items-center justify-center gap-2 px-6 pb-10 text-center">
-      <p className="text-[13px] font-medium text-fg-2">{t('No sessions yet')}</p>
-      <p className="text-xs text-fg-3">{t('Create a session or organize them in folders.')}</p>
+      <p className="text-[13px] font-medium text-fg-2">{t('No sessions')}</p>
+      <p className="text-xs text-fg-3">{t('Create a session to get started. Sessions can be organized in folders.')}</p>
       <button
         type="button"
         className="mt-1 text-xs font-medium text-accent hover:underline"

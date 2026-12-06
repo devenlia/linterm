@@ -132,14 +132,14 @@ export function expandHome(p: string): string {
 export function describeError(err: unknown, host?: string, port?: number): string {
   const e = err as NodeJS.ErrnoException & { level?: string }
   const where = host ? `${host}${port && port !== 22 ? ':' + port : ''}` : t('server')
-  if (e?.level === 'client-authentication') return t('Login failed – wrong username or credentials.')
+  if (e?.level === 'client-authentication') return t('Login failed. Check the username and credentials.')
   if (e?.level === 'client-timeout') return t('Timed out connecting to {where}.', { where })
   switch (e?.code) {
     case 'ENOTFOUND':
     case 'EAI_AGAIN':
       return t('Host “{host}” was not found.', { host: host ?? '' })
     case 'ECONNREFUSED':
-      return t('Connection to {where} refused. Is an SSH server running on port {port}?', { where, port: port ?? 22 })
+      return t('Connection to {where} was refused. Verify that an SSH server is running on port {port}.', { where, port: port ?? 22 })
     case 'ETIMEDOUT':
       return t('Timed out connecting to {where}.', { where })
     case 'EHOSTUNREACH':
@@ -160,9 +160,9 @@ export function describeError(err: unknown, host?: string, port?: number): strin
 function timeoutMessage(stage: Connection['stage'], host: string, port: number): string {
   const where = `${host}${port !== 22 ? ':' + port : ''}`
   if (stage === 'none')
-    return t('{where} is not responding (no network connection possible). Some servers block an IP for a few minutes after several failed logins (e.g. fail2ban).', { where })
+    return t('{where} is not responding; no network connection could be established. Some servers temporarily block an IP address after repeated failed logins (for example, fail2ban).', { where })
   if (stage === 'tcp')
-    return t('{where} accepted the connection but did not respond as an SSH server. The server may be throttling after failed logins (e.g. OpenSSH “PerSourcePenalties”).', { where })
+    return t('{where} accepted the connection but did not respond as an SSH server. The server may be throttling connections after failed logins (for example, OpenSSH “PerSourcePenalties”).', { where })
   return t('Timed out logging in to {where}.', { where })
 }
 
@@ -266,7 +266,7 @@ export class SshManager {
     try {
       if (cfg.auth === 'agent' && !agentPlan.socket && agentPlan.keys.length === 0) {
         throw new Error(
-          t('No SSH agent found and no keys available. You can add keys under Settings › SSH & Keys.')
+          t('No SSH agent was found and no keys are available. Add keys under Settings › SSH & Keys.')
         )
       }
       await this.attempt(conn, auth, {
@@ -307,10 +307,10 @@ export class SshManager {
       if (auth.cancelled || conn.cancelled) message = t('Cancelled')
       else if (isAuth && auth.failure) message = auth.failure
       else if ((err as { closedDuringPrompt?: boolean }).closedDuringPrompt)
-        message = t('The server closed the connection during login (server time limit exceeded?).')
+        message = t('The server closed the connection during login. The server’s login time limit may have been exceeded.')
       else if ((err as { level?: string }).level === 'client-timeout') message = timeoutMessage(conn.stage, cfg.host, cfg.port)
       else if (isAuth && auth.agentRefused)
-        message = t('The SSH agent refused to sign (key locked in the agent?) and no other key was accepted.')
+        message = t('The SSH agent refused to sign and no other key was accepted. The key may be locked in the agent.')
       else message = describeError(err, cfg.host, cfg.port)
       if (!conn.cancelled) this.setStatus(conn, 'error', message)
       return { ok: false, error: message }
@@ -332,12 +332,12 @@ export class SshManager {
     try {
       key = await fs.readFile(expandHome(keyPath))
     } catch {
-      throw new Error(t('Key file “{path}” could not be read.', { path: keyPath }))
+      throw new Error(t('The key file “{path}” could not be read.', { path: keyPath }))
     }
     const plain = utils.parseKey(key)
     if (!(plain instanceof Error)) return { key, save: null }
     if (!/encrypted|passphrase/i.test(plain.message)) {
-      throw new Error(t('Key file is invalid: {msg}', { msg: plain.message }))
+      throw new Error(t('Invalid key file: {msg}', { msg: plain.message }))
     }
     // Verschlüsselter Schlüssel → Passphrase.
     const saved = await this.deps.secrets.get(secretId, 'passphrase')
@@ -358,7 +358,7 @@ export class SshManager {
         return { key, passphrase: pass, save: res.save ? { secretId, value: pass } : null }
       }
     }
-    throw new Error(t('Wrong passphrase.'))
+    throw new Error(t('Incorrect passphrase.'))
   }
 
   stage(conn: Connection, stage: ConnStage, detail?: string): void {
@@ -577,7 +577,7 @@ export class SshManager {
     return new Promise((resolve) => {
       const ready = (err: Error | undefined, stream: ClientChannel): void => {
         if (err) {
-          resolve({ ok: false, error: (command === null ? t('Shell could not be started: {msg}', { msg: err.message }) : t('Command could not be started: {msg}', { msg: err.message })) })
+          resolve({ ok: false, error: (command === null ? t('The shell could not be started: {msg}', { msg: err.message }) : t('The command could not be started: {msg}', { msg: err.message })) })
           return
         }
         if (conn.cancelled || conn.client !== client) {
@@ -890,17 +890,17 @@ class AuthFlow {
         this.agentKeyErrors.push((err as Error).message)
       }
     }
-    const refusedHint = this.agentRefused ? ' ' + t('The system agent refused to sign (key locked there?).') : ''
+    const refusedHint = this.agentRefused ? ' ' + t('The system agent refused to sign. The key may be locked in the agent.') : ''
     this.failure ??=
       this.agentKeyErrors.length > 0 && !this.agent.socket && this.agentKeyErrors.length === this.agent.keys.length
         ? this.agentKeyErrors.join('\n')
-        : t('None of the keys (SSH agent / LinTerm / ~/.ssh) was accepted by the server.') + refusedHint
+        : t('The server did not accept any of the available keys (SSH agent, LinTerm, ~/.ssh).') + refusedHint
     return false
   }
 
   private async password(): Promise<AnyAuthMethod | false> {
     if (this.pwAttempts >= MAX_AUTH_ATTEMPTS) {
-      this.failure = t('Login failed – wrong username or password.')
+      this.failure = t('Login failed. Check the username and password.')
       return false
     }
     const pw = await this.obtainPassword(this.pwAttempts > 0)

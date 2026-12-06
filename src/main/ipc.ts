@@ -202,7 +202,7 @@ export function registerIpc(deps: Deps): void {
   })
   handle(IPC.agentSavePassphrase, [Id, z.string().min(1).max(4096), z.string().max(10_000)], async (keyId, path, passphrase): Promise<Result> => {
     try {
-      if (!(await checkPassphrase(path, passphrase))) return { ok: false, error: t('Wrong passphrase.') }
+      if (!(await checkPassphrase(path, passphrase))) return { ok: false, error: t('Incorrect passphrase.') }
       if (!deps.secrets.info().available) return { ok: true, value: undefined }
       await deps.secrets.set(agentKeySecretId(keyId), 'passphrase', passphrase)
       return { ok: true, value: undefined }
@@ -216,7 +216,7 @@ export function registerIpc(deps: Deps): void {
 
   handle(IPC.pickKeyFile, [], async () => {
     const res = await dialog.showOpenDialog(win, {
-      title: t('Choose private SSH key'),
+      title: t('Select private SSH key'),
       defaultPath: `${app.getPath('home')}/.ssh`,
       properties: ['openFile', 'showHiddenFiles']
     })
@@ -224,7 +224,7 @@ export function registerIpc(deps: Deps): void {
   })
   handle(IPC.pickDirectory, [], async () => {
     const res = await dialog.showOpenDialog(win, {
-      title: t('Choose destination folder'),
+      title: t('Select destination folder'),
       defaultPath: app.getPath('downloads'),
       properties: ['openDirectory', 'createDirectory']
     })
@@ -453,7 +453,7 @@ export function registerIpc(deps: Deps): void {
   )
   handle(IPC.actionsPickFiles, [], async () => {
     const res = await dialog.showOpenDialog(win, {
-      title: t('Choose files to send along'),
+      title: t('Select files to attach'),
       properties: ['openFile', 'multiSelections', 'showHiddenFiles']
     })
     return res.canceled ? null : res.filePaths
@@ -567,7 +567,7 @@ export function registerIpc(deps: Deps): void {
   handle(IPC.sftpSudoEnable, [Id, z.string().max(10_000).optional(), z.boolean().optional()], async (connId, password, save): Promise<Result> => {
     const sessionId = ssh.sessionIdOf(connId)
     const pw = password ?? (sessionId ? await deps.secrets.get(sessionId, 'sudo') : undefined)
-    if (pw === undefined) return { ok: false, error: t('No saved sudo password.') }
+    if (pw === undefined) return { ok: false, error: t('No sudo password is saved.') }
     try {
       await sudoFs.validate(connId, pw)
     } catch (err) {

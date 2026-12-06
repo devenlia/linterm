@@ -20,6 +20,19 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for setup, checks (`npm run check`, `npm 
 - Older code still has German comments. Translate them only in lines you touch anyway – no repo-wide translation PRs mixed with other changes.
 - German appears only in `src/shared/locales/de.ts` (see CONTRIBUTING.md).
 
+## UI texts: professional tone
+
+Every text the user sees (labels, hints, dialogs, toasts, error messages, the first-start notices) must read like professional enterprise software. Apply this to every new or changed text, in both languages:
+
+- **Neutral and factual.** No casual phrases, jokes, exclamation marks or chatty asides ("Nothing protects you from mistakes", "Tip:", "Hello!"). Do not speak about the user's feelings or intentions.
+- **Errors:** say what happened, then what to do. Full sentences: "Connection to {where} was refused. Verify that an SSH server is running on port {port}." Possible causes as a sentence ("The key may be locked in the agent."), not as a question in parentheses ("(key locked?)").
+- **Instructions** in the imperative without "please": "Enter a name.", "Select a key file." – "Please try again." is fine after a failed login.
+- **No shorthand** like "Empty = ask when connecting" or "0 = off" in sentences; write "Leave empty to be asked when connecting". Use "for example" / "e.g.", not dashes, to add details.
+- **Consistent terms:** session, host, key, passphrase, keyring, sudo mode, action, attached files; "Select" (not "Choose") for picking files or items; "Incorrect" (not "Wrong") password/passphrase; "&" only in fixed names such as "SSH & Keys".
+- **Sentence case** for labels and buttons, "…" (with a space) for entries that open a dialog.
+- **German** (`de.ts`): always the formal "Sie" form, never "du". Use the same terms as the rest of `de.ts` (Sitzung – never “Session” –, Schlüsselbund, Host-Schlüssel, Anmeldung) and German quotes „…“.
+- Privacy and update notices: state precisely what is and is not sent or done, without marketing language.
+
 ## Security baseline
 
 LinTerm handles SSH keys, passwords and remote sessions. Treat every change as security relevant.

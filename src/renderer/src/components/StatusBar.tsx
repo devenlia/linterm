@@ -56,10 +56,10 @@ export function StatusBar() {
         <span className="text-fg-3">{status === 'connecting' ? t('Connecting …') : t('Not connected')}</span>
       ) : data?.error && !s ? (
         <span className="text-fg-3" title={data.error}>
-          {t('Load not available')}
+          {t('System metrics not available')}
         </span>
       ) : !s ? (
-        <span className="text-fg-3">{t('Reading load …')}</span>
+        <span className="text-fg-3">{t('Loading system metrics …')}</span>
       ) : (
         <>
           <Item icon={<Cpu size={12} />} label="CPU" tip={t('{count} cores', { count: s.cores })}>

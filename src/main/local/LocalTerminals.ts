@@ -70,7 +70,7 @@ export class LocalTerminals {
       })
       return { ok: true, value: undefined }
     } catch (err) {
-      return { ok: false, error: t('Local terminal could not be started: {msg}', { msg: (err as Error).message }) }
+      return { ok: false, error: t('The local terminal could not be started: {msg}', { msg: (err as Error).message }) }
     }
   }
 

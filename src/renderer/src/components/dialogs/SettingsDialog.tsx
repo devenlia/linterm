@@ -124,38 +124,38 @@ function GeneralTab() {
       </Section>
       <Section title={t('Behavior')}>
         <Switch
-          label={t('Status bar with server load')}
-          description={t('CPU, memory, disk, load and network of the active server (Linux)')}
+          label={t('Show server load in the status bar')}
+          description={t('CPU, memory, disk, load and network usage of the active server (Linux only)')}
           checked={settings.showHostStats}
           onChange={(v) => set('showHostStats', v)}
         />
         <Switch
-          label={t('Ask before closing tabs')}
-          description={t('Only if a shell is still running in the tab')}
+          label={t('Confirm before closing tabs')}
+          description={t('Only when a shell is still running in the tab')}
           checked={settings.confirmCloseConnected}
           onChange={(v) => set('confirmCloseConnected', v)}
         />
         <Switch
-          label={t('Ask before quitting the app')}
-          description={t('Only if shells are still running')}
+          label={t('Confirm before quitting')}
+          description={t('Only when shells are still running')}
           checked={settings.confirmQuit}
           onChange={(v) => set('confirmQuit', v)}
         />
         <Switch
           label={t('Warn before sudo mode')}
-          description={t('Show the risks before the file browser uses administrator rights')}
+          description={t('Show a risk notice before the file browser uses administrator rights')}
           checked={settings.sudoWarning}
           onChange={(v) => set('sudoWarning', v)}
         />
       </Section>
       <Section title={t('Updates')}>
         <Switch
-          label={t('Look for updates automatically')}
-          description={t('Asks GitHub at startup and once a day. Nothing is downloaded or installed.')}
+          label={t('Check for updates automatically')}
+          description={t('Checks GitHub at startup and once a day. Updates are not downloaded or installed automatically.')}
           checked={settings.updateCheck === 'on'}
           onChange={(v) => set('updateCheck', v ? 'on' : 'off')}
         />
-        <Row label={t('Look for a new version now')}>
+        <Row label={t('Check for updates now')}>
           <Button
             size="sm"
             disabled={checkingUpdate}
@@ -181,8 +181,8 @@ function GeneralTab() {
               </>
             ) : (
               <>
-                {t('No keyring found. Passwords are not saved and are asked for on every connection.')}
-                <div className="text-xs text-fg-3">{t('On Linux, install e.g. “gnome-keyring” or “KWallet”.')}</div>
+                {t('No keyring was found. Passwords cannot be saved and are requested on every connection.')}
+                <div className="text-xs text-fg-3">{t('On Linux, install a keyring service such as “gnome-keyring” or “KWallet”.')}</div>
               </>
             )}
           </div>
@@ -268,7 +268,7 @@ function TerminalTab() {
         </Row>
         <Switch
           label={t('Middle click pastes')}
-          description={api.platform === 'linux' ? t('Pastes the most recently selected text – like any Linux terminal') : t('Pastes the clipboard content')}
+          description={api.platform === 'linux' ? t('Pastes the most recently selected text, as is standard in Linux terminals') : t('Pastes the clipboard content')}
           checked={settings.middleClickPaste}
           onChange={(v) => set('middleClickPaste', v)}
         />
@@ -323,9 +323,9 @@ function SshTab() {
         affected.length === 1
           ? t('1 session has {names} set explicitly', { names })
           : t('{count} sessions have {names} set explicitly', { count: affected.length, names }),
-      message: t('Should they use the default username from now on? A later change then applies to all of them automatically.'),
-      confirmLabel: t('Switch to default'),
-      cancelLabel: t('Leave as is')
+      message: t('Switch them to the default username? Future changes to the default will then apply to them automatically.'),
+      confirmLabel: t('Use default'),
+      cancelLabel: t('Keep as is')
     })
     if (ok) {
       const n = useSessions.getState().useDefaultUsernameFor(candidates)
@@ -341,7 +341,7 @@ function SshTab() {
     }
     const info = await api.agent.inspectKey(path)
     if (!info.ok) {
-      toast.error(t('Key cannot be used'), info.error)
+      toast.error(t('The key cannot be used'), info.error)
       return
     }
     const key: AgentKey = { id: newId(), path, label: info.value.comment || path.split(/[\\/]/).pop() || path, fingerprint: info.value.fingerprint }
@@ -349,16 +349,16 @@ function SshTab() {
       for (let attempt = 0; attempt < 3; attempt++) {
         const pass = await textDialog({
           title: t('Passphrase for the key'),
-          message: attempt > 0 ? t('Wrong passphrase – please try again.') : `${path}\n${t('It is stored securely in the keyring so you do not have to enter it every time.')}`,
+          message: attempt > 0 ? t('Incorrect passphrase. Please try again.') : `${path}\n${t('The passphrase is stored securely in the keyring and does not need to be entered on every connection.')}`,
           label: t('Passphrase'),
           password: true,
           confirmLabel: t('Save'),
-          cancelLabel: t('Ask later when connecting')
+          cancelLabel: t('Ask when connecting')
         })
         if (pass === null) break
         const r = await api.agent.savePassphrase(key.id, path, pass)
         if (r.ok) break
-        if (r.error !== t('Wrong passphrase.')) {
+        if (r.error !== t('Incorrect passphrase.')) {
           toast.error(t('Passphrase could not be saved'), r.error)
           break
         }
@@ -371,7 +371,7 @@ function SshTab() {
   const removeKey = async (key: AgentKey): Promise<void> => {
     const ok = await confirmDialog({
       title: t('Remove “{name}”?', { name: key.label }),
-      message: t('The file itself is kept. Only LinTerm stops using the key.'),
+      message: t('The key file is not deleted. LinTerm will no longer use this key.'),
       confirmLabel: t('Remove'),
       danger: true
     })
@@ -386,7 +386,7 @@ function SshTab() {
   return (
     <>
       <Section title={t('Username')}>
-        <Row label={t('Default username')} hint={t('Applies to all sessions without their own user. Empty = ask when connecting.')}>
+        <Row label={t('Default username')} hint={t('Applies to all sessions without a specific username. If empty, the username is requested when connecting.')}>
           <Input
             className="w-56"
             value={userDraft}
@@ -407,11 +407,11 @@ function SshTab() {
 
       <Section
         title={t('SSH agent')}
-        description={t('Sessions with the “SSH agent” login first try your system’s agent and then the keys you add to LinTerm below.')}
+        description={t('Sessions that use “SSH agent” authentication first try the system agent and then the keys added to LinTerm below.')}
       >
         <Switch
           label={t('Use system agent')}
-          description={t('e.g. GNOME Keyring, ssh-agent, 1Password, KeePassXC')}
+          description={t('For example GNOME Keyring, ssh-agent, 1Password or KeePassXC')}
           checked={settings.agentUseSystem}
           onChange={(v) => set('agentUseSystem', v)}
         />
@@ -427,9 +427,9 @@ function SshTab() {
               )}
               <div className="min-w-0 flex-1 text-[13px]">
                 {!status ? (
-                  t('Looking for agent …')
+                  t('Searching for agent …')
                 ) : !status.socket ? (
-                  t('No agent found. Add keys directly to LinTerm below or enter a socket path.')
+                  t('No agent was found. Add keys to LinTerm below or specify a socket path.')
                 ) : status.error ? (
                   <>
                     {status.error}
@@ -460,7 +460,7 @@ function SshTab() {
                 <RefreshCw size={12} />
               </Button>
             </div>
-            <Row label={t('Socket path')} hint={t('Leave empty = detect automatically')}>
+            <Row label={t('Socket path')} hint={t('Leave empty to detect automatically')}>
               <Input
                 className="w-56 font-mono text-xs"
                 value={socketDraft}
@@ -481,7 +481,7 @@ function SshTab() {
       <Section title={t('Fallback')}>
         <Switch
           label={t('Try default keys from ~/.ssh')}
-          description={t('Like OpenSSH: id_ed25519, id_ecdsa, id_rsa – if the agent does not help. Passphrases are asked for once.')}
+          description={t('As in OpenSSH, id_ed25519, id_ecdsa and id_rsa are tried if the agent provides no suitable key. Passphrases are requested once.')}
           checked={settings.agentTryDefaultKeys}
           onChange={(v) => set('agentTryDefaultKeys', v)}
         />
@@ -489,9 +489,9 @@ function SshTab() {
 
       <Section
         title={t('Keys in LinTerm')}
-        description={t('Works without a system agent too. Passphrases are stored encrypted in the keyring.')}
+        description={t('Available without a system agent. Passphrases are stored encrypted in the keyring.')}
       >
-        {settings.agentKeys.length === 0 && <p className="py-2 text-[13px] text-fg-3">{t('No keys added yet.')}</p>}
+        {settings.agentKeys.length === 0 && <p className="py-2 text-[13px] text-fg-3">{t('No keys have been added.')}</p>}
         {settings.agentKeys.map((key) => (
           <div key={key.id} className="flex items-center gap-2.5 border-b border-line py-2 last:border-b-0" data-testid="agent-key">
             <Lock size={15} className="shrink-0 text-accent" />

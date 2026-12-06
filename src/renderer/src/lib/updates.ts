@@ -34,7 +34,7 @@ export async function checkForUpdates(manual: boolean): Promise<void> {
   useToasts.getState().push({
     kind: 'info',
     title: t('LinTerm {version} is available', { version: u.latest }),
-    detail: t('You are using version {version}.', { version: u.current }),
+    detail: t('Installed version: {version}', { version: u.current }),
     action: { label: t('Download'), run: () => void api.app.openExternal(u.url) },
     // stays until the user closes it
     timeout: 0
@@ -49,11 +49,11 @@ async function askOnce(): Promise<void> {
   if (asking) return
   asking = true
   const ok = await confirmDialog({
-    title: t('Look for updates automatically?'),
+    title: t('Enable automatic update checks?'),
     message: t(
-      'LinTerm can ask GitHub at startup and once a day whether a new version is available, and then shows a notice. Nothing is downloaded or installed, and no data about you or your sessions is sent. You can change this at any time in the settings.'
+      'LinTerm can check GitHub for new versions at startup and once a day, and notify you when an update is available. Updates are never downloaded or installed automatically, and no personal or session data is transmitted. You can change this setting at any time.'
     ),
-    confirmLabel: t('Look for updates'),
+    confirmLabel: t('Enable'),
     cancelLabel: t('Not now')
   })
   useSettings.getState().update({ updateCheck: ok ? 'on' : 'off' })

@@ -125,7 +125,7 @@ export async function rdpConnect(
   try {
     iron = await ensureWasm()
   } catch (err) {
-    return cb.status('error', t('RDP component could not be loaded: {msg}', { msg: (err as Error).message ?? String(err) }))
+    return cb.status('error', t('The RDP component could not be loaded: {msg}', { msg: (err as Error).message ?? String(err) }))
   }
   if (gen !== e.generation) return
 
@@ -241,9 +241,9 @@ function describeError(err: unknown, proxyMessage?: string): { message: string; 
   switch (kind) {
     case 1:
     case 2:
-      return { message: t('Login failed – wrong username, domain or password.'), auth: true }
+      return { message: t('Login failed. Check the username, domain and password.'), auth: true }
     case 3:
-      return { message: t('Access denied – the user is not allowed to log in via Remote Desktop.'), auth: false }
+      return { message: t('Access denied. The user is not permitted to log in via Remote Desktop.'), auth: false }
     case 4:
     case 5:
       return { message: proxyMessage ?? t('Connection to the server failed.'), auth: false }
