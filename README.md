@@ -169,6 +169,28 @@ Data (sessions, actions, settings, known hosts, encrypted secrets) lives in the 
 
 Found a vulnerability? Please report it privately as described in [SECURITY.md](SECURITY.md) instead of opening a public issue.
 
+## Planned features
+
+These are the next steps to make LinTerm ready for use in companies and larger teams. Ideas and help are welcome – please open an issue to discuss before starting on one.
+
+**Signed packages**
+- Windows installer and app signed with a code signing certificate, so SmartScreen does not warn and AppLocker/Intune rules can allow LinTerm by publisher
+- macOS packages always signed with a Developer ID and notarized
+
+**Updates**
+- Built-in update check and installation, so security updates of LinTerm and Electron/Chromium reach every installation quickly
+- Opt-in setting, off until the user turns it on – LinTerm makes no network calls that the user did not start
+
+**Central management**
+- Preset settings and policies for a whole team, set by an administrator (e.g. a file deployed by Group Policy, Intune or configuration management)
+- Policies such as “do not allow saving passwords”, “do not allow trusting unknown host keys” or “disable actions”
+- Shared, centrally maintained known hosts, and import of an existing `~/.ssh/known_hosts`, so users do not have to confirm host keys themselves
+- Import and export of the session tree for sharing sessions within a team
+
+**Actions**
+- Local log of every action run: when, which action, on which hosts, with which parameters (without passwords) and the exit codes
+- Extra confirmation before an action runs on many hosts at once
+
 ## Contributing
 
 Bug reports, ideas and pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) for the setup, the checks and the rules for UI texts and translations, and please follow the [Code of Conduct](CODE_OF_CONDUCT.md).
