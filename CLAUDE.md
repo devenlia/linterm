@@ -8,6 +8,11 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for setup, checks (`npm run check`, `npm 
   - Name the branch after the topic, e.g. `fix/sftp-download-names` or `feature/session-import`.
   - Commit there, push the branch and open a pull request against `main` (`gh pr create`, using [the PR template](.github/pull_request_template.md)).
   - In the PR description, write what changed for users, so it can go into the release notes.
+- **Every branch gets its own git worktree.** Several agents may work in this repository at the same time, so never switch branches or edit files in the main checkout (it stays on `main` and belongs to the user) or in another agent's worktree.
+  - Create it next to the main checkout from the latest `main`: `git fetch origin && git worktree add -b fix/sftp-download-names ../LinTerm-fix-sftp-download-names origin/main`, then run `npm install` inside it (`node_modules` and native modules are not shared).
+  - Do all edits, checks, commits and pushes from inside that worktree.
+  - Only touch branches and worktrees you created yourself. Before you create one, check `git worktree list` and `git branch -a` so you do not reuse a name another agent is working on.
+  - After the PR is merged, and only when the user asks for cleanup, remove your worktree (`git worktree remove ../LinTerm-<topic>`) and the local branch (`git branch -D <branch>`; `-D` because PRs are squash merged).
 - **Never merge pull requests.** The maintainer reviews and merges them.
 - **Make releases only when the maintainer explicitly asks for that release.** Without that, do not bump the version in `package.json`, edit the version headings in `CHANGELOG.md`, create or push tags, or create GitHub releases. Approval covers one release only, not later ones. When asked:
   - Release only what is merged on `main`, and only after `npm run check` passes and CI on `main` is green.
