@@ -1,6 +1,6 @@
 import { createReadStream, createWriteStream, promises as fs } from 'node:fs'
 import { basename, join as localJoin } from 'node:path'
-import { posix } from 'node:path'
+import { posix, win32 } from 'node:path'
 import { pipeline } from 'node:stream/promises'
 import type { FileEntryWithStats, SFTPWrapper, Stats } from 'ssh2'
 import type { RemoteEntry, Result, TransferDirection, TransferEvent } from '@shared/types'
@@ -37,6 +37,33 @@ function sftpMessage(err: unknown): string {
       return e.message && !/^failure$/i.test(e.message) ? e.message : t('Operation failed (folder not empty or already exists?).')
   }
   return describeError(err)
+}
+
+/**
+ * Lokaler Pfad für einen Namen, den der Server liefert (Download).
+ * Ein bösartiger Server kann beliebige Namen schicken, z. B. "../../.bashrc" oder unter Windows
+ * "..\\AppData\\…\\Startup\\x.bat", um außerhalb des Zielordners zu schreiben (vgl. CVE-2019-6111).
+ * Solche Namen werden abgelehnt; das Ergebnis liegt immer direkt in `dir`.
+ */
+export function localChild(dir: string, name: string, platform: NodeJS.Platform = process.platform): string {
+  const isWin = platform === 'win32'
+  const path = isWin ? win32 : posix
+  const unsafe =
+    name === '' ||
+    name === '.' ||
+    name === '..' ||
+    name.includes('\0') ||
+    name.includes('/') ||
+    // Windows: Backslash trennt Pfade, ":" für Laufwerke/Datenströme,
+    // Punkte/Leerzeichen am Ende entfernt Windows (".. " würde zu "..")
+    (isWin && (name.includes('\\') || name.includes(':') || /[. ]$/.test(name)))
+  const target = path.join(dir, name)
+  const rel = path.relative(path.resolve(dir), path.resolve(target))
+  // Zusätzlich: Ziel muss genau eine Ebene unter `dir` liegen
+  if (unsafe || rel === '' || rel === '..' || rel.includes(path.sep) || path.isAbsolute(rel)) {
+    throw new Error(t('The server sent an unsafe file name: “{name}”', { name: JSON.stringify(name).slice(1, -1).slice(0, 200) }))
+  }
+  return target
 }
 
 export class SftpService {
@@ -328,7 +355,7 @@ export class SftpService {
     const existing: string[] = []
     for (const remote of remotePaths) {
       try {
-        await fs.access(localJoin(localDir, posix.basename(remote)))
+        await fs.access(localChild(localDir, posix.basename(remote)))
         existing.push(posix.basename(remote))
       } catch {
         /* existiert nicht */
@@ -353,10 +380,17 @@ export class SftpService {
           errors.push(`${name}: ${sftpMessage(err)}`)
           return
         }
+        let local: string
+        try {
+          local = localChild(localDir, name)
+        } catch (err) {
+          errors.push((err as Error).message)
+          return
+        }
         const tr = this.startTransfer(connId, 'download', name, total)
         try {
-          if (sudo) await this.downloadItemSudo(sudo, connId, tr, remote, localJoin(localDir, name), 0)
-          else await this.downloadItem(sftp, tr, remote, localJoin(localDir, name), 0)
+          if (sudo) await this.downloadItemSudo(sudo, connId, tr, remote, local, 0)
+          else await this.downloadItem(sftp, tr, remote, local, 0)
           this.finish(tr)
         } catch (err) {
           this.finish(tr, err)
@@ -382,7 +416,7 @@ export class SftpService {
     if (st.isDir) {
       await fs.mkdir(local, { recursive: true })
       for (const e of await sudoFs.list(connId, pw, remote)) {
-        await this.downloadItemSudo([sudoFs, pw], connId, tr, e.path, localJoin(local, e.name), depth + 1)
+        await this.downloadItemSudo([sudoFs, pw], connId, tr, e.path, localChild(local, e.name), depth + 1)
       }
       return
     }
@@ -407,7 +441,7 @@ export class SftpService {
       const items = await p<FileEntryWithStats[]>((cb) => sftp.readdir(remote, cb))
       for (const item of items) {
         if (item.filename === '.' || item.filename === '..') continue
-        await this.downloadItem(sftp, tr, posix.join(remote, item.filename), localJoin(local, item.filename), depth + 1)
+        await this.downloadItem(sftp, tr, posix.join(remote, item.filename), localChild(local, item.filename), depth + 1)
       }
       return
     }

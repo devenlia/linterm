@@ -77,6 +77,7 @@ export const de: Record<string, string> = {
   'Operation failed (folder not empty or already exists?).': 'Vorgang fehlgeschlagen (Ordner nicht leer oder existiert bereits?).',
   '“{name}” already exists.': '„{name}“ existiert bereits.',
   'Folder structure is nested too deeply.': 'Ordnerstruktur ist zu tief verschachtelt.',
+  'The server sent an unsafe file name: “{name}”': 'Der Server hat einen unsicheren Dateinamen geschickt: „{name}“',
   '“{name}” already exists. Overwrite?': '„{name}“ existiert bereits. Überschreiben?',
   '{count} items already exist. Overwrite?': '{count} Elemente existieren bereits. Überschreiben?',
   '“{name}” already exists locally. Overwrite?': '„{name}“ existiert lokal bereits. Überschreiben?',
