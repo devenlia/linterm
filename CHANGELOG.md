@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.1.1
+
+- **Clearer texts**: error messages now say what happened and what you can do next; wording and terms are consistent across the app, and the German interface uses the formal “Sie”
+- **macOS**: the app is now signed with a Developer ID and notarized by Apple, so it opens without a Gatekeeper warning
+- Windows builds are not code signed yet – the README explains how to start LinTerm when SmartScreen warns
+
 ## 1.1.0
 
 - **Update notice (opt-in)**: at the first start LinTerm asks once whether it should look for new versions. If you agree, it checks GitHub at startup and once a day and shows a notice with a download link. Nothing is downloaded or installed automatically, and no data about you or your sessions is sent. “Not now” is remembered; you can change this or check by hand under Settings › General › Updates.
