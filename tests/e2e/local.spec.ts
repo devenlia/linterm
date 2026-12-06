@@ -77,10 +77,16 @@ test('Rechtsklick-Menü, mittlere Maustaste und umstellbares Rechtsklick-Verhalt
     app.evaluate(async ({ clipboard }, [t, k]) => {
       await (k === 'selection' && clipboard.selection ? clipboard.selection : clipboard).writeText(t)
     }, [text, kind] as const)
+  const pane = page.locator('[data-testid^="pane-"]').first()
+  // Enter erst drücken, wenn das Terminal den Fokus hat – nach Menüs und Dialogen kommt er einen Moment später zurück
+  const enter = async (): Promise<void> => {
+    await expect(pane.locator('textarea.xterm-helper-textarea')).toBeFocused()
+    await page.keyboard.press('Enter')
+  }
+  let failed = true
   try {
     await page.getByTestId('empty-local').click()
     await expect.poll(() => terminalText(page), { timeout: 10_000 }).toMatch(/\S/)
-    const pane = page.locator('[data-testid^="pane-"]').first()
     const box = (await pane.boundingBox())!
 
     // 1) Standard: Rechtsklick öffnet das Kontextmenü → Einfügen
@@ -90,14 +96,14 @@ test('Rechtsklick-Menü, mittlere Maustaste und umstellbares Rechtsklick-Verhalt
     await page.screenshot({ path: join(SHOTS, '12-terminal-menu.png') })
     await page.getByTestId('terminal-menu-paste').click()
     await expect.poll(() => terminalText(page)).toContain('echo VIA-MENU')
-    await page.keyboard.press('Enter')
+    await enter()
     await expect.poll(() => terminalText(page), { timeout: 10_000 }).toContain('VIA-MENU-42')
 
     // 2) Mittlere Maustaste fügt den zuletzt markierten Text ein (Linux: primäre Auswahl)
     await setClip('echo MITTE-$((5+5))', process.platform === 'linux' ? 'selection' : 'clipboard')
     await page.mouse.click(box.x + 200, box.y + 200, { button: 'middle' })
     await expect.poll(() => terminalText(page)).toContain('echo MITTE')
-    await page.keyboard.press('Enter')
+    await enter()
     await expect.poll(() => terminalText(page), { timeout: 10_000 }).toContain('MITTE-10')
 
     // 3) Umstellen: Rechtsklick fügt direkt ein (wie PuTTY/MobaXterm)
@@ -109,7 +115,7 @@ test('Rechtsklick-Menü, mittlere Maustaste und umstellbares Rechtsklick-Verhalt
     await page.mouse.click(box.x + 200, box.y + 200, { button: 'right' })
     await expect(page.getByTestId('terminal-menu')).toHaveCount(0)
     await expect.poll(() => terminalText(page)).toContain('echo RECHTS')
-    await page.keyboard.press('Enter')
+    await enter()
     await expect.poll(() => terminalText(page), { timeout: 10_000 }).toContain('RECHTS-3')
 
     // 4) Rückfrage beim Schließen von Tabs abschalten → Tab mit laufender Shell schließt sofort
@@ -126,11 +132,14 @@ test('Rechtsklick-Menü, mittlere Maustaste und umstellbares Rechtsklick-Verhalt
     await expect(page.getByRole('tab')).toHaveCount(1)
 
     expect(errors).toEqual([])
+    failed = false
   } finally {
     await app.evaluate(async ({ clipboard }, s) => {
       await clipboard.writeText(s.c)
       if (clipboard.selection) await clipboard.selection.writeText(s.s)
     }, saved)
+    // Bei einem Fehler die App hart beenden – sonst wartet Playwright eine Minute auf sie
+    if (failed) app.process().kill()
   }
   const closed = app.waitForEvent('close')
   await page.evaluate(() => (globalThis as unknown as { close(): void }).close())
