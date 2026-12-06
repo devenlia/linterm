@@ -5,8 +5,8 @@
 <h1 align="center">LinTerm</h1>
 
 <p align="center">
-  A modern SSH and RDP client with a session tree – inspired by MobaXterm, designed in the style of macOS.<br>
-  For Linux, Windows and macOS. By <a href="https://linterm.devenlia.com">Devenlia</a>.
+  A modern SSH, SFTP and RDP client for IT admins – one window for all your servers, at home or at work.<br>
+  Free and open source for Linux, Windows and macOS. By <a href="https://devenlia.com">Devenlia</a>.
 </p>
 
 <p align="center">
@@ -16,8 +16,27 @@
 </p>
 
 <p align="center">
+  <a href="#features">Features</a> ·
+  <a href="#installation">Installation</a> ·
+  <a href="#development">Development</a> ·
+  <a href="#security">Security</a> ·
+  <a href="#contributing">Contributing</a>
+</p>
+
+<p align="center">
   <img src="docs/screenshots/split-sftp.png" width="820" alt="Two terminals side by side, the file browser on the right, server load at the bottom">
 </p>
+
+## Why LinTerm
+
+LinTerm brings everything you need to manage Linux and Windows servers into one app: a session tree for all your hosts, SSH terminals, a file browser, remote desktop and one-click scripts that run on a single host or a whole folder of hosts. It is inspired by MobaXterm, runs natively on Linux, Windows and macOS and needs no extra programs.
+
+- **Secure by default:** host keys and RDP certificates are verified, passwords are stored only in the system keyring, the UI is sandboxed.
+- **Private:** no account, no cloud, no telemetry – your sessions stay on your machine.
+- **Open:** MIT licensed, tested on every change with unit, integration and end-to-end tests.
+
+> [!NOTE]
+> **How LinTerm is built:** LinTerm is a vibecoded project – it is developed with the help of an AI coding assistant. Every change goes through the same automated checks (type checks, linter, unit, integration and end-to-end tests) and follows a written security baseline. Security issues are handled as described in [SECURITY.md](SECURITY.md).
 
 ## Features
 
@@ -132,7 +151,7 @@ tests/
   e2e/         Playwright: the real Electron app
 ```
 
-### Security
+## Security
 
 - The UI has no Node access (`contextIsolation`, `sandbox`); every IPC message is validated with zod.
 - Saved passwords never leave the main process.
@@ -140,7 +159,19 @@ tests/
 - Exception RDP: IronRDP performs the login (NLA/CredSSP) in the UI, so the RDP password is passed there for the connection (not stored).
 - Without a keyring no passwords are saved.
 
-Data lives in `~/.config/LinTerm/` (sessions, actions, settings, known hosts, encrypted secrets); files are written atomically with a backup.
+Data (sessions, actions, settings, known hosts, encrypted secrets) lives in the user data folder; files are written atomically with a backup:
+
+| System | Folder |
+|---|---|
+| Linux | `~/.config/LinTerm/` |
+| Windows | `%APPDATA%\LinTerm\` |
+| macOS | `~/Library/Application Support/LinTerm/` |
+
+Found a vulnerability? Please report it privately as described in [SECURITY.md](SECURITY.md) instead of opening a public issue.
+
+## Contributing
+
+Bug reports, ideas and pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) for the setup, the checks and the rules for UI texts and translations, and please follow the [Code of Conduct](CODE_OF_CONDUCT.md).
 
 ## License
 
