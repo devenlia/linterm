@@ -29,7 +29,7 @@
 
 ## Why LinTerm
 
-LinTerm brings everything you need to manage Linux and Windows servers into one app: a session tree for all your hosts, SSH terminals, a file browser, remote desktop and one-click scripts that run on a single host or a whole folder of hosts. It is inspired by MobaXterm, runs natively on Linux, Windows and macOS and needs no extra programs.
+LinTerm brings everything you need to manage Linux and Windows servers into one app: a session tree for all your hosts, SSH terminals, a file browser, remote desktop and one-click scripts that run on a single host or a whole folder of hosts. It runs natively on Linux, Windows and macOS and needs no extra programs.
 
 - **Secure by default:** host keys and RDP certificates are verified, passwords are stored only in the system keyring, the UI is sandboxed.
 - **Private:** no account, no cloud, no telemetry – your sessions stay on your machine.
@@ -49,7 +49,7 @@ LinTerm brings everything you need to manage Linux and Windows servers into one 
 - Finds the SSH agent automatically (even without `SSH_AUTH_SOCK`); default keys from `~/.ssh` like OpenSSH
 
 **Workspace**
-- Tabs in groups like VS Code: drag a tab to an edge → new group side by side or stacked
+- Tabs in groups: drag a tab to an edge → new group side by side or stacked
 - Every tab has its own connection – SSH, RDP and local terminals mixed freely
 - Local terminal, always at the top of the sidebar
 - Terminal with search, copy on select, context menu or right click = paste, middle click = paste

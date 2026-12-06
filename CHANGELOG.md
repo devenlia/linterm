@@ -30,7 +30,7 @@ First internal version.
 - Session tree with folders, drag & drop, search, colors
 - SSH with password, key, agent (detected automatically) and 2FA; host key verification
 - RDP right in the tab (IronRDP) with TLS, NLA, dynamic resolution and clipboard
-- Tabs in groups like VS Code, local terminals, command palette
+- Tabs in groups, local terminals, command palette
 - SFTP file browser with sudo support
 - Status bar with server load
 - Passwords in the system keyring

@@ -215,7 +215,7 @@ export const de: Record<string, string> = {
   'Tabs': 'Tabs',
   'Menu': 'Menü',
   'Right click': 'Rechtsklick',
-  'Like PuTTY and MobaXterm': 'Wie bei PuTTY und MobaXterm',
+  'Right click pastes directly': 'Rechtsklick fügt direkt ein',
   'Copy, paste, search, split …': 'Kopieren, Einfügen, Suchen, Teilen …',
   'Context menu': 'Kontextmenü',
   'Paste': 'Einfügen',

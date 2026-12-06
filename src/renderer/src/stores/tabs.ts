@@ -24,7 +24,7 @@ import { flushSettings, userAtHost, useSettings } from './settings'
 import { t, tk } from '@shared/i18n'
 
 /**
- * Arbeitsbereich wie in VS Code:
+ * Workspace:
  * - Das Layout teilt den Bereich in Gruppen (nebeneinander/untereinander).
  * - Jede Gruppe hat eigene Tabs; jeder Tab ist ein Terminal.
  * - Jedes Terminal nutzt eine Verbindung. Mehrere Terminals können sich eine

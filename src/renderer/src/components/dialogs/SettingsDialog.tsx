@@ -256,7 +256,7 @@ function TerminalTab() {
             ]}
           />
         </Row>
-        <Row label={t('Right click')} hint={settings.rightClickAction === 'paste' ? t('Like PuTTY and MobaXterm') : t('Copy, paste, search, split …')}>
+        <Row label={t('Right click')} hint={settings.rightClickAction === 'paste' ? t('Right click pastes directly') : t('Copy, paste, search, split …')}>
           <Segmented
             value={settings.rightClickAction}
             onChange={(v) => set('rightClickAction', v)}

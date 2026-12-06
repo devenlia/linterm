@@ -106,7 +106,7 @@ test('Rechtsklick-Menü, mittlere Maustaste und umstellbares Rechtsklick-Verhalt
     await enter()
     await expect.poll(() => terminalText(page), { timeout: 10_000 }).toContain('MITTE-10')
 
-    // 3) Umstellen: Rechtsklick fügt direkt ein (wie PuTTY/MobaXterm)
+    // 3) Switch: right click pastes directly
     await page.keyboard.press(process.platform === 'darwin' ? 'Meta+Comma' : 'Control+Comma')
     await page.getByRole('radio', { name: 'Terminal' }).click()
     await page.getByRole('radio', { name: 'Paste' }).click()
@@ -148,7 +148,7 @@ test('Rechtsklick-Menü, mittlere Maustaste und umstellbares Rechtsklick-Verhalt
   await closed
 })
 
-test('Tabs per Ziehen auf Gruppen verteilen (wie in VS Code), Tab-Darstellung umschaltbar', async () => {
+test('Tabs per Ziehen auf Gruppen verteilen , Tab-Darstellung umschaltbar', async () => {
   const { app, page, errors } = await launch(tempUserData())
   await page.getByTestId('empty-local').click()
   await page.keyboard.press(`${mod}+L`) // zweiter Tab in derselben Gruppe

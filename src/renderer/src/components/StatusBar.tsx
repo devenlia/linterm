@@ -9,7 +9,7 @@ import { activeConn, useTabs } from '@/stores/tabs'
 import { StatusDot, Tip } from './ui'
 import { localeTag, t } from '@shared/i18n'
 
-/** Statusleiste mit der Auslastung des Servers im aktiven Tab (wie bei MobaXterm). */
+/** Status bar with the server load of the active tab. */
 export function StatusBar() {
   const enabled = useSettings((s) => s.settings.showHostStats)
   // Die Leiste zeigt die Verbindung des aktiven Bereichs (bei geteilter Ansicht wechselt sie mit)

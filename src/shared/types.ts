@@ -136,7 +136,7 @@ export const SettingsSchema = z.object({
   cursorBlink: z.boolean().catch(true),
   scrollback: z.number().int().min(100).max(200000).catch(10000),
   copyOnSelect: z.boolean().catch(true),
-  /** Rechtsklick im Terminal: Kontextmenü oder direkt einfügen (wie PuTTY/MobaXterm) */
+  /** Right click in the terminal: context menu or paste directly */
   rightClickAction: z.enum(['menu', 'paste']).catch('menu'),
   /** Mittlere Maustaste fügt ein (Linux: zuletzt markierter Text) */
   middleClickPaste: z.boolean().catch(true),
