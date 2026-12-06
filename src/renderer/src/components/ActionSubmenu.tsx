@@ -29,7 +29,7 @@ export function ActionSubmenu({ target, disabled }: { target: ActionTarget; disa
           ))}
           {actions.length === 0 && (
             <ContextMenu.Item className={menuItemClass} disabled>
-              {t('No actions yet')}
+              {t('No actions')}
             </ContextMenu.Item>
           )}
           <ContextMenu.Separator className={menuSeparatorClass} />

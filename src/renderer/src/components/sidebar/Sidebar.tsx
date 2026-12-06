@@ -127,7 +127,7 @@ export function Sidebar() {
           <SettingsIcon size={15} />
         </IconButton>
         {!keyringOk && (
-          <Tip label={t('No keyring found – passwords cannot be saved')}>
+          <Tip label={t('No keyring found. Passwords cannot be saved.')}>
             <span className="inline-flex h-7 items-center gap-1 rounded-md px-1.5 text-xs text-warning">
               <ShieldAlert size={14} /> {t('No keyring')}
             </span>
@@ -202,10 +202,10 @@ function LocalTerminalEntry() {
         </span>
         <span className="min-w-0 flex-1 truncate">{t('Local terminal')}</span>
         {count > 0 && <span className="text-[11px] text-fg-3 tabular-nums" data-testid="sidebar-local-count">{count}</span>}
-        <Tip label={t('Another local terminal')} shortcut={shortcutLabel('L')}>
+        <Tip label={t('New local terminal')} shortcut={shortcutLabel('L')}>
           <button
             type="button"
-            aria-label={t('Another local terminal')}
+            aria-label={t('New local terminal')}
             data-testid="sidebar-local-new"
             onClick={(e) => {
               e.stopPropagation()

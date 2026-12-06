@@ -43,14 +43,14 @@ test('Dateibrowser: Keine Berechtigung → mit sudo erneut versuchen', async () 
     // Accept it and turn it off for good
     await page.getByTestId('sftp-entry-protected').dblclick()
     await expect(page.getByTestId('sudo-warning')).toBeVisible()
-    await page.getByText('Don’t show this warning again').click()
+    await page.getByText('Do not show this warning again').click()
     await page.getByTestId('sudo-warning-accept').click()
 
     // Rückfrage erscheint; falsches Passwort → Hinweis
     await expect(page.getByText('Try again with sudo?', { exact: false })).toBeVisible()
     await page.getByTestId('sudo-password').fill('falsch')
     await page.getByTestId('sudo-submit').click()
-    await expect(page.getByText('Wrong sudo password.')).toBeVisible()
+    await expect(page.getByText('Incorrect sudo password.')).toBeVisible()
     await page.getByTestId('sudo-password').fill('sudo-pw')
     await page.getByTestId('sudo-submit').click()
 

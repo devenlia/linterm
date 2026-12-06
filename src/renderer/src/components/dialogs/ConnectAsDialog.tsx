@@ -30,8 +30,8 @@ function ConnectAsForm({ sessionId }: { sessionId: string }) {
     return null
   }
 
-  const userError = !username.trim() ? t('Please enter a username.') : null
-  const keyError = auth === 'key' && !keyPath.trim() ? t('Please choose a key file.') : null
+  const userError = !username.trim() ? t('Enter a username.') : null
+  const keyError = auth === 'key' && !keyPath.trim() ? t('Select a key file.') : null
 
   const connect = (): void => {
     setTouched(true)
@@ -49,7 +49,7 @@ function ConnectAsForm({ sessionId }: { sessionId: string }) {
       width={460}
       icon={<UserRoundCog size={26} className="text-accent" />}
       title={t('Connect as … – {name}', { name: session.name })}
-      description={t('Connect once with a different user or login. The session stays unchanged and passwords are not saved.')}
+      description={t('Connect once with a different user or authentication method. The session is not modified and passwords are not saved.')}
       footer={
         <>
           <Button variant="ghost" onClick={close}>
@@ -92,7 +92,7 @@ function ConnectAsForm({ sessionId }: { sessionId: string }) {
                   if (p) setKeyPath(p)
                 }}
               >
-                <KeyRound size={13} /> {t('Choose …')}
+                <KeyRound size={13} /> {t('Browse …')}
               </Button>
             </div>
           </Field>

@@ -20,7 +20,7 @@ No real SSH or RDP server is needed for the tests – the project brings its own
 - Keep changes focused; one topic per pull request.
 - `npm run check` and `npm run test:e2e` must pass (CI runs both).
 - Add or update tests for new behavior.
-- **Texts:** write UI texts in English with `t('…')` and add the German translation to `src/shared/locales/de.ts` – a unit test fails if one is missing.
+- **Texts:** write UI texts in English with `t('…')` and add the German translation to `src/shared/locales/de.ts` – a unit test fails if one is missing. Keep the tone neutral and professional (full sentences, no casual phrases, formal “Sie” in German); see “UI texts: professional tone” in [CLAUDE.md](CLAUDE.md).
 
 ## Releases
 

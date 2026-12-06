@@ -75,15 +75,15 @@ export async function readActionFiles(action: ActionDef, read = true): Promise<R
     try {
       st = await fs.stat(full)
     } catch {
-      return { ok: false, error: t('File “{path}” not found.', { path }) }
+      return { ok: false, error: t('The file “{path}” was not found.', { path }) }
     }
     if (!st.isFile()) return { ok: false, error: t('“{path}” is not a file.', { path }) }
     total += st.size
-    if (total > MAX_ACTION_BYTES) return { ok: false, error: t('The files are larger than 100 MB in total.') }
+    if (total > MAX_ACTION_BYTES) return { ok: false, error: t('The total file size exceeds the limit of 100 MB.') }
     try {
       files.push({ name: baseName(path), data: read ? await fs.readFile(full) : Buffer.alloc(0), size: st.size })
     } catch (err) {
-      return { ok: false, error: t('File “{path}” could not be read: {msg}', { path, msg: (err as Error).message }) }
+      return { ok: false, error: t('The file “{path}” could not be read: {msg}', { path, msg: (err as Error).message }) }
     }
   }
   return { ok: true, value: files }
@@ -156,14 +156,14 @@ export class ActionRunner {
       if (r.code !== 0 || !WORKDIR_PATTERN.test(d)) {
         const detail = (r.stderr.trim() || r.stdout.trim()).split('\n').at(-1)?.slice(0, 300)
         if (r.code === 0 && d) {
-          return { ok: false, error: t('The temporary folder “{dir}” contains unusual characters (check TMPDIR on the host).', { dir: d.slice(0, 200) }) }
+          return { ok: false, error: t('The temporary folder “{dir}” contains unsupported characters. Check TMPDIR on the host.', { dir: d.slice(0, 200) }) }
         }
-        return { ok: false, error: t('Actions need a Linux/Unix host with sh and mktemp.') + (detail ? ` (${detail})` : '') }
+        return { ok: false, error: t('Actions require a Linux or Unix host with sh and mktemp.') + (detail ? ` (${detail})` : '') }
       }
       dir = d
       user = u
     } catch (err) {
-      return { ok: false, error: t('Working folder could not be created: {msg}', { msg: (err as Error).message }) }
+      return { ok: false, error: t('The working folder could not be created: {msg}', { msg: (err as Error).message }) }
     }
     if (aborted()) return this.discard(connId, dir, t('Cancelled'))
 
@@ -195,7 +195,7 @@ export class ActionRunner {
           return this.discard(connId, dir, t('“{name}” could not be transferred: {msg}', { name: f.name, msg: r.stderr.trim() || `code ${r.code ?? '?'}` }))
         }
         if (written !== f.data.length) {
-          return this.discard(connId, dir, t('“{name}” arrived incomplete ({written} of {total} bytes).', { name: f.name, written, total: f.data.length }))
+          return this.discard(connId, dir, t('“{name}” was transferred incompletely ({written} of {total} bytes).', { name: f.name, written, total: f.data.length }))
         }
       } catch (err) {
         return this.discard(connId, dir, t('“{name}” could not be transferred: {msg}', { name: f.name, msg: (err as Error).message }))

@@ -183,7 +183,7 @@ describe.skipIf(!hasOpenssl)('RDP-Proxy', () => {
     const legacy = await fakeRdpServer(0)
     const old = await open({ connId: 'c2', host: '127.0.0.1', port: legacy.port, verifyCertificate: async () => true, onError: (m) => errors.push(m) }, `127.0.0.1:${legacy.port}`)
     expect(decodeResponse(await old.next()).errorCode).toBe(2)
-    expect(errors[1]).toContain('outdated')
+    expect(errors[1]).toContain('legacy RDP encryption')
     legacy.close()
   })
 

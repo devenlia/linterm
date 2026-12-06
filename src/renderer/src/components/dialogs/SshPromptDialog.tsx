@@ -35,16 +35,16 @@ function PromptView({ prompt }: { prompt: PromptEvent }) {
         title={
           changed
             ? isCert
-              ? t('Warning: The certificate has changed!')
-              : t('Warning: The host key has changed!')
+              ? t('Warning: The certificate has changed')
+              : t('Warning: The host key has changed')
             : isCert
               ? t('Unknown certificate')
               : t('Unknown host')
         }
         description={
           changed
-            ? t('The server {host}:{port} identifies itself with a different key than before. Someone may be intercepting the connection – or the server was reinstalled. Only connect if you are sure.', { host: req.host, port: req.port })
-            : t('The authenticity of {host} cannot be confirmed. Check the fingerprint if you know it.', { host: `${req.host}${req.port !== 22 ? ':' + req.port : ''}` })
+            ? t('The server {host}:{port} presented a different key than before. This may indicate that the connection is being intercepted, or that the server has been reinstalled. Connect only if you have verified the change.', { host: req.host, port: req.port })
+            : t('The authenticity of {host} cannot be verified. Compare the fingerprint with a trusted source before connecting.', { host: `${req.host}${req.port !== 22 ? ':' + req.port : ''}` })
         }
         footer={
           <>
@@ -52,7 +52,7 @@ function PromptView({ prompt }: { prompt: PromptEvent }) {
               {t('Cancel')}
             </Button>
             <Button variant={changed ? 'danger' : 'primary'} onClick={() => answer({ ok: true })} autoFocus={!changed} data-testid="hostkey-accept">
-              {changed ? t('Connect anyway') : t('Trust & connect')}
+              {changed ? t('Connect anyway') : t('Trust and connect')}
             </Button>
           </>
         }
@@ -87,7 +87,7 @@ function PromptView({ prompt }: { prompt: PromptEvent }) {
         title={isPw ? t('Password for {target}', { target: `${req.username ? req.username + '@' : ''}${req.host}` }) : t('Passphrase for key')}
         description={
           req.retry ? (
-            <span className="text-danger">{isPw ? t('Login failed. Please try again.') : t('Wrong passphrase. Please try again.')}</span>
+            <span className="text-danger">{isPw ? t('Login failed. Please try again.') : t('Incorrect passphrase. Please try again.')}</span>
           ) : isPw ? (
             tabTitle
           ) : (
@@ -129,9 +129,9 @@ function PromptView({ prompt }: { prompt: PromptEvent }) {
         title={t('sudo password for {target}', { target: `${req.username ? req.username + '@' : ''}${req.host}` })}
         description={
           req.retry ? (
-            <span className="text-danger">{t('Wrong sudo password. Please try again.')}</span>
+            <span className="text-danger">{t('Incorrect sudo password. Please try again.')}</span>
           ) : (
-            t('The action is to run with administrator rights.')
+            t('This action runs with administrator rights.')
           )
         }
         footer={
@@ -167,7 +167,7 @@ function PromptView({ prompt }: { prompt: PromptEvent }) {
         onClose={cancel}
         icon={<UserRound size={26} className="text-accent" />}
         title={t('Username for {host}', { host: req.host })}
-        description={t('No user is set for this session and no default username is configured.')}
+        description={t('No username is set for this session and no default username is configured.')}
         footer={
           <>
             <Button variant="ghost" onClick={cancel}>

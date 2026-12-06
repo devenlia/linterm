@@ -36,7 +36,7 @@ const parentOf = (p: string): string => {
 const joinPath = (dir: string, name: string): string => (dir.endsWith('/') ? dir + name : `${dir}/${name}`)
 
 function validName(v: string): string | null {
-  if (!v.trim()) return t('Please enter a name.')
+  if (!v.trim()) return t('Enter a name.')
   if (v.includes('/')) return t('The name must not contain “/”.')
   if (v === '.' || v === '..') return t('Invalid name.')
   return null
@@ -206,8 +206,8 @@ export function SftpPanel({ connId }: { connId: string }) {
     const ok = await confirmDialog({
       title: items.length === 1 ? t('Delete “{name}”?', { name: items[0]!.name }) : t('Delete {count} items?', { count: items.length }),
       message: items.some((i) => i.isDir)
-        ? t('Folders are deleted including their contents. This cannot be undone.')
-        : t('This cannot be undone.'),
+        ? t('Folders are deleted with all their contents. This action cannot be undone.')
+        : t('This action cannot be undone.'),
       confirmLabel: t('Delete'),
       danger: true
     })
@@ -238,7 +238,7 @@ export function SftpPanel({ connId }: { connId: string }) {
     const name = await textDialog({ title: t('New folder'), label: t('Name'), initial: t('New folder'), confirmLabel: t('Create'), validate: validName })
     if (!name) return
     const r = await withSudo(() => api.sftp.mkdir(connId, joinPath(path, name)))
-    if (!r.ok) toast.error(t('Folder could not be created'), r.error)
+    if (!r.ok) toast.error(t('The folder could not be created'), r.error)
     void load(path)
   }
 
@@ -257,7 +257,7 @@ export function SftpPanel({ connId }: { connId: string }) {
       <div className="flex w-full flex-col bg-sidebar">
         <PanelHeader title={t('Files')} onClose={() => useTabs.getState().toggleSftp(false)} />
         <div className="flex flex-1 items-center justify-center p-6 text-center text-xs text-fg-3">
-          {t('The active terminal is local. Choose an SSH terminal to see its files.')}
+          {t('The active terminal is local. Select an SSH terminal to browse its files.')}
         </div>
       </div>
     )
@@ -268,7 +268,7 @@ export function SftpPanel({ connId }: { connId: string }) {
       <div className="flex w-full flex-col bg-sidebar">
         <PanelHeader title={t('Files')} onClose={() => useTabs.getState().toggleSftp(false)} />
         <div className="flex flex-1 items-center justify-center p-6 text-center text-xs text-fg-3">
-          {status === 'connecting' ? t('Connecting …') : t('Not connected. Files appear once the connection is up.')}
+          {status === 'connecting' ? t('Connecting …') : t('Not connected. Files are shown once the connection is established.')}
         </div>
       </div>
     )
@@ -393,7 +393,7 @@ export function SftpPanel({ connId }: { connId: string }) {
               </div>
             )}
             {!error && visible.length === 0 && !loading && (
-              <div className="p-6 text-center text-xs text-fg-3">{t('Folder is empty. Drag files here to upload.')}</div>
+              <div className="p-6 text-center text-xs text-fg-3">{t('Folder is empty. Drag files here to upload them.')}</div>
             )}
             {visible.map((entry) => (
               <div
@@ -543,7 +543,7 @@ function TransferList({ connId }: { connId: string }) {
         <span className="text-xs font-semibold tracking-wide text-fg-2 uppercase">{t('Transfers')}</span>
         {hasFinished && (
           <button type="button" className="ml-auto text-xs text-accent hover:underline" onClick={() => useTransfers.getState().clearFinished(connId)}>
-            {t('Clear finished')}
+            {t('Clear completed')}
           </button>
         )}
       </div>
@@ -620,7 +620,7 @@ function SudoWarningDialog({ onDone }: { onDone: (ok: boolean) => void }) {
       onClose={() => onDone(false)}
       width={480}
       icon={<ShieldAlert size={26} className="text-warning" />}
-      title={t('Use sudo mode?')}
+      title={t('Enable sudo mode?')}
       description={t('In sudo mode, the file browser works with administrator rights (root) on this server.')}
       footer={
         <>
@@ -635,13 +635,13 @@ function SudoWarningDialog({ onDone }: { onDone: (ok: boolean) => void }) {
     >
       <div className="flex flex-col gap-3" data-testid="sudo-warning">
         <ul className="list-disc space-y-1.5 pl-5 text-[13px]">
-          <li>{t('You can read, change and delete every file on the server, including system files. Nothing protects you from mistakes.')}</li>
-          <li>{t('Deleting or overwriting the wrong file (for example in /etc or /boot) can break the server or lock you out. There is no undo.')}</li>
-          <li>{t('Uploaded files and new folders belong to root. Other users and services may not be able to use them until you change the owner.')}</li>
-          <li>{t('LinTerm keeps the sudo password in memory until you end sudo mode or disconnect. It is only saved if you choose to save it in the keyring.')}</li>
+          <li>{t('All files on the server, including system files, can be read, modified and deleted. There are no safeguards against unintended changes.')}</li>
+          <li>{t('Deleting or overwriting critical files (for example in /etc or /boot) can render the server inoperable or prevent further access. These changes cannot be undone.')}</li>
+          <li>{t('Uploaded files and new folders are owned by root. Other users and services may not be able to access them until the owner is changed.')}</li>
+          <li>{t('LinTerm keeps the sudo password in memory until sudo mode is ended or the connection is closed. It is only stored permanently if you choose to save it in the keyring.')}</li>
         </ul>
-        <Checkbox checked={hide} onChange={setHide} label={t('Don’t show this warning again')} />
-        <div className="text-xs text-fg-3">{t('You can turn the warning back on in the settings.')}</div>
+        <Checkbox checked={hide} onChange={setHide} label={t('Do not show this warning again')} />
+        <div className="text-xs text-fg-3">{t('The warning can be re-enabled in the settings.')}</div>
       </div>
     </Modal>
   )
@@ -673,7 +673,7 @@ function SudoDialog({ connId, canSave, onDone }: { connId: string; canSave: bool
       width={420}
       icon={<ShieldAlert size={26} className="text-warning" />}
       title={t('Permission denied')}
-      description={t('Try again with sudo? File operations on this connection then run with administrator rights until you end sudo mode or disconnect.')}
+      description={t('Try again with sudo? File operations on this connection will then run with administrator rights until sudo mode is ended or the connection is closed.')}
       footer={
         <>
           <Button variant="ghost" onClick={() => onDone(false)}>

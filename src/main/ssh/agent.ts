@@ -58,11 +58,11 @@ export async function agentStatus(settings: Settings): Promise<AgentStatus> {
   const { socket, source } = await resolveAgentSocket(settings)
   if (!socket) return { socket: null, source: null, identities: [] }
   return new Promise((resolve) => {
-    const timer = setTimeout(() => resolve({ socket, source, identities: [], error: t('Agent is not responding.') }), 3000)
+    const timer = setTimeout(() => resolve({ socket, source, identities: [], error: t('The agent is not responding.') }), 3000)
     try {
       createAgent(socket).getIdentities((err, keys) => {
         clearTimeout(timer)
-        if (err) return resolve({ socket, source, identities: [], error: t('Agent not reachable: {msg}', { msg: err.message }) })
+        if (err) return resolve({ socket, source, identities: [], error: t('The agent is not reachable: {msg}', { msg: err.message }) })
         resolve({
           socket,
           source,
@@ -96,10 +96,10 @@ export async function inspectKey(path: string): Promise<KeyInfo> {
       }
       return { type: t('encrypted'), comment: '', fingerprint: '', encrypted: true }
     }
-    throw new Error(t('This is not a valid private SSH key.'))
+    throw new Error(t('The file is not a valid private SSH key.'))
   }
   const key = Array.isArray(parsed) ? (parsed[0] as ParsedKey) : parsed
-  if (!key.isPrivateKey()) throw new Error(t('This is a public key – please choose the file without “.pub”.'))
+  if (!key.isPrivateKey()) throw new Error(t('The file is a public key. Select the private key file (without “.pub”).'))
   return { type: key.type, comment: key.comment, fingerprint: fingerprint(key.getPublicSSH()), encrypted: false }
 }
 

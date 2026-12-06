@@ -186,7 +186,7 @@ export class RdpProxy {
         return fail(NEGOTIATION_ERROR, negotiationMessage(sel.failure), {}, ticket)
       }
       if (sel.protocol === 0) {
-        return fail(NEGOTIATION_ERROR, t('The server only offers the outdated RDP encryption without TLS. Please enable TLS/NLA on the server.'), {}, ticket)
+        return fail(NEGOTIATION_ERROR, t('The server only supports legacy RDP encryption without TLS. Enable TLS or NLA on the server.'), {}, ticket)
       }
 
       // 3) TLS-Handshake (die eigentliche Prüfung erfolgt per Fingerprint, s. u.)
@@ -324,7 +324,7 @@ function connectMessage(e: NodeJS.ErrnoException, host: string, port: number): s
     case 'EAI_AGAIN':
       return t('Host “{host}” was not found.', { host })
     case 'ECONNREFUSED':
-      return t('Connection to {where} refused. Is Remote Desktop enabled (port {port})?', { where, port })
+      return t('Connection to {where} was refused. Verify that Remote Desktop is enabled on port {port}.', { where, port })
     case 'ETIMEDOUT':
       return t('Timed out connecting to {where}.', { where })
     case 'EHOSTUNREACH':

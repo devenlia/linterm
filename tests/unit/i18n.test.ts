@@ -84,7 +84,7 @@ describe('t()', () => {
 
   it('translates and fills placeholders', () => {
     setLocale('de')
-    expect(t('Connecting to {target} …', { target: 'web-01' })).toBe('Verbinde mit web-01 …')
+    expect(t('Connecting to {target} …', { target: 'web-01' })).toBe('Verbindung zu web-01 wird hergestellt …')
     setLocale('en')
     expect(t('Connecting to {target} …', { target: 'web-01' })).toBe('Connecting to web-01 …')
   })

@@ -94,7 +94,7 @@ function EmptyState() {
         {sessions.length === 0 ? (
           <>
             <h1 className="text-lg font-semibold">{t('Welcome to LinTerm')}</h1>
-            <p className="mt-1 text-[13px] text-fg-2">{t('Create your first SSH session. You can organize sessions into folders later by drag & drop.')}</p>
+            <p className="mt-1 text-[13px] text-fg-2">{t('Create your first SSH session to get started. Sessions can be organized into folders using drag and drop.')}</p>
             <div className="mt-5 flex gap-2">
               <Button variant="primary" onClick={() => openSessionEditor({ mode: 'create', parentId: null })} data-testid="empty-new-session">
                 <Plus size={14} /> {t('New session')}
@@ -106,7 +106,7 @@ function EmptyState() {
           </>
         ) : (
           <>
-            <h1 className="text-lg font-semibold">{t('No open connection')}</h1>
+            <h1 className="text-lg font-semibold">{t('No active connection')}</h1>
             <p className="mt-1 text-[13px] text-fg-2">
               {t('Double-click a session in the sidebar or press')} <span className="font-medium text-fg">{shortcutLabel('T')}</span>.
             </p>

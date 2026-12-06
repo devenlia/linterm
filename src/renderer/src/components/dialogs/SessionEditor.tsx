@@ -115,9 +115,9 @@ function EditorForm({ target, onClose }: { target: SessionEditorTarget; onClose:
   const port = Number(form.port)
   const keepalive = Number(form.keepaliveSec)
   const errors = {
-    host: !form.host.trim() ? t('Please enter a host.') : /\s/.test(form.host.trim()) ? t('The host must not contain spaces.') : null,
-    port: !Number.isInteger(port) || port < 1 || port > 65535 ? t('Port must be between 1 and 65535.') : null,
-    keyPath: !isRdp && form.auth === 'key' && !form.keyPath.trim() ? t('Please choose a key file.') : null,
+    host: !form.host.trim() ? t('Enter a host.') : /\s/.test(form.host.trim()) ? t('The host must not contain spaces.') : null,
+    port: !Number.isInteger(port) || port < 1 || port > 65535 ? t('The port must be between 1 and 65535.') : null,
+    keyPath: !isRdp && form.auth === 'key' && !form.keyPath.trim() ? t('Select a key file.') : null,
     keepalive: !Number.isInteger(keepalive) || keepalive < 0 || keepalive > 3600 ? t('0 to 3600 seconds') : null
   }
   const valid = !Object.values(errors).some(Boolean)
@@ -194,7 +194,7 @@ function EditorForm({ target, onClose }: { target: SessionEditorTarget; onClose:
             {t('Save')}
           </Button>
           <Button variant="primary" onClick={() => void submit(true)} data-testid="session-save-connect">
-            {t('Save & connect')}
+            {t('Save and connect')}
           </Button>
         </>
       }
@@ -225,7 +225,7 @@ function EditorForm({ target, onClose }: { target: SessionEditorTarget; onClose:
         </Field>
 
         <div className="grid grid-cols-[1fr_88px] gap-3">
-          <Field label={t('Host')} error={touched ? errors.host : null} hint={t('Tip: “user@host:port” is split automatically.')}>
+          <Field label={t('Host')} error={touched ? errors.host : null} hint={t('Entries in the format “user@host:port” are split automatically.')}>
             <Input
               autoFocus
               value={form.host}
@@ -252,10 +252,10 @@ function EditorForm({ target, onClose }: { target: SessionEditorTarget; onClose:
         </div>
 
         <div className="grid grid-cols-2 gap-3">
-          <Field label={t('Username')} hint={form.username.trim() ? undefined : defaultUser ? t('Empty = default from the settings') : undefined}>
+          <Field label={t('Username')} hint={form.username.trim() ? undefined : defaultUser ? t('Leave empty to use the default from the settings') : undefined}>
             <Input
               value={form.username}
-              placeholder={defaultUser ? t('Default ({user})', { user: defaultUser }) : t('Empty = ask when connecting')}
+              placeholder={defaultUser ? t('Default ({user})', { user: defaultUser }) : t('Leave empty to be asked when connecting')}
               data-testid="session-username"
               onChange={(e) => set('username', e.target.value)}
             />
@@ -309,7 +309,7 @@ function EditorForm({ target, onClose }: { target: SessionEditorTarget; onClose:
                   if (p) set('keyPath', p)
                 }}
               >
-                <KeyRound size={13} /> {t('Choose …')}
+                <KeyRound size={13} /> {t('Browse …')}
               </Button>
             </div>
           </Field>
@@ -322,10 +322,10 @@ function EditorForm({ target, onClose }: { target: SessionEditorTarget; onClose:
             label={secretKind === 'password' ? t('Password') : t('Key passphrase')}
             hint={
               !keyringOk
-                ? t('No keyring available – asked for on every connection.')
+                ? t('No keyring available. Requested on every connection.')
                 : hasSavedSecret
-                  ? t('Stored securely in the keyring. Enter a new one to replace it.')
-                  : t('Optional. Stored encrypted in the system keyring. Leave empty = ask when connecting.')
+                  ? t('Stored securely in the keyring. Enter a new value to replace it.')
+                  : t('Optional. Stored encrypted in the system keyring. Leave empty to be asked when connecting.')
             }
           >
             <div className="flex items-center gap-2">
@@ -333,7 +333,7 @@ function EditorForm({ target, onClose }: { target: SessionEditorTarget; onClose:
                 type="password"
                 value={form.password}
                 disabled={!keyringOk}
-                placeholder={hasSavedSecret ? `••••••••  (${t('saved')})` : secretKind === 'passphrase' ? t('Only for an encrypted key') : ''}
+                placeholder={hasSavedSecret ? `••••••••  (${t('saved')})` : secretKind === 'passphrase' ? t('Required only for encrypted keys') : ''}
                 data-testid="session-password"
                 onChange={(e) => set('password', e.target.value)}
               />
@@ -379,14 +379,14 @@ function EditorForm({ target, onClose }: { target: SessionEditorTarget; onClose:
         {showAdvanced && (
           <div className="flex flex-col gap-3 rounded-lg bg-window p-3">
             {!isRdp && <div className="grid grid-cols-2 gap-3">
-              <Field label={t('Start directory')} hint={t('Change to it after login')}>
+              <Field label={t('Start directory')} hint={t('Opened after login')}>
                 <Input value={form.startDir} placeholder="~/projects" onChange={(e) => set('startDir', e.target.value)} />
               </Field>
-              <Field label={t('Keepalive (seconds)')} error={errors.keepalive} hint={t('0 = off')}>
+              <Field label={t('Keepalive (seconds)')} error={errors.keepalive} hint={t('0 = disabled')}>
                 <Input value={form.keepaliveSec} inputMode="numeric" onChange={(e) => set('keepaliveSec', e.target.value.replace(/\D/g, ''))} />
               </Field>
             </div>}
-            {!isRdp && <Field label={t('Start command')} hint={t('Runs after login, e.g. “tmux attach || tmux”')}>
+            {!isRdp && <Field label={t('Start command')} hint={t('Runs after login, for example “tmux attach || tmux”')}>
               <Input value={form.startCommand} onChange={(e) => set('startCommand', e.target.value)} />
             </Field>}
             <Field label={t('Notes')}>
@@ -425,10 +425,10 @@ function AgentHint() {
     <div className={cn('flex items-start gap-2 rounded-lg p-2.5 text-xs', nothing ? 'bg-danger/10' : 'bg-window')}>
       {nothing ? <XCircle size={14} className="mt-px shrink-0 text-danger" /> : <CheckCircle2 size={14} className="mt-px shrink-0 text-success" />}
       <span className="flex-1 text-fg-2">
-        {nothing ? t('No SSH agent found and no keys added to LinTerm.') : t('Uses: {list}', { list: parts.join(' + ') || t('searching …') })}
+        {nothing ? t('No SSH agent was found and no keys have been added to LinTerm.') : t('Uses: {list}', { list: parts.join(' + ') || t('searching …') })}
       </span>
       <button type="button" className="shrink-0 font-medium text-accent hover:underline" onClick={() => useDialogs.getState().setSettingsOpen(true, 'ssh')}>
-        {t('Set up …')}
+        {t('Configure …')}
       </button>
     </div>
   )

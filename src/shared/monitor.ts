@@ -54,7 +54,7 @@ export function parseStats(
   now: number
 ): { stats: HostStats; counters: MonitorCounters } {
   const parts = output.split('@@').map((p) => p.trim())
-  if (parts.length < 7 || !parts[0]!.startsWith('cpu')) throw new Error(t('No Linux system data (/proc) available'))
+  if (parts.length < 7 || !parts[0]!.startsWith('cpu')) throw new Error(t('Linux system data (/proc) is not available'))
   const [statLine, meminfo, dfLine, loadavg, uptime, netdev, nproc] = parts as [string, string, string, string, string, string, string]
 
   // CPU: user nice system idle iowait irq softirq steal …

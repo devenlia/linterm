@@ -166,7 +166,7 @@ export const useTabs = create<TabsState>((set, get) => ({
       const running = !!get().terms[termId]?.action
       const ok = await confirmDialog({
         title: t('Close “{name}”?', { name: termTitle(termId) }),
-        message: running ? t('The action is still running and will be aborted.') : t('The shell will be ended. Running programs will be terminated.'),
+        message: running ? t('The action is still running and will be aborted.') : t('The shell will be closed and all running programs will be terminated.'),
         confirmLabel: t('Close'),
         danger: true
       })
@@ -596,7 +596,7 @@ async function connectConn(connId: string): Promise<void> {
       patchConn(connId, { status: 'error', message: result.error })
       for (const tid of termsOfConn(connId)) {
         if (useTabs.getState().terms[tid]?.action) patchAction(tid, { state: 'failed' })
-        markDead(tid, result.error, result.error === t('Cancelled') ? t('Enter: connect · Esc: close tab') : t('Enter: try again · Esc: close tab'))
+        markDead(tid, result.error, result.error === t('Cancelled') ? t('Enter: connect · Esc: close tab') : t('Enter: retry · Esc: close tab'))
       }
       return
     }
@@ -657,7 +657,7 @@ async function openShellFor(connId: string, termId: string, runStartup: boolean)
   if (r.ok) {
     setPaneState(termId, 'live')
     if (activeTermId() === termId && !anyModalOpen()) focusSoon(termId)
-  } else markDead(termId, r.error, t('Enter: try again · Esc: close tab'))
+  } else markDead(termId, r.error, t('Enter: retry · Esc: close tab'))
 }
 
 const actionHint = (): string => t('Enter: run again · Esc: close tab')
@@ -737,14 +737,14 @@ api.ssh.onStatus((e) => {
 const STAGE_TEXT: Record<string, string> = {
   tcp: tk('Network connection established'),
   handshake: tk('Encryption negotiated'),
-  agentRefused: tk('SSH agent refused to sign – trying more keys …')
+  agentRefused: tk('The SSH agent refused to sign. Trying other keys …')
 }
 const AUTH_TEXT: Record<string, string> = { password: tk('password'), key: tk('SSH key'), agent: tk('SSH agent / key') }
 
 api.ssh.onStage((e) => {
   const method = AUTH_TEXT[e.detail ?? '']
   const stage = STAGE_TEXT[e.stage]
-  const text = e.stage === 'auth' ? t('Logging in with {method} …', { method: method ? t(method) : (e.detail ?? '') }) : stage && t(stage)
+  const text = e.stage === 'auth' ? t('Authenticating with {method} …', { method: method ? t(method) : (e.detail ?? '') }) : stage && t(stage)
   if (!text) return
   for (const tid of termsOfConn(e.connId)) writeStep(tid, text, e.stage === 'agentRefused')
 })

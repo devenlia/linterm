@@ -58,22 +58,22 @@ export function baseName(path: string): string {
 
 /** Prüft eine Aktion; liefert die erste Fehlermeldung oder null. */
 export function validateAction(a: Pick<ActionDef, 'name' | 'script' | 'files' | 'params'>): string | null {
-  if (!a.name.trim()) return t('Please enter a name.')
+  if (!a.name.trim()) return t('Enter a name.')
   if (!a.script.trim()) return t('The script is empty.')
   const names = new Set<string>()
   for (const f of a.files) {
     const n = baseName(f)
     if (!REMOTE_NAME.test(n)) {
-      return t('File name “{name}” is not possible – allowed are letters, digits, dot, minus, plus and underscore (not at the start).', { name: n || f })
+      return t('The file name “{name}” is not possible. Use only letters, digits, periods, hyphens, plus signs and underscores, starting with a letter or digit.', { name: n || f })
     }
     if (names.has(n)) return t('Two files are named “{name}”.', { name: n })
     names.add(n)
   }
   const params = new Set<string>()
   for (const p of a.params) {
-    if (!PARAM_NAME.test(p.name)) return t('Parameter name “{name}” is invalid – only letters, digits and _ (no digit at the start).', { name: p.name })
-    if (p.name.startsWith('LINTERM_')) return t('“{name}”: names starting with LINTERM_ are reserved.', { name: p.name })
-    if (params.has(p.name)) return t('Parameter “{name}” is defined twice.', { name: p.name })
+    if (!PARAM_NAME.test(p.name)) return t('The parameter name “{name}” is invalid. Use only letters, digits and underscores; the name must not start with a digit.', { name: p.name })
+    if (p.name.startsWith('LINTERM_')) return t('“{name}”: Names starting with LINTERM_ are reserved.', { name: p.name })
+    if (params.has(p.name)) return t('The parameter “{name}” is defined twice.', { name: p.name })
     params.add(p.name)
   }
   return null
@@ -251,15 +251,15 @@ export function saltMinionTemplate(id: string): ActionDef {
   return {
     id,
     name: t('Install Salt minion'),
-    description: t('Installs the Salt minion with the official bootstrap script and sets the master.'),
+    description: t('Installs the Salt minion using the official bootstrap script and configures the master.'),
     script: [
       '#!/bin/sh',
-      '# ' + t('Install the Salt minion with the official bootstrap script.'),
-      '# ' + t('Download bootstrap-salt.sh once (https://github.com/saltstack/salt-bootstrap/releases)'),
-      '# ' + t('and add it below under “Files” – the host does not need to reach the master for this.'),
+      '# ' + t('Installs the Salt minion using the official bootstrap script.'),
+      '# ' + t('Prerequisite: download bootstrap-salt.sh (https://github.com/saltstack/salt-bootstrap/releases)'),
+      '# ' + t('and add it below under “Attached files”. The host does not need internet access for this.'),
       'set -e',
       'if [ ! -f ./bootstrap-salt.sh ]; then',
-      `  echo "${t('bootstrap-salt.sh is missing – please add it to the action under “Files”.')}" >&2`,
+      `  echo "${t('bootstrap-salt.sh is missing. Add it to the action under “Attached files”.')}" >&2`,
       '  exit 1',
       'fi',
       'set -- -A "$SALT_MASTER"',
@@ -270,7 +270,7 @@ export function saltMinionTemplate(id: string): ActionDef {
     files: [],
     params: [
       { name: 'SALT_MASTER', label: t('Salt master (address)'), default: 'salt' },
-      { name: 'MINION_ID', label: t('Minion ID (empty = hostname)'), default: '' }
+      { name: 'MINION_ID', label: t('Minion ID (default: hostname)'), default: '' }
     ],
     sudo: true
   }
