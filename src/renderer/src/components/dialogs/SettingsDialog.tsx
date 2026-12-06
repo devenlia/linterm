@@ -10,6 +10,7 @@ import { confirmDialog, textDialog, useDialogs, type SettingsTab } from '@/store
 import { useSessions } from '@/stores/sessions'
 import { useSettings } from '@/stores/settings'
 import { toast } from '@/stores/toasts'
+import { checkForUpdates } from '@/lib/updates'
 import { Button, Input, Modal, Segmented, Select, Switch } from '../ui'
 import { formatNumber, t, type LanguagePref } from '@shared/i18n'
 
@@ -94,6 +95,7 @@ function GeneralTab() {
   const settings = useSettings((s) => s.settings)
   const set = useSet()
   const [info, setInfo] = useState<SecretsInfo | null>(null)
+  const [checkingUpdate, setCheckingUpdate] = useState(false)
   useEffect(() => {
     void api.secrets.info().then(setInfo)
   }, [])
@@ -139,6 +141,28 @@ function GeneralTab() {
           checked={settings.confirmQuit}
           onChange={(v) => set('confirmQuit', v)}
         />
+      </Section>
+      <Section title={t('Updates')}>
+        <Switch
+          label={t('Look for updates automatically')}
+          description={t('Asks GitHub at startup and once a day. Nothing is downloaded or installed.')}
+          checked={settings.updateCheck === 'on'}
+          onChange={(v) => set('updateCheck', v ? 'on' : 'off')}
+        />
+        <Row label={t('Look for a new version now')}>
+          <Button
+            size="sm"
+            disabled={checkingUpdate}
+            data-testid="update-check-now"
+            onClick={() => {
+              setCheckingUpdate(true)
+              void checkForUpdates(true).finally(() => setCheckingUpdate(false))
+            }}
+          >
+            <RefreshCw size={13} className={cn(checkingUpdate && 'animate-spin')} />
+            {t('Check now')}
+          </Button>
+        </Row>
       </Section>
       <Section title={t('Passwords')}>
         <div className="flex items-start gap-2.5 py-1.5">

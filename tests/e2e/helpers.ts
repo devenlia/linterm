@@ -1,12 +1,18 @@
-import { mkdtempSync } from 'node:fs'
+import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { _electron as electron, type ElectronApplication, type Page } from '@playwright/test'
 
 export const SHOTS = process.env.LINTERM_SHOTS ?? join(tmpdir(), 'linterm-shots')
 
-export function tempUserData(): string {
-  return mkdtempSync(join(tmpdir(), 'linterm-e2e-'))
+/**
+ * Empty user data folder. The question about update checks at the first start is answered with "off"
+ * so it does not get in the way of other tests; pass `{}` to start like a real first launch.
+ */
+export function tempUserData(settings: Record<string, unknown> = { updateCheck: 'off' }): string {
+  const dir = mkdtempSync(join(tmpdir(), 'linterm-e2e-'))
+  if (Object.keys(settings).length > 0) writeFileSync(join(dir, 'settings.json'), JSON.stringify(settings))
+  return dir
 }
 
 export async function launch(userData: string, extraEnv: Record<string, string> = {}): Promise<{ app: ElectronApplication; page: Page; errors: string[] }> {

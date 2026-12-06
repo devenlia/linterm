@@ -7,6 +7,7 @@ import { anyModalOpen, confirmDialog, useDialogs } from '@/stores/dialogs'
 import { useActions } from '@/stores/actions'
 import { useSessions } from '@/stores/sessions'
 import { useLocale, useSettings } from '@/stores/settings'
+import { useUpdateCheck } from '@/lib/updates'
 import { activeConn, activeGroup, activeTermId, allTermIds, isLive, useTabs } from '@/stores/tabs'
 import { ActionsDialog } from './components/dialogs/ActionsDialog'
 import { CommandPalette } from './components/dialogs/CommandPalette'
@@ -157,6 +158,7 @@ export function App() {
 
   useGlobalShortcuts()
   useCloseGuard()
+  useUpdateCheck(ready)
 
   if (!ready) return <div className="h-full bg-window" />
 

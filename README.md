@@ -56,6 +56,7 @@ LinTerm brings everything you need to manage Linux and Windows servers into one 
 - Status bar with CPU, memory, disk, load, uptime and network of the active server
 - Command palette (`Ctrl+⇧+P`), light and dark mode, native window controls
 - English and German (follows the system language, switchable in the settings)
+- Update notice: if you agree at the first start, LinTerm asks GitHub at startup and once a day for a new version and shows a download link – nothing is installed automatically, no data about you is sent; “Check now” in the settings works anytime
 
 **Files (SFTP)**
 - File browser next to the terminal: upload/download (folders too, drag & drop from the desktop), rename, delete, create folders
@@ -168,6 +169,27 @@ Data (sessions, actions, settings, known hosts, encrypted secrets) lives in the 
 | macOS | `~/Library/Application Support/LinTerm/` |
 
 Found a vulnerability? Please report it privately as described in [SECURITY.md](SECURITY.md) instead of opening a public issue.
+
+## Planned features
+
+These are the next steps to make LinTerm ready for use in companies and larger teams. Ideas and help are welcome – please open an issue to discuss before starting on one.
+
+**Signed packages**
+- Windows installer and app signed with a code signing certificate, so SmartScreen does not warn and AppLocker/Intune rules can allow LinTerm by publisher
+- macOS packages always signed with a Developer ID and notarized
+
+**Updates**
+- Download and install new versions from within LinTerm (today LinTerm only shows a notice with a download link), so security updates of LinTerm and Electron/Chromium reach every installation quickly
+
+**Central management**
+- Preset settings and policies for a whole team, set by an administrator (e.g. a file deployed by Group Policy, Intune or configuration management)
+- Policies such as “do not allow saving passwords”, “do not allow trusting unknown host keys” or “disable actions”
+- Shared, centrally maintained known hosts, and import of an existing `~/.ssh/known_hosts`, so users do not have to confirm host keys themselves
+- Import and export of the session tree for sharing sessions within a team
+
+**Actions**
+- Local log of every action run: when, which action, on which hosts, with which parameters (without passwords) and the exit codes
+- Extra confirmation before an action runs on many hosts at once
 
 ## Contributing
 
