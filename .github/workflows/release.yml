@@ -84,6 +84,9 @@ jobs:
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         # electron-builder signs with CSC_LINK and notarizes automatically when the APPLE_* variables are set
         run: |
+          # electron-builder treats an empty CSC_LINK as a path (the working directory) – remove empty values entirely
+          [ -n "$CSC_LINK" ] || unset CSC_LINK
+          [ -n "$CSC_KEY_PASSWORD" ] || unset CSC_KEY_PASSWORD
           if [ "$RUNNER_OS" = "macOS" ] && [ -z "$CSC_LINK" ]; then
             echo "::warning::No macOS certificate configured – the app is only ad-hoc signed (Gatekeeper warning on first launch)"
             export CSC_IDENTITY_AUTO_DISCOVERY=false
