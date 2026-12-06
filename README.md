@@ -89,7 +89,7 @@ Ready-made packages are attached to every [release](https://github.com/devenlia/
 | Linux | `linterm_<version>_amd64.deb` | `sudo apt install ./linterm_<version>_amd64.deb` |
 | Linux | `LinTerm-<version>-linux-x86_64.AppImage` | make it executable and run it |
 | Windows | `LinTerm-<version>-windows-x64-setup.exe` / `…-windows-x64.zip` | not signed yet → SmartScreen: “More info” → “Run anyway” |
-| macOS | `LinTerm-<version>-mac-arm64.dmg` (Apple Silicon) / `…-mac-x64.dmg` (Intel), also as `.zip` | drag LinTerm into Applications |
+| macOS | `LinTerm-<version>-mac-arm64.dmg` (Apple Silicon) / `…-mac-x64.dmg` (Intel), also as `.zip` | signed and notarized – drag LinTerm into Applications |
 
 No other program is needed for local terminals, SSH, SFTP and RDP.
 
@@ -121,7 +121,7 @@ The project ships its own small SSH server for the tests (`tests/support/testSer
 
 Create a release on GitHub with a new tag like `v1.2.3` and publish it. The workflow [`.github/workflows/release.yml`](.github/workflows/release.yml) then builds the packages for Linux, Windows and macOS on GitHub's runners and attaches them to the release (about 15 minutes). The version is taken from the tag. Every push and pull request runs the checks and the end-to-end tests ([`ci.yml`](.github/workflows/ci.yml)).
 
-For signed and notarized macOS builds, add the secrets listed at the top of `release.yml`; without them the Mac app is only ad-hoc signed.
+Official macOS releases are signed with a Developer ID and notarized. The workflow needs the secrets listed at the top of `release.yml` for that; without them (for example in a fork) the Mac app is only ad-hoc signed.
 
 ### Translations
 
@@ -176,9 +176,8 @@ Found a vulnerability? Please report it privately as described in [SECURITY.md](
 
 These are the next steps to make LinTerm ready for use in companies and larger teams. Ideas and help are welcome – please open an issue to discuss before starting on one.
 
-**Signed packages**
+**Signed Windows packages**
 - Windows installer and app signed with a code signing certificate, so SmartScreen does not warn and AppLocker/Intune rules can allow LinTerm by publisher
-- macOS packages always signed with a Developer ID and notarized
 
 **Updates**
 - Download and install new versions from within LinTerm (today LinTerm only shows a notice with a download link), so security updates of LinTerm and Electron/Chromium reach every installation quickly
