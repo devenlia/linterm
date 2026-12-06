@@ -1,5 +1,8 @@
 blank_issues_enabled: false
 contact_links:
-  - name: Website
-    url: https://linterm.devenlia.com
-    about: Downloads and documentation
+  - name: Downloads
+    url: https://github.com/devenlia/linterm/releases/latest
+    about: Ready-made packages for Linux, Windows and macOS
+  - name: Devenlia
+    url: https://devenlia.com
+    about: The publisher of LinTerm

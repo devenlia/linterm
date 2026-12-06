@@ -56,8 +56,8 @@ export function SettingsDialog() {
         <>
           <span className="mr-auto text-xs text-fg-3">
             LinTerm {version} ·{' '}
-            <button type="button" className="hover:text-fg hover:underline" onClick={() => void api.app.openExternal('https://linterm.devenlia.com')}>
-              linterm.devenlia.com
+            <button type="button" className="hover:text-fg hover:underline" onClick={() => void api.app.openExternal('https://devenlia.com')}>
+              devenlia.com
             </button>
           </span>
           <Button variant="primary" onClick={() => setOpen(false)}>

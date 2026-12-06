@@ -6,7 +6,7 @@
   "main": "./out/main/index.js",
   "author": {
     "name": "Devenlia",
-    "url": "https://linterm.devenlia.com"
+    "url": "https://devenlia.com"
   },
   "license": "MIT",
   "private": true,
@@ -77,7 +77,7 @@
     "postinstall": "electron-builder install-app-deps",
     "dist:all": "electron-vite build && electron-builder --linux --win --mac"
   },
-  "homepage": "https://linterm.devenlia.com",
+  "homepage": "https://devenlia.com",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/devenlia/linterm.git"
