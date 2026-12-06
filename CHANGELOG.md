@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.1.0
+
+- **Update notice (opt-in)**: at the first start LinTerm asks once whether it should look for new versions. If you agree, it checks GitHub at startup and once a day and shows a notice with a download link. Nothing is downloaded or installed automatically, and no data about you or your sessions is sent. “Not now” is remembered; you can change this or check by hand under Settings › General › Updates.
+- **sudo mode in the file browser**: before the file browser uses administrator rights, a warning lists the risks (full access to every file, no undo, uploaded files belong to root, the sudo password stays in memory until you end sudo mode or disconnect). You can turn it off in the dialog and back on under Settings › Behavior.
+- **Hardening**: in sudo mode, file commands only accept absolute paths
+
 ## 1.0.1
 
 Security release – please update.
