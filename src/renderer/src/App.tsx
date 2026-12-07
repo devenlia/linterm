@@ -1,3 +1,4 @@
+import { useShared } from './stores/shared'
 import * as Tooltip from '@radix-ui/react-tooltip'
 import { Fragment, useEffect, useState } from 'react'
 import { matchShortcut, type ShortcutAction } from '@/lib/shortcuts'
@@ -166,7 +167,7 @@ export function App() {
   useEffect(() => {
     // Not awaited: detecting WSL distributions can take a moment and is only needed for the shell menus
     void useLocalShells.getState().refresh()
-    void Promise.all([useSettings.getState().load(), useSessions.getState().load(), useActions.getState().load(), loadFonts()]).finally(() =>
+    void Promise.all([useSettings.getState().load(), useSessions.getState().load(), useShared.getState().load(), useActions.getState().load(), loadFonts()]).finally(() =>
       setReady(true)
     )
   }, [])

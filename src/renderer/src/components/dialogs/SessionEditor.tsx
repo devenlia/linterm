@@ -16,6 +16,7 @@ import {
 } from '@shared/types'
 import { api, cn, SESSION_COLOR_HEX, SESSION_COLOR_LABEL } from '@/lib/util'
 import { useDialogs, type SessionEditorTarget } from '@/stores/dialogs'
+import { useCombinedTree } from '@/stores/shared'
 import { useSessions } from '@/stores/sessions'
 import { useSettings } from '@/stores/settings'
 import { useTabs } from '@/stores/tabs'
@@ -91,7 +92,7 @@ export function SessionEditor() {
 }
 
 function EditorForm({ target, onClose }: { target: SessionEditorTarget; onClose: () => void }) {
-  const tree = useSessions((s) => s.tree)
+  const tree = useCombinedTree(useSessions((s) => s.tree))
   const existing = target.mode === 'edit' ? findNode(tree, target.sessionId) : undefined
   const session = existing?.kind === 'session' ? existing : undefined
   const [form, setForm] = useState<FormState>(() => {
@@ -185,8 +186,7 @@ function EditorForm({ target, onClose }: { target: SessionEditorTarget; onClose:
       id = session.id
       store.updateSession(id, name, config)
     } else {
-      id = newId()
-      store.addSession(target.mode === 'create' ? target.parentId : null, name, config, id)
+      id = store.addSession(target.mode === 'create' ? target.parentId : null, name, config, newId())
     }
 
     // Passwörter verwalten
