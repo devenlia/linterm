@@ -4,6 +4,7 @@ import { prepareImport } from '@shared/sessionTransfer'
 import { findNode } from '@shared/tree'
 import { api } from '@/lib/util'
 import { useDialogs, type SessionImportRequest } from '@/stores/dialogs'
+import { useCombinedTree } from '@/stores/shared'
 import { useSessions } from '@/stores/sessions'
 import { useSettings } from '@/stores/settings'
 import { toast } from '@/stores/toasts'
@@ -54,7 +55,7 @@ function folderNameFor(fileName: string): string {
 
 function ImportForm({ req }: { req: SessionImportRequest }) {
   const close = (): void => useDialogs.getState().setSessionImport(null)
-  const tree = useSessions((s) => s.tree)
+  const tree = useCombinedTree(useSessions((s) => s.tree))
   const defaultUsername = useSettings((s) => s.settings.defaultUsername)
   const rdpDefaultUsername = useSettings((s) => s.settings.rdpDefaultUsername)
   const [skipExisting, setSkipExisting] = useState(true)

@@ -809,4 +809,47 @@ export const de: Record<string, string> = {
   'SSH configuration': 'SSH-Konfiguration',
   'Not supported, e.g. Telnet': 'Nicht unterstützt, z. B. Telnet',
   'Import from SSH configuration …': 'Aus SSH-Konfiguration importieren …',
+
+  /* Shared session files */
+  'Select shared session file': 'Gemeinsame Sitzungsdatei auswählen',
+  'Create shared session file': 'Gemeinsame Sitzungsdatei erstellen',
+  'The file already exists. Add it with “Add file …” instead.': 'Die Datei existiert bereits. Fügen Sie sie stattdessen mit „Datei hinzufügen …“ hinzu.',
+  'The shared session file is no longer configured.': 'Die gemeinsame Sitzungsdatei ist nicht mehr eingerichtet.',
+  'The shared session file could not be read: {msg}': 'Die gemeinsame Sitzungsdatei konnte nicht gelesen werden: {msg}',
+  'The shared session file contains invalid data. The change was not saved.':
+    'Die gemeinsame Sitzungsdatei enthält ungültige Daten. Die Änderung wurde nicht gespeichert.',
+  'You do not have permission to change this shared session file.': 'Sie haben keine Berechtigung, diese gemeinsame Sitzungsdatei zu ändern.',
+  'The shared sessions were changed by someone else in the meantime. The current state has been loaded. Repeat the change if it is still needed.':
+    'Die gemeinsamen Sitzungen wurden zwischenzeitlich von einer anderen Person geändert. Der aktuelle Stand wurde geladen. Wiederholen Sie die Änderung, falls sie noch erforderlich ist.',
+  'The shared session file could not be saved: {msg}': 'Die gemeinsame Sitzungsdatei konnte nicht gespeichert werden: {msg}',
+  'The path is not a file.': 'Der Pfad ist keine Datei.',
+  'The file is too large.': 'Die Datei ist zu groß.',
+  'The file is not a valid LinTerm session file.': 'Die Datei ist keine gültige Sitzungsdatei von LinTerm.',
+  'The file is not reachable: {msg}': 'Die Datei ist nicht erreichbar: {msg}',
+  'This file has already been added.': 'Diese Datei wurde bereits hinzugefügt.',
+  'Remove shared session file?': 'Gemeinsame Sitzungsdatei entfernen?',
+  'The sessions of this file are no longer shown. The file itself is not changed. Passwords saved for its sessions are deleted.':
+    'Die Sitzungen dieser Datei werden nicht mehr angezeigt. Die Datei selbst wird nicht geändert. Für ihre Sitzungen gespeicherte Passwörter werden gelöscht.',
+  'Not reachable. The last copy that could be read is shown.': 'Nicht erreichbar. Die zuletzt gelesene Kopie wird angezeigt.',
+  'Editable': 'Bearbeitbar',
+  'Read only. You do not have permission to change the file.': 'Schreibgeschützt. Sie haben keine Berechtigung, die Datei zu ändern.',
+  'Shared session files': 'Gemeinsame Sitzungsdateien',
+  'Session files on a network drive that several people use, shown below your own sessions. They contain no passwords. Editing is offered only if you have write permission on the file.':
+    'Sitzungsdateien auf einem Netzlaufwerk, die mehrere Personen verwenden, angezeigt unter Ihren eigenen Sitzungen. Sie enthalten keine Passwörter. Bearbeiten ist nur möglich, wenn Sie Schreibrechte auf die Datei haben.',
+  'No shared session files have been added.': 'Es wurden keine gemeinsamen Sitzungsdateien hinzugefügt.',
+  'Add file …': 'Datei hinzufügen …',
+  'The file could not be created': 'Die Datei konnte nicht erstellt werden',
+  'Create new file …': 'Neue Datei erstellen …',
+  'Read only': 'Schreibgeschützt',
+  'Shared session files …': 'Gemeinsame Sitzungsdateien …',
+  'Copy to': 'Kopieren nach',
+  'Delete from the shared file?': 'Aus der gemeinsamen Datei löschen?',
+  'The selected items are deleted from the shared session file for everyone who uses it.':
+    'Die ausgewählten Elemente werden für alle, die die gemeinsame Sitzungsdatei verwenden, daraus gelöscht.',
+  'copy': 'Kopie',
+  '“{name}” copied': '„{name}“ kopiert',
+  '{count} items copied': '{count} Elemente kopiert',
+  'Shared sessions could not be loaded': 'Gemeinsame Sitzungen konnten nicht geladen werden',
+  'Shared sessions could not be changed': 'Gemeinsame Sitzungen konnten nicht geändert werden',
+  'Change not saved': 'Änderung nicht gespeichert',
 }

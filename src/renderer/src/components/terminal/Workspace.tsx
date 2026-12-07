@@ -7,6 +7,7 @@ import { allSessions } from '@shared/tree'
 import { startHorizontalDrag } from '@/lib/hooks'
 import { cn, SESSION_COLOR_HEX, shortcutLabel } from '@/lib/util'
 import { useDialogs } from '@/stores/dialogs'
+import { useCombinedTree } from '@/stores/shared'
 import { useSessions } from '@/stores/sessions'
 import { useUserAtHost, useSettings } from '@/stores/settings'
 import { activeConn, useTabs } from '@/stores/tabs'
@@ -83,7 +84,7 @@ function LayoutNode({ node, multi }: { node: PaneLayout; multi: boolean }) {
 }
 
 function EmptyState() {
-  const tree = useSessions((s) => s.tree)
+  const tree = useCombinedTree(useSessions((s) => s.tree))
   const sessions = allSessions(tree).slice(0, 6)
   const userAt = useUserAtHost()
   const { openSessionEditor, setPaletteOpen } = useDialogs.getState()

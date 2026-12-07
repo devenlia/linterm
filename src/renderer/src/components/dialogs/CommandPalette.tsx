@@ -7,6 +7,7 @@ import { cn, fuzzyScore, SESSION_COLOR_HEX, shortcutLabel } from '@/lib/util'
 import { useActions } from '@/stores/actions'
 import { useDialogs } from '@/stores/dialogs'
 import { useLocalShells } from '@/stores/localShells'
+import { useCombinedTree } from '@/stores/shared'
 import { useSessions } from '@/stores/sessions'
 import { userAtHost, useSettings } from '@/stores/settings'
 import { activeConn, activeTermId, useTabs } from '@/stores/tabs'
@@ -58,7 +59,7 @@ function PaletteBody({ onClose }: { onClose: () => void }) {
   const [query, setQuery] = useState('')
   const [index, setIndex] = useState(0)
   const listRef = useRef<HTMLDivElement>(null)
-  const tree = useSessions((s) => s.tree)
+  const tree = useCombinedTree(useSessions((s) => s.tree))
   const split = useDialogs((s) => s.paletteSplit)
   const actionDefs = useActions((s) => s.actions)
   const shells = useLocalShells((s) => s.shells)
