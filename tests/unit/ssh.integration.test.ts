@@ -7,7 +7,7 @@ import { SftpService } from '../../src/main/sftp/SftpService'
 import { KnownHosts } from '../../src/main/ssh/KnownHosts'
 import { SshManager } from '../../src/main/ssh/SshManager'
 import { Secrets, type Encryptor } from '../../src/main/store/Secrets'
-import { canEmulateHost, isWindows, onPath } from '../support/platform'
+import { agentSocketPath, hasGnuFind, isWindows, onPath } from '../support/platform'
 import { autoUnlock } from '../support/vault'
 import { genKey } from '../support/keys'
 import { startRefusingAgent } from '../support/refusingAgent'
@@ -633,12 +633,12 @@ describe('Agent verweigert, Benutzername abfragen, Verbinden als, Wiederverbinde
     const keys = genKey({ comment: 'gesperrt@test' })
     const keyPath = join(dir, 'id_k')
     await fs.writeFile(keyPath, keys.private)
-    const agent = await startRefusingAgent(join(dir, 'agent.sock'), keys.public)
+    const agent = await startRefusingAgent(agentSocketPath(dir, 'agent.sock'), keys.public)
     server = await startTestServer({ root, authorizedKey: keys.public })
     const stages: string[] = []
     const h = harness(server.port, { auth: 'agent' }, undefined, {
       agentUseSystem: true,
-      agentSocket: join(dir, 'agent.sock'),
+      agentSocket: agentSocketPath(dir, 'agent.sock'),
       agentTryDefaultKeys: false,
       agentKeys: [{ id: 'k', path: keyPath, label: '', fingerprint: '' }]
     })
@@ -658,12 +658,12 @@ describe('Agent verweigert, Benutzername abfragen, Verbinden als, Wiederverbinde
     await fs.mkdir(join(home, '.ssh'), { recursive: true })
     const keys = genKey({ passphrase: 'geheim', cipher: 'aes256-ctr', rounds: 2 })
     await fs.writeFile(join(home, '.ssh', 'id_ed25519'), keys.private)
-    const agent = await startRefusingAgent(join(dir, 'agent2.sock'), keys.public)
+    const agent = await startRefusingAgent(agentSocketPath(dir, 'agent2.sock'), keys.public)
     server = await startTestServer({ root, authorizedKey: keys.public })
     await withHome(home, async () => {
       const h = harness(server!.port, { auth: 'agent' }, undefined, {
         agentUseSystem: true,
-        agentSocket: join(dir, 'agent2.sock'),
+        agentSocket: agentSocketPath(dir, 'agent2.sock'),
         agentTryDefaultKeys: true
       })
       h.respond.fn = trustAnd('geheim', true)
@@ -747,7 +747,8 @@ describe('Auslastung', () => {
   })
 })
 
-describe.skipIf(!canEmulateHost)('Dateibrowser mit sudo', () => {
+// The emulated host needs GNU find and stat, as on Linux servers
+describe.skipIf(!hasGnuFind)('Dateibrowser mit sudo', () => {
   async function setup(sudoPassword: string | null) {
     const { SudoFs } = await import('../../src/main/sftp/SudoFs')
     const prot = join(root, 'protected')

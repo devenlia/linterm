@@ -2,11 +2,12 @@ import { mkdtempSync, promises as fs } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
+import { hasGnuFind } from '../support/platform'
 import { startTestServer } from '../support/testServer'
 import { launch, SHOTS, tempUserData, terminalText } from './helpers'
 
-// The test server emulates a Linux host through a local POSIX shell, which Windows does not have
-test.skip(process.platform === 'win32', 'needs a POSIX shell to emulate the remote host')
+// The test server emulates a Linux host through a local POSIX shell with GNU find and stat (not on Windows or macOS)
+test.skip(!hasGnuFind, 'needs a POSIX shell with GNU find to emulate the remote host')
 
 test('Dateibrowser: Keine Berechtigung → mit sudo erneut versuchen', async () => {
   const root = mkdtempSync(join(tmpdir(), 'linterm-sudo-'))

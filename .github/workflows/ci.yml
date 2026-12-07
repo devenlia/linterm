@@ -67,6 +67,9 @@ jobs:
             npm ci --ignore-scripts
             node node_modules/electron/install.js
           fi
+          # node-pty's npm package ships spawn-helper without the executable bit; the packaged app
+          # gets it from electron-builder, a plain install does not ("posix_spawnp failed")
+          if [ "$RUNNER_OS" = "macOS" ]; then chmod +x node_modules/node-pty/prebuilds/darwin-*/spawn-helper; fi
 
       - name: Type check, lint, unit and integration tests
         run: npm run check
