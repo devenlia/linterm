@@ -108,6 +108,8 @@ test('session logs: all SSH sessions are logged when turned on, unless a session
     await page.getByTestId('session-log-mode').scrollIntoViewIfNeeded()
     await expect(page.getByTestId('session-log-mode')).toHaveValue('off')
     await expect(page.getByTestId('session-log-mode').locator('option[value="default"]')).toHaveText('As in the settings: log')
+    await expect(page.getByTestId('session-options-log')).toContainText('Customized')
+    await expect(page.getByTestId('inherit-hint')).toContainText('Settings: Log')
     await page.screenshot({ path: join(SHOTS, 'session-log-editor.png') })
     await page.getByTestId('session-log-mode').selectOption('default')
     await page.getByTestId('session-save').click()
