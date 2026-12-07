@@ -186,6 +186,8 @@ const SettingsObjectSchema = z.object({
   sidebarVisible: z.boolean().catch(true),
   sidebarWidth: z.number().min(180).max(600).catch(260),
   sftpWidth: z.number().min(220).max(900).catch(340),
+  /** Where the file browser opens: right of the terminals, or in the sidebar in place of the session list */
+  sftpPosition: z.enum(['right', 'sidebar']).catch('right'),
   showHiddenFiles: z.boolean().catch(false),
   /** Tabs je Gruppe als Leiste oder als kompaktes Menü */
   tabStyle: z.enum(['tabs', 'menu']).catch('tabs'),

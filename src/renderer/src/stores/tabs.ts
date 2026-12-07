@@ -318,7 +318,11 @@ export const useTabs = create<TabsState>((set, get) => ({
   },
 
   toggleSftp(open) {
-    set({ sftpOpen: open ?? !get().sftpOpen })
+    const next = open ?? !get().sftpOpen
+    // In the sidebar, the file browser is only visible while the sidebar is shown
+    const settings = useSettings.getState()
+    if (next && settings.settings.sftpPosition === 'sidebar' && !settings.settings.sidebarVisible) settings.update({ sidebarVisible: true })
+    set({ sftpOpen: next })
   },
 
   setSftpPath(connId, path) {

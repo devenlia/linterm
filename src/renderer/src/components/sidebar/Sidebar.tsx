@@ -5,14 +5,16 @@ import { Ellipsis, FolderPlus, PanelLeftClose, Plus, Search, Settings as Setting
 import { useEffect, useRef, useState } from 'react'
 import type { TreeNode } from '@shared/types'
 import { startHorizontalDrag } from '@/lib/hooks'
+import logo from '@/assets/logo.png'
 import { api, shortcutLabel } from '@/lib/util'
 import { useDialogs } from '@/stores/dialogs'
 import { useSessions } from '@/stores/sessions'
 import { useSettings } from '@/stores/settings'
-import { useTabs } from '@/stores/tabs'
+import { activeConn, useTabs } from '@/stores/tabs'
 import { useVault } from '@/stores/vault'
-import { IconButton, menuContentClass, menuItemClass, menuSeparatorClass, Tip } from '../ui'
+import { IconButton, menuContentClass, menuItemClass, menuSeparatorClass, Segmented, Tip } from '../ui'
 import { LocalShellSubmenu } from '../LocalShellSubmenu'
+import { SftpPanel } from '../sftp/SftpPanel'
 import { WindowControls } from '../WindowControls'
 import { LocalTerminalMenuItems } from './LocalTerminalMenuItems'
 import { editWhenReady, SessionTree } from './SessionTree'
@@ -26,6 +28,8 @@ export function Sidebar() {
   const treeRef = useRef<TreeApi<TreeNode> | null>(null)
   const searchRef = useRef<HTMLInputElement>(null)
   const vaultUnlocked = useVault((s) => s.status?.state === 'unlocked')
+  const sftpInSidebar = useSettings((s) => s.settings.sftpPosition === 'sidebar')
+  const showFiles = useTabs((s) => s.sftpOpen) && sftpInSidebar
 
   useEffect(() => {
     void useVault.getState().refresh()
@@ -43,89 +47,114 @@ export function Sidebar() {
     >
       <div className="drag flex h-11 shrink-0 items-center gap-1 pr-2 pl-3.5">
         <WindowControls />
-        <span className="flex-1 truncate text-[13px] font-semibold text-fg-2">{api.platform === 'darwin' ? '' : t('Sessions')}</span>
+        <span className="flex flex-1 items-center gap-1.5 truncate font-mono text-[13px] font-bold tracking-tight text-fg" data-testid="wordmark">
+          <img src={logo} alt="" width={18} height={18} className="shrink-0 select-none" draggable={false} />
+          <span>
+            Lin<span className="text-accent">Term</span>
+          </span>
+        </span>
         <IconButton label={t('Hide sidebar')} shortcut={shortcutLabel('B')} onClick={() => update({ sidebarVisible: false })}>
           <PanelLeftClose size={16} />
         </IconButton>
       </div>
 
-      <div className="flex items-center gap-1.5 px-3 pb-2">
-        <div className="relative flex-1">
-          <Search size={13} className="pointer-events-none absolute top-1/2 left-2 -translate-y-1/2 text-fg-3" />
-          <input
-            ref={searchRef}
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Escape') {
-                setSearch('')
-                searchRef.current?.blur()
-              }
-              if (e.key === 'ArrowDown') {
-                e.preventDefault()
-                const first = treeRef.current?.visibleNodes[0]
-                if (first) {
-                  treeRef.current?.focus(first)
-                  first.select()
-                }
-              }
-            }}
-            placeholder={t('Search')}
-            spellCheck={false}
-            data-testid="session-search"
-            className="h-7 w-full rounded-md bg-active pr-6 pl-7 text-[13px] placeholder:text-fg-3 focus:bg-input focus:shadow-[var(--focus-ring)]"
+      {sftpInSidebar && (
+        <div className="shrink-0 px-3 pb-2">
+          <Segmented<'sessions' | 'files'>
+            className="flex w-full"
+            value={showFiles ? 'files' : 'sessions'}
+            onChange={(v) => useTabs.getState().toggleSftp(v === 'files')}
+            options={[
+              { value: 'sessions', label: <span data-testid="sidebar-view-sessions">{t('Sessions')}</span> },
+              { value: 'files', label: <span data-testid="sidebar-view-files">{t('Files')}</span> }
+            ]}
           />
-          {search && (
-            <button
-              type="button"
-              aria-label={t('Clear search')}
-              onClick={() => setSearch('')}
-              className="absolute top-1/2 right-1.5 -translate-y-1/2 rounded-full p-0.5 text-fg-3 hover:text-fg"
-            >
-              <X size={12} />
-            </button>
-          )}
         </div>
-        <DropdownMenu.Root>
-          <Tip label={t('New …')}>
-            <DropdownMenu.Trigger asChild>
-              <button
-                type="button"
-                aria-label={t('New')}
-                data-testid="new-menu"
-                className="inline-flex h-7 w-7 items-center justify-center rounded-md text-fg-2 hover:bg-hover hover:text-fg data-[state=open]:bg-active"
-              >
-                <Plus size={16} />
-              </button>
-            </DropdownMenu.Trigger>
-          </Tip>
-          <DropdownMenu.Portal>
-            <DropdownMenu.Content align="end" sideOffset={4} className={menuContentClass} onCloseAutoFocus={(e) => e.preventDefault()}>
-              <DropdownMenu.Item
-                className={menuItemClass}
-                data-testid="new-session"
-                onSelect={() => useDialogs.getState().openSessionEditor({ mode: 'create', parentId: null })}
-              >
-                <Plus size={14} /> {t('New session …')}
-              </DropdownMenu.Item>
-              <DropdownMenu.Item className={menuItemClass} data-testid="new-folder" onSelect={newFolder}>
-                <FolderPlus size={14} /> {t('New folder')}
-              </DropdownMenu.Item>
-              <DropdownMenu.Separator className={menuSeparatorClass} />
-              <DropdownMenu.Item className={menuItemClass} data-testid="new-local" onSelect={() => useTabs.getState().openLocal()}>
-                <SquareTerminal size={14} /> {t('Local terminal')}
-              </DropdownMenu.Item>
-              <LocalShellSubmenu onSelect={(shell) => useTabs.getState().openLocal(undefined, shell)} />
-              <DropdownMenu.Item className={menuItemClass} data-testid="open-actions" onSelect={() => useDialogs.getState().openActionsManager()}>
-                <Zap size={14} /> {t('Manage actions …')}
-              </DropdownMenu.Item>
-            </DropdownMenu.Content>
-          </DropdownMenu.Portal>
-        </DropdownMenu.Root>
-      </div>
+      )}
 
-      <LocalTerminalEntry />
-      <SessionTree search={search} treeRef={treeRef} />
+      {showFiles ? (
+        <SidebarFiles />
+      ) : (
+        <>
+          <div className="flex items-center gap-1.5 px-3 pb-2">
+            <div className="relative flex-1">
+              <Search size={13} className="pointer-events-none absolute top-1/2 left-2 -translate-y-1/2 text-fg-3" />
+              <input
+                ref={searchRef}
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape') {
+                    setSearch('')
+                    searchRef.current?.blur()
+                  }
+                  if (e.key === 'ArrowDown') {
+                    e.preventDefault()
+                    const first = treeRef.current?.visibleNodes[0]
+                    if (first) {
+                      treeRef.current?.focus(first)
+                      first.select()
+                    }
+                  }
+                }}
+                placeholder={t('Search')}
+                spellCheck={false}
+                data-testid="session-search"
+                className="h-7 w-full rounded-md bg-active pr-6 pl-7 text-[13px] placeholder:text-fg-3 focus:bg-input focus:shadow-[var(--focus-ring)]"
+              />
+              {search && (
+                <button
+                  type="button"
+                  aria-label={t('Clear search')}
+                  onClick={() => setSearch('')}
+                  className="absolute top-1/2 right-1.5 -translate-y-1/2 rounded-full p-0.5 text-fg-3 hover:text-fg"
+                >
+                  <X size={12} />
+                </button>
+              )}
+            </div>
+            <DropdownMenu.Root>
+              <Tip label={t('New …')}>
+                <DropdownMenu.Trigger asChild>
+                  <button
+                    type="button"
+                    aria-label={t('New')}
+                    data-testid="new-menu"
+                    className="inline-flex h-7 w-7 items-center justify-center rounded-md text-fg-2 hover:bg-hover hover:text-fg data-[state=open]:bg-active"
+                  >
+                    <Plus size={16} />
+                  </button>
+                </DropdownMenu.Trigger>
+              </Tip>
+              <DropdownMenu.Portal>
+                <DropdownMenu.Content align="end" sideOffset={4} className={menuContentClass} onCloseAutoFocus={(e) => e.preventDefault()}>
+                  <DropdownMenu.Item
+                    className={menuItemClass}
+                    data-testid="new-session"
+                    onSelect={() => useDialogs.getState().openSessionEditor({ mode: 'create', parentId: null })}
+                  >
+                    <Plus size={14} /> {t('New session …')}
+                  </DropdownMenu.Item>
+                  <DropdownMenu.Item className={menuItemClass} data-testid="new-folder" onSelect={newFolder}>
+                    <FolderPlus size={14} /> {t('New folder')}
+                  </DropdownMenu.Item>
+                  <DropdownMenu.Separator className={menuSeparatorClass} />
+                  <DropdownMenu.Item className={menuItemClass} data-testid="new-local" onSelect={() => useTabs.getState().openLocal()}>
+                    <SquareTerminal size={14} /> {t('Local terminal')}
+                  </DropdownMenu.Item>
+                  <LocalShellSubmenu onSelect={(shell) => useTabs.getState().openLocal(undefined, shell)} />
+                  <DropdownMenu.Item className={menuItemClass} data-testid="open-actions" onSelect={() => useDialogs.getState().openActionsManager()}>
+                    <Zap size={14} /> {t('Manage actions …')}
+                  </DropdownMenu.Item>
+                </DropdownMenu.Content>
+              </DropdownMenu.Portal>
+            </DropdownMenu.Root>
+          </div>
+
+          <LocalTerminalEntry />
+          <SessionTree search={search} treeRef={treeRef} />
+        </>
+      )}
 
       <div className="flex h-10 shrink-0 items-center gap-1 border-t border-line px-2">
         <IconButton label={t('Settings')} shortcut={api.platform === 'darwin' ? '⌘,' : `${t('Ctrl')}+,`} onClick={() => useDialogs.getState().setSettingsOpen(true)}>
@@ -150,6 +179,23 @@ export function Sidebar() {
         onDoubleClick={() => update({ sidebarWidth: 260 })}
       />
     </aside>
+  )
+}
+
+/** File browser of the active SSH connection, shown in the sidebar in place of the session list. */
+function SidebarFiles() {
+  const conn = useTabs((s) => activeConn(s))
+  if (conn?.kind !== 'ssh') {
+    return (
+      <div className="flex min-h-0 flex-1 items-center justify-center p-6 text-center text-xs text-fg-3" data-testid="sidebar-files-empty">
+        {t('Open an SSH session to browse its files.')}
+      </div>
+    )
+  }
+  return (
+    <div className="flex min-h-0 flex-1 border-t border-line">
+      <SftpPanel key={conn.id} connId={conn.id} />
+    </div>
   )
 }
 
