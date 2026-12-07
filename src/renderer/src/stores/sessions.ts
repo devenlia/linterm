@@ -10,7 +10,7 @@ import {
   removeNodes,
   updateNode
 } from '@shared/tree'
-import type { FolderNode, SessionConfig, SessionNode, TreeNode } from '@shared/types'
+import type { FolderNode, Protocol, SessionConfig, SessionNode, TreeNode } from '@shared/types'
 import { api } from '@/lib/util'
 import { toast } from './toasts'
 import { t } from '@shared/i18n'
@@ -28,8 +28,8 @@ interface SessionsState {
   duplicate(id: string): string | null
   move(ids: string[], parentId: string | null, index: number): void
   setFolderOpen(id: string, open: boolean): void
-  /** Setzt bei allen Sessions mit genau diesem Benutzernamen den Namen auf „Standard“ (leer). */
-  useDefaultUsernameFor(usernames: string[]): number
+  /** Clears the username of all sessions of the protocol with exactly one of these usernames, so they use the default. */
+  useDefaultUsernameFor(usernames: string[], protocol: Protocol): number
 }
 
 let saveChain: Promise<unknown> = Promise.resolve()
@@ -145,14 +145,14 @@ export const useSessions = create<SessionsState>((set, get) => ({
     if (parentId) get().setFolderOpen(parentId, true)
   },
 
-  useDefaultUsernameFor(usernames) {
+  useDefaultUsernameFor(usernames, protocol) {
     const names = new Set(usernames.map((u) => u.trim()).filter(Boolean))
     if (names.size === 0) return 0
     let count = 0
     const walk = (nodes: readonly TreeNode[]): TreeNode[] =>
       nodes.map((n) => {
         if (n.kind === 'folder') return { ...n, children: walk(n.children) }
-        if (!names.has(n.config.username.trim())) return n
+        if (n.config.protocol !== protocol || !names.has(n.config.username.trim())) return n
         count++
         return { ...n, config: { ...n.config, username: '' } }
       })

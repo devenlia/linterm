@@ -121,11 +121,13 @@ export const agentKeySecretId = (keyId: string): string => `agentkey:${keyId}`
 /** ID für die Passphrase eines Standardschlüssels aus ~/.ssh */
 export const defaultKeySecretId = (path: string): string => `defaultkey:${path}`
 
-export const SettingsSchema = z.object({
+const SettingsObjectSchema = z.object({
   /** Sprache der Oberfläche; 'system' = Sprache des Betriebssystems */
   language: z.enum(LANGUAGES).catch('system'),
-  /** Wird verwendet, wenn eine Session keinen Benutzernamen hat. Leer = Benutzername des Rechners. */
+  /** Used for SSH sessions without a username. Empty: the username is requested when connecting. */
   defaultUsername: z.string().trim().max(200).catch(''),
+  /** Used for RDP sessions without a username. Empty: the username is requested when connecting. */
+  rdpDefaultUsername: z.string().trim().max(200).catch(''),
   /** System-Agent (z. B. GNOME-Schlüsselbund) verwenden */
   agentUseSystem: z.boolean().catch(true),
   /** Eigener Agent-Socket; leer = automatisch erkennen */
@@ -163,8 +165,22 @@ export const SettingsSchema = z.object({
   /** Look for new versions on GitHub; 'ask' = not decided yet, the user is asked once at startup */
   updateCheck: z.enum(['ask', 'on', 'off']).catch('ask')
 })
+
+/**
+ * Settings files from before the separate RDP default have one default username for all sessions:
+ * RDP sessions keep using it until the user changes the RDP default.
+ */
+export const SettingsSchema = z.preprocess((raw) => {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw) || 'rdpDefaultUsername' in raw || !('defaultUsername' in raw)) return raw
+  return { ...raw, rdpDefaultUsername: raw.defaultUsername }
+}, SettingsObjectSchema)
 export type Settings = z.infer<typeof SettingsSchema>
 export const DEFAULT_SETTINGS: Settings = SettingsSchema.parse({})
+
+/** Default username for sessions of a protocol without their own username; '' if none is set. */
+export function defaultUsernameFor(settings: Pick<Settings, 'defaultUsername' | 'rdpDefaultUsername'>, protocol: Protocol): string {
+  return (protocol === 'rdp' ? settings.rdpDefaultUsername : settings.defaultUsername).trim()
+}
 
 export const WindowStateSchema = z.object({
   x: z.number().optional(),

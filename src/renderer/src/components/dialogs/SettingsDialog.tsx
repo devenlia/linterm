@@ -1,7 +1,7 @@
 import { CheckCircle2, KeyRound, Lock, Minus, Plus, RefreshCw, ShieldAlert, ShieldCheck, Trash2, XCircle } from 'lucide-react'
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { newId } from '@shared/tree'
-import { agentKeySecretId, TERMINAL_THEMES, type AgentKey, type AgentStatus, type Settings, type TerminalThemeName } from '@shared/types'
+import { agentKeySecretId, TERMINAL_THEMES, type AgentKey, type AgentStatus, type Protocol, type Settings, type TerminalThemeName } from '@shared/types'
 import type { SecretsInfo } from '@shared/api'
 import { allSessions } from '@shared/tree'
 import { TERMINAL_THEME_LABEL } from '@/lib/terminalThemes'
@@ -74,12 +74,14 @@ export function SettingsDialog() {
         options={[
           { value: 'general', label: t('General') },
           { value: 'terminal', label: 'Terminal' },
-          { value: 'ssh', label: t('SSH & Keys') }
+          { value: 'ssh', label: t('SSH & Keys') },
+          { value: 'rdp', label: 'RDP' }
         ]}
       />
       {tab === 'general' && <GeneralTab />}
       {tab === 'terminal' && <TerminalTab />}
       {tab === 'ssh' && <SshTab />}
+      {tab === 'rdp' && <RdpTab />}
     </Modal>
   )
 }
@@ -288,10 +290,70 @@ function TerminalTab() {
 
 /* ------------------------------------------------------------------ */
 
+/** Default username of one protocol; offers to switch sessions that set the old or new name explicitly. */
+function DefaultUsernameRow({ protocol }: { protocol: Protocol }) {
+  const key = protocol === 'rdp' ? 'rdpDefaultUsername' : 'defaultUsername'
+  const value = useSettings((s) => s.settings[key])
+  const set = useSet()
+  const [draft, setDraft] = useState(value)
+
+  const commit = async (): Promise<void> => {
+    const next = draft.trim()
+    const prev = value.trim()
+    if (next === prev) return
+    set(key, next)
+    const candidates = [prev, next].filter(Boolean)
+    const affected = allSessions(useSessions.getState().tree).filter(
+      (s) => s.config.protocol === protocol && candidates.includes(s.config.username.trim())
+    )
+    if (affected.length === 0) return
+    const names = [...new Set(affected.map((s) => `“${s.config.username.trim()}”`))].join(t(' or '))
+    const ok = await confirmDialog({
+      title:
+        affected.length === 1
+          ? t('1 session has {names} set explicitly', { names })
+          : t('{count} sessions have {names} set explicitly', { count: affected.length, names }),
+      message: t('Switch them to the default username? Future changes to the default will then apply to them automatically.'),
+      confirmLabel: t('Use default'),
+      cancelLabel: t('Keep as is')
+    })
+    if (ok) {
+      const n = useSessions.getState().useDefaultUsernameFor(candidates, protocol)
+      toast.success(n === 1 ? t('1 session now uses the default username') : t('{count} sessions now use the default username', { count: n }))
+    }
+  }
+
+  return (
+    <Row
+      label={t('Default username')}
+      hint={
+        protocol === 'rdp'
+          ? t('Applies to all RDP sessions without a specific username. If empty, the username is requested when connecting.')
+          : t('Applies to all SSH sessions without a specific username. If empty, the username is requested when connecting.')
+      }
+    >
+      <Input
+        className="w-56"
+        value={draft}
+        placeholder={t('Not set')}
+        data-testid={protocol === 'rdp' ? 'rdp-default-username' : 'default-username'}
+        onChange={(e) => setDraft(e.target.value)}
+        onBlur={() => void commit()}
+        onKeyDown={(e) => {
+          if (e.key !== 'Enter') return
+          // Swallow Enter completely: otherwise the rest of the key press triggers
+          // the preselected button of the following confirmation.
+          e.preventDefault()
+          e.currentTarget.blur()
+        }}
+      />
+    </Row>
+  )
+}
+
 function SshTab() {
   const settings = useSettings((s) => s.settings)
   const set = useSet()
-  const [userDraft, setUserDraft] = useState(settings.defaultUsername)
   const [socketDraft, setSocketDraft] = useState(settings.agentSocket)
   const [status, setStatus] = useState<AgentStatus | null>(null)
   const [checking, setChecking] = useState(false)
@@ -307,31 +369,6 @@ function SshTab() {
     void refresh()
     void api.agent.findLocalKeys().then(setLocalKeys)
   }, [refresh, settings.agentSocket, settings.agentUseSystem])
-
-  /** Standard-Benutzername übernehmen und anbieten, bestehende Sessions umzustellen. */
-  const commitUsername = async (): Promise<void> => {
-    const next = userDraft.trim()
-    const prev = settings.defaultUsername.trim()
-    if (next === prev) return
-    set('defaultUsername', next)
-    const candidates = [prev, next].filter(Boolean)
-    const affected = allSessions(useSessions.getState().tree).filter((s) => candidates.includes(s.config.username.trim()))
-    if (affected.length === 0) return
-    const names = [...new Set(affected.map((s) => `“${s.config.username.trim()}”`))].join(t(' or '))
-    const ok = await confirmDialog({
-      title:
-        affected.length === 1
-          ? t('1 session has {names} set explicitly', { names })
-          : t('{count} sessions have {names} set explicitly', { count: affected.length, names }),
-      message: t('Switch them to the default username? Future changes to the default will then apply to them automatically.'),
-      confirmLabel: t('Use default'),
-      cancelLabel: t('Keep as is')
-    })
-    if (ok) {
-      const n = useSessions.getState().useDefaultUsernameFor(candidates)
-      toast.success(n === 1 ? t('1 session now uses the default username') : t('{count} sessions now use the default username', { count: n }))
-    }
-  }
 
   const addKey = async (path: string): Promise<void> => {
     const current = useSettings.getState().settings.agentKeys
@@ -386,23 +423,7 @@ function SshTab() {
   return (
     <>
       <Section title={t('Username')}>
-        <Row label={t('Default username')} hint={t('Applies to all sessions without a specific username. If empty, the username is requested when connecting.')}>
-          <Input
-            className="w-56"
-            value={userDraft}
-            placeholder={t('Not set')}
-            data-testid="default-username"
-            onChange={(e) => setUserDraft(e.target.value)}
-            onBlur={() => void commitUsername()}
-            onKeyDown={(e) => {
-              if (e.key !== 'Enter') return
-              // Enter vollständig abfangen: sonst löst der Rest des Tastendrucks
-              // den vorausgewählten Knopf der folgenden Rückfrage aus.
-              e.preventDefault()
-              e.currentTarget.blur()
-            }}
-          />
-        </Row>
+        <DefaultUsernameRow protocol="ssh" />
       </Section>
 
       <Section
@@ -538,5 +559,15 @@ function SshTab() {
         )}
       </Section>
     </>
+  )
+}
+
+/* ------------------------------------------------------------------ */
+
+function RdpTab() {
+  return (
+    <Section title={t('Username')}>
+      <DefaultUsernameRow protocol="rdp" />
+    </Section>
   )
 }

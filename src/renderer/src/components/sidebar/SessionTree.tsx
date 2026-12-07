@@ -65,8 +65,8 @@ function matches(node: NodeApi<TreeNode>, term: string): boolean {
   const d = node.data
   if (d.name.toLowerCase().includes(q)) return true
   if (d.kind === 'session') {
-    const { host, username } = d.config
-    return userAtHost(username, host).toLowerCase().includes(q)
+    const { host, username, protocol } = d.config
+    return userAtHost(username, host, protocol).toLowerCase().includes(q)
   }
   return false
 }
@@ -226,7 +226,7 @@ function Row({
       ref={dragHandle}
       style={style}
       data-testid={`tree-item-${d.name}`}
-      title={d.kind === 'session' ? `${userAtHost(d.config.username, d.config.host)}:${d.config.port}` : undefined}
+      title={d.kind === 'session' ? `${userAtHost(d.config.username, d.config.host, d.config.protocol)}:${d.config.port}` : undefined}
       className={cn(
         'mx-2 flex h-full items-center gap-1.5 rounded-md pr-2 text-[13px]',
         node.isSelected ? 'bg-selected' : 'hover:bg-hover',

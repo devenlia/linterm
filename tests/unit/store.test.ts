@@ -7,7 +7,7 @@ import { JsonFile } from '../../src/main/store/JsonFile'
 import { Secrets, type Encryptor } from '../../src/main/store/Secrets'
 import { fingerprint, keyType, KnownHosts } from '../../src/main/ssh/KnownHosts'
 import { describeError, shellQuote } from '../../src/main/ssh/SshManager'
-import { DEFAULT_SETTINGS, SessionConfigSchema, SessionsFileSchema, SettingsSchema } from '@shared/types'
+import { DEFAULT_SETTINGS, defaultUsernameFor, SessionConfigSchema, SessionsFileSchema, SettingsSchema } from '@shared/types'
 
 let dir: string
 beforeEach(() => {
@@ -183,5 +183,28 @@ describe('Schemas', () => {
     expect(SessionConfigSchema.parse({ ...rdp, rdpServerLogon: true }).rdpServerLogon).toBe(true)
     // An invalid value does not discard the session
     expect(SessionConfigSchema.parse({ ...rdp, rdpServerLogon: 'yes' }).rdpServerLogon).toBeUndefined()
+  })
+
+  it('keeps the old default username for RDP sessions until an own RDP default is set', () => {
+    // Settings from before the separate RDP default: one name for all sessions
+    const old = SettingsSchema.parse({ defaultUsername: 'alice' })
+    expect(old.defaultUsername).toBe('alice')
+    expect(old.rdpDefaultUsername).toBe('alice')
+    // Once saved, an empty RDP default stays empty (the username is then requested when connecting)
+    const saved = SettingsSchema.parse({ defaultUsername: 'alice', rdpDefaultUsername: '' })
+    expect(saved.rdpDefaultUsername).toBe('')
+    expect(SettingsSchema.parse({ defaultUsername: 'alice', rdpDefaultUsername: ' CORP\\bob ' }).rdpDefaultUsername).toBe('CORP\\bob')
+    // Invalid values fall back to empty without discarding the other settings
+    const bad = SettingsSchema.parse({ defaultUsername: 42, theme: 'dark' })
+    expect(bad.rdpDefaultUsername).toBe('')
+    expect(bad.theme).toBe('dark')
+    expect(DEFAULT_SETTINGS.rdpDefaultUsername).toBe('')
+  })
+
+  it('picks the default username of the protocol', () => {
+    const s = { defaultUsername: ' alice ', rdpDefaultUsername: 'CORP\\bob' }
+    expect(defaultUsernameFor(s, 'ssh')).toBe('alice')
+    expect(defaultUsernameFor(s, 'rdp')).toBe('CORP\\bob')
+    expect(defaultUsernameFor({ defaultUsername: 'alice', rdpDefaultUsername: '' }, 'rdp')).toBe('')
   })
 })

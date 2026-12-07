@@ -2,7 +2,7 @@ import { CheckCircle2, ChevronRight, KeyRound, XCircle } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import type { AgentStatus } from '@shared/types'
 import { findNode, folderPath, newId } from '@shared/tree'
-import { RDP_RESOLUTIONS, SESSION_COLORS, type AuthMethod, type Protocol, type RdpResolution, type SessionColor, type SessionConfig } from '@shared/types'
+import { defaultUsernameFor, RDP_RESOLUTIONS, SESSION_COLORS, type AuthMethod, type Protocol, type RdpResolution, type SessionColor, type SessionConfig } from '@shared/types'
 import { api, cn, SESSION_COLOR_HEX, SESSION_COLOR_LABEL } from '@/lib/util'
 import { useDialogs, type SessionEditorTarget } from '@/stores/dialogs'
 import { useSessions } from '@/stores/sessions'
@@ -106,7 +106,6 @@ function EditorForm({ target, onClose }: { target: SessionEditorTarget; onClose:
   const [touched, setTouched] = useState(false)
   const [saved, setSaved] = useState<{ password: boolean; passphrase: boolean }>({ password: false, passphrase: false })
   const [keyringOk, setKeyringOk] = useState(true)
-  const defaultUser = useSettings((s) => s.settings.defaultUsername.trim())
 
   useEffect(() => {
     void api.secrets.info().then((i) => setKeyringOk(i.available))
@@ -116,6 +115,7 @@ function EditorForm({ target, onClose }: { target: SessionEditorTarget; onClose:
   const set = <K extends keyof FormState>(key: K, value: FormState[K]): void => setForm((f) => ({ ...f, [key]: value }))
 
   const isRdp = form.protocol === 'rdp'
+  const defaultUser = useSettings((s) => defaultUsernameFor(s.settings, form.protocol))
   const port = Number(form.port)
   const keepalive = Number(form.keepaliveSec)
   const errors = {

@@ -287,8 +287,10 @@ export const de: Record<string, string> = {
   'detected automatically': 'automatisch erkannt',
   'Username': 'Benutzername',
   'Default username': 'Standard-Benutzername',
-  'Applies to all sessions without a specific username. If empty, the username is requested when connecting.':
-    'Gilt für alle Sitzungen ohne eigenen Benutzernamen. Ist das Feld leer, wird der Benutzername beim Verbinden abgefragt.',
+  'Applies to all SSH sessions without a specific username. If empty, the username is requested when connecting.':
+    'Gilt für alle SSH-Sitzungen ohne eigenen Benutzernamen. Ist das Feld leer, wird der Benutzername beim Verbinden abgefragt.',
+  'Applies to all RDP sessions without a specific username. If empty, the username is requested when connecting.':
+    'Gilt für alle RDP-Sitzungen ohne eigenen Benutzernamen. Ist das Feld leer, wird der Benutzername beim Verbinden abgefragt.',
   'Not set': 'Nicht gesetzt',
   'SSH agent': 'SSH-Agent',
   'Sessions that use “SSH agent” authentication first try the system agent and then the keys added to LinTerm below.':
