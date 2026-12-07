@@ -31,6 +31,7 @@ import { onTransferFinished, useTransfers } from '@/stores/transfers'
 import { Button, Checkbox, Field, IconButton, Input, Kbd, menuContentClass, menuDangerClass, menuItemClass, menuSeparatorClass, Modal, Tip } from '../ui'
 import { t } from '@shared/i18n'
 import { fitToolbar } from '@shared/toolbarFit'
+import { stepIndex, typeAheadIndex } from '@shared/fileNav'
 
 const parentOf = (p: string): string => {
   if (p === '/' || !p) return '/'
@@ -59,6 +60,10 @@ export function SftpPanel({ connId }: { connId: string }) {
   const [error, setError] = useState<string | null>(null)
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [anchor, setAnchor] = useState<string | null>(null)
+  // Row the keyboard moves from (the last selected entry; Shift+arrow extends from `anchor` to it)
+  const [lead, setLead] = useState<string | null>(null)
+  const typeAhead = useRef({ text: '', at: 0 })
+  const listRef = useRef<HTMLDivElement>(null)
   const [dropTarget, setDropTarget] = useState<string | null>(null)
   const [editingPath, setEditingPath] = useState(false)
   // The current folder cannot be read without sudo mode (e.g. after sudo mode was ended in it)
@@ -138,6 +143,7 @@ export function SftpPanel({ connId }: { connId: string }) {
       if (!opts.keepSelection || !r.ok) {
         setSelected(new Set())
         setAnchor(null)
+        setLead(null)
       }
     },
     [connId]
@@ -185,6 +191,7 @@ export function SftpPanel({ connId }: { connId: string }) {
       if (a !== -1 && b !== -1) {
         const [from, to] = a < b ? [a, b] : [b, a]
         setSelected(new Set(visible.slice(from, to + 1).map((x) => x.path)))
+        setLead(entry.path)
         return
       }
     }
@@ -194,10 +201,12 @@ export function SftpPanel({ connId }: { connId: string }) {
       else next.add(entry.path)
       setSelected(next)
       setAnchor(entry.path)
+      setLead(entry.path)
       return
     }
     setSelected(new Set([entry.path]))
     setAnchor(entry.path)
+    setLead(entry.path)
   }
 
   const open = (entry: RemoteEntry): void => {
@@ -277,9 +286,99 @@ export function SftpPanel({ connId }: { connId: string }) {
 
   const isFileDrag = (e: React.DragEvent): boolean => e.dataTransfer.types.includes('Files')
 
-  const goParent = (): void => {
-    if (path && path !== '/') void load(parentOf(path))
+  /* ---------------- keyboard navigation ---------------- */
+  // Rows as the keyboard sees them: the ".." entry (outside the root folder), then the entries
+  const hasParentRow = !!path && path !== '/'
+  const rowOffset = hasParentRow ? 1 : 0
+  const rowCount = visible.length + rowOffset
+  const currentRow = (): number => {
+    if (parentActive) return 0
+    const key = lead ?? anchor
+    const i = key ? visible.findIndex((x) => x.path === key) : -1
+    return i === -1 ? -1 : i + rowOffset
   }
+
+  /** Moves the keyboard to `row`; with `extend`, the selection grows from the anchor to it. */
+  const moveTo = (row: number, extend: boolean): void => {
+    if (row < 0) return
+    if (row < rowOffset) {
+      // The ".." entry is highlighted, never selected
+      setSelected(new Set())
+      setAnchor(null)
+      setLead(null)
+      setParentActive(true)
+      scrollToRow('sftp-parent-entry')
+      return
+    }
+    const entry = visible[row - rowOffset]!
+    setParentActive(false)
+    const a = extend && anchor ? visible.findIndex((x) => x.path === anchor) : -1
+    if (a !== -1) {
+      const b = row - rowOffset
+      const [from, to] = a < b ? [a, b] : [b, a]
+      setSelected(new Set(visible.slice(from, to + 1).map((x) => x.path)))
+    } else {
+      setSelected(new Set([entry.path]))
+      setAnchor(entry.path)
+    }
+    setLead(entry.path)
+    scrollToRow(`sftp-entry-${entry.name}`)
+  }
+
+  const scrollToRow = (testId: string): void => {
+    requestAnimationFrame(() => {
+      const list = listRef.current
+      const row = list && [...list.querySelectorAll<HTMLElement>('[data-testid]')].find((el) => el.dataset.testid === testId)
+      row?.scrollIntoView({ block: 'nearest' })
+    })
+  }
+
+  /** Arrow keys, Home/End and type-ahead. Returns whether the key was handled. */
+  const navigateByKey = (e: React.KeyboardEvent): boolean => {
+    const page = Math.max(1, Math.floor((listRef.current?.clientHeight ?? 260) / 26) - 1)
+    const steps: Record<string, number> = { ArrowDown: 1, ArrowUp: -1, PageDown: page, PageUp: -page, Home: -Infinity, End: Infinity }
+    if (e.key in steps && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      moveTo(stepIndex(currentRow(), steps[e.key]!, rowCount), e.shiftKey)
+      return true
+    }
+    // Type-ahead: letters jump to the first entry whose name starts with them
+    if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      const ta = typeAhead.current
+      const now = Date.now()
+      if (now - ta.at > 800) ta.text = ''
+      if (e.key === ' ' && !ta.text) return false
+      ta.text += e.key
+      ta.at = now
+      const cur = currentRow() - rowOffset
+      const i = typeAheadIndex(
+        visible.map((x) => x.name),
+        ta.text,
+        cur < 0 ? -1 : cur
+      )
+      if (i !== -1) moveTo(i + rowOffset, false)
+      return true
+    }
+    return false
+  }
+
+  // After going up, the folder we came from is selected, as in common file managers
+  const cameFrom = useRef<string | null>(null)
+  const goParent = (): void => {
+    if (!path || path === '/') return
+    cameFrom.current = path
+    void load(parentOf(path))
+  }
+  useEffect(() => {
+    const from = cameFrom.current
+    if (!from || path !== parentOf(from)) return
+    cameFrom.current = null
+    const entry = visible.find((x) => x.path === from)
+    if (!entry) return
+    setSelected(new Set([entry.path]))
+    setAnchor(entry.path)
+    setLead(entry.path)
+    scrollToRow(`sftp-entry-${entry.name}`)
+  }, [path, visible])
   const goHome = async (): Promise<void> => {
     const r = await api.sftp.home(connId)
     if (r.ok) void load(r.value)
@@ -396,6 +495,11 @@ export function SftpPanel({ connId }: { connId: string }) {
       <ContextMenu.Root>
         <ContextMenu.Trigger asChild>
           <div
+            ref={listRef}
+            data-testid="sftp-list"
+            role="listbox"
+            aria-multiselectable
+            aria-label={t('Files')}
             className={cn('relative min-h-0 flex-1 overflow-y-auto py-1 outline-none', dropTarget === '.' && 'bg-accent/10 ring-2 ring-accent ring-inset')}
             tabIndex={0}
             onMouseDown={(e) => {
@@ -412,6 +516,10 @@ export function SftpPanel({ connId }: { connId: string }) {
             }}
             onDrop={(e) => onDrop(e)}
             onKeyDown={(e) => {
+              if (navigateByKey(e)) {
+                e.preventDefault()
+                return
+              }
               if (e.key === 'Delete') void remove(selectedEntries)
               if (e.key === 'F2' && selectedEntries.length === 1) void rename(selectedEntries[0]!)
               if (e.key === 'Enter' && selectedEntries.length === 1) open(selectedEntries[0]!)
@@ -434,6 +542,8 @@ export function SftpPanel({ connId }: { connId: string }) {
             {path && path !== '/' && (
               <div
                 data-testid="sftp-parent-entry"
+                role="option"
+                aria-selected={parentActive}
                 className={cn('mx-1 flex h-[26px] items-center gap-2 rounded-md px-2 text-[13px]', parentActive ? 'bg-selected' : 'hover:bg-hover')}
                 title={t('Parent folder')}
                 onMouseDown={(e) => {
@@ -485,6 +595,8 @@ export function SftpPanel({ connId }: { connId: string }) {
               <div
                 key={entry.path}
                 data-testid={`sftp-entry-${entry.name}`}
+                role="option"
+                aria-selected={selected.has(entry.path)}
                 className={cn(
                   'mx-1 flex h-[26px] items-center gap-2 rounded-md px-2 text-[13px]',
                   selected.has(entry.path) ? 'bg-selected' : 'hover:bg-hover',
