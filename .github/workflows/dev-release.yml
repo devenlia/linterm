@@ -1,6 +1,11 @@
-# Rolling development build of main: every push to main builds all platforms and replaces
-# the pre-release "dev" (tag `dev`) with the packages of the new commit.
+# Rolling development build of main: once an hour, if main has changed since the last dev build,
+# all platforms are built and the pre-release "dev" (tag `dev`) is replaced with the new packages.
+# Started by hand, it always builds. GitHub may start scheduled runs late (or skip one) under load.
 #
+# - Skipped when the `dev` tag already points at the current main (unless that build misses a
+#   platform), or when only docs changed since.
+# - A platform whose build fails or gets no runner is left out: the other platforms are still
+#   published and the release notes name the missing one. Versioned releases need all platforms.
 # - Marked as pre-release and never as "latest". The in-app update notice only asks for
 #   /releases/latest and ignores versions that are not plain x.y.z, so it never offers this build.
 # - Version: next patch version + "-dev.<run number>.g<commit>", e.g. 1.1.3-dev.42.gabc1234,
@@ -9,14 +14,8 @@
 name: Dev release
 
 on:
-  push:
-    branches: [main]
-    # Docs-only pushes do not change the app
-    paths-ignore:
-      - '**.md'
-      - 'docs/**'
-      - '.github/ISSUE_TEMPLATE/**'
-      - '.github/pull_request_template.md'
+  schedule:
+    - cron: '23 * * * *'
   workflow_dispatch:
 
 permissions:
@@ -29,7 +28,44 @@ jobs:
     runs-on: ubuntu-24.04
     outputs:
       version: ${{ steps.version.outputs.version }}
+      build: ${{ steps.changes.outputs.build }}
     steps:
+      # Build only if the app changed since the current dev build (a manual run always builds)
+      - name: Check for changes since the last dev build
+        id: changes
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
+            echo "build=true" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          dev=$(gh api "repos/$GH_REPO/commits/dev" --jq .sha 2>/dev/null || true)
+          if [ -z "$dev" ]; then
+            echo "No dev build yet"
+            echo "build=true" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          if [ "$dev" = "$GITHUB_SHA" ]; then
+            # Build again if the last dev build was published without some platforms
+            if gh release view dev --json body --jq .body 2>/dev/null | grep -q '^Not included in this build:'; then
+              echo "The dev build at ${GITHUB_SHA::7} misses platforms – building again"
+              echo "build=true" >> "$GITHUB_OUTPUT"; exit 0
+            fi
+            echo "::notice::The dev build is already at ${GITHUB_SHA::7}"
+            echo "build=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          # Changed files since the dev build; docs-only changes do not change the app.
+          # The compare API lists at most 300 files: then build to be safe.
+          files=$(gh api "repos/$GH_REPO/compare/$dev...$GITHUB_SHA" --jq 'if (.files | length) >= 300 then "MANY" else .files[].filename end')
+          app=$(printf '%s\n' "$files" | grep -Ev '\.md$|^docs/|^\.github/ISSUE_TEMPLATE/|^\.github/pull_request_template\.md$' || true)
+          if [ -z "$app" ]; then
+            echo "::notice::Only docs changed since the dev build at ${dev::7}"
+            echo "build=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "build=true" >> "$GITHUB_OUTPUT"
+          fi
+
       - uses: actions/checkout@v7
         with:
           sparse-checkout: package.json
@@ -47,7 +83,8 @@ jobs:
 
   build:
     needs: prepare
-    # A newer push cancels the build of an older one
+    if: needs.prepare.outputs.build == 'true'
+    # A newer run cancels the build of an older one
     concurrency:
       group: dev-release-build
       cancel-in-progress: true
@@ -61,6 +98,9 @@ jobs:
 
   publish:
     needs: [prepare, build]
+    # Also after a failed or timed-out platform build: publish the platforms that succeeded
+    # (e.g. no macOS runner was free) instead of nothing. Versioned releases still need all platforms.
+    if: ${{ !cancelled() && needs.prepare.result == 'success' && needs.prepare.outputs.build == 'true' }}
     runs-on: ubuntu-24.04
     # Never cancel a running publish halfway (old release deleted, new one not created yet)
     concurrency:
@@ -71,33 +111,36 @@ jobs:
       GH_REPO: ${{ github.repository }}
       VERSION: ${{ needs.prepare.outputs.version }}
     steps:
-      - name: Skip if main has moved on
-        id: current
-        shell: bash
-        run: |
-          head=$(gh api "repos/$GH_REPO/commits/main" --jq .sha)
-          if [ "$head" != "$GITHUB_SHA" ] && [ "$GITHUB_EVENT_NAME" = "push" ]; then
-            echo "::notice::main is now at $head – a newer run publishes the dev build"
-            echo "skip=true" >> "$GITHUB_OUTPUT"
-          fi
-
+      # One folder per platform (packages-Linux, packages-Windows, packages-macOS)
       - uses: actions/download-artifact@v8
-        if: steps.current.outputs.skip != 'true'
         with:
           pattern: packages-*
-          path: packages
-          merge-multiple: true
+          path: artifacts
 
       - name: Replace the dev release
-        if: steps.current.outputs.skip != 'true'
         shell: bash
         run: |
+          shopt -s nullglob
+          mkdir packages
+          built=() missing=()
+          for platform in Linux Windows macOS; do
+            files=(artifacts/packages-$platform/*)
+            if [ ${#files[@]} -gt 0 ]; then built+=("$platform"); mv "${files[@]}" packages/; else missing+=("$platform"); fi
+          done
+          if [ ${#built[@]} -eq 0 ]; then
+            echo "::error::No platform was built – the dev release stays as it is"
+            exit 1
+          fi
+          if [ ${#missing[@]} -gt 0 ]; then echo "::warning::Published without: ${missing[*]}"; fi
           ls -l packages
           {
             echo "Automatic development build of \`main\` at ${GITHUB_SHA::7} (version $VERSION)."
             echo
-            echo "This build is replaced with every push to \`main\`. It is meant for testing and is not a supported release. Use the [latest release](https://github.com/$GH_REPO/releases/latest) for production use."
-            echo
+            echo "This build is replaced once an hour when \`main\` has changed. It is meant for testing and is not a supported release. Use the [latest release](https://github.com/$GH_REPO/releases/latest) for production use."
+            if [ ${#missing[@]} -gt 0 ]; then
+              echo
+              echo "Not included in this build: ${missing[*]} (the build for it failed or did not start). The next dev build tries again."
+            fi
             latest=$(gh release view --json tagName --jq .tagName 2>/dev/null || true)
             if [ -n "$latest" ]; then
               echo
