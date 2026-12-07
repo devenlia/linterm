@@ -82,6 +82,7 @@ LinTerm brings everything you need to manage Linux and Windows servers into one 
 
 **Files (SFTP)**
 - File browser next to the terminal or, if you prefer, in the sidebar in place of the session tree (switch between sessions and files at the top): upload/download (folders too, drag & drop from the desktop), rename, delete, create folders
+- Keyboard navigation: arrow keys, Home/End and Page Up/Down move the selection (Shift extends it), typing the first letters of a name jumps to it, Enter opens, Backspace goes to the parent folder
 - Transfers with progress and cancel
 - **Terminal editor**: double-click a file (or right click → “Open in terminal editor”) to edit it on the host with nano, vim, the host's default editor or your own command. It opens in a new tab on the same connection, without a new login, and the tab closes when you quit the editor. In sudo mode the editor runs with sudo. Settings → General → File browser selects the editor and whether a double-click opens or downloads files
 - **sudo**: on “Permission denied” LinTerm offers to retry with sudo. A warning names the risks first; you can turn it off in the dialog and back on in Settings → Behavior
