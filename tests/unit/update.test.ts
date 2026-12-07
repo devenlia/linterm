@@ -11,6 +11,12 @@ describe('parseVersion / isNewer', () => {
     expect(parseVersion('latest')).toBeNull()
   })
 
+  it('never treats a rolling dev build as an update, in either direction', () => {
+    // Version format of dev-release.yml: next patch + "-dev.<run>.g<sha>"
+    expect(parseVersion('1.1.3-dev.42.gabc1234')).toBeNull()
+    expect(isNewer('1.1.3-dev.42.gabc1234', '1.1.2')).toBe(false)
+  })
+
   it('compares numerically, not as text', () => {
     expect(isNewer('1.0.2', '1.0.1')).toBe(true)
     expect(isNewer('1.10.0', '1.9.9')).toBe(true)
@@ -36,7 +42,7 @@ describe('parseLatestRelease', () => {
     expect(parseLatestRelease({ tag_name: 'v0.9.0' }, '1.0.1').available).toBe(false)
   })
 
-  it.each([null, {}, { tag_name: 5 }, { tag_name: 'nightly' }, { tag_name: 'v1.0.0/../../x' }])('rejects unexpected data %j', (json) => {
+  it.each([null, {}, { tag_name: 5 }, { tag_name: 'nightly' }, { tag_name: 'dev' }, { tag_name: 'v1.0.0/../../x' }])('rejects unexpected data %j', (json) => {
     expect(() => parseLatestRelease(json, '1.0.0')).toThrow(/Unexpected response/)
   })
 })
