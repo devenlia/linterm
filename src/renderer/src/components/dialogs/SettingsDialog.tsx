@@ -196,8 +196,10 @@ export function SettingsDialog() {
         searchRef.current?.select()
       }
     }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
+    // Capture phase: on macOS, ⌘F is also the global terminal search shortcut, whose capture
+    // listener stops the event before it would reach a bubbling listener here
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
   }, [open])
 
   useEffect(() => {
