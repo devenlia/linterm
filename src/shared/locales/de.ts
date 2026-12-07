@@ -821,7 +821,8 @@ export const de: Record<string, string> = {
   'You do not have permission to change this shared session file.': 'Sie haben keine Berechtigung, diese gemeinsame Sitzungsdatei zu ändern.',
   'The shared sessions were changed by someone else in the meantime. The current state has been loaded. Repeat the change if it is still needed.':
     'Die gemeinsamen Sitzungen wurden zwischenzeitlich von einer anderen Person geändert. Der aktuelle Stand wurde geladen. Wiederholen Sie die Änderung, falls sie noch erforderlich ist.',
-  'The shared session file could not be saved: {msg}': 'Die gemeinsame Sitzungsdatei konnte nicht gespeichert werden: {msg}',
+  'The shared session file could not be saved. The previous version was restored.':
+    'Die gemeinsame Sitzungsdatei konnte nicht gespeichert werden. Die vorherige Version wurde wiederhergestellt.',
   'The path is not a file.': 'Der Pfad ist keine Datei.',
   'The file is too large.': 'Die Datei ist zu groß.',
   'The file is not a valid LinTerm session file.': 'Die Datei ist keine gültige Sitzungsdatei von LinTerm.',

@@ -2,7 +2,7 @@ import { mkdtempSync, promises as fs, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { canWrite, serializeShared, SharedSessions } from '../../src/main/store/SharedSessions'
+import { backupPath, canWrite, serializeShared, SharedSessions } from '../../src/main/store/SharedSessions'
 import {
   applySharedOp,
   copyOps,
@@ -150,6 +150,22 @@ describe('SharedSessions', () => {
     expect(after.mode).toBe(before.mode)
     expect(after.uid).toBe(before.uid)
     expect(allSessions(await read()).map((s) => s.id)).toEqual(['s1', 's2'])
+  })
+
+  it('keeps the previous version next to the file before writing', async () => {
+    const before = await fs.readFile(file, 'utf8')
+    await service.apply('team', { op: 'remove', ids: ['s3'] })
+    expect(await fs.readFile(backupPath(file), 'utf8')).toBe(before)
+  })
+
+  it('shows the copy next to the file when the file is broken and nothing else is known', async () => {
+    await fs.writeFile(backupPath(file), serializeShared(tree))
+    await fs.writeFile(file, '{"format":"linterm-sessions","version":1,"tree":[')
+    service.stop()
+    service = new SharedSessions(join(dir, 'cache2'), (v) => (views = v), 0)
+    await service.setSources([{ id: 'other', path: file, name: '' }])
+    expect(views[0]).toMatchObject({ status: 'invalid', writable: false })
+    expect(allSessions(views[0]!.tree)).toHaveLength(3)
   })
 
   it('shows the last copy when the file is not reachable', async () => {

@@ -72,6 +72,24 @@ async function writeInPlace(path: string, text: string): Promise<void> {
   }
 }
 
+/** Copy of the previous version next to the file, e.g. team.json.bak */
+export function backupPath(path: string): string {
+  return `${path}.bak`
+}
+
+/**
+ * Keeps the previous, valid content next to the file before it is overwritten, so a write that is
+ * interrupted (crash, lost network connection) can be recovered. Needs write permission on the folder;
+ * without it the file is still written, only without the copy.
+ */
+async function writeBackup(path: string, text: string): Promise<void> {
+  try {
+    await fs.writeFile(backupPath(path), text, 'utf8')
+  } catch {
+    // No permission in the folder or similar: the change itself does not depend on the copy
+  }
+}
+
 export function serializeShared(tree: readonly TreeNode[], now: Date = new Date()): string {
   return serializeExport({ format: EXPORT_FORMAT, version: EXPORT_VERSION, exportedAt: now.toISOString(), tree: [...tree] })
 }
@@ -176,11 +194,23 @@ export class SharedSessions {
         }
       }
       const out = serializeShared(result.tree)
+      await writeBackup(path, text)
+      let written: boolean
       try {
         await writeInPlace(path, out)
-      } catch (err) {
+        // Read back: an interrupted or truncated write must not leave a broken file for everyone
+        written = parseExport(await fs.readFile(path, 'utf8')).ok
+      } catch {
+        written = false
+      }
+      if (!written) {
+        try {
+          await writeInPlace(path, text)
+        } catch {
+          // Restoring failed as well; the copy next to the file (.bak) and the offline copies remain
+        }
         await this.load(sourceId, true)
-        return { ok: false, error: t('The shared session file could not be saved: {msg}', { msg: messageOf(err) }) }
+        return { ok: false, error: t('The shared session file could not be saved. The previous version was restored.') }
       }
       const st = await fs.stat(path).catch(() => null)
       Object.assign(state, {
@@ -249,6 +279,15 @@ export class SharedSessions {
     }
   }
 
+  private async readBackup(path: string): Promise<TreeNode[] | null> {
+    try {
+      const parsed = parseExport(await fs.readFile(backupPath(path), 'utf8'))
+      return parsed.ok ? parsed.tree : null
+    } catch {
+      return null // no copy next to the file
+    }
+  }
+
   /** Reads the file if it changed (or always with force) and updates the state. */
   private async load(sourceId: string, force: boolean): Promise<void> {
     const state = this.states.get(sourceId)
@@ -271,7 +310,7 @@ export class SharedSessions {
       const parsed = parseExport(text)
       if (!parsed.ok) {
         // Possibly being written right now: keep the last state and try again shortly
-        if (state.tree.length === 0) state.tree = (await this.readCache(sourceId)) ?? []
+        if (state.tree.length === 0) state.tree = (await this.readCache(sourceId)) ?? (await this.readBackup(path)) ?? []
         state.status = 'invalid'
         state.writable = false
         state.error = t('The file is not a valid LinTerm session file.')
