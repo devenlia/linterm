@@ -75,6 +75,8 @@ interface Connection {
   /** Offene Rückfragen (zum Abbrechen) */
   asks: Set<AbortController>
   timer: HandshakeTimer | null
+  /** Username of the successful login */
+  username?: string
 }
 
 const MAX_AUTH_ATTEMPTS = 3
@@ -292,6 +294,7 @@ export class SshManager {
         return { ok: false, error: t('Cancelled') }
       }
       await auth.persist()
+      conn.username = auth.user
       this.setStatus(conn, 'ready')
       return { ok: true, value: undefined }
     } catch (err) {
@@ -683,6 +686,13 @@ export class SshManager {
     return conn.sessionId
   }
 
+  /** Session, target and login of a connection (for session logs) */
+  logTargetOf(connId: string): { session: SessionNode; host: string; port: number; username: string } | undefined {
+    const conn = this.conns.get(connId)
+    if (!conn?.session || conn.status !== 'ready') return undefined
+    return { session: conn.session, host: conn.session.config.host, port: conn.session.config.port, username: conn.username ?? '' }
+  }
+
   /** Ziel einer Verbindung (für Aktionen) */
   targetOf(connId: string): { host: string; port: number; name: string } | undefined {
     const conn = this.conns.get(connId)
@@ -818,6 +828,11 @@ class AuthFlow {
     /** „Verbinden als …“: keine gespeicherten Passwörter der Session verwenden oder speichern */
     private readonly ephemeral = false
   ) {}
+
+  /** Username used for the login (may have been asked for) */
+  get user(): string {
+    return this.username
+  }
 
   async next(authsLeft: AuthenticationType[] | null, partialSuccess: boolean | null): Promise<AnyAuthMethod | false> {
     if (this.cancelled || this.conn.cancelled) return false

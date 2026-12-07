@@ -94,6 +94,13 @@ const api: LinTermApi = {
     onPromptCancel: (cb) => subscribe(IPC.sshPromptCancel, cb)
   },
 
+  sessionLog: {
+    defaultDir: () => invoke(IPC.sessionLogDefaultDir),
+    pickDir: () => invoke(IPC.sessionLogPickDir),
+    openDir: () => invoke(IPC.sessionLogOpenDir),
+    onError: (cb) => subscribe(IPC.sessionLogError, cb)
+  },
+
   rdp: {
     prepare: (connId, sessionId, retry) => invoke(IPC.rdpPrepare, connId, sessionId, retry),
     connected: (connId) => send(IPC.rdpConnected, connId),

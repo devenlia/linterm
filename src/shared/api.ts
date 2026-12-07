@@ -171,6 +171,16 @@ export interface LinTermApi {
     onExit(cb: (paneId: string, code: number | null, signal?: string) => void): Unsubscribe
   }
 
+  sessionLog: {
+    /** Folder used for session logs when no folder is set */
+    defaultDir(): Promise<string>
+    /** Select the folder for session logs; null when cancelled */
+    pickDir(): Promise<string | null>
+    /** Open the current log folder in the file manager (created if needed) */
+    openDir(): Promise<Result>
+    /** A session log could not be written */
+    onError(cb: (paneId: string, message: string) => void): Unsubscribe
+  }
   local: {
     /** Startet eine lokale Shell in diesem Bereich (Ein-/Ausgabe wie bei SSH über ssh.write/onData) */
     spawn(paneId: string, cols: number, rows: number, shellId?: string): Promise<Result>
@@ -250,6 +260,10 @@ export const IPC = {
   sshPromptCancel: 'ssh:promptCancel',
   editorOpen: 'editor:open',
   editorExit: 'editor:exit',
+  sessionLogDefaultDir: 'sessionLog:defaultDir',
+  sessionLogPickDir: 'sessionLog:pickDir',
+  sessionLogOpenDir: 'sessionLog:openDir',
+  sessionLogError: 'sessionLog:error',
   localSpawn: 'local:spawn',
   localShells: 'local:shells',
   actionsLoad: 'actions:load',

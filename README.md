@@ -64,6 +64,7 @@ LinTerm brings everything you need to manage Linux and Windows servers into one 
 - Every tab has its own connection – SSH, RDP and local terminals mixed freely
 - Local terminal, always at the top of the sidebar, with a selectable shell: the installed shells from `/etc/shells` on Linux and macOS; Windows PowerShell, PowerShell 7, Command Prompt and installed WSL distributions on Windows
 - Terminal with search, copy on select, context menu or right click = paste, middle click = paste
+- Session logs (off by default): the terminal output of all SSH sessions, or of single sessions, written to files – plain text with optional time stamps or raw output, file names with placeholders such as `{session}` and `{date}`, a new file at a size limit; local terminals optionally too. Only output is logged, never keyboard input
 - Status bar with CPU, memory, disk, load, uptime and network of the active server
 - Command palette (`Ctrl+⇧+P`), light and dark mode, native window controls
 - Appearance: terminal font selected from the installed fonts (monospace fonts first), font size also with `Ctrl` + `+`/`-`/`0` or `Ctrl` + mouse wheel, line height, letter spacing, eight terminal color schemes including high contrast, minimum contrast and interface size
@@ -216,6 +217,7 @@ tests/
 - The UI has no Node access (`contextIsolation`, `sandbox`); every IPC message is validated with zod.
 - Saved passwords never leave the main process.
 - sudo passwords only go to `sudo` via standard input or the terminal – never onto a command line.
+- Session logs contain only terminal output, not keyboard input, so passwords typed at prompts without echo are not written. Log files are created readable only by the user (on Linux and macOS); by default they are in the `session-logs` folder of the user data folder.
 - Exception RDP: IronRDP performs the login (NLA/CredSSP) in the UI, so the RDP password (and a two-factor token, if used) is passed there for the connection (not stored).
 - Saving passwords requires a master password. A random data key encrypts every saved value with AES-256-GCM; the data key is encrypted with a key derived from the master password (scrypt, about 128 MiB) and, where available, additionally with the system keyring. The master password is requested once after the start and is never stored. Saved passwords can be locked manually or automatically after a set time without use.
 - A forgotten master password cannot be recovered; the saved passwords can only be deleted. Passwords saved by version 1.1 and earlier (keyring only) are encrypted with the master password when it is set.
