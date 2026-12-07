@@ -2,6 +2,7 @@ import { chmodSync, mkdtempSync, promises as fs } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
+import { hasGnuFind } from '../support/platform'
 import { startTestServer } from '../support/testServer'
 import { expect, launch, SHOTS, tempUserData, terminalText, test } from './helpers'
 
@@ -12,7 +13,8 @@ async function activeText(page: Page): Promise<string> {
 }
 
 test('file browser: open files in the terminal editor in a tab that closes with the editor', async () => {
-  test.skip(process.platform === 'win32', 'The test server runs commands with sh')
+  // The emulated host runs commands with sh, and its sudo file browser needs GNU find (not on Windows or macOS)
+  test.skip(!hasGnuFind, 'needs a POSIX shell with GNU find to emulate the remote host')
   const root = mkdtempSync(join(tmpdir(), 'linterm-editor-'))
   await fs.writeFile(join(root, "it's a file.conf"), 'listen 80')
   const prot = join(root, 'protected')
