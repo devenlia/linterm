@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { chmodSync, existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, describe, expect, it, vi } from 'vitest'
@@ -47,7 +47,7 @@ describe('terminal editor: command line', () => {
       const path = `${dir}/${name}`
       rmSync(out, { force: true })
       execFileSync(shell, ['-c', editorCommand(fake, path, null)], { cwd: dir, env: { ...process.env, HOME: dir } })
-      expect(execFileSync('cat', [out]).toString()).toBe(path + '\0')
+      expect(readFileSync(out, 'utf8')).toBe(path + '\0')
     }
     for (const marker of ['PWNED', 'PWNED2', 'PWNED3', 'PWNED4']) expect(existsSync(join(dir, marker))).toBe(false)
   })
@@ -56,7 +56,7 @@ describe('terminal editor: command line', () => {
     const run = (path: string): string => {
       rmSync(out, { force: true })
       execFileSync('sh', ['-c', editorCommand(fake, path, null)], { cwd: dir, env: { ...process.env, HOME: '/home/demo' } })
-      return execFileSync('cat', [out]).toString()
+      return readFileSync(out, 'utf8')
     }
     expect(run('~')).toBe('/home/demo\0')
     expect(run("~/it's here")).toBe("/home/demo/it's here\0")
@@ -68,7 +68,7 @@ describe('terminal editor: command line', () => {
       rmSync(out, { force: true })
       const base = Object.fromEntries(Object.entries(process.env).filter(([k]) => k !== 'VISUAL' && k !== 'EDITOR'))
       execFileSync('sh', ['-c', editorCommand(SYSTEM_EDITOR, '/etc/hosts', null)], { env: { ...base, ...env } })
-      return execFileSync('cat', [out]).toString()
+      return readFileSync(out, 'utf8')
     }
     expect(run({ EDITOR: fake })).toBe('/etc/hosts\0')
     expect(run({ VISUAL: fake, EDITOR: 'false' })).toBe('/etc/hosts\0')
