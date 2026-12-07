@@ -19,7 +19,7 @@ import { formatNumber, t, type LanguagePref } from '@shared/i18n'
 function Section({ title, description, children }: { title: string; description?: ReactNode; children: ReactNode }) {
   return (
     <section className="mb-4">
-      <h3 className="mb-1 text-[11px] font-semibold tracking-wide text-fg-3 uppercase">{title}</h3>
+      <h3 className="mb-1.5 border-l-2 border-accent pl-1.5 text-xs font-semibold text-fg-2">{title}</h3>
       {description && <p className="mb-1.5 text-xs text-fg-3">{description}</p>}
       <div className="rounded-lg bg-window px-3 py-1.5">{children}</div>
     </section>

@@ -10,15 +10,15 @@ export const isMac = api.platform === 'darwin'
 
 export const SESSION_COLOR_HEX: Record<SessionColor, string | null> = {
   none: null,
-  red: '#ff3b30',
-  orange: '#ff9500',
-  yellow: '#ffcc00',
-  green: '#34c759',
-  teal: '#30b0c7',
-  blue: '#007aff',
-  purple: '#af52de',
-  pink: '#ff2d55',
-  gray: '#8e8e93'
+  red: '#ef4444',
+  orange: '#f97316',
+  yellow: '#eab308',
+  green: '#22c55e',
+  teal: '#14b8a6',
+  blue: '#3b82f6',
+  purple: '#a855f7',
+  pink: '#ec4899',
+  gray: '#94a3b8'
 }
 
 export const SESSION_COLOR_LABEL: Record<SessionColor, string> = {

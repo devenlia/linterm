@@ -3,11 +3,11 @@ import type { TerminalThemeName } from '@shared/types'
 import { tk } from '@shared/i18n'
 
 const graphite: ITheme = {
-  background: '#1a1a1c',
-  foreground: '#e5e5ea',
-  cursor: '#0a84ff',
-  cursorAccent: '#1a1a1c',
-  selectionBackground: 'rgba(10, 132, 255, 0.35)',
+  background: '#0e1216',
+  foreground: '#e6ebf0',
+  cursor: '#2dd4bf',
+  cursorAccent: '#0e1216',
+  selectionBackground: 'rgba(45, 212, 191, 0.3)',
   black: '#2c2c2e',
   red: '#ff6961',
   green: '#5fd068',
@@ -27,11 +27,11 @@ const graphite: ITheme = {
 }
 
 const paper: ITheme = {
-  background: '#ffffff',
-  foreground: '#1d1d1f',
-  cursor: '#007aff',
-  cursorAccent: '#ffffff',
-  selectionBackground: 'rgba(0, 122, 255, 0.22)',
+  background: '#fbfcfd',
+  foreground: '#14191f',
+  cursor: '#0f766e',
+  cursorAccent: '#fbfcfd',
+  selectionBackground: 'rgba(13, 148, 136, 0.22)',
   black: '#1d1d1f',
   red: '#d70015',
   green: '#248a3d',

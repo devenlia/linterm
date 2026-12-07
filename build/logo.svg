@@ -1,21 +1,21 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
   <defs>
     <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#3a3a3e"/>
-      <stop offset="1" stop-color="#18181b"/>
+      <stop offset="0" stop-color="#1f2a33"/>
+      <stop offset="1" stop-color="#0e1419"/>
     </linearGradient>
     <linearGradient id="shine" x1="0" y1="0" x2="0" y2="1">
       <stop offset="0" stop-color="#ffffff" stop-opacity="0.16"/>
       <stop offset="0.5" stop-color="#ffffff" stop-opacity="0"/>
     </linearGradient>
-    <linearGradient id="blue" gradientUnits="userSpaceOnUse" x1="240" y1="340" x2="800" y2="680">
-      <stop offset="0" stop-color="#64d2ff"/>
-      <stop offset="0.55" stop-color="#0a84ff"/>
-      <stop offset="1" stop-color="#0060df"/>
+    <linearGradient id="accent" gradientUnits="userSpaceOnUse" x1="240" y1="340" x2="800" y2="680">
+      <stop offset="0" stop-color="#5eead4"/>
+      <stop offset="0.55" stop-color="#14b8a6"/>
+      <stop offset="1" stop-color="#0f766e"/>
     </linearGradient>
     <filter id="glow" x="-50%" y="-50%" width="200%" height="200%">
       <feGaussianBlur stdDeviation="18" result="b"/>
-      <feColorMatrix in="b" type="matrix" values="0 0 0 0 0.04  0 0 0 0 0.52  0 0 0 0 1  0 0 0 0.55 0"/>
+      <feColorMatrix in="b" type="matrix" values="0 0 0 0 0.08  0 0 0 0 0.72  0 0 0 0 0.65  0 0 0 0.55 0"/>
       <feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge>
     </filter>
     <filter id="drop" x="-10%" y="-10%" width="120%" height="125%">
@@ -25,20 +25,20 @@
 
   <!-- Grundform -->
   <g filter="url(#drop)">
-    <rect x="88" y="80" width="848" height="848" rx="196" fill="url(#bg)"/>
+    <rect x="88" y="80" width="848" height="848" rx="120" fill="url(#bg)"/>
   </g>
-  <rect x="88" y="80" width="848" height="848" rx="196" fill="url(#shine)"/>
-  <rect x="89.5" y="81.5" width="845" height="845" rx="194.5" fill="none" stroke="#ffffff" stroke-opacity="0.10" stroke-width="3"/>
+  <rect x="88" y="80" width="848" height="848" rx="120" fill="url(#shine)"/>
+  <rect x="89.5" y="81.5" width="845" height="845" rx="118.5" fill="none" stroke="#ffffff" stroke-opacity="0.10" stroke-width="3"/>
 
   <!-- Prompt -->
-  <path d="M262 352 L428 504 L262 656" fill="none" stroke="url(#blue)" stroke-width="76"
+  <path d="M262 352 L428 504 L262 656" fill="none" stroke="url(#accent)" stroke-width="76"
         stroke-linecap="round" stroke-linejoin="round" filter="url(#glow)"/>
 
   <!-- Session-Baum -->
   <g stroke-linecap="round" stroke-linejoin="round" fill="none">
-    <path d="M556 380 V636 M556 508 H612 M556 636 H612" stroke="#5a5a5f" stroke-width="20"/>
-    <line x1="556" y1="380" x2="772" y2="380" stroke="#f5f5f7" stroke-width="56"/>
-    <line x1="640" y1="508" x2="782" y2="508" stroke="url(#blue)" stroke-width="56"/>
-    <line x1="640" y1="636" x2="736" y2="636" stroke="#8e8e93" stroke-width="56"/>
+    <path d="M556 380 V636 M556 508 H612 M556 636 H612" stroke="#3a4652" stroke-width="20"/>
+    <line x1="556" y1="380" x2="772" y2="380" stroke="#e6ebf0" stroke-width="56"/>
+    <line x1="640" y1="508" x2="782" y2="508" stroke="url(#accent)" stroke-width="56"/>
+    <line x1="640" y1="636" x2="736" y2="636" stroke="#637180" stroke-width="56"/>
   </g>
 </svg>

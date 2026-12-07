@@ -114,7 +114,7 @@ function createWindow(state: ReturnType<typeof WindowStateSchema.parse>): Browse
       : process.platform === 'win32'
         ? { titleBarStyle: 'hidden' as const, titleBarOverlay: titleBarOverlay(nativeTheme.shouldUseDarkColors) }
         : { frame: true }),
-    backgroundColor: nativeTheme.shouldUseDarkColors ? '#1c1c1e' : '#f5f5f7',
+    backgroundColor: nativeTheme.shouldUseDarkColors ? '#12161b' : '#eef1f4',
     title: 'LinTerm',
     icon: join(__dirname, '../../resources/icon.png'),
     webPreferences: {
