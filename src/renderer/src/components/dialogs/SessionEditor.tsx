@@ -1,5 +1,5 @@
 import { CheckCircle2, ChevronRight, KeyRound, XCircle } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import type { AgentStatus } from '@shared/types'
 import type { SessionLogMode } from '@shared/sessionLog'
 import { findNode, folderPath, newId } from '@shared/tree'
@@ -24,6 +24,7 @@ import { useTabs } from '@/stores/tabs'
 import { toast } from '@/stores/toasts'
 import { Button, Checkbox, Field, Input, Modal, Segmented, Select, Switch } from '../ui'
 import { RdpTokenFormatEditor } from './RdpTokenFormatEditor'
+import { DEFAULT_KEEPALIVE_SEC, displayOptions, notesOptions, sessionLogOptions, terminalOptions, tokenOptions, type OptionGroupSummary } from '@shared/sessionOptions'
 import { t } from '@shared/i18n'
 
 interface FormState {
@@ -73,7 +74,7 @@ const EMPTY: FormState = {
   auth: 'password',
   keyPath: '',
   color: 'none',
-  keepaliveSec: '30',
+  keepaliveSec: String(DEFAULT_KEEPALIVE_SEC),
   startDir: '',
   startCommand: '',
   notes: '',
@@ -130,7 +131,6 @@ function EditorForm({ target, onClose }: { target: SessionEditorTarget; onClose:
     const pre = target.mode === 'create' ? target.prefill : undefined
     return { ...EMPTY, host: pre?.host ?? '', port: String(pre?.port ?? 22), username: pre?.username ?? '' }
   })
-  const [showAdvanced, setShowAdvanced] = useState(() => !!session?.config.sessionLog)
   const globalLog = useSettings((s) => s.settings.sessionLog)
   const [touched, setTouched] = useState(false)
   const [saved, setSaved] = useState<{ password: boolean; passphrase: boolean }>({ password: false, passphrase: false })
@@ -153,7 +153,7 @@ function EditorForm({ target, onClose }: { target: SessionEditorTarget; onClose:
     host: !form.host.trim() ? t('Enter a host.') : /\s/.test(form.host.trim()) ? t('The host must not contain spaces.') : null,
     port: !Number.isInteger(port) || port < 1 || port > 65535 ? t('The port must be between 1 and 65535.') : null,
     keyPath: !isRdp && form.auth === 'key' && !form.keyPath.trim() ? t('Select a key file.') : null,
-    keepalive: !Number.isInteger(keepalive) || keepalive < 0 || keepalive > 3600 ? t('0 to 3600 seconds') : null
+    keepalive: !Number.isInteger(keepalive) || keepalive < 0 || keepalive > 3600 ? t('Enter a value from 0 to 3600.') : null
   }
   const valid = !Object.values(errors).some(Boolean)
 
@@ -314,20 +314,6 @@ function EditorForm({ target, onClose }: { target: SessionEditorTarget; onClose:
             <Field label={t('Domain')} hint={t('Optional, e.g. COMPANY')}>
               <Input value={form.domain} onChange={(e) => set('domain', e.target.value)} data-testid="session-domain" />
             </Field>
-            <Field label={t('Resolution')}>
-              <Select value={form.rdpResolution} onChange={(e) => set('rdpResolution', e.target.value as RdpResolution)}>
-                {RDP_RESOLUTIONS.filter((r) => r !== 'fullscreen').map((r) => (
-                  <option key={r} value={r}>
-                    {r === 'dynamic' ? t('Fit to tab') : r.replace('x', ' × ')}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-          </div>
-        )}
-        {isRdp && (
-          <div className="flex flex-col rounded-lg bg-window px-3 py-1">
-            <Switch label={t('Share clipboard')} checked={form.rdpClipboard} onChange={(v) => set('rdpClipboard', v)} />
           </div>
         )}
 
@@ -410,36 +396,6 @@ function EditorForm({ target, onClose }: { target: SessionEditorTarget; onClose:
           </Field>
         )}
 
-        {tokenAvailable && (
-          <Field label={t('Two-factor token')} hint={tokenOn ? t('Requested on every connection and added to the username or password. The token is not saved.') : undefined}>
-            <Select value={form.rdpToken} onChange={(e) => set('rdpToken', e.target.value as RdpTokenMode)} data-testid="session-rdp-token">
-              <option value="default">{globalToken ? t('As in the settings: ask for a token') : t('As in the settings: do not ask')}</option>
-              <option value="on">{t('Ask for a token')}</option>
-              <option value="off">{t('Do not ask')}</option>
-            </Select>
-          </Field>
-        )}
-
-        {tokenOn && (
-          <div className="flex flex-col gap-1">
-            <Checkbox
-              checked={form.rdpTokenOwnFormat}
-              onChange={(v) => setForm((f) => ({ ...f, rdpTokenOwnFormat: v, rdpTokenFormat: f.rdpTokenFormat ?? globalTokenFormat }))}
-              label={t('Use a different token format for this session')}
-            />
-            {form.rdpTokenOwnFormat && (
-              <div className="rounded-lg bg-window px-3 py-1">
-                <RdpTokenFormatEditor
-                  value={form.rdpTokenFormat ?? globalTokenFormat}
-                  onChange={(v) => set('rdpTokenFormat', v)}
-                  exampleUser={form.username.trim() || defaultUser}
-                  testId="session-rdp-token-format"
-                />
-              </div>
-            )}
-          </div>
-        )}
-
         <Field label={t('Color')} group>
           <div className="flex items-center gap-2">
             {SESSION_COLORS.map((c) => (
@@ -462,46 +418,116 @@ function EditorForm({ target, onClose }: { target: SessionEditorTarget; onClose:
           </div>
         </Field>
 
-        <button
-          type="button"
-          onClick={() => setShowAdvanced((v) => !v)}
-          className="flex items-center gap-1 self-start text-xs font-medium text-fg-2 hover:text-fg"
-        >
-          <ChevronRight size={13} className={cn('transition-transform', showAdvanced && 'rotate-90')} /> {t('Advanced')}
-        </button>
-
-        {showAdvanced && (
-          <div className="flex flex-col gap-3 rounded-lg bg-window p-3">
-            {!isRdp && <div className="grid grid-cols-2 gap-3">
-              <Field label={t('Start directory')} hint={t('Opened after login')}>
-                <Input value={form.startDir} placeholder="~/projects" onChange={(e) => set('startDir', e.target.value)} />
+        <div className="flex flex-col gap-1.5">
+          <span className="text-xs font-medium text-fg-2">{t('Options')}</span>
+          {!isRdp && (
+            <OptionGroup id="terminal" title={t('Terminal')} info={terminalOptions(form)} open={touched && !!errors.keepalive}>
+              <div className="grid grid-cols-2 gap-3">
+                <Field label={t('Start directory')} hint={t('Opened after login')}>
+                  <Input value={form.startDir} placeholder="~/projects" data-testid="session-start-dir" onChange={(e) => set('startDir', e.target.value)} />
+                </Field>
+                <Field label={t('Keepalive (seconds)')} error={errors.keepalive} hint={t('Enter 0 to turn keepalive off.')}>
+                  <Input
+                    value={form.keepaliveSec}
+                    inputMode="numeric"
+                    data-testid="session-keepalive"
+                    onChange={(e) => set('keepaliveSec', e.target.value.replace(/\D/g, ''))}
+                  />
+                </Field>
+              </div>
+              <Field label={t('Start command')} hint={t('Runs after login, for example “tmux attach || tmux”')}>
+                <Input value={form.startCommand} data-testid="session-start-command" onChange={(e) => set('startCommand', e.target.value)} />
               </Field>
-              <Field label={t('Keepalive (seconds)')} error={errors.keepalive} hint={t('0 = disabled')}>
-                <Input value={form.keepaliveSec} inputMode="numeric" onChange={(e) => set('keepaliveSec', e.target.value.replace(/\D/g, ''))} />
-              </Field>
-            </div>}
-            {!isRdp && <Field label={t('Start command')} hint={t('Runs after login, for example “tmux attach || tmux”')}>
-              <Input value={form.startCommand} onChange={(e) => set('startCommand', e.target.value)} />
-            </Field>}
-            {!isRdp && (
-              <Field label={t('Session log')} hint={t('Writes the terminal output to a file. The folder and format are set in the settings.')}>
+            </OptionGroup>
+          )}
+          {!isRdp && (
+            <OptionGroup id="log" title={t('Session log')} info={sessionLogOptions(form, globalLog)}>
+              <Field
+                label={t('Session log')}
+                hint={
+                  form.sessionLog === 'default' ? (
+                    t('Writes the terminal output to a file. The folder and format are set in the settings.')
+                  ) : (
+                    <InheritHint value={globalLog ? t('Log') : t('Do not log')} onReset={() => set('sessionLog', 'default')} />
+                  )
+                }
+              >
                 <Select value={form.sessionLog} onChange={(e) => set('sessionLog', e.target.value as SessionLogMode)} data-testid="session-log-mode">
                   <option value="default">{globalLog ? t('As in the settings: log') : t('As in the settings: do not log')}</option>
                   <option value="on">{t('Log')}</option>
                   <option value="off">{t('Do not log')}</option>
                 </Select>
               </Field>
+            </OptionGroup>
+          )}
+          {isRdp && (
+            <OptionGroup id="display" title={t('Display')} info={displayOptions(form)}>
+              <Field label={t('Resolution')}>
+                <Select value={form.rdpResolution} data-testid="session-rdp-resolution" onChange={(e) => set('rdpResolution', e.target.value as RdpResolution)}>
+                  {RDP_RESOLUTIONS.filter((r) => r !== 'fullscreen').map((r) => (
+                    <option key={r} value={r}>
+                      {r === 'dynamic' ? t('Fit to tab') : r.replace('x', ' × ')}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+              <Switch label={t('Share clipboard')} checked={form.rdpClipboard} onChange={(v) => set('rdpClipboard', v)} />
+            </OptionGroup>
+          )}
+          {tokenAvailable && (
+            <OptionGroup id="token" title={t('Two-factor token')} info={tokenOptions(form, globalToken)}>
+            {tokenAvailable && (
+              <Field
+                label={t('Two-factor token')}
+                hint={
+                  form.rdpToken !== 'default' ? (
+                    <InheritHint value={globalToken ? t('Ask for a token') : t('Do not ask')} onReset={() => set('rdpToken', 'default')} />
+                  ) : tokenOn ? (
+                    t('Requested on every connection and added to the username or password. The token is not saved.')
+                  ) : undefined
+                }
+              >
+                <Select value={form.rdpToken} onChange={(e) => set('rdpToken', e.target.value as RdpTokenMode)} data-testid="session-rdp-token">
+                  <option value="default">{globalToken ? t('As in the settings: ask for a token') : t('As in the settings: do not ask')}</option>
+                  <option value="on">{t('Ask for a token')}</option>
+                  <option value="off">{t('Do not ask')}</option>
+                </Select>
+              </Field>
             )}
+
+            {tokenOn && (
+              <div className="flex flex-col gap-1">
+                <Checkbox
+                  checked={form.rdpTokenOwnFormat}
+                  onChange={(v) => setForm((f) => ({ ...f, rdpTokenOwnFormat: v, rdpTokenFormat: f.rdpTokenFormat ?? globalTokenFormat }))}
+                  label={t('Use a different token format for this session')}
+                />
+                {form.rdpTokenOwnFormat && (
+                  <div className="rounded-lg bg-window px-3 py-1">
+                    <RdpTokenFormatEditor
+                      value={form.rdpTokenFormat ?? globalTokenFormat}
+                      onChange={(v) => set('rdpTokenFormat', v)}
+                      exampleUser={form.username.trim() || defaultUser}
+                      testId="session-rdp-token-format"
+                    />
+                  </div>
+                )}
+              </div>
+            )}
+            </OptionGroup>
+          )}
+          <OptionGroup id="notes" title={t('Notes')} info={notesOptions(form)}>
             <Field label={t('Notes')}>
               <textarea
                 value={form.notes}
                 onChange={(e) => set('notes', e.target.value)}
-                rows={2}
+                rows={3}
+                data-testid="session-notes"
                 className="w-full resize-none rounded-md border border-line-strong bg-input px-2 py-1 text-[13px] focus:border-accent focus:shadow-[var(--focus-ring)]"
               />
             </Field>
-          </div>
-        )}
+          </OptionGroup>
+        </div>
         {/* Enter im Formular speichert */}
         <button type="submit" hidden />
       </form>
@@ -534,5 +560,45 @@ function AgentHint() {
         {t('Configure …')}
       </button>
     </div>
+  )
+}
+
+/** Collapsible group of rarely changed session options; the header summarizes the values */
+function OptionGroup({ id, title, info, open: forceOpen = false, children }: { id: string; title: string; info: OptionGroupSummary; open?: boolean; children: ReactNode }) {
+  // Groups with own values start open, so they are visible when editing the session
+  const [open, setOpen] = useState(info.customized)
+  const expanded = open || forceOpen
+  return (
+    <div className="rounded-lg border border-line bg-window" data-testid={`session-options-${id}`}>
+      <button
+        type="button"
+        aria-expanded={expanded}
+        onClick={() => setOpen(!expanded)}
+        className="flex w-full items-center gap-2 px-3 py-2 text-left text-[13px]"
+        data-testid={`session-options-${id}-toggle`}
+      >
+        <ChevronRight size={13} className={cn('shrink-0 text-fg-3 transition-transform', expanded && 'rotate-90')} />
+        <span className="font-medium">{title}</span>
+        <span className="ml-auto flex min-w-0 items-center gap-2">
+          {info.customized && (
+            <span className="shrink-0 rounded border border-accent/40 bg-accent/10 px-1.5 text-[11px] text-accent">{t('Customized')}</span>
+          )}
+          {!expanded && <span className="truncate text-xs text-fg-3">{info.summary}</span>}
+        </span>
+      </button>
+      {expanded && <div className="flex flex-col gap-3 border-t border-line px-3 pt-2.5 pb-3">{children}</div>}
+    </div>
+  )
+}
+
+/** Shown below a value that overrides the settings: what the settings say, and a way back to them */
+function InheritHint({ value, onReset }: { value: string; onReset: () => void }) {
+  return (
+    <span data-testid="inherit-hint">
+      {t('Settings: {value}', { value })} ·{' '}
+      <button type="button" className="font-medium text-accent hover:underline" onClick={onReset}>
+        {t('Use settings')}
+      </button>
+    </span>
   )
 }

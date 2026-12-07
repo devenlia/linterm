@@ -144,6 +144,9 @@ test('RDP: sessions override the two-factor token setting', async () => {
     // The session asks for a token with its own format
     await page.getByTestId('tree-item-Windows').click({ button: 'right' })
     await page.getByRole('menuitem', { name: 'Edit …' }).click()
+    // The token options are collapsed while the session follows the settings
+    await expect(page.getByTestId('session-options-token')).toContainText('As in the settings: do not ask')
+    await page.getByTestId('session-options-token-toggle').click()
     await expect(page.getByRole('checkbox', { name: 'Use a different token format for this session' })).toHaveCount(0)
     await page.getByTestId('session-rdp-token').selectOption('on')
     await page.getByRole('checkbox', { name: 'Use a different token format for this session' }).check()
