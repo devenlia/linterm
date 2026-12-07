@@ -731,14 +731,16 @@ function RdpTab() {
         />
       </Section>
 
-      <Section title={t('Token format')} description={t('Used by all sessions that ask for a token, unless a session sets its own format.')}>
-        <RdpTokenFormatEditor
-          value={settings.rdpTokenFormat}
-          onChange={(v) => set('rdpTokenFormat', v)}
-          exampleUser={settings.rdpDefaultUsername}
-          testId="rdp-token-format"
-        />
-      </Section>
+      {settings.rdpToken && (
+        <Section title={t('Token format')} description={t('Used by all sessions that ask for a token, unless a session sets its own format.')}>
+          <RdpTokenFormatEditor
+            value={settings.rdpTokenFormat}
+            onChange={(v) => set('rdpTokenFormat', v)}
+            exampleUser={settings.rdpDefaultUsername}
+            testId="rdp-token-format"
+          />
+        </Section>
+      )}
     </>
   )
 }

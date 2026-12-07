@@ -91,6 +91,8 @@ test('RDP: two-factor token from the settings is added to the username', async (
     await expect(page.getByTestId('tree-item-Windows')).toBeVisible()
     await openSettings(page)
     await page.getByRole('radio', { name: 'RDP' }).click()
+    // The token format is shown only while the token is turned on
+    await expect(page.getByTestId('rdp-token-format-separator')).toHaveCount(0)
     await page.getByRole('switch', { name: /Ask for a two-factor token/ }).click()
     await page.getByTestId('rdp-token-format-separator').fill(',')
     await expect(page.getByTestId('rdp-token-format-example')).toContainText('alice,123456')
@@ -141,6 +143,7 @@ test('RDP: sessions override the two-factor token setting', async () => {
     // The session asks for a token with its own format
     await page.getByTestId('tree-item-Windows').click({ button: 'right' })
     await page.getByRole('menuitem', { name: 'Edit …' }).click()
+    await expect(page.getByRole('checkbox', { name: 'Use a different token format for this session' })).toHaveCount(0)
     await page.getByTestId('session-rdp-token').selectOption('on')
     await page.getByRole('checkbox', { name: 'Use a different token format for this session' }).check()
     await page.getByTestId('session-rdp-token-format').getByRole('radio', { name: 'At the start' }).click()
