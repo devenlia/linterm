@@ -32,6 +32,8 @@ export async function startFakeRdp(opts: {
   tlsMaxVersion?: tls.SecureVersion
   /** TLS 1.2 cipher suites the server accepts (OpenSSL names) */
   tlsCiphers?: string
+  /** Answers the first message after TLS (with NLA: the CredSSP request) */
+  replyAfterTls?: Buffer
 }): Promise<{
   port: number
   x224Requests: Buffer[]
@@ -52,7 +54,10 @@ export async function startFakeRdp(opts: {
       sock.write(cc)
       const secureContext = tls.createSecureContext({ key: opts.key, cert: opts.cert, maxVersion: opts.tlsMaxVersion, ciphers: opts.tlsCiphers })
       const t = new tls.TLSSocket(sock, { isServer: true, secureContext })
-      t.on('data', (data: Buffer) => (afterTls = Buffer.concat([afterTls, data])))
+      t.on('data', (data: Buffer) => {
+        if (opts.replyAfterTls && afterTls.length === 0) t.write(opts.replyAfterTls)
+        afterTls = Buffer.concat([afterTls, data])
+      })
       t.on('error', () => undefined)
     })
   })
