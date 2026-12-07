@@ -192,7 +192,7 @@ function PaletteBody({ onClose }: { onClose: () => void }) {
               items[index]?.run()
             }
           }}
-          className="h-12 flex-1 bg-transparent text-[15px] placeholder:text-fg-3"
+          className="h-12 flex-1 bg-transparent text-[15px] placeholder:text-fg-3 focus-visible:shadow-none"
         />
       </div>
       <div ref={listRef} className="overflow-y-auto p-1.5">
