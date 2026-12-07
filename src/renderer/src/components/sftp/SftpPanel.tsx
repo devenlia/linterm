@@ -1,8 +1,10 @@
 import * as ContextMenu from '@radix-ui/react-context-menu'
+import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
 import {
   ArrowUp,
   Copy,
   Download,
+  Ellipsis,
   Eye,
   EyeOff,
   File,
@@ -16,7 +18,8 @@ import {
   Trash2,
   Upload,
   X, ShieldAlert } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import type { ReactNode } from 'react'
 import type { RemoteEntry, Result } from '@shared/types'
 import { api, cn, formatBytes, formatDate } from '@/lib/util'
 import { confirmDialog, textDialog } from '@/stores/dialogs'
@@ -24,8 +27,9 @@ import { useSettings } from '@/stores/settings'
 import { useTabs } from '@/stores/tabs'
 import { toast } from '@/stores/toasts'
 import { onTransferFinished, useTransfers } from '@/stores/transfers'
-import { Button, Checkbox, Field, IconButton, Input, Kbd, menuContentClass, menuDangerClass, menuItemClass, menuSeparatorClass, Modal } from '../ui'
+import { Button, Checkbox, Field, IconButton, Input, Kbd, menuContentClass, menuDangerClass, menuItemClass, menuSeparatorClass, Modal, Tip } from '../ui'
 import { t } from '@shared/i18n'
+import { fitToolbar } from '@shared/toolbarFit'
 
 const parentOf = (p: string): string => {
   if (p === '/' || !p) return '/'
@@ -56,6 +60,10 @@ export function SftpPanel({ connId }: { connId: string }) {
   const [anchor, setAnchor] = useState<string | null>(null)
   const [dropTarget, setDropTarget] = useState<string | null>(null)
   const [editingPath, setEditingPath] = useState(false)
+  // The current folder cannot be read without sudo mode (e.g. after sudo mode was ended in it)
+  const [denied, setDenied] = useState(false)
+  // The ".." entry is highlighted (it is never part of the selection)
+  const [parentActive, setParentActive] = useState(false)
   const loadSeq = useRef(0)
   const ready = status === 'ready'
 
@@ -102,22 +110,31 @@ export function SftpPanel({ connId }: { connId: string }) {
   const withSudoRef = useRef(withSudo)
   withSudoRef.current = withSudo
 
+  /**
+   * Lists `target`. With `askSudo: false`, a missing permission does not open the sudo prompt.
+   */
   const load = useCallback(
-    async (target: string, opts: { keepSelection?: boolean } = {}) => {
+    async (target: string, opts: { keepSelection?: boolean; askSudo?: boolean } = {}) => {
       const seq = ++loadSeq.current
       setLoading(true)
-      const r = await withSudoRef.current(() => api.sftp.list(connId, target))
+      const list = (): Promise<Result<RemoteEntry[]>> => api.sftp.list(connId, target)
+      const r = opts.askSudo === false ? await list() : await withSudoRef.current(list)
       if (seq !== loadSeq.current) return
       setLoading(false)
-      if (!r.ok) {
+      // A folder that cannot be read any more (sudo mode ended, prompt cancelled on refresh) is shown
+      // as not accessible; failing to open another folder keeps the current one and shows the error.
+      const stay = opts.askSudo === false || target === useTabs.getState().conns[connId]?.sftpPath
+      if (!r.ok && !(stay && r.error.includes(t('Permission denied.')))) {
         setError(r.error)
         return
       }
       setError(null)
-      setEntries(r.value)
+      setDenied(!r.ok)
+      setEntries(r.ok ? r.value : [])
       setPath(target)
+      setParentActive(false)
       useTabs.getState().setSftpPath(connId, target)
-      if (!opts.keepSelection) {
+      if (!opts.keepSelection || !r.ok) {
         setSelected(new Set())
         setAnchor(null)
       }
@@ -160,6 +177,7 @@ export function SftpPanel({ connId }: { connId: string }) {
   const selectedEntries = visible.filter((e) => selected.has(e.path))
 
   const clickEntry = (e: React.MouseEvent, entry: RemoteEntry): void => {
+    setParentActive(false)
     if (e.shiftKey && anchor) {
       const a = visible.findIndex((x) => x.path === anchor)
       const b = visible.findIndex((x) => x.path === entry.path)
@@ -252,6 +270,43 @@ export function SftpPanel({ connId }: { connId: string }) {
 
   const isFileDrag = (e: React.DragEvent): boolean => e.dataTransfer.types.includes('Files')
 
+  const goParent = (): void => {
+    if (path && path !== '/') void load(parentOf(path))
+  }
+  const goHome = async (): Promise<void> => {
+    const r = await api.sftp.home(connId)
+    if (r.ok) void load(r.value)
+    else toast.error(t('The home directory could not be opened'), r.error)
+  }
+
+  const tools: ToolAction[] = [
+    { id: 'parent', label: t('Parent folder'), icon: <ArrowUp size={15} />, disabled: !path || path === '/', onSelect: goParent },
+    { id: 'home', label: t('Home directory'), icon: <Home size={15} />, onSelect: () => void goHome() },
+    {
+      id: 'refresh',
+      label: t('Refresh'),
+      icon: <RefreshCw size={14} className={cn(loading && 'animate-spin')} />,
+      onSelect: () => path && void load(path, { keepSelection: true })
+    },
+    {
+      id: 'hidden',
+      label: showHidden ? t('Hide hidden files') : t('Show hidden files'),
+      icon: showHidden ? <Eye size={15} /> : <EyeOff size={15} />,
+      active: showHidden,
+      onSelect: () => updateSettings({ showHiddenFiles: !showHidden })
+    },
+    { id: 'mkdir', label: t('New folder'), icon: <FolderPlus size={15} />, onSelect: () => void mkdir() },
+    {
+      id: 'upload',
+      label: t('Upload files'),
+      icon: <Upload size={15} />,
+      onSelect: async () => {
+        const files = await api.dialog.pickFiles()
+        if (files) void upload(files)
+      }
+    }
+  ]
+
   if (isLocal) {
     return (
       <div className="flex w-full flex-col bg-sidebar">
@@ -276,53 +331,29 @@ export function SftpPanel({ connId }: { connId: string }) {
 
   return (
     <div className="flex w-full min-w-0 flex-col bg-sidebar" data-testid="sftp-panel">
-      <PanelHeader title={t('Files')} onClose={() => useTabs.getState().toggleSftp(false)}>
-        {sudoActive && (
-          <button
-            type="button"
-            title={t('End sudo mode')}
-            data-testid="sudo-badge"
-            onClick={async () => {
-              await api.sftp.sudoDisable(connId)
-              setSudo(false)
-              if (path) void load(path, { keepSelection: true })
-            }}
-            className="mr-1 inline-flex h-5 items-center gap-1 rounded-full bg-warning px-2 text-[10px] font-bold tracking-wide text-black/80 uppercase hover:brightness-110"
-          >
-            sudo <X size={10} />
-          </button>
-        )}
-        <IconButton label={t('Parent folder')} disabled={!path || path === '/'} onClick={() => path && void load(parentOf(path))}>
-          <ArrowUp size={15} />
-        </IconButton>
-        <IconButton
-          label={t('Home directory')}
-          onClick={async () => {
-            const r = await api.sftp.home(connId)
-            if (r.ok) void load(r.value)
-          }}
-        >
-          <Home size={15} />
-        </IconButton>
-        <IconButton label={t('Refresh')} onClick={() => path && void load(path, { keepSelection: true })}>
-          <RefreshCw size={14} className={cn(loading && 'animate-spin')} />
-        </IconButton>
-        <IconButton label={showHidden ? t('Hide hidden files') : t('Show hidden files')} active={showHidden} onClick={() => updateSettings({ showHiddenFiles: !showHidden })}>
-          {showHidden ? <Eye size={15} /> : <EyeOff size={15} />}
-        </IconButton>
-        <IconButton label={t('New folder')} onClick={() => void mkdir()}>
-          <FolderPlus size={15} />
-        </IconButton>
-        <IconButton
-          label={t('Upload files')}
-          onClick={async () => {
-            const files = await api.dialog.pickFiles()
-            if (files) void upload(files)
-          }}
-        >
-          <Upload size={15} />
-        </IconButton>
-      </PanelHeader>
+      <PanelHeader
+        title={t('Files')}
+        onClose={() => useTabs.getState().toggleSftp(false)}
+        actions={tools}
+        badge={
+          sudoActive && (
+            <button
+              type="button"
+              title={t('End sudo mode')}
+              data-testid="sudo-badge"
+              onClick={async () => {
+                await api.sftp.sudoDisable(connId)
+                setSudo(false)
+                // Do not ask for sudo again right away: show that the folder is not accessible instead
+                if (path) void load(path, { keepSelection: true, askSudo: false })
+              }}
+              className="mr-1 inline-flex h-5 shrink-0 items-center gap-1 rounded-full bg-warning px-2 text-[10px] font-bold tracking-wide text-black/80 uppercase hover:brightness-110"
+            >
+              sudo <X size={10} />
+            </button>
+          )
+        }
+      />
 
       {/* Pfadleiste */}
       <div className="border-b border-line px-2 pb-2">
@@ -377,7 +408,8 @@ export function SftpPanel({ connId }: { connId: string }) {
               if (e.key === 'Delete') void remove(selectedEntries)
               if (e.key === 'F2' && selectedEntries.length === 1) void rename(selectedEntries[0]!)
               if (e.key === 'Enter' && selectedEntries.length === 1) open(selectedEntries[0]!)
-              if (e.key === 'Backspace' && path) void load(parentOf(path))
+              if (e.key === 'Enter' && parentActive && selectedEntries.length === 0) goParent()
+              if (e.key === 'Backspace') goParent()
               if ((e.ctrlKey || e.metaKey) && e.key === 'a') {
                 e.preventDefault()
                 setSelected(new Set(visible.map((x) => x.path)))
@@ -392,7 +424,54 @@ export function SftpPanel({ connId }: { connId: string }) {
                 </button>
               </div>
             )}
-            {!error && visible.length === 0 && !loading && (
+            {path && path !== '/' && (
+              <div
+                data-testid="sftp-parent-entry"
+                className={cn('mx-1 flex h-[26px] items-center gap-2 rounded-md px-2 text-[13px]', parentActive ? 'bg-selected' : 'hover:bg-hover')}
+                title={t('Parent folder')}
+                onMouseDown={(e) => {
+                  if (e.button !== 0 && e.button !== 2) return
+                  setSelected(new Set())
+                  setAnchor(null)
+                  setParentActive(true)
+                }}
+                onDoubleClick={goParent}
+                // Not a drop target: dropping here must not upload into the current folder by accident
+                onDragOver={(e) => {
+                  if (!isFileDrag(e)) return
+                  e.preventDefault()
+                  e.stopPropagation()
+                  e.dataTransfer.dropEffect = 'none'
+                  setDropTarget(null)
+                }}
+                onDrop={(e) => {
+                  e.preventDefault()
+                  e.stopPropagation()
+                  setDropTarget(null)
+                }}
+              >
+                <Folder size={15} className="shrink-0 text-accent" />
+                <span className="min-w-0 flex-1 truncate">..</span>
+              </div>
+            )}
+            {denied && !error && (
+              <div className="m-2 flex flex-col gap-2 rounded-md bg-danger/10 p-3 text-xs" data-testid="sftp-denied">
+                <div className="font-semibold text-danger">{t('Permission denied.')}</div>
+                <div className="text-fg-2">{t('This folder can only be opened in sudo mode.')}</div>
+                <div className="flex flex-wrap gap-1.5">
+                  <Button size="sm" disabled={!path || path === '/'} onClick={goParent}>
+                    {t('Parent folder')}
+                  </Button>
+                  <Button size="sm" onClick={() => void goHome()}>
+                    {t('Home directory')}
+                  </Button>
+                  <Button size="sm" data-testid="sftp-denied-sudo" onClick={() => path && void load(path)}>
+                    {t('Enable sudo mode …')}
+                  </Button>
+                </div>
+              </div>
+            )}
+            {!error && !denied && visible.length === 0 && !loading && (
               <div className="p-6 text-center text-xs text-fg-3">{t('Folder is empty. Drag files here to upload them.')}</div>
             )}
             {visible.map((entry) => (
@@ -485,11 +564,80 @@ export function SftpPanel({ connId }: { connId: string }) {
   )
 }
 
-function PanelHeader({ title, onClose, children }: { title: string; onClose: () => void; children?: React.ReactNode }) {
+type ToolAction = { id: string; label: string; icon: ReactNode; onSelect: () => void; disabled?: boolean; active?: boolean }
+
+/** Width of one toolbar button (28 px) plus the gap between buttons. */
+const TOOL_SLOT = 30
+
+/**
+ * Header with title and toolbar. Buttons that do not fit into the width of the panel
+ * move into a "More actions" menu, so that every action stays reachable.
+ */
+function PanelHeader({ title, onClose, badge, actions = [] }: { title: string; onClose: () => void; badge?: ReactNode; actions?: ToolAction[] }) {
+  const ref = useRef<HTMLDivElement>(null)
+  const titleRef = useRef<HTMLSpanElement>(null)
+  const badgeRef = useRef<HTMLSpanElement>(null)
+  const [fit, setFit] = useState(actions.length)
+  const hasBadge = !!badge
+
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const measure = (): void => {
+      const style = getComputedStyle(el)
+      const inner = el.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)
+      const used = (titleRef.current?.offsetWidth ?? 0) + (badgeRef.current?.offsetWidth ?? 0) + TOOL_SLOT
+      setFit(fitToolbar(inner - used, actions.length, TOOL_SLOT))
+    }
+    measure()
+    const ro = new ResizeObserver(measure)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [actions.length, hasBadge])
+
+  const shown = actions.slice(0, fit)
+  const more = actions.slice(fit)
+
   return (
-    <div className="flex h-10 shrink-0 items-center gap-0.5 px-2">
-      <span className="mr-auto pl-1 text-xs font-semibold tracking-wide text-fg-2 uppercase">{title}</span>
-      {children}
+    <div ref={ref} className="flex h-10 shrink-0 items-center gap-0.5 overflow-hidden px-2" data-testid="sftp-toolbar">
+      <span ref={titleRef} className="mr-auto shrink-0 pr-1 pl-1 text-xs font-semibold tracking-wide text-fg-2 uppercase">
+        {title}
+      </span>
+      {hasBadge && (
+        <span ref={badgeRef} className="inline-flex shrink-0">
+          {badge}
+        </span>
+      )}
+      {shown.map((a) => (
+        <IconButton key={a.id} label={a.label} active={a.active} disabled={a.disabled} onClick={a.onSelect} data-testid={`sftp-tool-${a.id}`}>
+          {a.icon}
+        </IconButton>
+      ))}
+      {more.length > 0 && (
+        <DropdownMenu.Root>
+          <Tip label={t('More actions')}>
+            <DropdownMenu.Trigger asChild>
+              <button
+                type="button"
+                aria-label={t('More actions')}
+                data-testid="sftp-tool-more"
+                className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-fg-2 hover:bg-hover hover:text-fg data-[state=open]:bg-active"
+              >
+                <Ellipsis size={15} />
+              </button>
+            </DropdownMenu.Trigger>
+          </Tip>
+          <DropdownMenu.Portal>
+            <DropdownMenu.Content align="end" sideOffset={4} className={menuContentClass} onCloseAutoFocus={(e) => e.preventDefault()}>
+              {more.map((a) => (
+                <DropdownMenu.Item key={a.id} className={menuItemClass} disabled={a.disabled} onSelect={a.onSelect} data-testid={`sftp-menu-${a.id}`}>
+                  {a.icon} {a.label}
+                </DropdownMenu.Item>
+              ))}
+            </DropdownMenu.Content>
+          </DropdownMenu.Portal>
+        </DropdownMenu.Root>
+      )}
       <IconButton label={t('Close')} onClick={onClose}>
         <X size={15} />
       </IconButton>
