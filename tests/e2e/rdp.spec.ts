@@ -134,3 +134,41 @@ test('RDP: certificate without the digital signature key usage on a server witho
     await server.close()
   }
 })
+
+test('RDP: readable message when the server denies the login type (NTSTATUS from CredSSP)', async () => {
+  const { key, cert } = selfSignedCert('win-ntstatus')
+  // CredSSP TSRequest { version 6, errorCode STATUS_LOGON_TYPE_NOT_GRANTED (0xC000015B) }
+  const tsRequestError = Buffer.from('300da003020106a406020' + '4c000015b', 'hex')
+  const server = await startFakeRdp({ protocol: 2, key, cert, replyAfterTls: tsRequestError })
+  const ud = tempUserData()
+  await fs.writeFile(
+    join(ud, 'sessions.json'),
+    JSON.stringify({
+      version: 1,
+      openFolders: [],
+      tree: [
+        {
+          id: 'r1',
+          kind: 'session',
+          name: 'Windows',
+          config: { protocol: 'rdp', host: '127.0.0.1', port: server.port, username: 'alice', auth: 'password', color: 'blue', keepaliveSec: 30, rdpResolution: 'dynamic', rdpClipboard: true, rdpShareHome: false }
+        }
+      ]
+    })
+  )
+  const { app, page } = await launch(ud)
+  try {
+    await page.getByTestId('tree-item-Windows').dblclick()
+    await page.getByTestId('prompt-password').fill('secret')
+    await page.getByTestId('prompt-submit').click()
+    await expect(page.getByText('TLS certificate (win-ntstatus)')).toBeVisible({ timeout: 15_000 })
+    await page.getByTestId('hostkey-accept').click()
+
+    await expect(page.getByTestId('rdp-message')).toHaveText(/^The server accepted the credentials, but the account is not permitted to log in this way\./, { timeout: 15_000 })
+    await expect(page.getByTestId('rdp-message')).not.toContainText('CredSSP')
+    await page.screenshot({ path: join(SHOTS, '22-rdp-logon-type.png') })
+  } finally {
+    await app.close()
+    await server.close()
+  }
+})

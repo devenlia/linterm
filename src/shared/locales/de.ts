@@ -170,6 +170,24 @@ export const de: Record<string, string> = {
   'RDP session ended.': 'RDP-Sitzung beendet.',
   'RDP session ended: {reason}': 'RDP-Sitzung beendet: {reason}',
   'Login failed. Check the username, domain and password.': 'Anmeldung fehlgeschlagen. Überprüfen Sie Benutzername, Domäne und Passwort.',
+  'An account restriction prevents the login, for example a policy that does not allow empty passwords for logins over the network.':
+    'Eine Kontoeinschränkung verhindert die Anmeldung, z. B. eine Richtlinie, die leere Passwörter bei Anmeldungen über das Netzwerk nicht zulässt.',
+  'The account is not permitted to log in at this time.': 'Das Konto darf sich zu dieser Zeit nicht anmelden.',
+  'The account is not permitted to log in from this computer.': 'Das Konto darf sich von diesem Computer aus nicht anmelden.',
+  'The password of the account has expired. Change the password, then connect again.': 'Das Passwort des Kontos ist abgelaufen. Ändern Sie das Passwort, und verbinden Sie sich dann erneut.',
+  'The account is disabled. Contact the administrator of the server or domain.': 'Das Konto ist deaktiviert. Wenden Sie sich an den Administrator des Servers oder der Domäne.',
+  'The server accepted the credentials, but the account is not permitted to log in this way. Verify that the account may log in via Remote Desktop Services and access the server over the network, for example as a member of the “Remote Desktop Users” group. Software or policies for two-factor authentication can also deny the login.':
+    'Der Server hat die Anmeldedaten akzeptiert, aber das Konto darf sich auf diese Weise nicht anmelden. Überprüfen Sie, ob sich das Konto über die Remotedesktopdienste anmelden und über das Netzwerk auf den Server zugreifen darf, z. B. als Mitglied der Gruppe „Remotedesktopbenutzer“. Auch Software oder Richtlinien für die Zwei-Faktor-Authentifizierung können die Anmeldung verweigern.',
+  'The account has expired. Contact the administrator of the server or domain.': 'Das Konto ist abgelaufen. Wenden Sie sich an den Administrator des Servers oder der Domäne.',
+  'The password of the account must be changed before the next login. Change the password, then connect again.':
+    'Das Passwort des Kontos muss vor der nächsten Anmeldung geändert werden. Ändern Sie das Passwort, und verbinden Sie sich dann erneut.',
+  'The account is locked, for example after too many failed logins. Try again later or contact the administrator.':
+    'Das Konto ist gesperrt, z. B. nach zu vielen fehlgeschlagenen Anmeldungen. Versuchen Sie es später erneut, oder wenden Sie sich an den Administrator.',
+  'The account requires a login with a smart card. LinTerm does not support smart card logins.': 'Das Konto erfordert eine Anmeldung mit Smartcard. LinTerm unterstützt keine Anmeldung mit Smartcard.',
+  'An authentication policy of the domain does not permit this account to log in to this server.': 'Eine Authentifizierungsrichtlinie der Domäne erlaubt diesem Konto keine Anmeldung an diesem Server.',
+  'The server or domain does not permit NTLM authentication, which LinTerm uses for the RDP login.':
+    'Der Server oder die Domäne lässt keine NTLM-Authentifizierung zu, die LinTerm für die RDP-Anmeldung verwendet.',
+  'The server refused the login ({status}).': 'Der Server hat die Anmeldung abgelehnt ({status}).',
   'Access denied. The user is not permitted to log in via Remote Desktop.': 'Zugriff verweigert. Der Benutzer ist nicht berechtigt, sich per Remotedesktop anzumelden.',
   'Connection to the server failed.': 'Verbindung zum Server fehlgeschlagen.',
   'The connection to the server ended unexpectedly.': 'Die Verbindung zum Server wurde unerwartet beendet.',
