@@ -185,7 +185,8 @@ export async function rdpConnect(
       api.rdp.authFailed(connId)
       cb.authFailed()
     }
-    cb.status('error', message)
+    // The server cannot tell a wrong password from a wrong or expired token
+    cb.status('error', auth && prep.value.twoFactor ? `${message} ${t('The two-factor token may also be incorrect or expired.')}` : message)
   } finally {
     if (gen === e.generation) shutdownViewer(e, false)
   }

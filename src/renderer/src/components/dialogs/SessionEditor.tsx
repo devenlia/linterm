@@ -2,14 +2,26 @@ import { CheckCircle2, ChevronRight, KeyRound, XCircle } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import type { AgentStatus } from '@shared/types'
 import { findNode, folderPath, newId } from '@shared/tree'
-import { defaultUsernameFor, RDP_RESOLUTIONS, SESSION_COLORS, type AuthMethod, type Protocol, type RdpResolution, type SessionColor, type SessionConfig } from '@shared/types'
+import {
+  defaultUsernameFor,
+  RDP_RESOLUTIONS,
+  SESSION_COLORS,
+  type AuthMethod,
+  type Protocol,
+  type RdpResolution,
+  type RdpTokenFormat,
+  type RdpTokenMode,
+  type SessionColor,
+  type SessionConfig
+} from '@shared/types'
 import { api, cn, SESSION_COLOR_HEX, SESSION_COLOR_LABEL } from '@/lib/util'
 import { useDialogs, type SessionEditorTarget } from '@/stores/dialogs'
 import { useSessions } from '@/stores/sessions'
 import { useSettings } from '@/stores/settings'
 import { useTabs } from '@/stores/tabs'
 import { toast } from '@/stores/toasts'
-import { Button, Field, Input, Modal, Segmented, Select, Switch } from '../ui'
+import { Button, Checkbox, Field, Input, Modal, Segmented, Select, Switch } from '../ui'
+import { RdpTokenFormatEditor } from './RdpTokenFormatEditor'
 import { t } from '@shared/i18n'
 
 interface FormState {
@@ -20,6 +32,10 @@ interface FormState {
   rdpShareHome: boolean
   /** RDP: sign in on the logon screen of the server instead of with a password */
   rdpServerLogon: boolean
+  rdpToken: RdpTokenMode
+  /** RDP: own token format instead of the one from the settings */
+  rdpTokenOwnFormat: boolean
+  rdpTokenFormat: RdpTokenFormat | null
   name: string
   host: string
   port: string
@@ -43,6 +59,9 @@ const EMPTY: FormState = {
   rdpClipboard: true,
   rdpShareHome: false,
   rdpServerLogon: false,
+  rdpToken: 'default',
+  rdpTokenOwnFormat: false,
+  rdpTokenFormat: null,
   name: '',
   host: '',
   port: '22',
@@ -86,6 +105,9 @@ function EditorForm({ target, onClose }: { target: SessionEditorTarget; onClose:
         rdpClipboard: c.rdpClipboard,
         rdpShareHome: c.rdpShareHome,
         rdpServerLogon: c.rdpServerLogon === true,
+        rdpToken: c.rdpToken ?? 'default',
+        rdpTokenOwnFormat: c.rdpTokenFormat !== undefined,
+        rdpTokenFormat: c.rdpTokenFormat ?? null,
         name: session.name,
         host: c.host,
         port: String(c.port),
@@ -116,6 +138,9 @@ function EditorForm({ target, onClose }: { target: SessionEditorTarget; onClose:
 
   const isRdp = form.protocol === 'rdp'
   const defaultUser = useSettings((s) => defaultUsernameFor(s.settings, form.protocol))
+  const globalToken = useSettings((s) => s.settings.rdpToken)
+  const globalTokenFormat = useSettings((s) => s.settings.rdpTokenFormat)
+  const tokenAvailable = isRdp && !form.rdpServerLogon
   const port = Number(form.port)
   const keepalive = Number(form.keepaliveSec)
   const errors = {
@@ -146,6 +171,8 @@ function EditorForm({ target, onClose }: { target: SessionEditorTarget; onClose:
       rdpClipboard: form.rdpClipboard,
       rdpShareHome: form.rdpShareHome,
       rdpServerLogon: isRdp && form.rdpServerLogon ? true : undefined,
+      rdpToken: tokenAvailable && form.rdpToken !== 'default' ? form.rdpToken : undefined,
+      rdpTokenFormat: tokenAvailable && form.rdpToken !== 'off' && form.rdpTokenOwnFormat ? (form.rdpTokenFormat ?? globalTokenFormat) : undefined,
       color: form.color,
       keepaliveSec: keepalive,
       startDir: form.startDir.trim() || undefined,
@@ -378,6 +405,36 @@ function EditorForm({ target, onClose }: { target: SessionEditorTarget; onClose:
               )}
             </div>
           </Field>
+        )}
+
+        {tokenAvailable && (
+          <Field label={t('Two-factor token')} hint={form.rdpToken === 'on' || (form.rdpToken === 'default' && globalToken) ? t('Requested on every connection and added to the username or password. The token is not saved.') : undefined}>
+            <Select value={form.rdpToken} onChange={(e) => set('rdpToken', e.target.value as RdpTokenMode)} data-testid="session-rdp-token">
+              <option value="default">{globalToken ? t('As in the settings: ask for a token') : t('As in the settings: do not ask')}</option>
+              <option value="on">{t('Ask for a token')}</option>
+              <option value="off">{t('Do not ask')}</option>
+            </Select>
+          </Field>
+        )}
+
+        {tokenAvailable && form.rdpToken !== 'off' && (
+          <div className="flex flex-col gap-1">
+            <Checkbox
+              checked={form.rdpTokenOwnFormat}
+              onChange={(v) => setForm((f) => ({ ...f, rdpTokenOwnFormat: v, rdpTokenFormat: f.rdpTokenFormat ?? globalTokenFormat }))}
+              label={t('Use a different token format for this session')}
+            />
+            {form.rdpTokenOwnFormat && (
+              <div className="rounded-lg bg-window px-3 py-1">
+                <RdpTokenFormatEditor
+                  value={form.rdpTokenFormat ?? globalTokenFormat}
+                  onChange={(v) => set('rdpTokenFormat', v)}
+                  exampleUser={form.username.trim() || defaultUser}
+                  testId="session-rdp-token-format"
+                />
+              </div>
+            )}
+          </div>
         )}
 
         <Field label={t('Color')} group>

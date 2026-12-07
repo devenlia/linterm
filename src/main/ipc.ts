@@ -6,6 +6,7 @@ import { IPC } from '@shared/api'
 import { fetchLatestRelease, RELEASES_API_URL, type UpdateInfo } from '@shared/update'
 import { ActionsFileSchema, type ActionsFile } from '@shared/actions'
 import { allSessions } from '@shared/tree'
+import { applyRdpToken, normalizeRdpToken, rdpTokenFormatFor } from '@shared/rdpToken'
 import {
   agentKeySecretId,
   ConnectOverrideSchema,
@@ -56,7 +57,8 @@ const PromptResponseSchema: z.ZodType<PromptResponse> = z.union([
     ok: z.literal(true),
     value: z.string().optional(),
     values: z.array(z.string()).optional(),
-    save: z.boolean().optional()
+    save: z.boolean().optional(),
+    token: z.string().max(256).optional()
   })
 ])
 
@@ -304,20 +306,32 @@ export function registerIpc(deps: Deps): void {
       if (!r.ok || !r.value?.trim()) return { ok: false, error: t('Cancelled') }
       username = r.value.trim()
     }
+    // Two-factor token: asked on every connection, added to the username or password, never stored
+    const tokenFormat = rdpTokenFormatFor(c, deps.settings.current)
+    let twoFactorToken = ''
     let password = serverLogon ? '' : retry ? undefined : await deps.secrets.get(session.id, 'password')
-    const fromStore = password !== undefined && !serverLogon
+    // With a token, a failed login does not prove that the stored password is wrong: keep it
+    const fromStore = password !== undefined && !serverLogon && !tokenFormat
     let save = false
     if (password === undefined) {
       const r = await promptUser(
         connId,
-        { kind: 'password', host: c.host, username, canSave: deps.secrets.info().available, retry: !!retry },
+        { kind: 'password', host: c.host, username, canSave: deps.secrets.info().available, retry: !!retry, ...(tokenFormat ? { token: true } : {}) },
         ctrl.signal
       )
       if (!r.ok) return { ok: false, error: t('Cancelled') }
       password = r.value ?? ''
       save = !!r.save
+      twoFactorToken = r.token ?? ''
+    } else if (tokenFormat) {
+      const r = await promptUser(connId, { kind: 'token', host: c.host, username }, ctrl.signal)
+      if (!r.ok) return { ok: false, error: t('Cancelled') }
+      twoFactorToken = r.token ?? ''
     }
+    twoFactorToken = normalizeRdpToken(twoFactorToken)
+    if (tokenFormat && !twoFactorToken) return { ok: false, error: t('No two-factor token was entered.') }
     rdpPendingSave.set(connId, { sessionId: session.id, password: save ? password : '', fromStore })
+    const credentials = tokenFormat ? applyRdpToken({ username, password }, twoFactorToken, tokenFormat) : { username, password }
     const port = await rdpProxy.start()
     const token = rdpProxy.issue({
       connId,
@@ -343,10 +357,11 @@ export function registerIpc(deps: Deps): void {
         proxyAddress: `ws://127.0.0.1:${port}`,
         token,
         destination: `${c.host.includes(':') ? `[${c.host}]` : c.host}:${c.port}`,
-        username,
-        password,
+        username: credentials.username,
+        password: credentials.password,
         domain: c.domain?.trim() ?? '',
-        serverLogon
+        serverLogon,
+        twoFactor: tokenFormat !== null
       }
     }
   })
