@@ -233,6 +233,16 @@ export const de: Record<string, string> = {
   'Colors': 'Farben',
   'Font': 'Schriftart',
   'Font size': 'Schriftgröße',
+  'Included with LinTerm': 'In LinTerm enthalten',
+  'Monospace fonts': 'Festbreitenschriften',
+  'Other fonts': 'Weitere Schriftarten',
+  'Custom font': 'Andere Schriftart',
+  'Font name': 'Name der Schriftart',
+  'Enter the name of an installed font.': 'Geben Sie den Namen einer installierten Schriftart ein.',
+  'This font is not installed on this computer. The terminal uses {font} instead.':
+    'Diese Schriftart ist auf diesem Computer nicht installiert. Das Terminal verwendet stattdessen {font}.',
+  'Fonts with characters of different widths can misalign columns in the terminal.':
+    'Bei Schriftarten mit unterschiedlich breiten Zeichen können Spalten im Terminal verrutschen.',
   'Smaller': 'Kleiner',
   'Larger': 'Größer',
   'Block': 'Block',

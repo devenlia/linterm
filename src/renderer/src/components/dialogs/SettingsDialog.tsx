@@ -3,6 +3,8 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { newId } from '@shared/tree'
 import { agentKeySecretId, TERMINAL_THEMES, type AgentKey, type AgentStatus, type Protocol, type Settings, type TerminalThemeName } from '@shared/types'
 import { allSessions } from '@shared/tree'
+import { BUNDLED_FONT, cleanFontFamily, fontChoices, terminalFontStack, type InstalledFont } from '@shared/fonts'
+import { installedFonts } from '@/lib/localFonts'
 import { TERMINAL_THEME_LABEL } from '@/lib/terminalThemes'
 import { api, cn } from '@/lib/util'
 import { confirmDialog, textDialog, useDialogs, type SettingsTab } from '@/stores/dialogs'
@@ -317,7 +319,6 @@ function PasswordsSection() {
 function TerminalTab() {
   const settings = useSettings((s) => s.settings)
   const set = useSet()
-  const [fontDraft, setFontDraft] = useState(settings.fontFamily)
 
   return (
     <>
@@ -331,15 +332,7 @@ function TerminalTab() {
             ))}
           </Select>
         </Row>
-        <Row label={t('Font')}>
-          <Input
-            className="w-64"
-            value={fontDraft}
-            onChange={(e) => setFontDraft(e.target.value)}
-            onBlur={() => set('fontFamily', fontDraft.trim() || 'JetBrains Mono')}
-            onKeyDown={(e) => e.key === 'Enter' && set('fontFamily', fontDraft.trim() || 'JetBrains Mono')}
-          />
-        </Row>
+        <FontRow />
         <Row label={t('Font size')}>
           <div className="flex items-center gap-1">
             <Button size="sm" aria-label={t('Smaller')} onClick={() => set('fontSize', Math.max(8, settings.fontSize - 1))}>
@@ -408,6 +401,102 @@ function TerminalTab() {
 }
 
 /** Shell for new local terminals. */
+const CUSTOM_FONT = '\u0000custom'
+
+/** Terminal font: installed fonts to select from, monospace first, or any font name entered by hand. */
+function FontRow() {
+  const value = useSettings((s) => s.settings.fontFamily)
+  const set = useSet()
+  const [installed, setInstalled] = useState<InstalledFont[] | null>(null)
+  const [custom, setCustom] = useState(false)
+  const [draft, setDraft] = useState(value)
+
+  useEffect(() => {
+    let active = true
+    installedFonts()
+      .catch((err: unknown) => {
+        // The list only adds choices: without it the font can still be entered by name
+        console.error('Installed fonts could not be listed', err)
+        return []
+      })
+      .then((fonts) => active && setInstalled(fonts))
+    return () => {
+      active = false
+    }
+  }, [])
+  useEffect(() => setDraft(value), [value])
+
+  const choices = fontChoices(installed ?? [], value)
+  const showCustom = custom || (installed !== null && choices.current === null)
+  const missing = installed !== null && installed.length > 0 && choices.current === null
+  const saveDraft = (): void => set('fontFamily', cleanFontFamily(draft))
+  const group = (label: string, fonts: string[]): ReactNode =>
+    fonts.length > 0 && (
+      <optgroup label={label}>
+        {fonts.map((f) => (
+          <option key={f} value={f}>
+            {f}
+          </option>
+        ))}
+      </optgroup>
+    )
+
+  return (
+    <>
+      <Row
+        label={t('Font')}
+        hint={
+          missing
+            ? t('This font is not installed on this computer. The terminal uses {font} instead.', { font: BUNDLED_FONT })
+            : choices.current && choices.other.includes(choices.current)
+              ? t('Fonts with characters of different widths can misalign columns in the terminal.')
+              : undefined
+        }
+      >
+        <Select
+          className="w-64"
+          data-testid="font-family"
+          disabled={installed === null}
+          value={showCustom ? CUSTOM_FONT : (choices.current ?? '')}
+          onChange={(e) => {
+            if (e.target.value === CUSTOM_FONT) {
+              setCustom(true)
+              return
+            }
+            setCustom(false)
+            set('fontFamily', e.target.value)
+          }}
+        >
+          {group(t('Included with LinTerm'), choices.bundled)}
+          {group(t('Monospace fonts'), choices.mono)}
+          {group(t('Other fonts'), choices.other)}
+          <option value={CUSTOM_FONT}>{t('Custom font')}</option>
+        </Select>
+      </Row>
+      {showCustom && (
+        <Row label={t('Font name')} hint={t('Enter the name of an installed font.')}>
+          <Input
+            className="w-64"
+            data-testid="font-family-custom"
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            onBlur={saveDraft}
+            onKeyDown={(e) => e.key === 'Enter' && saveDraft()}
+          />
+        </Row>
+      )}
+      <div
+        className="my-1 truncate rounded-md border border-line px-2.5 py-1.5 text-fg-2"
+        style={{ fontFamily: terminalFontStack(value), fontSize: 13 }}
+        data-testid="font-preview"
+        aria-hidden
+      >
+        user@host:~$ ls -la  0O 1lI {'{}'} [] =&gt; ~
+      </div>
+    </>
+  )
+}
+
 function LocalShellSection() {
   const value = useSettings((s) => s.settings.localShell)
   const { shells, loaded } = useLocalShells()

@@ -5,6 +5,7 @@ import { Unicode11Addon } from '@xterm/addon-unicode11'
 import { WebLinksAddon } from '@xterm/addon-web-links'
 import { WebglAddon } from '@xterm/addon-webgl'
 import type { Settings } from '@shared/types'
+import { terminalFontStack } from '@shared/fonts'
 import { useSettings } from '@/stores/settings'
 import { resolveTerminalTheme } from './terminalThemes'
 import { api, isMac } from './util'
@@ -57,14 +58,9 @@ export function setShortcutFilter(fn: (e: KeyboardEvent) => boolean): void {
   shortcutFilter = fn
 }
 
-function fontStack(family: string): string {
-  const clean = family.replace(/["\\]/g, '').trim() || 'JetBrains Mono'
-  return `"${clean}", "JetBrains Mono", "DejaVu Sans Mono", monospace`
-}
-
 function optionsFrom(settings: Settings, dark: boolean): Terminal['options'] {
   return {
-    fontFamily: fontStack(settings.fontFamily),
+    fontFamily: terminalFontStack(settings.fontFamily),
     fontSize: settings.fontSize,
     cursorStyle: settings.cursorStyle,
     cursorBlink: settings.cursorBlink,

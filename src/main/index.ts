@@ -129,14 +129,15 @@ function createWindow(state: ReturnType<typeof WindowStateSchema.parse>): Browse
   if (state.maximized) win.maximize()
   win.once('ready-to-show', () => win.show())
 
-  // Zwischenablage für RDP (Kopieren/Einfügen mit dem entfernten Rechner) – nur für das eigene Fenster
+  // Only for the app's own window: the clipboard for RDP (copy and paste with the remote computer)
+  // and the list of installed fonts for the terminal font selection
   const own = (url: string): boolean => url.startsWith('file://') || (!!process.env.ELECTRON_RENDERER_URL && url.startsWith(process.env.ELECTRON_RENDERER_URL))
+  const allowed = (permission: string): boolean =>
+    permission === 'clipboard-read' || permission === 'clipboard-sanitized-write' || permission === 'local-fonts'
   win.webContents.session.setPermissionRequestHandler((wc, permission, cb) => {
-    cb(wc === win.webContents && own(wc.getURL()) && (permission === 'clipboard-read' || permission === 'clipboard-sanitized-write'))
+    cb(wc === win.webContents && own(wc.getURL()) && allowed(permission))
   })
-  win.webContents.session.setPermissionCheckHandler((wc, permission) =>
-    !!wc && wc === win.webContents && (permission === 'clipboard-read' || permission === 'clipboard-sanitized-write')
-  )
+  win.webContents.session.setPermissionCheckHandler((wc, permission) => !!wc && wc === win.webContents && allowed(permission))
 
   // Links nie im App-Fenster öffnen, sondern im Browser.
   win.webContents.setWindowOpenHandler(({ url }) => {
