@@ -1,9 +1,9 @@
 import { chmodSync, mkdtempSync, promises as fs } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { expect, test, type Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
 import { startTestServer } from '../support/testServer'
-import { launch, SHOTS, tempUserData, terminalText } from './helpers'
+import { expect, launch, SHOTS, tempUserData, terminalText, test } from './helpers'
 
 /** Text of the newest terminal pane (the editor tab opened last) */
 async function activeText(page: Page): Promise<string> {
