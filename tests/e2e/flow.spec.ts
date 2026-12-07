@@ -175,6 +175,13 @@ test('Nach Neustart ist alles noch da; Befehlspalette und Dunkelmodus', async ()
   server.dropAll()
   await waitForText(page, 'Enter: reconnect · Esc: close tab')
   await page.keyboard.press('Enter')
+  try {
+    await page.getByTestId('prompt-password').waitFor({ timeout: 15_000 })
+  } catch (e) {
+    console.log('DEBUG terminal:', JSON.stringify(await terminalText(page)))
+    console.log('DEBUG body:', JSON.stringify(await page.locator('body').innerText()))
+    throw e
+  }
   await page.getByTestId('prompt-password').fill('pw')
   await page.getByTestId('prompt-submit').click()
   await expect.poll(async () => (await terminalText(page)).split('Welcome to the test server').length - 1, { timeout: 10_000 }).toBe(2)
