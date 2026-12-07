@@ -42,6 +42,8 @@ LinTerm brings everything you need to manage Linux and Windows servers into one 
 
 **Sessions**
 - Session tree with folders, drag & drop, search, colors and “Move to …”
+- Export the whole tree or a folder to a file and import it again, e.g. to pass sessions on to colleagues. Exports contain no passwords, and usernames equal to your default username are left out, so the sessions use the default username of whoever imports them. Sessions that already exist are skipped when importing.
+- Import sessions from `~/.ssh/config`, PuTTY (registry export `.reg`), MobaXterm (`.mxtsessions`), Remmina (`.remmina`) and Remote Desktop files (`.rdp`). SSH, SFTP and RDP connections are imported; other connection types such as Telnet or VNC are skipped.
 - SSH (password, SSH key, SSH agent, 2FA/keyboard-interactive) and RDP
 - Saved passwords, passphrases and sudo passwords encrypted with a master password, additionally protected by the system keyring where available (GNOME Keyring, KWallet, macOS Keychain, Windows DPAPI)
 - Host key check on first contact, clear warning when it changes
@@ -244,7 +246,7 @@ These are the next steps to make LinTerm ready for use in companies and larger t
 - Preset settings and policies for a whole team, set by an administrator (e.g. a file deployed by Group Policy, Intune or configuration management)
 - Policies such as “do not allow saving passwords”, “do not allow trusting unknown host keys” or “disable actions”
 - Shared, centrally maintained known hosts, and import of an existing `~/.ssh/known_hosts`, so users do not have to confirm host keys themselves
-- Import and export of the session tree for sharing sessions within a team
+- Shared session files on a network drive, maintained by several people
 
 **Actions**
 - Local log of every action run: when, which action, on which hosts, with which parameters (without passwords) and the exit codes

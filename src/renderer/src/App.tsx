@@ -13,6 +13,7 @@ import { activeConn, activeGroup, activeTermId, allTermIds, isLive, useTabs } fr
 import { ActionsDialog } from './components/dialogs/ActionsDialog'
 import { CommandPalette } from './components/dialogs/CommandPalette'
 import { ConnectAsDialog } from './components/dialogs/ConnectAsDialog'
+import { SessionImportDialog } from './components/dialogs/SessionImportDialog'
 import { PendingDialog } from './components/dialogs/PendingDialog'
 import { RunActionDialog } from './components/dialogs/RunActionDialog'
 import { SessionEditor } from './components/dialogs/SessionEditor'
@@ -190,6 +191,7 @@ export function App() {
         </div>
         <SessionEditor />
         <ConnectAsDialog />
+        <SessionImportDialog />
         <CommandPalette />
         <ActionsDialog />
         <RunActionDialog />

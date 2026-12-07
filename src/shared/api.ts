@@ -17,11 +17,20 @@ import type {
   RemoteEntry,
   Result,
   SessionsFile,
+  TreeNode,
   Settings,
   TransferEvent
 } from './types'
 
 export type Unsubscribe = () => void
+
+export interface SessionImportData {
+  /** Names of the files read, without folders */
+  fileNames: string[]
+  tree: TreeNode[]
+  /** Entries that were recognized but cannot be imported, e.g. Telnet connections */
+  unsupported: number
+}
 export type ClipboardKind = 'clipboard' | 'selection'
 
 export interface MonitorEvent {
@@ -71,6 +80,15 @@ export interface LinTermApi {
   sessions: {
     load(): Promise<SessionsFile>
     save(data: SessionsFile): Promise<Result>
+    /** Exports the whole tree (null) or one folder to a file selected by the user; null if cancelled */
+    exportToFile(folderId: string | null): Promise<Result<{ path: string }> | null>
+    /**
+     * Reads files selected by the user (LinTerm exports or session files of other programs); null if cancelled.
+     * The nodes still need prepareImport.
+     */
+    importFromFile(): Promise<Result<SessionImportData> | null>
+    /** Reads the OpenSSH client configuration of the user (~/.ssh/config) */
+    importSshConfig(): Promise<Result<SessionImportData>>
   }
 
   settings: {
@@ -214,6 +232,9 @@ export const IPC = {
   clipWrite: 'clip:write',
   sessionsLoad: 'sessions:load',
   sessionsSave: 'sessions:save',
+  sessionsExport: 'sessions:export',
+  sessionsImport: 'sessions:import',
+  sessionsImportSshConfig: 'sessions:importSshConfig',
   settingsLoad: 'settings:load',
   settingsSave: 'settings:save',
   secretsInfo: 'secrets:info',
