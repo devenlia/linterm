@@ -6,7 +6,7 @@ import { useShallow } from 'zustand/react/shallow'
 import { cn, SESSION_COLOR_HEX } from '@/lib/util'
 import { useDialogs } from '@/stores/dialogs'
 import { useSettings } from '@/stores/settings'
-import { connOfTerm, termTitle, useTabs, type DropSide, type Group } from '@/stores/tabs'
+import { connOfTerm, termTitle, termTooltip, useTabs, type DropSide, type Group } from '@/stores/tabs'
 import { Kbd, menuContentClass, menuItemClass, StatusDot } from '../ui'
 import { LocalShellSubmenu } from '../LocalShellSubmenu'
 import { RdpPane } from './RdpPane'
@@ -235,7 +235,7 @@ function TabButton({
       role="tab"
       aria-selected={selected}
       tabIndex={-1}
-      title={title}
+      title={termTooltip(termId, s)}
       data-testid={`tab-${index}`}
       data-title={title}
       onPointerDown={(e) => startTabDrag(e, termId, () => useTabs.getState().activate(termId))}

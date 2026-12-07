@@ -69,7 +69,8 @@ test('file browser: open files in the terminal editor in a tab that closes with 
 
     // Double-click: new tab named after the file, the editor gets the exact path
     await file.dblclick()
-    await expect(page.getByTestId('tab-1')).toHaveAttribute('data-title', "it's a file.conf")
+    await expect(page.getByTestId('tab-1')).toHaveAttribute('data-title', "it's a file.conf (Server)")
+    await expect(page.getByTestId('tab-1')).toHaveAttribute('title', `it's a file.conf (Server)\n${join(root, "it's a file.conf")}`)
     await expect(page.getByTestId('editor-tab-icon')).toBeVisible()
     await expect.poll(() => activeText(page), { timeout: 10_000 }).toContain(`FAKE-EDITOR [${join(root, "it's a file.conf")}]`)
     await expect.poll(() => activeText(page)).toContain('listen 80')

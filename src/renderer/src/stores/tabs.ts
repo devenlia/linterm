@@ -404,8 +404,16 @@ export function termTitle(termId: string, s = useTabs.getState()): string {
   if (!conn) return 'Terminal'
   const base = seq > 1 ? `${conn.label} (${seq})` : conn.label
   const term = s.terms[termId]
-  if (term?.editor) return term.editor.name
+  // Session name in parentheses: same-named files from different hosts stay apart (also side by side)
+  if (term?.editor) return `${term.editor.name} (${conn.label})`
   return term?.action ? `${term.action.name} · ${base}` : base
+}
+
+/** Tooltip of a tab: the title, for editor tabs also the full path of the file. */
+export function termTooltip(termId: string, s = useTabs.getState()): string {
+  const editor = s.terms[termId]?.editor
+  const title = termTitle(termId, s)
+  return editor ? `${title}\n${editor.path}` : title
 }
 
 /** Kleinste freie Nummer unter den Terminals mit gleichem Namen. */
