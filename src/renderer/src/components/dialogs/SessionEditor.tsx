@@ -18,6 +18,8 @@ interface FormState {
   rdpResolution: RdpResolution
   rdpClipboard: boolean
   rdpShareHome: boolean
+  /** RDP: sign in on the logon screen of the server instead of with a password */
+  rdpServerLogon: boolean
   name: string
   host: string
   port: string
@@ -40,6 +42,7 @@ const EMPTY: FormState = {
   rdpResolution: 'dynamic',
   rdpClipboard: true,
   rdpShareHome: false,
+  rdpServerLogon: false,
   name: '',
   host: '',
   port: '22',
@@ -82,6 +85,7 @@ function EditorForm({ target, onClose }: { target: SessionEditorTarget; onClose:
         rdpResolution: c.rdpResolution,
         rdpClipboard: c.rdpClipboard,
         rdpShareHome: c.rdpShareHome,
+        rdpServerLogon: c.rdpServerLogon === true,
         name: session.name,
         host: c.host,
         port: String(c.port),
@@ -122,8 +126,8 @@ function EditorForm({ target, onClose }: { target: SessionEditorTarget; onClose:
   }
   const valid = !Object.values(errors).some(Boolean)
 
-  // RDP: immer Passwort
-  const secretKind = isRdp || form.auth === 'password' ? 'password' : form.auth === 'key' ? 'passphrase' : null
+  // RDP: password, unless the user signs in on the logon screen of the server
+  const secretKind = isRdp ? (form.rdpServerLogon ? null : 'password') : form.auth === 'password' ? 'password' : form.auth === 'key' ? 'passphrase' : null
   const hasSavedSecret = secretKind ? saved[secretKind] && !form.clearSecret : false
 
   const submit = async (connect: boolean): Promise<void> => {
@@ -141,6 +145,7 @@ function EditorForm({ target, onClose }: { target: SessionEditorTarget; onClose:
       rdpResolution: form.rdpResolution === 'fullscreen' ? 'dynamic' : form.rdpResolution,
       rdpClipboard: form.rdpClipboard,
       rdpShareHome: form.rdpShareHome,
+      rdpServerLogon: isRdp && form.rdpServerLogon ? true : undefined,
       color: form.color,
       keepaliveSec: keepalive,
       startDir: form.startDir.trim() || undefined,
@@ -255,7 +260,13 @@ function EditorForm({ target, onClose }: { target: SessionEditorTarget; onClose:
           <Field label={t('Username')} hint={form.username.trim() ? undefined : defaultUser ? t('Leave empty to use the default from the settings') : undefined}>
             <Input
               value={form.username}
-              placeholder={defaultUser ? t('Default ({user})', { user: defaultUser }) : t('Leave empty to be asked when connecting')}
+              placeholder={
+                defaultUser
+                  ? t('Default ({user})', { user: defaultUser })
+                  : isRdp && form.rdpServerLogon
+                    ? t('Optional')
+                    : t('Leave empty to be asked when connecting')
+              }
               data-testid="session-username"
               onChange={(e) => set('username', e.target.value)}
             />
@@ -285,6 +296,29 @@ function EditorForm({ target, onClose }: { target: SessionEditorTarget; onClose:
           <div className="flex flex-col rounded-lg bg-window px-3 py-1">
             <Switch label={t('Share clipboard')} checked={form.rdpClipboard} onChange={(v) => set('rdpClipboard', v)} />
           </div>
+        )}
+
+        {isRdp && (
+          <Field
+            label={t('Login')}
+            group
+            hint={
+              form.rdpServerLogon
+                ? t(
+                    'Sign in on the logon screen of the server, for example with two-factor authentication. LinTerm does not request a password and does not use network level authentication (NLA). The server must allow connections without NLA.'
+                  )
+                : undefined
+            }
+          >
+            <Segmented<'password' | 'server'>
+              value={form.rdpServerLogon ? 'server' : 'password'}
+              onChange={(v) => setForm((f) => ({ ...f, rdpServerLogon: v === 'server', password: '', clearSecret: false }))}
+              options={[
+                { value: 'password', label: t('Password') },
+                { value: 'server', label: t('Server logon screen') }
+              ]}
+            />
+          </Field>
         )}
 
         {!isRdp && <Field label={t('Login')} group>

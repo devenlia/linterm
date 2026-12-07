@@ -7,7 +7,7 @@ import { JsonFile } from '../../src/main/store/JsonFile'
 import { Secrets, type Encryptor } from '../../src/main/store/Secrets'
 import { fingerprint, keyType, KnownHosts } from '../../src/main/ssh/KnownHosts'
 import { describeError, shellQuote } from '../../src/main/ssh/SshManager'
-import { DEFAULT_SETTINGS, SessionsFileSchema, SettingsSchema } from '@shared/types'
+import { DEFAULT_SETTINGS, SessionConfigSchema, SessionsFileSchema, SettingsSchema } from '@shared/types'
 
 let dir: string
 beforeEach(() => {
@@ -175,5 +175,13 @@ describe('Schemas', () => {
       tree: [{ id: 's', kind: 'session', name: 'S', config: { host: '', port: 99999, username: '', auth: 'x' } }]
     })
     expect(bad.success).toBe(false)
+  })
+
+  it('loads RDP sessions without the server logon option with password login', () => {
+    const rdp = { protocol: 'rdp', host: 'win.example.com', port: 3389, username: 'alice', auth: 'password' }
+    expect(SessionConfigSchema.parse(rdp).rdpServerLogon).toBeUndefined()
+    expect(SessionConfigSchema.parse({ ...rdp, rdpServerLogon: true }).rdpServerLogon).toBe(true)
+    // An invalid value does not discard the session
+    expect(SessionConfigSchema.parse({ ...rdp, rdpServerLogon: 'yes' }).rdpServerLogon).toBeUndefined()
   })
 })
