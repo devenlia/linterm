@@ -185,10 +185,20 @@ export class Secrets {
     await this.write({ ...data, entries })
   }
 
-  /** Removes entries of sessions that no longer exist. */
-  async prune(existingIds: ReadonlySet<string>): Promise<void> {
+  /** Removes the entries of all sessions whose ID starts with the prefix (e.g. a removed shared file). */
+  async removeByPrefix(prefix: string): Promise<void> {
     const data = await this.getData()
-    const stale = Object.keys(data.entries).filter((id) => !existingIds.has(id))
+    const stale = Object.keys(data.entries).filter((id) => id.startsWith(prefix))
+    if (stale.length === 0) return
+    const entries = { ...data.entries }
+    for (const id of stale) delete entries[id]
+    await this.write({ ...data, entries })
+  }
+
+  /** Removes entries of sessions that no longer exist; IDs starting with one of keepPrefixes are kept. */
+  async prune(existingIds: ReadonlySet<string>, keepPrefixes: readonly string[] = []): Promise<void> {
+    const data = await this.getData()
+    const stale = Object.keys(data.entries).filter((id) => !existingIds.has(id) && !keepPrefixes.some((p) => id.startsWith(p)))
     if (stale.length === 0) return
     const entries = { ...data.entries }
     for (const id of stale) delete entries[id]

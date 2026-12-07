@@ -15,6 +15,7 @@ import {
   type ParseError
 } from '@shared/sessionTransfer'
 import { decodeText, detectFormat, parseForeign } from '@shared/sessionImporters'
+import { parseSharedId, sharedIdPrefix, SharedOpSchema } from '@shared/sharedSessions'
 import { applyRdpToken, normalizeRdpToken, rdpTokenFormatFor } from '@shared/rdpToken'
 import {
   agentKeySecretId,
@@ -31,10 +32,12 @@ import {
   type PromptResponse,
   type SessionsFile,
   type TreeNode,
+  type SessionNode,
   type Settings
 } from '@shared/types'
 import type { JsonFile } from './store/JsonFile'
 import { WrongMasterPassword } from './store/vault'
+import { SharedSessions } from './store/SharedSessions'
 import type { MasterPasswordPrompt, Secrets } from './store/Secrets'
 import type { VaultState } from '@shared/types'
 import type { KnownHosts } from './ssh/KnownHosts'
@@ -189,9 +192,12 @@ export function registerIpc(deps: Deps): void {
 
   handle(IPC.sessionsExport, [z.string().min(1).max(200).nullable()], async (folderId) => {
     const { defaultUsername, rdpDefaultUsername } = deps.settings.current
-    const file = buildExport(deps.sessions.current.tree, folderId, { ssh: defaultUsername, rdp: rdpDefaultUsername })
+    // Folders of shared files (prefixed IDs) are exported from that file; its top-level folder exports the whole file
+    const ref = folderId ? parseSharedId(folderId) : null
+    const source = ref ? (shared.findTree(ref.sourceId) ?? []) : deps.sessions.current.tree
+    const file = buildExport(source, ref ? ref.node : folderId, { ssh: defaultUsername, rdp: rdpDefaultUsername })
     if (!file) return { ok: false, error: t('The folder no longer exists.') }
-    const folder = folderId === null ? null : file.tree[0]?.name ?? null
+    const folder = ref && !ref.node ? (shared.views().find((v) => v.id === ref.sourceId)?.name ?? null) : folderId === null ? null : (file.tree[0]?.name ?? null)
     const res = await dialog.showSaveDialog(win, {
       title: t('Export sessions'),
       defaultPath: join(app.getPath('documents'), exportFileName(folder)),
@@ -262,6 +268,57 @@ export function registerIpc(deps: Deps): void {
     return readImportFiles([path])
   })
 
+  /* ---------------- Shared session files ---------------- */
+
+  const shared = new SharedSessions(join(app.getPath('userData'), 'shared-cache'), (views) => send(IPC.sharedChanged, views))
+  void shared.setSources(deps.settings.current.sharedSources)
+  win.on('focus', () => void shared.refresh())
+  win.on('closed', () => shared.stop())
+
+  /** Session by ID, personal or from a shared file (prefixed ID; saved passwords use the same ID) */
+  const findSession = (id: string): SessionNode | undefined => {
+    const ref = parseSharedId(id)
+    if (!ref) return allSessions(deps.sessions.current.tree).find((s) => s.id === id)
+    if (!ref.node) return undefined
+    const node = allSessions(shared.findTree(ref.sourceId) ?? []).find((s) => s.id === ref.node)
+    return node ? { ...node, id } : undefined
+  }
+
+  handle(IPC.sharedList, [], () => shared.views())
+  handle(IPC.sharedRefresh, [], () => shared.refresh())
+  handle(IPC.sharedApply, [z.string().max(64), SharedOpSchema], (sourceId, op) => shared.apply(sourceId, op))
+  handle(IPC.sharedPickFile, [], async () => {
+    const res = await dialog.showOpenDialog(win, {
+      title: t('Select shared session file'),
+      filters: [
+        { name: t('LinTerm sessions'), extensions: ['json'] },
+        { name: t('All files'), extensions: ['*'] }
+      ],
+      properties: ['openFile']
+    })
+    return res.canceled ? null : (res.filePaths[0] ?? null)
+  })
+  handle(IPC.sharedCreateFile, [], async (): Promise<Result<string> | null> => {
+    const res = await dialog.showSaveDialog(win, {
+      title: t('Create shared session file'),
+      defaultPath: 'shared.linterm-sessions.json',
+      filters: [{ name: t('LinTerm sessions'), extensions: ['json'] }]
+    })
+    if (res.canceled || !res.filePath) return null
+    try {
+      await SharedSessions.create(res.filePath)
+      return { ok: true, value: res.filePath }
+    } catch (err) {
+      const exists = (err as NodeJS.ErrnoException).code === 'EEXIST'
+      return {
+        ok: false,
+        error: exists
+          ? t('The file already exists. Add it with “Add file …” instead.')
+          : t('The file could not be saved: {msg}', { msg: errorText(err) })
+      }
+    }
+  })
+
   handle(IPC.settingsLoad, [], () => deps.settings.current)
   handle(IPC.settingsSave, [z.unknown()], async (raw) => {
     try {
@@ -273,6 +330,7 @@ export function registerIpc(deps: Deps): void {
       if (scaleChanged) deps.win.webContents.setZoomFactor(parsed.uiScale / 100)
       setLocale(resolveLocale(parsed.language, app.getLocale()))
       await deps.settingsFile.save(parsed)
+      void shared.setSources(parsed.sharedSources)
       return { ok: true }
     } catch (err) {
       return { ok: false, error: errorText(err) }
@@ -295,6 +353,15 @@ export function registerIpc(deps: Deps): void {
   handle(IPC.secretsRemove, [Id, SecretKind.optional()], async (id, kind) => {
     try {
       await deps.secrets.remove(id, kind)
+      return { ok: true }
+    } catch (err) {
+      return { ok: false, error: errorText(err) }
+    }
+  })
+
+  handle(IPC.secretsRemoveByPrefix, [z.string().regex(/^shared:[A-Za-z0-9-]{1,64}:$/)], async (prefix) => {
+    try {
+      await deps.secrets.removeByPrefix(prefix)
       return { ok: true }
     } catch (err) {
       return { ok: false, error: errorText(err) }
@@ -347,7 +414,9 @@ export function registerIpc(deps: Deps): void {
         ...allSessions(deps.sessions.current.tree).map((s) => s.id),
         ...deps.settings.current.agentKeys.map((k) => agentKeySecretId(k.id)),
         ...defaultKeyPaths().map(defaultKeySecretId)
-      ])
+      ]),
+      // Shared files may not be loaded yet; passwords of their sessions are kept while the file is configured
+      deps.settings.current.sharedSources.map((s) => sharedIdPrefix(s.id))
     )
     .catch(() => undefined)
 
@@ -460,7 +529,7 @@ export function registerIpc(deps: Deps): void {
   })
 
   const ssh = new SshManager({
-    getSession: async (id) => allSessions(deps.sessions.current.tree).find((s) => s.id === id),
+    getSession: async (id) => findSession(id),
     getSettings: () => deps.settings.current,
     secrets: deps.secrets,
     knownHosts: deps.knownHosts,
@@ -495,7 +564,7 @@ export function registerIpc(deps: Deps): void {
   const rdpAborts = new Map<string, AbortController>()
 
   handle(IPC.rdpPrepare, [Id, Id, z.boolean().optional()], async (connId, sessionId, retry): Promise<Result<RdpPrepared>> => {
-    const session = allSessions(deps.sessions.current.tree).find((x) => x.id === sessionId)
+    const session = findSession(sessionId)
     if (!session) return { ok: false, error: t('The session no longer exists.') }
     rdpAborts.get(connId)?.abort()
     const ctrl = new AbortController()

@@ -156,6 +156,17 @@ export const agentKeySecretId = (keyId: string): string => `agentkey:${keyId}`
 /** ID für die Passphrase eines Standardschlüssels aus ~/.ssh */
 export const defaultKeySecretId = (path: string): string => `defaultkey:${path}`
 
+export const SHARED_SOURCES_MAX = 20
+
+/** A shared session file on a network drive (see sharedSessions.ts) */
+export const SharedSourceSchema = z.object({
+  id: z.string().regex(/^[A-Za-z0-9-]{1,64}$/),
+  path: z.string().trim().min(1).max(4096),
+  /** Shown as the name of the top-level folder; empty: the file name */
+  name: z.string().trim().max(200).catch('')
+})
+export type SharedSource = z.infer<typeof SharedSourceSchema>
+
 const SettingsObjectSchema = z.object({
   /** Sprache der Oberfläche; 'system' = Sprache des Betriebssystems */
   language: z.enum(LANGUAGES).catch('system'),
@@ -235,7 +246,17 @@ const SettingsObjectSchema = z.object({
   /** A log continues in a new file when it reaches this size in MB; 0 = no limit */
   sessionLogMaxSizeMb: z.number().int().min(0).max(100_000).catch(DEFAULT_LOG_SIZE_MB),
   /** Lock saved passwords again after this many minutes without use; 0 = only when the app quits */
-  masterPasswordAutoLock: z.number().int().min(0).max(1440).catch(0)
+  masterPasswordAutoLock: z.number().int().min(0).max(1440).catch(0),
+  /** Shared session files shown next to the personal sessions; invalid entries are left out */
+  sharedSources: z
+    .array(z.unknown())
+    .catch([])
+    .transform((list) =>
+      list
+        .map((x) => SharedSourceSchema.safeParse(x))
+        .flatMap((r) => (r.success ? [r.data] : []))
+        .slice(0, SHARED_SOURCES_MAX)
+    )
 })
 
 /**

@@ -1,4 +1,4 @@
-import { CheckCircle2, FolderOpen, Info, KeyRound, Lock, Minus, Plus, RefreshCw, ShieldAlert, ShieldCheck, Trash2, XCircle } from 'lucide-react'
+import { CheckCircle2, FilePlus, FolderOpen, Users, Info, KeyRound, Lock, Minus, Plus, RefreshCw, ShieldAlert, ShieldCheck, Trash2, XCircle } from 'lucide-react'
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { newId } from '@shared/tree'
 import { agentKeySecretId, TERMINAL_THEMES, type AgentKey, type AgentStatus, type Protocol, type Settings, type TerminalThemeName } from '@shared/types'
@@ -25,6 +25,8 @@ import { api, cn, isMac } from '@/lib/util'
 import { confirmDialog, textDialog, useDialogs, type SettingsTab } from '@/stores/dialogs'
 import { useLocalShells } from '@/stores/localShells'
 import { useSessions } from '@/stores/sessions'
+import { useShared } from '@/stores/shared'
+import { SHARED_SOURCES_MAX, sharedIdPrefix } from '@shared/sharedSessions'
 import { useSettings } from '@/stores/settings'
 import { useVault } from '@/stores/vault'
 import { toast } from '@/stores/toasts'
@@ -187,6 +189,7 @@ function GeneralTab() {
           onChange={(v) => set('sudoWarning', v)}
         />
       </Section>
+      <SharedSessionsSection />
       <Section title={t('Updates')}>
         <Switch
           label={t('Check for updates automatically')}
@@ -211,6 +214,114 @@ function GeneralTab() {
       </Section>
       <PasswordsSection />
     </>
+  )
+}
+
+/* ------------------------------------------------------------------ */
+
+/** Shared session files on a network drive */
+function SharedSessionsSection() {
+  const sources = useSettings((s) => s.settings.sharedSources)
+  const views = useShared((s) => s.views)
+  const set = useSet()
+
+  const add = (path: string): void => {
+    if (sources.some((x) => x.path === path)) {
+      toast.info(t('This file has already been added.'))
+      return
+    }
+    set('sharedSources', [...sources, { id: globalThis.crypto.randomUUID(), path, name: '' }])
+  }
+
+  const remove = async (id: string): Promise<void> => {
+    const ok = await confirmDialog({
+      title: t('Remove shared session file?'),
+      message: t('The sessions of this file are no longer shown. The file itself is not changed. Passwords saved for its sessions are deleted.'),
+      confirmLabel: t('Remove'),
+      danger: true
+    })
+    if (!ok) return
+    set(
+      'sharedSources',
+      sources.filter((x) => x.id !== id)
+    )
+    await api.secrets.removeByPrefix(sharedIdPrefix(id))
+  }
+
+  const statusText = (id: string): string => {
+    const view = views.find((v) => v.id === id)
+    if (!view) return ''
+    if (view.status === 'offline') return t('Not reachable. The last copy that could be read is shown.')
+    if (view.status === 'invalid') return t('The file is not a valid LinTerm session file.')
+    return view.writable ? t('Editable') : t('Read only. You do not have permission to change the file.')
+  }
+
+  return (
+    <Section
+      title={t('Shared session files')}
+      description={t(
+        'Session files on a network drive that several people use, shown below your own sessions. They contain no passwords. Editing is offered only if you have write permission on the file.'
+      )}
+    >
+      {sources.length === 0 && <p className="py-2 text-[13px] text-fg-3">{t('No shared session files have been added.')}</p>}
+      {sources.map((source) => {
+        const view = views.find((v) => v.id === source.id)
+        return (
+          <div key={source.id} className="flex items-center gap-2.5 border-b border-line py-2 last:border-b-0" data-testid="shared-source">
+            <Users size={15} className="shrink-0 text-accent" />
+            <div className="min-w-0 flex-1">
+              <Input
+                className="h-7 max-w-64"
+                value={source.name}
+                placeholder={view?.name ?? ''}
+                aria-label={t('Name')}
+                onChange={(e) => set('sharedSources', sources.map((x) => (x.id === source.id ? { ...x, name: e.target.value } : x)))}
+              />
+              <div className="mt-1 truncate font-mono text-xs text-fg-3" title={source.path}>
+                {source.path}
+              </div>
+              <div className={cn('text-xs', view && view.status !== 'ok' ? 'text-warning' : 'text-fg-3')} data-testid="shared-source-status">
+                {statusText(source.id)}
+              </div>
+            </div>
+            <button
+              type="button"
+              aria-label={t('Remove')}
+              onClick={() => void remove(source.id)}
+              className="flex h-6 w-6 shrink-0 items-center justify-center rounded text-fg-3 hover:bg-hover hover:text-danger"
+            >
+              <Trash2 size={14} />
+            </button>
+          </div>
+        )
+      })}
+      <div className="flex flex-wrap items-center gap-2 py-2">
+        <Button
+          size="sm"
+          disabled={sources.length >= SHARED_SOURCES_MAX}
+          data-testid="shared-add"
+          onClick={async () => {
+            const p = await api.shared.pickFile()
+            if (p) add(p)
+          }}
+        >
+          <Plus size={12} /> {t('Add file …')}
+        </Button>
+        <Button
+          size="sm"
+          disabled={sources.length >= SHARED_SOURCES_MAX}
+          data-testid="shared-create"
+          onClick={async () => {
+            const r = await api.shared.createFile()
+            if (!r) return
+            if (r.ok) add(r.value)
+            else toast.error(t('The file could not be created'), r.error)
+          }}
+        >
+          <FilePlus size={12} /> {t('Create new file …')}
+        </Button>
+      </div>
+    </Section>
   )
 }
 

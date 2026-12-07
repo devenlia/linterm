@@ -132,6 +132,19 @@ describe('Secrets', () => {
     expect((await s.has('keep')).password).toBe(true)
   })
 
+  it('keeps passwords of shared session files that are not loaded yet, and removes them with the file', async () => {
+    const s = new Secrets(pathOf(), fakeEnc(), autoUnlock())
+    await s.set('shared:team:s1', 'password', 'a')
+    await s.set('shared:old:s1', 'password', 'b')
+    await s.set('shared:team2:s1', 'password', 'c')
+    await s.prune(new Set(), ['shared:team:', 'shared:team2:'])
+    expect((await s.has('shared:team:s1')).password).toBe(true)
+    expect((await s.has('shared:old:s1')).password).toBe(false)
+    await s.removeByPrefix('shared:team:')
+    expect((await s.has('shared:team:s1')).password).toBe(false)
+    expect((await s.has('shared:team2:s1')).password).toBe(true)
+  })
+
   it('saves with the master password alone when no keyring is available', async () => {
     const s = new Secrets(pathOf(), fakeEnc(false), autoUnlock())
     await s.set('id', 'password', 'x')
