@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { newId } from '@shared/tree'
 import { agentKeySecretId, TERMINAL_THEMES, type AgentKey, type AgentStatus, type Protocol, type Settings, type TerminalThemeName } from '@shared/types'
 import { allSessions } from '@shared/tree'
+import { EDITOR_COMMAND_MAX, EDITOR_PRESETS, isValidEditorCommand, SYSTEM_EDITOR } from '@shared/editor'
 import {
   BUNDLED_FONT,
   cleanFontFamily,
@@ -158,6 +159,7 @@ function GeneralTab() {
           />
         </Row>
       </Section>
+      <FileBrowserSection />
       <Section title={t('Behavior')}>
         <Switch
           label={t('Show server load in the status bar')}
@@ -500,6 +502,79 @@ function Stepper({
         <Plus size={12} />
       </Button>
     </div>
+  )
+}
+
+const CUSTOM_EDITOR = '\u0000custom'
+
+/** File browser: what a double-click on a file does, and which terminal editor opens files. */
+function FileBrowserSection() {
+  const fileAction = useSettings((s) => s.settings.sftpFileAction)
+  const editor = useSettings((s) => s.settings.terminalEditor)
+  const set = useSet()
+  const preset = editor === SYSTEM_EDITOR || (EDITOR_PRESETS as readonly string[]).includes(editor)
+  const [custom, setCustom] = useState(false)
+  const [draft, setDraft] = useState(preset ? '' : editor)
+  const showCustom = custom || !preset
+  const draftValid = isValidEditorCommand(draft)
+  const saveDraft = (): void => {
+    if (draftValid) set('terminalEditor', draft.trim())
+  }
+
+  return (
+    <Section title={t('File browser')}>
+      <Row label={t('Double-click on a file')}>
+        <Select
+          className="w-48"
+          data-testid="sftp-file-action"
+          value={fileAction}
+          onChange={(e) => set('sftpFileAction', e.target.value === 'download' ? 'download' : 'editor')}
+        >
+          <option value="editor">{t('Open in terminal editor')}</option>
+          <option value="download">{t('Download')}</option>
+        </Select>
+      </Row>
+      <Row label={t('Terminal editor')} hint={t('Runs on the host in a new tab. The tab closes when the editor exits.')}>
+        <Select
+          className="w-48"
+          data-testid="terminal-editor"
+          value={showCustom ? CUSTOM_EDITOR : editor}
+          onChange={(e) => {
+            if (e.target.value === CUSTOM_EDITOR) {
+              setCustom(true)
+              return
+            }
+            setCustom(false)
+            set('terminalEditor', e.target.value)
+          }}
+        >
+          {EDITOR_PRESETS.map((e) => (
+            <option key={e} value={e}>
+              {e}
+            </option>
+          ))}
+          <option value={SYSTEM_EDITOR}>{t('Default editor of the host')}</option>
+          <option value={CUSTOM_EDITOR}>{t('Custom command')}</option>
+        </Select>
+      </Row>
+      {showCustom && (
+        <Row
+          label={t('Editor command')}
+          hint={draft.trim() && !draftValid ? t('Enter a command on a single line.') : t('The path of the file is added at the end of the command, for example vim -R.')}
+        >
+          <Input
+            className="w-48"
+            data-testid="terminal-editor-custom"
+            value={draft}
+            maxLength={EDITOR_COMMAND_MAX}
+            placeholder="micro"
+            onChange={(e) => setDraft(e.target.value)}
+            onBlur={saveDraft}
+            onKeyDown={(e) => e.key === 'Enter' && saveDraft()}
+          />
+        </Row>
+      )}
+    </Section>
   )
 }
 

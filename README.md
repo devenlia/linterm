@@ -83,6 +83,7 @@ LinTerm brings everything you need to manage Linux and Windows servers into one 
 **Files (SFTP)**
 - File browser next to the terminal or, if you prefer, in the sidebar in place of the session tree (switch between sessions and files at the top): upload/download (folders too, drag & drop from the desktop), rename, delete, create folders
 - Transfers with progress and cancel
+- **Terminal editor**: double-click a file (or right click → “Open in terminal editor”) to edit it on the host with nano, vim, the host's default editor or your own command. It opens in a new tab on the same connection, without a new login, and the tab closes when you quit the editor. In sudo mode the editor runs with sudo. Settings → General → File browser selects the editor and whether a double-click opens or downloads files
 - **sudo**: on “Permission denied” LinTerm offers to retry with sudo. A warning names the risks first; you can turn it off in the dialog and back on in Settings → Behavior
 
 <details>
@@ -187,6 +188,10 @@ Everything runs over the existing SSH connection (`src/main/actions/`, `src/shar
 3. A small launcher runs in a terminal (PTY), with `sudo` if requested. It reads the variables and starts the script with the interpreter from its shebang line (this works even with a `noexec` `/tmp`). Afterwards it deletes the folder, also when aborted.
 
 User content never appears on a command line. The commands themselves contain no `'`, `\` or line breaks, so sh, bash, zsh, fish and tcsh as login shell all read them the same way. LinTerm detects the sudo prompt by a random marker in the output; the password only goes into the terminal, never onto a command line or into a file.
+
+### How the terminal editor works
+
+The editor runs on a new channel with a terminal (PTY) of the existing SSH connection (`src/main/ssh/TerminalEditor.ts`, `src/shared/editor.ts`). File names come from the server and are untrusted, and the login shell can be any shell, so the small script that starts the editor is sent hex encoded and decoded by `sh` with `awk`; the command line itself again contains no `'`, `\` or line breaks. In sudo mode, the password of the file browser's sudo mode answers the sudo prompt (detected by a random marker) through the terminal.
 
 ### How RDP works
 

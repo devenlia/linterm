@@ -60,6 +60,17 @@ export interface Term {
   seq: number
   /** Tab führt eine Aktion aus (statt einer Shell) */
   action?: TermAction
+  /** Tab shows a remote file in the terminal editor (instead of a shell) */
+  editor?: TermEditor
+}
+
+export interface TermEditor {
+  /** Path on the server */
+  path: string
+  /** File name, for the tab title */
+  name: string
+  /** Opened with sudo (file browser in sudo mode) */
+  sudo: boolean
 }
 
 export interface TermAction {
@@ -115,6 +126,8 @@ interface TabsState {
   runAction(actionId: string, sessionIds: string[], params: Record<string, string>): void
   /** Aktion auf der Verbindung eines offenen Tabs ausführen (neuer Tab, keine neue Anmeldung) */
   runActionOnTerm(termId: string, actionId: string, params: Record<string, string>): void
+  /** Open a remote file in the terminal editor: new tab on the same connection, closes when the editor ends */
+  openEditor(connId: string, path: string, sudo: boolean): string | null
   toggleSftp(open?: boolean): void
   setSftpPath(connId: string, path: string): void
   reconnect(termId: string): void
@@ -167,10 +180,14 @@ export const useTabs = create<TabsState>((set, get) => ({
     if (!get().terms[termId]) return
     const { confirmCloseConnected } = useSettings.getState().settings
     if (confirmCloseConnected && isLive(termId)) {
-      const running = !!get().terms[termId]?.action
+      const term = get().terms[termId]
       const ok = await confirmDialog({
         title: t('Close “{name}”?', { name: termTitle(termId) }),
-        message: running ? t('The action is still running and will be aborted.') : t('The shell will be closed and all running programs will be terminated.'),
+        message: term?.action
+          ? t('The action is still running and will be aborted.')
+          : term?.editor
+            ? t('The editor will be closed. Unsaved changes will be lost.')
+            : t('The shell will be closed and all running programs will be terminated.'),
         confirmLabel: t('Close'),
         danger: true
       })
@@ -317,6 +334,17 @@ export const useTabs = create<TabsState>((set, get) => ({
     else if (conn.status !== 'connecting') void connectConn(conn.id)
   },
 
+  openEditor(connId, path, sudo) {
+    const conn = get().conns[connId]
+    if (!conn || conn.kind !== 'ssh') return null
+    const name = path.replace(/\/+$/, '').split('/').pop() || path
+    const group = activeGroup()
+    const id = addTerm(conn.id, group?.id, { editor: { path, name, sudo } })
+    if (conn.status === 'ready') void startEditor(conn.id, id)
+    else if (conn.status !== 'connecting') void connectConn(conn.id)
+    return id
+  },
+
   toggleSftp(open) {
     const next = open ?? !get().sftpOpen
     // In the sidebar, the file browser is only visible while the sidebar is shown
@@ -375,8 +403,17 @@ export function termTitle(termId: string, s = useTabs.getState()): string {
   const seq = s.terms[termId]?.seq ?? 1
   if (!conn) return 'Terminal'
   const base = seq > 1 ? `${conn.label} (${seq})` : conn.label
-  const action = s.terms[termId]?.action
-  return action ? `${action.name} · ${base}` : base
+  const term = s.terms[termId]
+  // Session name in parentheses: same-named files from different hosts stay apart (also side by side)
+  if (term?.editor) return `${term.editor.name} (${conn.label})`
+  return term?.action ? `${term.action.name} · ${base}` : base
+}
+
+/** Tooltip of a tab: the title, for editor tabs also the full path of the file. */
+export function termTooltip(termId: string, s = useTabs.getState()): string {
+  const editor = s.terms[termId]?.editor
+  const title = termTitle(termId, s)
+  return editor ? `${title}\n${editor.path}` : title
 }
 
 /** Kleinste freie Nummer unter den Terminals mit gleichem Namen. */
@@ -423,11 +460,14 @@ function newLocalConn(shell = useSettings.getState().settings.localShell): Conn 
 }
 
 /** Neues Terminal in eine (bestehende oder neue) Gruppe legen. */
-function addTerm(connId: string, groupId: string | undefined, opts: { activate?: boolean; action?: TermAction } = {}): string {
+function addTerm(connId: string, groupId: string | undefined, opts: { activate?: boolean; action?: TermAction; editor?: TermEditor } = {}): string {
   const termId = newId()
   createPane(termId, termId)
   const s = useTabs.getState()
-  const terms = { ...s.terms, [termId]: { id: termId, connId, seq: nextSeq(connId), ...(opts.action ? { action: opts.action } : {}) } }
+  const terms = {
+    ...s.terms,
+    [termId]: { id: termId, connId, seq: nextSeq(connId), ...(opts.action ? { action: opts.action } : {}), ...(opts.editor ? { editor: opts.editor } : {}) }
+  }
   const target = (groupId && s.groups[groupId]) || (s.activeGroupId ? s.groups[s.activeGroupId] : undefined)
   const activate = opts.activate !== false || !target
   if (target) {
@@ -653,6 +693,7 @@ async function openShellFor(connId: string, termId: string, runStartup: boolean)
   const conn = useTabs.getState().conns[connId]
   if (!entry || !conn) return
   if (useTabs.getState().terms[termId]?.action) return startAction(connId, termId)
+  if (useTabs.getState().terms[termId]?.editor) return startEditor(connId, termId)
   const r =
     conn.kind === 'local'
       ? await api.local.spawn(termId, entry.term.cols, entry.term.rows, conn.shell)
@@ -697,6 +738,28 @@ async function startAction(connId: string, termId: string): Promise<void> {
     patchAction(termId, { state: 'failed' })
     markDead(termId, r.error, actionHint())
   }
+}
+
+const editorHint = (): string => t('Enter: open again · Esc: close tab')
+
+/** Open the file of an editor tab (the connection is ready). */
+async function startEditor(connId: string, termId: string): Promise<void> {
+  const entry = getEntry(termId)
+  const editor = useTabs.getState().terms[termId]?.editor
+  if (!entry || !editor) return
+  setPaneState(termId, 'idle')
+  writeStatus(termId, 'info', t('Opening “{name}” …', { name: editor.name }))
+  // The main process reads the editor command from the saved settings
+  await flushSettings()
+  const r = await api.editor.open(connId, termId, editor.path, editor.sudo, entry.term.cols, entry.term.rows)
+  if (!getEntry(termId)) {
+    if (r.ok) api.ssh.closeShell(termId)
+    return
+  }
+  if (r.ok) {
+    setPaneState(termId, 'live')
+    if (activeTermId() === termId && !anyModalOpen()) focusSoon(termId)
+  } else markDead(termId, r.error, editorHint())
 }
 
 /** Enter in einem beendeten Terminal → neu starten bzw. neu verbinden. */
@@ -768,6 +831,21 @@ api.actions.onExit((termId, code, signal) => {
       ? t('“{name}” was aborted.', { name: action.name }) + (signal ? ` (${signal})` : '')
       : t('“{name}” failed (exit code {code}).', { name: action.name, code })
   markDead(termId, text, actionHint(), ok ? 'ok' : 'error')
+})
+
+api.editor.onExit((termId, code, signal) => {
+  const editor = useTabs.getState().terms[termId]?.editor
+  if (!editor || getEntry(termId)?.state !== 'live') return
+  // Editor closed normally: the tab has done its job
+  if (code === 0) return removeTerm(termId)
+  const command = useSettings.getState().settings.terminalEditor
+  const text =
+    code === 127
+      ? t('The editor “{command}” was not found on the host. Select another editor in the settings.', { command })
+      : code === null
+        ? t('The editor was terminated.') + (signal ? ` (${signal})` : '')
+        : t('The editor exited with code {code}.', { code })
+  markDead(termId, text, editorHint())
 })
 
 api.ssh.onShellClosed((termId) => {

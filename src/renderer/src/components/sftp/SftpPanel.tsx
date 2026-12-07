@@ -8,6 +8,7 @@ import {
   Eye,
   EyeOff,
   File,
+  FilePen,
   FileSymlink,
   Folder,
   FolderPlus,
@@ -201,8 +202,14 @@ export function SftpPanel({ connId }: { connId: string }) {
 
   const open = (entry: RemoteEntry): void => {
     if (entry.isDir) void load(entry.path)
+    else if (useSettings.getState().settings.sftpFileAction === 'editor' && !isLocal) openInEditor(entry)
     else void download([entry])
   }
+
+  /** Open the file in the terminal editor: new tab on this connection, as root in sudo mode */
+  const openInEditor = (entry: RemoteEntry): string | null => useTabs.getState().openEditor(connId, entry.path, sudoActiveRef.current)
+  /** Editor tab opened from the context menu: gets the focus once the menu has closed */
+  const editorFromMenu = useRef<string | null>(null)
 
   const download = async (items: RemoteEntry[]): Promise<void> => {
     if (items.length === 0) return
@@ -515,9 +522,29 @@ export function SftpPanel({ connId }: { connId: string }) {
           </div>
         </ContextMenu.Trigger>
         <ContextMenu.Portal>
-          <ContextMenu.Content className={menuContentClass}>
+          <ContextMenu.Content
+            className={menuContentClass}
+            onCloseAutoFocus={(e) => {
+              const termId = editorFromMenu.current
+              editorFromMenu.current = null
+              if (!termId) return
+              // Keyboard input belongs to the editor, not to the file list
+              e.preventDefault()
+              useTabs.getState().activate(termId)
+            }}
+          >
             {selectedEntries.length > 0 && (
               <>
+                {!isLocal && (
+                  <ContextMenu.Item
+                    className={menuItemClass}
+                    disabled={selectedEntries.length !== 1 || selectedEntries[0]!.isDir}
+                    onSelect={() => (editorFromMenu.current = openInEditor(selectedEntries[0]!))}
+                    data-testid="sftp-open-editor"
+                  >
+                    <FilePen size={14} /> {t('Open in terminal editor')}
+                  </ContextMenu.Item>
+                )}
                 <ContextMenu.Item className={menuItemClass} onSelect={() => void download(selectedEntries)}>
                   <Download size={14} /> {t('Download …')}
                 </ContextMenu.Item>
