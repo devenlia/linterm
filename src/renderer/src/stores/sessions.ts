@@ -28,6 +28,8 @@ interface SessionsState {
   duplicate(id: string): string | null
   move(ids: string[], parentId: string | null, index: number): void
   setFolderOpen(id: string, open: boolean): void
+  /** Appends imported nodes (with new IDs) to a folder or the top level; the toast offers to undo it */
+  insertImported(parentId: string | null, nodes: TreeNode[]): void
   /** Clears the username of all sessions of the protocol with exactly one of these usernames, so they use the default. */
   useDefaultUsernameFor(usernames: string[], protocol: Protocol): number
 }
@@ -159,6 +161,26 @@ export const useSessions = create<SessionsState>((set, get) => ({
     const tree = walk(get().tree)
     if (count > 0) setTree(tree)
     return count
+  },
+
+  insertImported(parentId, nodes) {
+    if (nodes.length === 0) return
+    let tree = get().tree
+    const parentExists = parentId !== null && findNode(tree, parentId)?.kind === 'folder'
+    const target = parentExists ? parentId : null
+    for (const node of nodes) {
+      const index = target ? childCount(tree, target) : tree.length
+      tree = insertNode(tree, target, index, node)
+    }
+    setTree(tree)
+    if (target) get().setFolderOpen(target, true)
+    // Show the content of the folder created for the import
+    if (nodes.length === 1 && nodes[0]!.kind === 'folder') get().setFolderOpen(nodes[0]!.id, true)
+    const ids = nodes.map((n) => n.id)
+    toast.info(t('Sessions imported'), undefined, {
+      label: t('Undo'),
+      run: () => setTree(removeNodes(get().tree, new Set(ids)))
+    })
   },
 
   setFolderOpen(id, open) {

@@ -1,6 +1,6 @@
 import * as ContextMenu from '@radix-ui/react-context-menu'
 import { Tree, type NodeApi, type NodeRendererProps, type TreeApi } from 'react-arborist'
-import { ChevronRight, Columns2, Monitor, Folder, FolderInput, FolderOpen, FolderPlus, Pencil, Play, Plus, Copy, Trash2, TextCursorInput, PlugZap, UserRoundCog } from 'lucide-react'
+import { ChevronRight, Columns2, Monitor, Folder, FolderInput, FolderOpen, FolderPlus, Pencil, Play, Plus, Copy, Trash2, TextCursorInput, PlugZap, UserRoundCog, FileInput, FileOutput } from 'lucide-react'
 import { TouchBackend } from 'react-dnd-touch-backend'
 import type { BackendFactory } from 'dnd-core'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -14,6 +14,7 @@ import { userAtHost } from '@/stores/settings'
 import { useTabs } from '@/stores/tabs'
 import { Kbd, menuContentClass, menuDangerClass, menuItemClass, menuSeparatorClass, StatusDot } from '../ui'
 import { ActionSubmenu } from '../ActionSubmenu'
+import { exportSessions, importSessions } from '../dialogs/SessionImportDialog'
 import { t } from '@shared/i18n'
 
 const ROW_HEIGHT = 28
@@ -332,6 +333,9 @@ function EmptyTree() {
       >
         {t('Create first session')}
       </button>
+      <button type="button" className="text-xs font-medium text-accent hover:underline" onClick={() => void importSessions(null)} data-testid="import-empty">
+        {t('Import sessions …')}
+      </button>
     </div>
   )
 }
@@ -409,6 +413,9 @@ function TreeMenu({ targetId, treeRef }: { targetId: string | null; treeRef: Rea
             target={{ kind: 'sessions', sessionIds: selectedSessionIds() }}
             disabled={selectedSessionIds().length === 0}
           />
+          <ContextMenu.Item className={menuItemClass} onSelect={() => void exportSessions(node.id)} data-testid="export-folder">
+            <FileOutput size={14} /> {t('Export folder …')}
+          </ContextMenu.Item>
           <ContextMenu.Separator className={menuSeparatorClass} />
         </>
       )}
@@ -417,6 +424,9 @@ function TreeMenu({ targetId, treeRef }: { targetId: string | null; treeRef: Rea
       </ContextMenu.Item>
       <ContextMenu.Item className={menuItemClass} onSelect={newFolder}>
         <FolderPlus size={14} /> {t('New folder')}
+      </ContextMenu.Item>
+      <ContextMenu.Item className={menuItemClass} onSelect={() => void importSessions(folderId)} data-testid="import-here">
+        <FileInput size={14} /> {t('Import sessions …')}
       </ContextMenu.Item>
       {node && (
         <>

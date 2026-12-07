@@ -34,7 +34,10 @@ const api: LinTermApi = {
 
   sessions: {
     load: () => invoke(IPC.sessionsLoad),
-    save: (data) => invoke(IPC.sessionsSave, data)
+    save: (data) => invoke(IPC.sessionsSave, data),
+    exportToFile: (folderId) => invoke(IPC.sessionsExport, folderId),
+    importFromFile: () => invoke(IPC.sessionsImport),
+    importSshConfig: () => invoke(IPC.sessionsImportSshConfig)
   },
 
   settings: {

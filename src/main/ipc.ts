@@ -2,10 +2,19 @@ import { app, clipboard, dialog, ipcMain, nativeTheme, net, shell, type BrowserW
 import { z } from 'zod'
 import pkg from '../../package.json'
 import { MONITOR_COMMAND, parseStats, type MonitorCounters } from '@shared/monitor'
-import { IPC } from '@shared/api'
+import { IPC, type SessionImportData } from '@shared/api'
 import { fetchLatestRelease, RELEASES_API_URL, type UpdateInfo } from '@shared/update'
 import { ActionsFileSchema, type ActionsFile } from '@shared/actions'
 import { allSessions } from '@shared/tree'
+import {
+  buildExport,
+  exportFileName,
+  IMPORT_MAX_BYTES,
+  parseExport,
+  serializeExport,
+  type ParseError
+} from '@shared/sessionTransfer'
+import { decodeText, detectFormat, parseForeign } from '@shared/sessionImporters'
 import { applyRdpToken, normalizeRdpToken, rdpTokenFormatFor } from '@shared/rdpToken'
 import {
   agentKeySecretId,
@@ -21,6 +30,7 @@ import {
   type PromptRequest,
   type PromptResponse,
   type SessionsFile,
+  type TreeNode,
   type Settings
 } from '@shared/types'
 import type { JsonFile } from './store/JsonFile'
@@ -41,8 +51,9 @@ import { TerminalEditor } from './ssh/TerminalEditor'
 import { EDITOR_PATH_MAX } from '@shared/editor'
 import { exec as execChild } from 'node:child_process'
 import { promises as fs } from 'node:fs'
-import { hostname, userInfo } from 'node:os'
-import { join } from 'node:path'
+import { readFile, stat, writeFile } from 'node:fs/promises'
+import { basename, join } from 'node:path'
+import { homedir, hostname, userInfo } from 'node:os'
 import { sessionLogEnabled } from '@shared/sessionLog'
 import { SessionLogger } from './log/SessionLogger'
 import { titleBarOverlay } from './windowStyle'
@@ -75,6 +86,20 @@ const PromptResponseSchema: z.ZodType<PromptResponse> = z.union([
     token: z.string().max(256).optional()
   })
 ])
+
+function importErrorText(error: ParseError): string {
+  switch (error) {
+    case 'invalidJson':
+    case 'notAnExport':
+      return t('The file is not a LinTerm session export.')
+    case 'newerVersion':
+      return t('The file was created by a newer version of LinTerm. Update LinTerm to import it.')
+    case 'tooLarge':
+      return t('The file is too large to import.')
+    case 'invalidContent':
+      return t('The file contains invalid session data and was not imported.')
+  }
+}
 
 function errorText(err: unknown): string {
   return err instanceof Error ? err.message : String(err)
@@ -160,6 +185,81 @@ export function registerIpc(deps: Deps): void {
     } catch (err) {
       return { ok: false, error: t('Saving failed: {msg}', { msg: errorText(err) }) }
     }
+  })
+
+  handle(IPC.sessionsExport, [z.string().min(1).max(200).nullable()], async (folderId) => {
+    const { defaultUsername, rdpDefaultUsername } = deps.settings.current
+    const file = buildExport(deps.sessions.current.tree, folderId, { ssh: defaultUsername, rdp: rdpDefaultUsername })
+    if (!file) return { ok: false, error: t('The folder no longer exists.') }
+    const folder = folderId === null ? null : file.tree[0]?.name ?? null
+    const res = await dialog.showSaveDialog(win, {
+      title: t('Export sessions'),
+      defaultPath: join(app.getPath('documents'), exportFileName(folder)),
+      filters: [{ name: t('LinTerm sessions'), extensions: ['json'] }]
+    })
+    if (res.canceled || !res.filePath) return null
+    try {
+      await writeFile(res.filePath, serializeExport(file), 'utf8')
+      return { ok: true, value: { path: res.filePath } }
+    } catch (err) {
+      return { ok: false, error: t('The file could not be saved: {msg}', { msg: errorText(err) }) }
+    }
+  })
+  /** Reads one file for an import: a LinTerm export or a supported file of another program */
+  async function readImportFile(path: string): Promise<Result<{ tree: TreeNode[]; unsupported: number }>> {
+    const name = basename(path)
+    let bytes: Buffer
+    try {
+      if ((await stat(path)).size > IMPORT_MAX_BYTES) return { ok: false, error: `${name}: ${importErrorText('tooLarge')}` }
+      bytes = await readFile(path)
+    } catch (err) {
+      return { ok: false, error: t('The file could not be read: {msg}', { msg: errorText(err) }) }
+    }
+    const text = decodeText(bytes)
+    if (/^\s*\{/.test(text)) {
+      const parsed = parseExport(text)
+      if (!parsed.ok) return { ok: false, error: `${name}: ${importErrorText(parsed.error)}` }
+      return { ok: true, value: { tree: parsed.tree, unsupported: 0 } }
+    }
+    const format = detectFormat(text, name)
+    if (!format) return { ok: false, error: t('{file}: The file format is not supported.', { file: name }) }
+    return { ok: true, value: parseForeign(format, text, name) }
+  }
+
+  async function readImportFiles(paths: string[]): Promise<Result<SessionImportData>> {
+    const tree: TreeNode[] = []
+    let unsupported = 0
+    for (const path of paths) {
+      const r = await readImportFile(path)
+      if (!r.ok) return r
+      tree.push(...r.value.tree)
+      unsupported += r.value.unsupported
+    }
+    if (tree.length === 0) return { ok: false, error: t('The selected files contain no sessions that can be imported.') }
+    return { ok: true, value: { fileNames: paths.map((p) => basename(p)), tree, unsupported } }
+  }
+
+  handle(IPC.sessionsImport, [], async () => {
+    const res = await dialog.showOpenDialog(win, {
+      title: t('Import sessions'),
+      defaultPath: app.getPath('documents'),
+      filters: [
+        { name: t('Supported files'), extensions: ['json', 'reg', 'mxtsessions', 'rdp', 'remmina'] },
+        { name: t('All files'), extensions: ['*'] }
+      ],
+      properties: ['openFile', 'multiSelections', 'showHiddenFiles']
+    })
+    if (res.canceled || res.filePaths.length === 0) return null
+    return readImportFiles(res.filePaths.slice(0, 500))
+  })
+  handle(IPC.sessionsImportSshConfig, [], async () => {
+    const path = join(homedir(), '.ssh', 'config')
+    try {
+      await stat(path)
+    } catch {
+      return { ok: false, error: t('No SSH configuration was found at {path}.', { path }) }
+    }
+    return readImportFiles([path])
   })
 
   handle(IPC.settingsLoad, [], () => deps.settings.current)
