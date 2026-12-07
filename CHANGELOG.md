@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.1.2
+
+- **RDP sign-in on the server's logon screen**: RDP sessions have a new login option, “Server logon screen” (session editor › Login). LinTerm then does not ask for a password and connects without network level authentication (NLA); you sign in on the logon screen of the server inside the tab. This makes sign-in methods of the server usable, such as two-factor authentication. The server must allow connections without NLA. Existing sessions keep password login.
+- **Fixed**: RDP connections to servers with the default self-signed Windows certificate failed with “KEY_USAGE_BIT_INCORRECT”. LinTerm now falls back to TLS 1.2 with RSA key exchange for such certificates; the certificate is verified as before. This fallback has no forward secrecy – for full protection, install a Remote Desktop certificate with the key usage “Digital Signature” on the server.
+- RDP: TLS errors are shown as a short message instead of the internal error text of the TLS library
+- Dialogs open in the centre of the window instead of sliding in from the top left
+
 ## 1.1.1
 
 - **Clearer texts**: error messages now say what happened and what you can do next; wording and terms are consistent across the app, and the German interface uses the formal “Sie”
