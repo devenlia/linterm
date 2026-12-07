@@ -365,8 +365,12 @@ function negotiationMessage(code: number): string {
     case 1:
       return t('The server requires TLS, which could not be negotiated.')
     case 2:
-    case 5:
       return t('The server requires network level authentication (NLA/CredSSP), which could not be negotiated.')
+    case 5:
+      // Only happens if the client did not offer CredSSP, i.e. with sign-in on the logon screen of the server
+      return t(
+        'The server requires network level authentication (NLA). Sign-in on the logon screen of the server is only possible if the server allows connections without NLA. Select “Password” under “Login” in the session settings, or allow connections without NLA on the server.'
+      )
     case 3:
       return t('The server has no valid certificate for TLS.')
     case 4:

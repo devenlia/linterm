@@ -234,4 +234,25 @@ describe.skipIf(!hasOpenssl)('RDP-Proxy', () => {
     await closed
     server.close()
   })
+
+  it('explains that the server requires NLA when connecting without CredSSP', async () => {
+    proxy = new RdpProxy()
+    const errors: string[] = []
+    // RDP_NEG_FAILURE with HYBRID_REQUIRED_BY_SERVER: the client offered TLS only (sign-in on the logon screen of the server)
+    const srv = net.createServer((sock) => {
+      sock.on('error', () => undefined)
+      sock.once('data', () => {
+        const failure = x224Confirm(5)
+        failure[11] = 0x03
+        sock.write(failure)
+      })
+    })
+    await new Promise<void>((r) => srv.listen(0, '127.0.0.1', r))
+    const port = (srv.address() as net.AddressInfo).port
+    const { next } = await open({ connId: 'c1', host: '127.0.0.1', port, verifyCertificate: async () => true, onError: (m) => errors.push(m) }, `127.0.0.1:${port}`)
+    expect(decodeResponse(await next()).errorCode).toBe(2)
+    expect(errors[0]).toContain('allows connections without NLA')
+    expect(errors[0]).toContain('Select “Password” under “Login” in the session settings')
+    srv.close()
+  })
 })

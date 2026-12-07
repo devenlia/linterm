@@ -73,6 +73,7 @@ LinTerm brings everything you need to manage Linux and Windows servers into one 
 - Built in, no extra program: the remote desktop runs right inside the tab
 - Based on [IronRDP](https://github.com/Devolutions/IronRDP) (Rust/WebAssembly) with TLS and network level authentication (NLA/CredSSP)
 - Resolution follows the tab (or fixed), shared clipboard, Ctrl+Alt+Del
+- Login with a password, or on the logon screen of the server for sign-in methods such as two-factor authentication (the server must allow connections without NLA)
 - The certificate is confirmed on first contact and verified afterwards (like SSH host keys)
 
 <p align="center">

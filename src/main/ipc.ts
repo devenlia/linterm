@@ -295,14 +295,16 @@ export function registerIpc(deps: Deps): void {
     const ctrl = new AbortController()
     rdpAborts.set(connId, ctrl)
     const c = session.config
+    // Sign-in on the logon screen of the server: the username only pre-fills it, no password is needed
+    const serverLogon = c.rdpServerLogon === true
     let username = c.username.trim() || deps.settings.current.defaultUsername.trim()
-    if (!username) {
+    if (!username && !serverLogon) {
       const r = await promptUser(connId, { kind: 'username', host: c.host }, ctrl.signal)
       if (!r.ok || !r.value?.trim()) return { ok: false, error: t('Cancelled') }
       username = r.value.trim()
     }
-    let password = retry ? undefined : await deps.secrets.get(session.id, 'password')
-    const fromStore = password !== undefined
+    let password = serverLogon ? '' : retry ? undefined : await deps.secrets.get(session.id, 'password')
+    const fromStore = password !== undefined && !serverLogon
     let save = false
     if (password === undefined) {
       const r = await promptUser(
@@ -342,7 +344,8 @@ export function registerIpc(deps: Deps): void {
         destination: `${c.host.includes(':') ? `[${c.host}]` : c.host}:${c.port}`,
         username,
         password,
-        domain: c.domain?.trim() ?? ''
+        domain: c.domain?.trim() ?? '',
+        serverLogon
       }
     }
   })

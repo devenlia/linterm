@@ -65,6 +65,8 @@ export const de: Record<string, string> = {
   'The server requires TLS, which could not be negotiated.': 'Der Server erfordert TLS, das nicht ausgehandelt werden konnte.',
   'The server requires network level authentication (NLA/CredSSP), which could not be negotiated.':
     'Der Server erfordert Authentifizierung auf Netzwerkebene (NLA/CredSSP), die nicht ausgehandelt werden konnte.',
+  'The server requires network level authentication (NLA). Sign-in on the logon screen of the server is only possible if the server allows connections without NLA. Select “Password” under “Login” in the session settings, or allow connections without NLA on the server.':
+    'Der Server erfordert Authentifizierung auf Netzwerkebene (NLA). Die Anmeldung am Anmeldebildschirm des Servers ist nur möglich, wenn der Server Verbindungen ohne NLA zulässt. Wählen Sie in den Sitzungseinstellungen unter „Anmeldung“ die Option „Passwort“, oder lassen Sie auf dem Server Verbindungen ohne NLA zu.',
   'The server has no valid certificate for TLS.': 'Der Server hat kein gültiges Zertifikat für TLS.',
   'The server does not support the offered security protocols.': 'Der Server unterstützt die angebotenen Sicherheitsprotokolle nicht.',
   'RDP negotiation refused (code {code}).': 'RDP-Aushandlung abgelehnt (Code {code}).',
@@ -322,6 +324,9 @@ export const de: Record<string, string> = {
   'Share clipboard': 'Zwischenablage teilen',
   'Login': 'Anmeldung',
   'Password': 'Passwort',
+  'Server logon screen': 'Anmeldebildschirm des Servers',
+  'Sign in on the logon screen of the server, for example with two-factor authentication. LinTerm does not request a password and does not use network level authentication (NLA). The server must allow connections without NLA.':
+    'Die Anmeldung erfolgt am Anmeldebildschirm des Servers, z. B. mit Zwei-Faktor-Authentifizierung. LinTerm fragt kein Passwort ab und verwendet keine Authentifizierung auf Netzwerkebene (NLA). Der Server muss Verbindungen ohne NLA zulassen.',
   'Private key file': 'Private Schlüsseldatei',
   'Browse …': 'Durchsuchen …',
   'Key passphrase': 'Passphrase des Schlüssels',

@@ -166,6 +166,8 @@ export async function rdpConnect(
       .withAuthToken(p.token)
       .withDesktopSize(size)
     if (p.domain) builder = builder.withServerDomain(p.domain)
+    // Without CredSSP, IronRDP offers TLS only and the server shows its own logon screen
+    if (p.serverLogon) builder = builder.withExtension(iron.enableCredssp(false))
     if (e.dynamic) builder = builder.withExtension(iron.displayControl(true))
     const info = await ui.connect(builder.build())
     if (gen !== e.generation) return void ui.shutdown()

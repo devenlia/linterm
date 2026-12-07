@@ -45,7 +45,13 @@ export const SessionConfigSchema = z.object({
   domain: z.string().optional(),
   rdpResolution: z.enum(RDP_RESOLUTIONS).catch('dynamic'),
   rdpClipboard: z.boolean().catch(true),
-  rdpShareHome: z.boolean().catch(false)
+  rdpShareHome: z.boolean().catch(false),
+  /**
+   * Sign in on the logon screen of the server instead of with a password from LinTerm: no network level
+   * authentication (NLA/CredSSP), so sign-in methods of the server such as two-factor authentication work.
+   * Missing in older sessions → password.
+   */
+  rdpServerLogon: z.boolean().optional().catch(undefined)
 })
 export type SessionConfig = z.infer<typeof SessionConfigSchema>
 
@@ -299,6 +305,8 @@ export interface RdpPrepared {
   username: string
   password: string
   domain: string
+  /** Sign in on the logon screen of the server: connect without NLA/CredSSP, no password */
+  serverLogon: boolean
 }
 
 export type Result<T = void> = { ok: true; value: T } | { ok: false; error: string }
