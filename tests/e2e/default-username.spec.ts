@@ -1,7 +1,6 @@
 import { promises as fs } from 'node:fs'
 import { join } from 'node:path'
-import { expect, test } from '@playwright/test'
-import { launch, SHOTS, tempUserData } from './helpers'
+import { expect, launch, SHOTS, tempUserData, test } from './helpers'
 
 const readJson = async (dir: string, file: string): Promise<Record<string, unknown>> => JSON.parse(await fs.readFile(join(dir, file), 'utf8'))
 

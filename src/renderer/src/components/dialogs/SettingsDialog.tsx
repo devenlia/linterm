@@ -1,4 +1,4 @@
-import { CheckCircle2, ChevronRight, Info, KeyRound, Lock, Minus, Plus, RefreshCw, Search, ShieldAlert, ShieldCheck, Trash2, X, XCircle } from 'lucide-react'
+import { CheckCircle2, ChevronRight, FilePlus, FolderOpen, Info, KeyRound, Lock, Minus, Plus, RefreshCw, Search, ShieldAlert, ShieldCheck, Trash2, Users, X, XCircle } from 'lucide-react'
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { newId } from '@shared/tree'
 import { agentKeySecretId, TERMINAL_THEMES, type AgentKey, type AgentStatus, type Protocol, type Settings, type TerminalThemeName } from '@shared/types'
@@ -29,12 +29,15 @@ import {
   type SettingsPageId,
   type SettingsSectionId
 } from '@shared/settingsIndex'
+import { DEFAULT_LOG_FILE_NAME, isValidLogFileName, LOG_FILE_NAME_MAX, LOG_SIZE_LIMITS, type SessionLogFormat } from '@shared/sessionLog'
+import { SHARED_SOURCES_MAX, sharedIdPrefix } from '@shared/sharedSessions'
 import { installedFonts } from '@/lib/localFonts'
 import { TERMINAL_THEME_LABEL } from '@/lib/terminalThemes'
 import { api, cn, isMac } from '@/lib/util'
 import { confirmDialog, textDialog, useDialogs } from '@/stores/dialogs'
 import { useLocalShells } from '@/stores/localShells'
 import { useSessions } from '@/stores/sessions'
+import { useShared } from '@/stores/shared'
 import { useSettings } from '@/stores/settings'
 import { useVault } from '@/stores/vault'
 import { toast } from '@/stores/toasts'
@@ -166,7 +169,9 @@ const PAGES: Record<SettingsPageId, () => ReactNode> = {
   terminal: TerminalPage,
   ssh: SshPage,
   rdp: RdpPage,
-  files: FilesPage
+  files: FilesPage,
+  logging: LoggingPage,
+  sharing: SharingPage
 }
 
 export function SettingsDialog() {
@@ -1233,5 +1238,234 @@ function RdpPage() {
         )}
       </Section>
     </>
+  )
+}
+
+/* ------------------------------------------------------------------ */
+
+/** Session logs: terminal output written to files. */
+function LoggingPage() {
+  const settings = useSettings((s) => s.settings)
+  const set = useSet()
+  const [defaultDir, setDefaultDir] = useState('')
+  const [draft, setDraft] = useState(settings.sessionLogFileName)
+  useEffect(() => {
+    void api.sessionLog.defaultDir().then(setDefaultDir)
+  }, [])
+  const draftValid = isValidLogFileName(draft.trim())
+  const saveDraft = (): void => {
+    if (draftValid) set('sessionLogFileName', draft.trim())
+  }
+  const pickDir = async (): Promise<void> => {
+    const dir = await api.sessionLog.pickDir()
+    if (dir) set('sessionLogDir', dir)
+  }
+  const openDir = async (): Promise<void> => {
+    const r = await api.sessionLog.openDir()
+    if (!r.ok) toast.error(t('The log folder could not be opened.'), r.error)
+  }
+  const text = settings.sessionLogFormat === 'text'
+
+  return (
+    <Section
+      id="sessionLogs"
+      description={t(
+        'Logs contain all terminal output, which may include confidential data such as file contents. Keyboard input is not logged, so passwords entered at prompts that do not display the input are not included.'
+      )}
+    >
+      <SettingSwitch
+        id="sessionLog"
+        checked={settings.sessionLog}
+        onChange={(v) => set('sessionLog', v)}
+      />
+      <SettingSwitch id="sessionLogLocal" checked={settings.sessionLogLocal} onChange={(v) => set('sessionLogLocal', v)} />
+      <Row id="sessionLogDir" hint={settings.sessionLogDir || defaultDir}>
+        <div className="flex gap-1">
+          <Button size="sm" onClick={() => void pickDir()} data-testid="session-log-pick-dir">
+            {t('Select …')}
+          </Button>
+          {settings.sessionLogDir && (
+            <Button size="sm" onClick={() => set('sessionLogDir', '')}>
+              {t('Default')}
+            </Button>
+          )}
+          <IconButton label={t('Open folder')} onClick={() => void openDir()}>
+            <FolderOpen size={15} />
+          </IconButton>
+        </div>
+      </Row>
+      <Row
+        id="sessionLogFormat"
+        hint={
+          text
+            ? t('Colors and control characters are removed. Output of full-screen programs such as vim or less is not included.')
+            : t('The output as received, including escape sequences. It can be replayed in a terminal, for example with cat.')
+        }
+      >
+        <Select
+          className="w-40"
+          data-testid="session-log-format"
+          value={settings.sessionLogFormat}
+          onChange={(e) => set('sessionLogFormat', e.target.value as SessionLogFormat)}
+        >
+          <option value="text">{t('Plain text')}</option>
+          <option value="raw">{t('Raw output')}</option>
+        </Select>
+      </Row>
+      {text && (
+        <SettingSwitch
+          id="sessionLogTimestamps"
+          checked={settings.sessionLogTimestamps}
+          onChange={(v) => set('sessionLogTimestamps', v)}
+        />
+      )}
+      <Advanced section="sessionLogs">
+        <Row
+          id="sessionLogFileName"
+          hint={
+            draft.trim() && !draftValid
+              ? t('Enter a relative file name on a single line, for example {example}.', { example: DEFAULT_LOG_FILE_NAME })
+              : t('Placeholders: {list}. Use / to create subfolders.', { list: '{session} {host} {port} {user} {date} {time}' })
+          }
+        >
+          <Input
+            className="w-56"
+            data-testid="session-log-file-name"
+            value={draft}
+            maxLength={LOG_FILE_NAME_MAX}
+            placeholder={DEFAULT_LOG_FILE_NAME}
+            onChange={(e) => setDraft(e.target.value)}
+            onBlur={saveDraft}
+            onKeyDown={(e) => e.key === 'Enter' && saveDraft()}
+          />
+        </Row>
+        <Row id="sessionLogMaxSizeMb">
+          <Select
+            className="w-40"
+            value={String(settings.sessionLogMaxSizeMb)}
+            onChange={(e) => set('sessionLogMaxSizeMb', Number(e.target.value))}
+          >
+            {(LOG_SIZE_LIMITS as readonly number[]).includes(settings.sessionLogMaxSizeMb) ? null : (
+              <option value={String(settings.sessionLogMaxSizeMb)}>{formatNumber(settings.sessionLogMaxSizeMb)} MB</option>
+            )}
+            {LOG_SIZE_LIMITS.map((mb) => (
+              <option key={mb} value={String(mb)}>
+                {mb === 0 ? t('No limit') : mb >= 1000 ? `${formatNumber(mb / 1000)} GB` : `${formatNumber(mb)} MB`}
+              </option>
+            ))}
+          </Select>
+        </Row>
+      </Advanced>
+    </Section>
+  )
+}
+
+/* ------------------------------------------------------------------ */
+
+/** Shared session files on a network drive */
+function SharingPage() {
+  const sources = useSettings((s) => s.settings.sharedSources)
+  const views = useShared((s) => s.views)
+  const set = useSet()
+
+  const add = (path: string): void => {
+    if (sources.some((x) => x.path === path)) {
+      toast.info(t('This file has already been added.'))
+      return
+    }
+    set('sharedSources', [...sources, { id: globalThis.crypto.randomUUID(), path, name: '' }])
+  }
+
+  const remove = async (id: string): Promise<void> => {
+    const ok = await confirmDialog({
+      title: t('Remove shared session file?'),
+      message: t('The sessions of this file are no longer shown. The file itself is not changed. Passwords saved for its sessions are deleted.'),
+      confirmLabel: t('Remove'),
+      danger: true
+    })
+    if (!ok) return
+    set(
+      'sharedSources',
+      sources.filter((x) => x.id !== id)
+    )
+    await api.secrets.removeByPrefix(sharedIdPrefix(id))
+  }
+
+  const statusText = (id: string): string => {
+    const view = views.find((v) => v.id === id)
+    if (!view) return ''
+    if (view.status === 'offline') return t('Not reachable. The last copy that could be read is shown.')
+    if (view.status === 'invalid') return t('The file is not a valid LinTerm session file.')
+    return view.writable ? t('Editable') : t('Read only. You do not have permission to change the file.')
+  }
+
+  return (
+    <Section
+      id="sharedSources"
+      description={t(
+        'Session files on a network drive that several people use, shown below your own sessions. They contain no passwords. Editing is offered only if you have write permission on the file.'
+      )}
+    >
+      <Item id="sharedSources">
+        {sources.length === 0 && <p className="py-2 text-[13px] text-fg-3">{t('No shared session files have been added.')}</p>}
+        {sources.map((source) => {
+          const view = views.find((v) => v.id === source.id)
+          return (
+            <div key={source.id} className="flex items-center gap-2.5 border-b border-line py-2 last:border-b-0" data-testid="shared-source">
+              <Users size={15} className="shrink-0 text-accent" />
+              <div className="min-w-0 flex-1">
+                <Input
+                  className="h-7 max-w-64"
+                  value={source.name}
+                  placeholder={view?.name ?? ''}
+                  aria-label={t('Name')}
+                  onChange={(e) => set('sharedSources', sources.map((x) => (x.id === source.id ? { ...x, name: e.target.value } : x)))}
+                />
+                <div className="mt-1 truncate font-mono text-xs text-fg-3" title={source.path}>
+                  {source.path}
+                </div>
+                <div className={cn('text-xs', view && view.status !== 'ok' ? 'text-warning' : 'text-fg-3')} data-testid="shared-source-status">
+                  {statusText(source.id)}
+                </div>
+              </div>
+              <button
+                type="button"
+                aria-label={t('Remove')}
+                onClick={() => void remove(source.id)}
+                className="flex h-6 w-6 shrink-0 items-center justify-center rounded text-fg-3 hover:bg-hover hover:text-danger"
+              >
+                <Trash2 size={14} />
+              </button>
+            </div>
+          )
+        })}
+        <div className="flex flex-wrap items-center gap-2 py-2">
+          <Button
+            size="sm"
+            disabled={sources.length >= SHARED_SOURCES_MAX}
+            data-testid="shared-add"
+            onClick={async () => {
+              const p = await api.shared.pickFile()
+              if (p) add(p)
+            }}
+          >
+            <Plus size={12} /> {t('Add file …')}
+          </Button>
+          <Button
+            size="sm"
+            disabled={sources.length >= SHARED_SOURCES_MAX}
+            data-testid="shared-create"
+            onClick={async () => {
+              const r = await api.shared.createFile()
+              if (!r) return
+              if (r.ok) add(r.value)
+              else toast.error(t('The file could not be created'), r.error)
+            }}
+          >
+            <FilePlus size={12} /> {t('Create new file …')}
+          </Button>
+        </div>
+      </Item>
+    </Section>
   )
 }

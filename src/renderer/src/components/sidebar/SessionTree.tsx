@@ -1,6 +1,6 @@
 import * as ContextMenu from '@radix-ui/react-context-menu'
 import { Tree, type NodeApi, type NodeRendererProps, type TreeApi } from 'react-arborist'
-import { ChevronRight, Columns2, Monitor, Folder, FolderInput, FolderOpen, FolderPlus, Pencil, Play, Plus, Copy, Trash2, TextCursorInput, PlugZap, UserRoundCog, FileInput, FileOutput } from 'lucide-react'
+import { ChevronRight, Columns2, Monitor, Folder, FolderInput, FolderOpen, FolderPlus, Pencil, Play, Plus, Copy, Trash2, TextCursorInput, PlugZap, UserRoundCog, FileInput, FileOutput, Users, Lock, CloudOff, RefreshCw, Settings2 } from 'lucide-react'
 import { TouchBackend } from 'react-dnd-touch-backend'
 import type { BackendFactory } from 'dnd-core'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -15,6 +15,9 @@ import { useTabs } from '@/stores/tabs'
 import { Kbd, menuContentClass, menuDangerClass, menuItemClass, menuSeparatorClass, StatusDot } from '../ui'
 import { ActionSubmenu } from '../ActionSubmenu'
 import { exportSessions, importSessions } from '../dialogs/SessionImportDialog'
+import { isReadOnlyShared, sharedViewFor, useCombinedTree, useShared } from '@/stores/shared'
+import { isSharedId, parseSharedId } from '@shared/sharedSessions'
+import { api } from '@/lib/util'
 import { t } from '@shared/i18n'
 
 const ROW_HEIGHT = 28
@@ -87,8 +90,15 @@ function useSessionStatus(): Map<string, string> {
   }, [conns])
 }
 
+/** Top-level folder of a shared file (not renamed, moved or deleted in the tree) */
+function isSharedRoot(id: string): boolean {
+  return isSharedId(id) && !parseSharedId(id)?.node
+}
+
 export function SessionTree({ search, treeRef }: { search: string; treeRef: React.RefObject<TreeApi<TreeNode> | null> }) {
-  const tree = useSessions((s) => s.tree)
+  const tree = useCombinedTree(useSessions((s) => s.tree))
+  // Re-render rows when the state of a shared file changes (read-only, offline)
+  useShared((s) => s.views)
   const openFolders = useSessions((s) => s.openFolders)
   const containerRef = useRef<HTMLDivElement>(null)
   const { width, height } = useElementSize(containerRef)
@@ -137,7 +147,7 @@ export function SessionTree({ search, treeRef }: { search: string; treeRef: Reac
     } else if (e.key === 'Delete') {
       e.preventDefault()
       const ids = api.selectedIds.size ? [...api.selectedIds] : focused ? [focused.id] : []
-      useSessions.getState().remove(ids)
+      useSessions.getState().remove(ids.filter((id) => !isReadOnlyShared(id)))
     }
   }
 
@@ -178,7 +188,9 @@ export function SessionTree({ search, treeRef }: { search: string; treeRef: Reac
                 openByDefault={false}
                 searchTerm={search}
                 searchMatch={matches}
-                disableDrop={({ parentNode }) => parentNode?.data?.kind === 'session'}
+                disableDrop={({ parentNode }) => parentNode?.data?.kind === 'session' || isReadOnlyShared(parentNode?.id)}
+                disableDrag={(d) => isSharedRoot(d.id)}
+                disableEdit={(d) => isSharedRoot(d.id) || isReadOnlyShared(d.id)}
                 onMove={({ dragIds, parentId, index }) => useSessions.getState().move(dragIds, parentId, index)}
                 onRename={({ id, name }) => useSessions.getState().rename(id, name)}
                 onDelete={({ ids }) => useSessions.getState().remove(ids)}
@@ -258,7 +270,9 @@ function Row({
       ) : (
         <span className="w-4 shrink-0" />
       )}
-      {isFolder ? (
+      {isFolder && isSharedRoot(d.id) ? (
+        <Users size={15} className="shrink-0 text-accent" />
+      ) : isFolder ? (
         node.isOpen ? (
           <FolderOpen size={15} className="shrink-0 text-accent" />
         ) : (
@@ -280,12 +294,33 @@ function Row({
       ) : (
         <span className="min-w-0 flex-1 truncate">{d.name}</span>
       )}
+      {isSharedRoot(d.id) && <SharedBadge id={d.id} />}
       {d.kind === 'folder' && !node.isEditing && (
         <span className="text-[11px] text-fg-3 tabular-nums">{d.children.length || ''}</span>
       )}
       {sessionStatus && <StatusDot status={sessionStatus} />}
     </div>
   )
+}
+
+function SharedBadge({ id }: { id: string }) {
+  const view = sharedViewFor(id)
+  if (!view) return null
+  if (view.status !== 'ok') {
+    return (
+      <span title={view.error} data-testid="shared-offline">
+        <CloudOff size={12} className="shrink-0 text-warning" />
+      </span>
+    )
+  }
+  if (!view.writable) {
+    return (
+      <span title={t('Read only')} data-testid="shared-readonly">
+        <Lock size={12} className="shrink-0 text-fg-3" />
+      </span>
+    )
+  }
+  return null
 }
 
 function RenameInput({ node }: { node: NodeApi<TreeNode> }) {
@@ -341,12 +376,15 @@ function EmptyTree() {
 }
 
 function TreeMenu({ targetId, treeRef }: { targetId: string | null; treeRef: React.RefObject<TreeApi<TreeNode> | null> }) {
-  const tree = useSessions((s) => s.tree)
+  const tree = useCombinedTree(useSessions((s) => s.tree))
   const hasTerms = useTabs((s) => s.layout !== null)
   const node = targetId ? findNode(tree, targetId) : undefined
   const folderId = targetFolderFor(targetId)
   const { openSessionEditor } = useDialogs.getState()
   const sessions = useSessions.getState()
+  /** Target is in a shared file that the user may not change */
+  const readOnly = isReadOnlyShared(targetId)
+  const sharedRoot = !!targetId && isSharedRoot(targetId)
 
   const newFolder = (): void => {
     editWhenReady(treeRef, sessions.addFolder(folderId))
@@ -391,9 +429,11 @@ function TreeMenu({ targetId, treeRef }: { targetId: string | null; treeRef: Rea
           </ContextMenu.Item>
           )}
           {node.config.protocol !== 'rdp' && <ActionSubmenu target={{ kind: 'sessions', sessionIds: selectedSessionIds() }} />}
-          <ContextMenu.Item className={menuItemClass} onSelect={() => openSessionEditor({ mode: 'edit', sessionId: node.id })}>
-            <Pencil size={14} /> {t('Edit …')}
-          </ContextMenu.Item>
+          {!readOnly && (
+            <ContextMenu.Item className={menuItemClass} onSelect={() => openSessionEditor({ mode: 'edit', sessionId: node.id })}>
+              <Pencil size={14} /> {t('Edit …')}
+            </ContextMenu.Item>
+          )}
           <ContextMenu.Separator className={menuSeparatorClass} />
         </>
       )}
@@ -419,27 +459,45 @@ function TreeMenu({ targetId, treeRef }: { targetId: string | null; treeRef: Rea
           <ContextMenu.Separator className={menuSeparatorClass} />
         </>
       )}
-      <ContextMenu.Item className={menuItemClass} onSelect={() => openSessionEditor({ mode: 'create', parentId: folderId })}>
-        <Plus size={14} /> {t('New session …')}
-      </ContextMenu.Item>
-      <ContextMenu.Item className={menuItemClass} onSelect={newFolder}>
-        <FolderPlus size={14} /> {t('New folder')}
-      </ContextMenu.Item>
-      <ContextMenu.Item className={menuItemClass} onSelect={() => void importSessions(folderId)} data-testid="import-here">
-        <FileInput size={14} /> {t('Import sessions …')}
-      </ContextMenu.Item>
-      {node && (
+      {!isReadOnlyShared(folderId) && (
         <>
-          <ContextMenu.Separator className={menuSeparatorClass} />
-          <ContextMenu.Item className={menuItemClass} onSelect={() => editWhenReady(treeRef, node.id)}>
-            <TextCursorInput size={14} /> {t('Rename')} <Kbd>F2</Kbd>
+          <ContextMenu.Item className={menuItemClass} onSelect={() => openSessionEditor({ mode: 'create', parentId: folderId })}>
+            <Plus size={14} /> {t('New session …')}
           </ContextMenu.Item>
-          <ContextMenu.Item className={menuItemClass} onSelect={() => sessions.duplicate(node.id)}>
-            <Copy size={14} /> {t('Duplicate')}
+          <ContextMenu.Item className={menuItemClass} onSelect={newFolder}>
+            <FolderPlus size={14} /> {t('New folder')}
           </ContextMenu.Item>
+          <ContextMenu.Item className={menuItemClass} onSelect={() => void importSessions(folderId)} data-testid="import-here">
+            <FileInput size={14} /> {t('Import sessions …')}
+          </ContextMenu.Item>
+        </>
+      )}
+      {sharedRoot && (
+        <>
+          <ContextMenu.Item className={menuItemClass} onSelect={() => void api.shared.refresh()} data-testid="shared-refresh">
+            <RefreshCw size={14} /> {t('Refresh')}
+          </ContextMenu.Item>
+          <ContextMenu.Item className={menuItemClass} onSelect={() => useDialogs.getState().setSettingsOpen(true, 'sharing')}>
+            <Settings2 size={14} /> {t('Shared session files …')}
+          </ContextMenu.Item>
+        </>
+      )}
+      {node && !sharedRoot && (
+        <>
+          {!readOnly && (
+            <>
+              <ContextMenu.Separator className={menuSeparatorClass} />
+              <ContextMenu.Item className={menuItemClass} onSelect={() => editWhenReady(treeRef, node.id)}>
+                <TextCursorInput size={14} /> {t('Rename')} <Kbd>F2</Kbd>
+              </ContextMenu.Item>
+              <ContextMenu.Item className={menuItemClass} onSelect={() => sessions.duplicate(node.id)}>
+                <Copy size={14} /> {t('Duplicate')}
+              </ContextMenu.Item>
+            </>
+          )}
           <ContextMenu.Sub>
             <ContextMenu.SubTrigger className={menuItemClass} data-testid="move-to">
-              <FolderInput size={14} /> {t('Move to')}
+              <FolderInput size={14} /> {readOnly ? t('Copy to') : t('Move to')}
               <ChevronRight size={13} className="ml-auto" />
             </ContextMenu.SubTrigger>
             <ContextMenu.Portal>
@@ -450,7 +508,9 @@ function TreeMenu({ targetId, treeRef }: { targetId: string | null; treeRef: Rea
                     const count = parentId ? ((findNode(tree, parentId) as { children: TreeNode[] }).children.length) : tree.length
                     sessions.move(ids, parentId, count)
                   }
-                  const targets = flatFolders(tree).filter((f) => !ids.some((id) => id === f.id || isDescendant(tree, id, f.id)))
+                  const targets = flatFolders(tree).filter(
+                    (f) => !isReadOnlyShared(f.id) && !ids.some((id) => id === f.id || isDescendant(tree, id, f.id))
+                  )
                   return (
                     <>
                       <ContextMenu.Item className={menuItemClass} onSelect={() => move(null)}>
@@ -474,10 +534,14 @@ function TreeMenu({ targetId, treeRef }: { targetId: string | null; treeRef: Rea
               </ContextMenu.SubContent>
             </ContextMenu.Portal>
           </ContextMenu.Sub>
-          <ContextMenu.Separator className={menuSeparatorClass} />
-          <ContextMenu.Item className={cn(menuItemClass, menuDangerClass)} onSelect={() => sessions.remove(selectedIds())}>
-            <Trash2 size={14} /> {t('Delete')} <Kbd>{t('Del')}</Kbd>
-          </ContextMenu.Item>
+          {!readOnly && (
+            <>
+              <ContextMenu.Separator className={menuSeparatorClass} />
+              <ContextMenu.Item className={cn(menuItemClass, menuDangerClass)} onSelect={() => sessions.remove(selectedIds())}>
+                <Trash2 size={14} /> {t('Delete')} <Kbd>{t('Del')}</Kbd>
+              </ContextMenu.Item>
+            </>
+          )}
         </>
       )}
     </ContextMenu.Content>

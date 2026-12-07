@@ -1,6 +1,5 @@
 import { join } from 'node:path'
-import { expect, test } from '@playwright/test'
-import { launch, SHOTS, tempUserData } from './helpers'
+import { expect, launch, SHOTS, tempUserData, test } from './helpers'
 
 const openTerminalSettings = async (page: Awaited<ReturnType<typeof launch>>['page']): Promise<void> => {
   await expect(page.getByTestId('empty-local')).toBeVisible()

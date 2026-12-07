@@ -1,9 +1,9 @@
 import { mkdtempSync, promises as fs } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { expect, test, type Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
 import { startTestServer } from '../support/testServer'
-import { launch, SHOTS, tempUserData, terminalText } from './helpers'
+import { expect, launch, SHOTS, tempUserData, terminalText, test } from './helpers'
 
 const TOOLS = ['parent', 'home', 'refresh', 'hidden', 'mkdir', 'upload']
 

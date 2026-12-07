@@ -2,6 +2,7 @@ import type { ActionsFile } from './actions'
 import type { HostStats } from './monitor'
 import type { LocalShell } from './shells'
 import type { UpdateInfo } from './update'
+import type { SharedOp, SharedSourceView } from './sharedSessions'
 import type {
   AgentStatus,
   RdpPrepared,
@@ -91,6 +92,20 @@ export interface LinTermApi {
     importSshConfig(): Promise<Result<SessionImportData>>
   }
 
+  shared: {
+    /** Current state of the shared session files */
+    list(): Promise<SharedSourceView[]>
+    /** Applies one change to a shared session file (IDs without prefix) */
+    apply(sourceId: string, op: SharedOp): Promise<{ ok: true } | { ok: false; error: string; conflict?: boolean }>
+    /** Checks the files for changes now */
+    refresh(): Promise<void>
+    /** Lets the user select an existing shared session file; null if cancelled */
+    pickFile(): Promise<string | null>
+    /** Lets the user create a new, empty shared session file; null if cancelled */
+    createFile(): Promise<Result<string> | null>
+    onChanged(cb: (views: SharedSourceView[]) => void): Unsubscribe
+  }
+
   settings: {
     load(): Promise<Settings>
     save(data: Settings): Promise<Result>
@@ -101,6 +116,8 @@ export interface LinTermApi {
     has(sessionId: string): Promise<{ password: boolean; passphrase: boolean }>
     set(sessionId: string, kind: 'password' | 'passphrase', value: string): Promise<Result>
     remove(sessionId: string, kind?: 'password' | 'passphrase'): Promise<Result>
+    /** Deletes the saved passwords of all sessions of a shared file (prefix from sharedIdPrefix) */
+    removeByPrefix(prefix: string): Promise<Result>
   }
 
   vault: {
@@ -189,6 +206,16 @@ export interface LinTermApi {
     onExit(cb: (paneId: string, code: number | null, signal?: string) => void): Unsubscribe
   }
 
+  sessionLog: {
+    /** Folder used for session logs when no folder is set */
+    defaultDir(): Promise<string>
+    /** Select the folder for session logs; null when cancelled */
+    pickDir(): Promise<string | null>
+    /** Open the current log folder in the file manager (created if needed) */
+    openDir(): Promise<Result>
+    /** A session log could not be written */
+    onError(cb: (paneId: string, message: string) => void): Unsubscribe
+  }
   local: {
     /** Startet eine lokale Shell in diesem Bereich (Ein-/Ausgabe wie bei SSH über ssh.write/onData) */
     spawn(paneId: string, cols: number, rows: number, shellId?: string): Promise<Result>
@@ -235,12 +262,19 @@ export const IPC = {
   sessionsExport: 'sessions:export',
   sessionsImport: 'sessions:import',
   sessionsImportSshConfig: 'sessions:importSshConfig',
+  sharedList: 'shared:list',
+  sharedApply: 'shared:apply',
+  sharedRefresh: 'shared:refresh',
+  sharedPickFile: 'shared:pickFile',
+  sharedCreateFile: 'shared:createFile',
+  sharedChanged: 'shared:changed',
   settingsLoad: 'settings:load',
   settingsSave: 'settings:save',
   secretsInfo: 'secrets:info',
   secretsHas: 'secrets:has',
   secretsSet: 'secrets:set',
   secretsRemove: 'secrets:remove',
+  secretsRemoveByPrefix: 'secrets:removeByPrefix',
   vaultStatus: 'vault:status',
   vaultSetup: 'vault:setup',
   vaultChange: 'vault:change',
@@ -271,6 +305,10 @@ export const IPC = {
   sshPromptCancel: 'ssh:promptCancel',
   editorOpen: 'editor:open',
   editorExit: 'editor:exit',
+  sessionLogDefaultDir: 'sessionLog:defaultDir',
+  sessionLogPickDir: 'sessionLog:pickDir',
+  sessionLogOpenDir: 'sessionLog:openDir',
+  sessionLogError: 'sessionLog:error',
   localSpawn: 'local:spawn',
   localShells: 'local:shells',
   actionsLoad: 'actions:load',

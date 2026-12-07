@@ -1,8 +1,7 @@
 import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { expect, test } from '@playwright/test'
-import { launch, SHOTS, tempUserData, terminalText } from './helpers'
+import { expect, launch, SHOTS, tempUserData, terminalText, test } from './helpers'
 
 // Shell detection on Windows (PowerShell, CMD, WSL) cannot be simulated here; the parsing is covered by unit tests.
 test.skip(process.platform === 'win32', 'uses /bin/sh and /bin/bash')

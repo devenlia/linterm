@@ -9,6 +9,7 @@ import { ActionRunner } from '../../src/main/actions/ActionRunner'
 import { KnownHosts } from '../../src/main/ssh/KnownHosts'
 import { SshManager } from '../../src/main/ssh/SshManager'
 import { Secrets } from '../../src/main/store/Secrets'
+import { canEmulateHost, isRoot, onPath } from '../support/platform'
 import { autoUnlock } from '../support/vault'
 import { startTestServer, type TestServer, type TestServerOptions } from '../support/testServer'
 
@@ -99,7 +100,7 @@ async function setup(opts: Partial<TestServerOptions> = {}) {
   return { ssh, runner, run, waitExit, data, exits, prompts, respond, secrets, memory, leftovers }
 }
 
-describe('Aktionen über SSH', () => {
+describe.skipIf(!canEmulateHost)('Aktionen über SSH', () => {
   it('überträgt Skript und Dateien (auch binär, 5 MB), setzt Variablen und meldet Exit-Code 0', async () => {
     const t = await setup()
     const local = join(dir, 'local')
@@ -155,11 +156,16 @@ describe('Aktionen über SSH', () => {
     expect(t.data.get('p1')).toContain('bash:3')
   })
 
-  it.each([
-    ['dash', ['dash']],
-    ['bash', ['bash']],
-    ['busybox sh', ['busybox', 'sh']]
-  ])('funktioniert mit %s als Login-Shell', async (_name, shell) => {
+  // Only the login shells installed here (macOS has no busybox, many systems no dash)
+  it.each(
+    (
+      [
+        ['dash', ['dash']],
+        ['bash', ['bash']],
+        ['busybox sh', ['busybox', 'sh']]
+      ] as [string, string[]][]
+    ).filter(([, shell]) => onPath(shell[0]!))
+  )('funktioniert mit %s als Login-Shell', async (_name, shell) => {
     const t = await setup({ realExec: { shell } })
     await t.run({ script: 'echo "läuft als $(id -un)"' })
     expect(await t.waitExit()).toBe(0)
@@ -191,7 +197,8 @@ describe('Aktionen über SSH', () => {
   })
 })
 
-describe('Aktionen mit sudo', () => {
+// As root the launcher runs without sudo, so there is no prompt to test
+describe.skipIf(!canEmulateHost || isRoot)('Aktionen mit sudo', () => {
   it('fragt das sudo-Passwort ab, wiederholt bei falschem Passwort und speichert auf Wunsch', async () => {
     const t = await setup({ sudoPassword: 'geheim' })
     const answers = ['falsch', 'geheim']

@@ -1,9 +1,9 @@
 import { mkdtempSync, promises as fs, readdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { expect, test, type Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
 import { startTestServer } from '../support/testServer'
-import { launch, SHOTS, tempUserData } from './helpers'
+import { expect, launch, SHOTS, tempUserData, test } from './helpers'
 
 /** Terminaltext eines Tabs (über seine Bereichs-ID). */
 async function paneText(page: Page, paneId: string): Promise<string> {
@@ -25,6 +25,9 @@ async function answerConnectPrompts(page: Page): Promise<void> {
   await pw.fill('pw')
   await page.getByTestId('prompt-submit').click()
 }
+
+// The test server emulates a Linux host through a local POSIX shell, which Windows does not have
+test.skip(process.platform === 'win32', 'needs a POSIX shell to emulate the remote host')
 
 test('Aktion: Skript mit Datei und sudo auf einem Host und auf einem ganzen Ordner', async () => {
   const root = mkdtempSync(join(tmpdir(), 'linterm-act-e2e-'))

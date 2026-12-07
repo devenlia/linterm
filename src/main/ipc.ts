@@ -15,6 +15,7 @@ import {
   type ParseError
 } from '@shared/sessionTransfer'
 import { decodeText, detectFormat, parseForeign } from '@shared/sessionImporters'
+import { parseSharedId, sharedIdPrefix, SharedOpSchema } from '@shared/sharedSessions'
 import { applyRdpToken, normalizeRdpToken, rdpTokenFormatFor } from '@shared/rdpToken'
 import {
   agentKeySecretId,
@@ -31,10 +32,12 @@ import {
   type PromptResponse,
   type SessionsFile,
   type TreeNode,
+  type SessionNode,
   type Settings
 } from '@shared/types'
 import type { JsonFile } from './store/JsonFile'
 import { WrongMasterPassword } from './store/vault'
+import { SharedSessions } from './store/SharedSessions'
 import type { MasterPasswordPrompt, Secrets } from './store/Secrets'
 import type { VaultState } from '@shared/types'
 import type { KnownHosts } from './ssh/KnownHosts'
@@ -50,9 +53,12 @@ import { ActionRunner, readActionFiles } from './actions/ActionRunner'
 import { TerminalEditor } from './ssh/TerminalEditor'
 import { EDITOR_PATH_MAX } from '@shared/editor'
 import { exec as execChild } from 'node:child_process'
+import { promises as fs } from 'node:fs'
 import { readFile, stat, writeFile } from 'node:fs/promises'
 import { basename, join } from 'node:path'
-import { homedir } from 'node:os'
+import { homedir, hostname, userInfo } from 'node:os'
+import { sessionLogEnabled } from '@shared/sessionLog'
+import { SessionLogger } from './log/SessionLogger'
 import { titleBarOverlay } from './windowStyle'
 import { resolveLocale, setLocale, t } from '@shared/i18n'
 
@@ -186,9 +192,12 @@ export function registerIpc(deps: Deps): void {
 
   handle(IPC.sessionsExport, [z.string().min(1).max(200).nullable()], async (folderId) => {
     const { defaultUsername, rdpDefaultUsername } = deps.settings.current
-    const file = buildExport(deps.sessions.current.tree, folderId, { ssh: defaultUsername, rdp: rdpDefaultUsername })
+    // Folders of shared files (prefixed IDs) are exported from that file; its top-level folder exports the whole file
+    const ref = folderId ? parseSharedId(folderId) : null
+    const source = ref ? (shared.findTree(ref.sourceId) ?? []) : deps.sessions.current.tree
+    const file = buildExport(source, ref ? ref.node : folderId, { ssh: defaultUsername, rdp: rdpDefaultUsername })
     if (!file) return { ok: false, error: t('The folder no longer exists.') }
-    const folder = folderId === null ? null : file.tree[0]?.name ?? null
+    const folder = ref && !ref.node ? (shared.views().find((v) => v.id === ref.sourceId)?.name ?? null) : folderId === null ? null : (file.tree[0]?.name ?? null)
     const res = await dialog.showSaveDialog(win, {
       title: t('Export sessions'),
       defaultPath: join(app.getPath('documents'), exportFileName(folder)),
@@ -259,6 +268,57 @@ export function registerIpc(deps: Deps): void {
     return readImportFiles([path])
   })
 
+  /* ---------------- Shared session files ---------------- */
+
+  const shared = new SharedSessions(join(app.getPath('userData'), 'shared-cache'), (views) => send(IPC.sharedChanged, views))
+  void shared.setSources(deps.settings.current.sharedSources)
+  win.on('focus', () => void shared.refresh())
+  win.on('closed', () => shared.stop())
+
+  /** Session by ID, personal or from a shared file (prefixed ID; saved passwords use the same ID) */
+  const findSession = (id: string): SessionNode | undefined => {
+    const ref = parseSharedId(id)
+    if (!ref) return allSessions(deps.sessions.current.tree).find((s) => s.id === id)
+    if (!ref.node) return undefined
+    const node = allSessions(shared.findTree(ref.sourceId) ?? []).find((s) => s.id === ref.node)
+    return node ? { ...node, id } : undefined
+  }
+
+  handle(IPC.sharedList, [], () => shared.views())
+  handle(IPC.sharedRefresh, [], () => shared.refresh())
+  handle(IPC.sharedApply, [z.string().max(64), SharedOpSchema], (sourceId, op) => shared.apply(sourceId, op))
+  handle(IPC.sharedPickFile, [], async () => {
+    const res = await dialog.showOpenDialog(win, {
+      title: t('Select shared session file'),
+      filters: [
+        { name: t('LinTerm sessions'), extensions: ['json'] },
+        { name: t('All files'), extensions: ['*'] }
+      ],
+      properties: ['openFile']
+    })
+    return res.canceled ? null : (res.filePaths[0] ?? null)
+  })
+  handle(IPC.sharedCreateFile, [], async (): Promise<Result<string> | null> => {
+    const res = await dialog.showSaveDialog(win, {
+      title: t('Create shared session file'),
+      defaultPath: 'shared.linterm-sessions.json',
+      filters: [{ name: t('LinTerm sessions'), extensions: ['json'] }]
+    })
+    if (res.canceled || !res.filePath) return null
+    try {
+      await SharedSessions.create(res.filePath)
+      return { ok: true, value: res.filePath }
+    } catch (err) {
+      const exists = (err as NodeJS.ErrnoException).code === 'EEXIST'
+      return {
+        ok: false,
+        error: exists
+          ? t('The file already exists. Add it with “Add file …” instead.')
+          : t('The file could not be saved: {msg}', { msg: errorText(err) })
+      }
+    }
+  })
+
   handle(IPC.settingsLoad, [], () => deps.settings.current)
   handle(IPC.settingsSave, [z.unknown()], async (raw) => {
     try {
@@ -270,6 +330,7 @@ export function registerIpc(deps: Deps): void {
       if (scaleChanged) deps.win.webContents.setZoomFactor(parsed.uiScale / 100)
       setLocale(resolveLocale(parsed.language, app.getLocale()))
       await deps.settingsFile.save(parsed)
+      void shared.setSources(parsed.sharedSources)
       return { ok: true }
     } catch (err) {
       return { ok: false, error: errorText(err) }
@@ -292,6 +353,15 @@ export function registerIpc(deps: Deps): void {
   handle(IPC.secretsRemove, [Id, SecretKind.optional()], async (id, kind) => {
     try {
       await deps.secrets.remove(id, kind)
+      return { ok: true }
+    } catch (err) {
+      return { ok: false, error: errorText(err) }
+    }
+  })
+
+  handle(IPC.secretsRemoveByPrefix, [z.string().regex(/^shared:[A-Za-z0-9-]{1,64}:$/)], async (prefix) => {
+    try {
+      await deps.secrets.removeByPrefix(prefix)
       return { ok: true }
     } catch (err) {
       return { ok: false, error: errorText(err) }
@@ -344,7 +414,9 @@ export function registerIpc(deps: Deps): void {
         ...allSessions(deps.sessions.current.tree).map((s) => s.id),
         ...deps.settings.current.agentKeys.map((k) => agentKeySecretId(k.id)),
         ...defaultKeyPaths().map(defaultKeySecretId)
-      ])
+      ]),
+      // Shared files may not be loaded yet; passwords of their sessions are kept while the file is configured
+      deps.settings.current.sharedSources.map((s) => sharedIdPrefix(s.id))
     )
     .catch(() => undefined)
 
@@ -418,22 +490,67 @@ export function registerIpc(deps: Deps): void {
       send(IPC.sshPrompt, { requestId, connId, request })
     })
 
+  /* ---------------- Session logs ---------------- */
+
+  const logger = new SessionLogger({
+    getSettings: () => deps.settings.current,
+    defaultDir: join(app.getPath('userData'), 'session-logs'),
+    onError: (paneId, message) => send(IPC.sessionLogError, paneId, message)
+  })
+  handle(IPC.sessionLogDefaultDir, [], () => join(app.getPath('userData'), 'session-logs'))
+  handle(IPC.sessionLogPickDir, [], async () => {
+    const res = await dialog.showOpenDialog(win, {
+      title: t('Select folder for session logs'),
+      defaultPath: logger.dir(),
+      properties: ['openDirectory', 'createDirectory']
+    })
+    return res.canceled ? null : (res.filePaths[0] ?? null)
+  })
+  handle(IPC.sessionLogOpenDir, [], async (): Promise<Result> => {
+    const dir = logger.dir()
+    try {
+      await fs.mkdir(dir, { recursive: true, mode: 0o700 })
+      const error = await shell.openPath(dir)
+      return error ? { ok: false, error } : { ok: true, value: undefined }
+    } catch (err) {
+      return { ok: false, error: errorText(err) }
+    }
+  })
+  // Keep the end of the logs: finish writing before the app quits (at most a few seconds)
+  let logsFlushed = false
+  app.on('will-quit', (e) => {
+    if (logsFlushed || !logger.active) return
+    e.preventDefault()
+    const timeout = new Promise<void>((done) => setTimeout(done, 3000))
+    void Promise.race([logger.stopAll(), timeout]).finally(() => {
+      logsFlushed = true
+      app.quit()
+    })
+  })
+
   const ssh = new SshManager({
-    getSession: async (id) => allSessions(deps.sessions.current.tree).find((s) => s.id === id),
+    getSession: async (id) => findSession(id),
     getSettings: () => deps.settings.current,
     secrets: deps.secrets,
     knownHosts: deps.knownHosts,
     events: {
       status: (e) => {
         if (e.status !== 'ready') {
+          logger.stopConnection(e.connId)
           sudoPasswords.delete(e.connId)
           actionSudo.delete(e.connId)
         }
         send(IPC.sshStatus, e)
       },
       stage: (e) => send(IPC.sshStage, e),
-      data: (paneId, data) => send(IPC.sshData, paneId, data),
-      shellClosed: (paneId) => send(IPC.sshShellClosed, paneId),
+      data: (paneId, data) => {
+        logger.write(paneId, data)
+        send(IPC.sshData, paneId, data)
+      },
+      shellClosed: (paneId) => {
+        void logger.stop(paneId)
+        send(IPC.sshShellClosed, paneId)
+      },
       prompt: (connId, request, signal) => promptUser(connId, request, signal)
     }
   })
@@ -447,7 +564,7 @@ export function registerIpc(deps: Deps): void {
   const rdpAborts = new Map<string, AbortController>()
 
   handle(IPC.rdpPrepare, [Id, Id, z.boolean().optional()], async (connId, sessionId, retry): Promise<Result<RdpPrepared>> => {
-    const session = allSessions(deps.sessions.current.tree).find((x) => x.id === sessionId)
+    const session = findSession(sessionId)
     if (!session) return { ok: false, error: t('The session no longer exists.') }
     rdpAborts.get(connId)?.abort()
     const ctrl = new AbortController()
@@ -546,20 +663,53 @@ export function registerIpc(deps: Deps): void {
     actionSudo.delete(connId)
     if (monitor?.connId === connId) stopMonitor()
     sftp.cancelAllFor(connId)
+    logger.stopConnection(connId)
     ssh.disconnect(connId)
   })
-  handle(IPC.sshOpenShell, [Id, Id, Dim, Dim, z.boolean()], (connId, paneId, cols, rows, runStartup) =>
-    ssh.openShell(connId, paneId, cols, rows, runStartup)
-  )
+  handle(IPC.sshOpenShell, [Id, Id, Dim, Dim, z.boolean()], async (connId, paneId, cols, rows, runStartup) => {
+    const alreadyOpen = logger.has(paneId)
+    const res = await ssh.openShell(connId, paneId, cols, rows, runStartup)
+    const target = res.ok && !alreadyOpen ? ssh.logTargetOf(connId) : undefined
+    if (target && sessionLogEnabled(target.session.config.sessionLog, deps.settings.current.sessionLog)) {
+      logger.start(paneId, {
+        connId,
+        session: target.session.name || target.host,
+        host: target.host,
+        port: String(target.port),
+        user: target.username
+      })
+    }
+    return res
+  })
   /* Lokale Terminals: gleiche Kanäle für Daten/Eingabe, Weiterleitung je Bereich */
   const local = new LocalTerminals({
-    data: (paneId, data) => send(IPC.sshData, paneId, data),
-    exit: (paneId) => send(IPC.sshShellClosed, paneId)
+    data: (paneId, data) => {
+      logger.write(paneId, data)
+      send(IPC.sshData, paneId, data)
+    },
+    exit: (paneId) => {
+      void logger.stop(paneId)
+      send(IPC.sshShellClosed, paneId)
+    }
   })
-  handle(IPC.localSpawn, [Id, Dim, Dim, z.string().max(SHELL_ID_MAX)], (paneId, cols, rows, shellId) => local.spawn(paneId, cols, rows, shellId))
+  handle(IPC.localSpawn, [Id, Dim, Dim, z.string().max(SHELL_ID_MAX)], async (paneId, cols, rows, shellId) => {
+    const alreadyOpen = local.has(paneId)
+    const res = await local.spawn(paneId, cols, rows, shellId)
+    if (res.ok && !alreadyOpen && deps.settings.current.sessionLogLocal) {
+      let user = ''
+      try {
+        user = userInfo().username
+      } catch {
+        /* no user name on this system: the placeholder stays empty */
+      }
+      logger.start(paneId, { session: shellId || 'local', host: hostname(), port: '', user })
+    }
+    return res
+  })
   handle(IPC.localShells, [], async () => (await detectShells()).map((d) => d.shell))
 
   on(IPC.sshCloseShell, [Id], (paneId) => {
+    void logger.stop(paneId)
     actionRunner.cancel(paneId)
     if (local.has(paneId)) local.close(paneId)
     else ssh.closeShell(paneId)
@@ -623,6 +773,8 @@ export function registerIpc(deps: Deps): void {
     async (connId, paneId, actionId, params, cols, rows): Promise<Result> => {
       const action = findAction(actionId)
       if (!action) return { ok: false, error: t('The action no longer exists.') }
+      // Only interactive shells are logged
+      void logger.stop(paneId)
       return actionRunner.run({ connId, paneId, cols, rows, action, params })
     }
   )
@@ -645,7 +797,10 @@ export function registerIpc(deps: Deps): void {
   handle(
     IPC.editorOpen,
     [Id, Id, z.string().min(1).max(EDITOR_PATH_MAX), z.boolean(), Dim, Dim],
-    (connId, paneId, path, sudo, cols, rows): Promise<Result> => terminalEditor.open({ connId, paneId, path, sudo, cols, rows })
+    (connId, paneId, path, sudo, cols, rows): Promise<Result> => {
+      void logger.stop(paneId)
+      return terminalEditor.open({ connId, paneId, path, sudo, cols, rows })
+    }
   )
 
   /* ---------------- Auslastung (Statusleiste) ---------------- */
@@ -783,11 +938,13 @@ export function registerIpc(deps: Deps): void {
     pendingPrompts.clear()
     for (const resolve of pendingVaultPrompts.values()) resolve({ action: 'cancel' })
     pendingVaultPrompts.clear()
+    void logger.stopAll()
     ssh.disconnectAll()
     local.closeAll()
     for (const id of [...rdpPendingSave.keys()]) rdpProxy.close(id)
   })
   win.on('closed', () => {
+    void logger.stopAll()
     rdpProxy.stop()
     stopMonitor()
     local.closeAll()

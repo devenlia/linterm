@@ -8,7 +8,8 @@ import { tk } from './i18n'
 
 export const SETTINGS_GROUPS = [
   { id: 'app', label: tk('Application') },
-  { id: 'connections', label: tk('Connections') }
+  { id: 'connections', label: tk('Connections') },
+  { id: 'data', label: tk('Data') }
 ] as const
 export type SettingsGroupId = (typeof SETTINGS_GROUPS)[number]['id']
 
@@ -19,7 +20,9 @@ export const SETTINGS_PAGES = [
   { id: 'terminal', group: 'connections', label: tk('Terminal') },
   { id: 'ssh', group: 'connections', label: tk('SSH') },
   { id: 'rdp', group: 'connections', label: tk('RDP') },
-  { id: 'files', group: 'connections', label: tk('File browser') }
+  { id: 'files', group: 'connections', label: tk('File browser') },
+  { id: 'logging', group: 'data', label: tk('Logging') },
+  { id: 'sharing', group: 'data', label: tk('Shared sessions') }
 ] as const satisfies readonly {
   id: string
   group: SettingsGroupId
@@ -48,7 +51,9 @@ export const SETTINGS_SECTIONS = {
   rdpToken: { page: 'rdp', label: tk('Two-factor authentication') },
   filesLayout: { page: 'files', label: tk('Layout') },
   filesOpen: { page: 'files', label: tk('Opening files') },
-  sudo: { page: 'files', label: tk('Sudo mode') }
+  sudo: { page: 'files', label: tk('Sudo mode') },
+  sessionLogs: { page: 'logging', label: tk('Session logs') },
+  sharedSources: { page: 'sharing', label: tk('Shared session files') }
 } as const satisfies Record<string, { page: SettingsPageId; label: string }>
 export type SettingsSectionId = keyof typeof SETTINGS_SECTIONS
 
@@ -223,6 +228,29 @@ export const SETTINGS_ITEMS = {
     label: tk('Warn before sudo mode'),
     hint: tk('Show a risk notice before the file browser uses administrator rights'),
     keywords: ['root', 'administrator']
+  },
+  sessionLog: {
+    section: 'sessionLogs',
+    label: tk('Log all SSH sessions'),
+    hint: tk('Writes the terminal output of every SSH session to a file. Sessions can override this in their properties.'),
+    keywords: ['log', 'logging', 'record', 'Protokoll', 'aufzeichnen']
+  },
+  sessionLogLocal: { section: 'sessionLogs', label: tk('Log local terminals'), keywords: ['log', 'Protokoll'] },
+  sessionLogDir: { section: 'sessionLogs', label: tk('Folder'), keywords: ['log', 'directory', 'Verzeichnis'] },
+  sessionLogFormat: { section: 'sessionLogs', label: tk('Format'), keywords: ['log', 'plain text', 'raw', 'Text'] },
+  sessionLogTimestamps: { section: 'sessionLogs', label: tk('Time stamp on every line'), keywords: ['log', 'time', 'Zeit'] },
+  sessionLogFileName: { section: 'sessionLogs', label: tk('File name'), advanced: true, keywords: ['log', 'Protokoll'] },
+  sessionLogMaxSizeMb: {
+    section: 'sessionLogs',
+    label: tk('Maximum file size'),
+    hint: tk('When this size is reached, the log continues in a new file.'),
+    advanced: true,
+    keywords: ['log', 'rotate', 'Protokoll']
+  },
+  sharedSources: {
+    section: 'sharedSources',
+    label: tk('Shared session files'),
+    keywords: ['network drive', 'team', 'share', 'Netzlaufwerk', 'gemeinsam', 'teilen']
   }
 } as const satisfies Record<string, SettingsItem>
 export type SettingsItemId = keyof typeof SETTINGS_ITEMS

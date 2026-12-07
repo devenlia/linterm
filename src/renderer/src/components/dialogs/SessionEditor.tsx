@@ -1,6 +1,7 @@
 import { CheckCircle2, ChevronRight, KeyRound, XCircle } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import type { AgentStatus } from '@shared/types'
+import type { SessionLogMode } from '@shared/sessionLog'
 import { findNode, folderPath, newId } from '@shared/tree'
 import {
   defaultUsernameFor,
@@ -16,6 +17,7 @@ import {
 } from '@shared/types'
 import { api, cn, SESSION_COLOR_HEX, SESSION_COLOR_LABEL } from '@/lib/util'
 import { useDialogs, type SessionEditorTarget } from '@/stores/dialogs'
+import { useCombinedTree } from '@/stores/shared'
 import { useSessions } from '@/stores/sessions'
 import { useSettings } from '@/stores/settings'
 import { useTabs } from '@/stores/tabs'
@@ -47,6 +49,8 @@ interface FormState {
   startDir: string
   startCommand: string
   notes: string
+  /** SSH: write a session log ('default' as in the settings) */
+  sessionLog: SessionLogMode
   password: string
   /** gespeichertes Passwort/Passphrase entfernen */
   clearSecret: boolean
@@ -73,6 +77,7 @@ const EMPTY: FormState = {
   startDir: '',
   startCommand: '',
   notes: '',
+  sessionLog: 'default',
   password: '',
   clearSecret: false
 }
@@ -91,7 +96,7 @@ export function SessionEditor() {
 }
 
 function EditorForm({ target, onClose }: { target: SessionEditorTarget; onClose: () => void }) {
-  const tree = useSessions((s) => s.tree)
+  const tree = useCombinedTree(useSessions((s) => s.tree))
   const existing = target.mode === 'edit' ? findNode(tree, target.sessionId) : undefined
   const session = existing?.kind === 'session' ? existing : undefined
   const [form, setForm] = useState<FormState>(() => {
@@ -118,13 +123,15 @@ function EditorForm({ target, onClose }: { target: SessionEditorTarget; onClose:
         keepaliveSec: String(c.keepaliveSec),
         startDir: c.startDir ?? '',
         startCommand: c.startCommand ?? '',
-        notes: c.notes ?? ''
+        notes: c.notes ?? '',
+        sessionLog: c.sessionLog ?? 'default'
       }
     }
     const pre = target.mode === 'create' ? target.prefill : undefined
     return { ...EMPTY, host: pre?.host ?? '', port: String(pre?.port ?? 22), username: pre?.username ?? '' }
   })
-  const [showAdvanced, setShowAdvanced] = useState(false)
+  const [showAdvanced, setShowAdvanced] = useState(() => !!session?.config.sessionLog)
+  const globalLog = useSettings((s) => s.settings.sessionLog)
   const [touched, setTouched] = useState(false)
   const [saved, setSaved] = useState<{ password: boolean; passphrase: boolean }>({ password: false, passphrase: false })
 
@@ -176,7 +183,8 @@ function EditorForm({ target, onClose }: { target: SessionEditorTarget; onClose:
       keepaliveSec: keepalive,
       startDir: form.startDir.trim() || undefined,
       startCommand: form.startCommand.trim() || undefined,
-      notes: form.notes.trim() || undefined
+      notes: form.notes.trim() || undefined,
+      sessionLog: !isRdp && form.sessionLog !== 'default' ? form.sessionLog : undefined
     }
     const name = form.name.trim() || config.host
     const store = useSessions.getState()
@@ -185,8 +193,7 @@ function EditorForm({ target, onClose }: { target: SessionEditorTarget; onClose:
       id = session.id
       store.updateSession(id, name, config)
     } else {
-      id = newId()
-      store.addSession(target.mode === 'create' ? target.parentId : null, name, config, id)
+      id = store.addSession(target.mode === 'create' ? target.parentId : null, name, config, newId())
     }
 
     // Passwörter verwalten
@@ -476,6 +483,15 @@ function EditorForm({ target, onClose }: { target: SessionEditorTarget; onClose:
             {!isRdp && <Field label={t('Start command')} hint={t('Runs after login, for example “tmux attach || tmux”')}>
               <Input value={form.startCommand} onChange={(e) => set('startCommand', e.target.value)} />
             </Field>}
+            {!isRdp && (
+              <Field label={t('Session log')} hint={t('Writes the terminal output to a file. The folder and format are set in the settings.')}>
+                <Select value={form.sessionLog} onChange={(e) => set('sessionLog', e.target.value as SessionLogMode)} data-testid="session-log-mode">
+                  <option value="default">{globalLog ? t('As in the settings: log') : t('As in the settings: do not log')}</option>
+                  <option value="on">{t('Log')}</option>
+                  <option value="off">{t('Do not log')}</option>
+                </Select>
+              </Field>
+            )}
             <Field label={t('Notes')}>
               <textarea
                 value={form.notes}

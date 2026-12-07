@@ -3,6 +3,7 @@ import { LANGUAGES } from './i18n'
 import { SHELL_ID_MAX } from './shells'
 import { BUNDLED_FONT, FONT_SIZE_DEFAULT, FONT_SIZE_MAX, FONT_SIZE_MIN, LETTER_SPACING_MAX, LETTER_SPACING_MIN } from './fonts'
 import { DEFAULT_EDITOR, isValidEditorCommand } from './editor'
+import { DEFAULT_LOG_FILE_NAME, DEFAULT_LOG_SIZE_MB, isValidLogFileName, SESSION_LOG_FORMATS, SESSION_LOG_MODES } from './sessionLog'
 
 /* ------------------------------------------------------------------ */
 /* Sessions & Baum                                                     */
@@ -74,7 +75,9 @@ export const SessionConfigSchema = z.object({
   /** Ask for a two-factor token when connecting; missing → as in the settings */
   rdpToken: z.enum(RDP_TOKEN_MODES).optional().catch(undefined),
   /** Own token format of this session; missing → format from the settings */
-  rdpTokenFormat: RdpTokenFormatSchema.optional().catch(undefined)
+  rdpTokenFormat: RdpTokenFormatSchema.optional().catch(undefined),
+  /** SSH: write a session log; missing → as in the settings */
+  sessionLog: z.enum(SESSION_LOG_MODES).optional().catch(undefined)
 })
 export type SessionConfig = z.infer<typeof SessionConfigSchema>
 
@@ -153,6 +156,17 @@ export const agentKeySecretId = (keyId: string): string => `agentkey:${keyId}`
 /** ID für die Passphrase eines Standardschlüssels aus ~/.ssh */
 export const defaultKeySecretId = (path: string): string => `defaultkey:${path}`
 
+export const SHARED_SOURCES_MAX = 20
+
+/** A shared session file on a network drive (see sharedSessions.ts) */
+export const SharedSourceSchema = z.object({
+  id: z.string().regex(/^[A-Za-z0-9-]{1,64}$/),
+  path: z.string().trim().min(1).max(4096),
+  /** Shown as the name of the top-level folder; empty: the file name */
+  name: z.string().trim().max(200).catch('')
+})
+export type SharedSource = z.infer<typeof SharedSourceSchema>
+
 const SettingsObjectSchema = z.object({
   /** Sprache der Oberfläche; 'system' = Sprache des Betriebssystems */
   language: z.enum(LANGUAGES).catch('system'),
@@ -218,8 +232,31 @@ const SettingsObjectSchema = z.object({
   showHostStats: z.boolean().catch(true),
   /** Look for new versions on GitHub; 'ask' = not decided yet, the user is asked once at startup */
   updateCheck: z.enum(['ask', 'on', 'off']).catch('ask'),
+  /** Write the terminal output of every SSH session to a log file, unless a session sets otherwise */
+  sessionLog: z.boolean().catch(false),
+  /** Also log local terminals */
+  sessionLogLocal: z.boolean().catch(false),
+  /** Folder for session logs; empty: "session-logs" in the user data folder */
+  sessionLogDir: z.string().trim().max(1000).catch(''),
+  /** Name of a log file relative to the folder, with placeholders such as {session} and {date} */
+  sessionLogFileName: z.string().trim().refine(isValidLogFileName).catch(DEFAULT_LOG_FILE_NAME),
+  sessionLogFormat: z.enum(SESSION_LOG_FORMATS).catch('text'),
+  /** Plain text logs: start every line with the date and time */
+  sessionLogTimestamps: z.boolean().catch(false),
+  /** A log continues in a new file when it reaches this size in MB; 0 = no limit */
+  sessionLogMaxSizeMb: z.number().int().min(0).max(100_000).catch(DEFAULT_LOG_SIZE_MB),
   /** Lock saved passwords again after this many minutes without use; 0 = only when the app quits */
-  masterPasswordAutoLock: z.number().int().min(0).max(1440).catch(0)
+  masterPasswordAutoLock: z.number().int().min(0).max(1440).catch(0),
+  /** Shared session files shown next to the personal sessions; invalid entries are left out */
+  sharedSources: z
+    .array(z.unknown())
+    .catch([])
+    .transform((list) =>
+      list
+        .map((x) => SharedSourceSchema.safeParse(x))
+        .flatMap((r) => (r.success ? [r.data] : []))
+        .slice(0, SHARED_SOURCES_MAX)
+    )
 })
 
 /**

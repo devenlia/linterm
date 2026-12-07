@@ -71,5 +71,7 @@ export function portableScript(script: string): string {
   const decode =
     `LC_ALL=C awk -v f=%c -v h=0123456789abcdef -v s=${hex} ` +
     '"BEGIN{for(i=1;i<length(s);i+=2)printf(f,(index(h,substr(s,i,1))-1)*16+index(h,substr(s,i+1,1))-1)}"'
-  return assertPortableCommand(`eval "$(${decode})"`)
+  // The decoded script goes through a variable instead of `eval "$(…)"`: bash 3.2 (/bin/sh on macOS)
+  // brace-expands the quoted awk program inside a command substitution within double quotes.
+  return assertPortableCommand(`s=$(${decode}) && eval "$s"`)
 }

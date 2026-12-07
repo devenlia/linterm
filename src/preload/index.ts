@@ -40,6 +40,15 @@ const api: LinTermApi = {
     importSshConfig: () => invoke(IPC.sessionsImportSshConfig)
   },
 
+  shared: {
+    list: () => invoke(IPC.sharedList),
+    apply: (sourceId, op) => invoke(IPC.sharedApply, sourceId, op),
+    refresh: () => invoke(IPC.sharedRefresh),
+    pickFile: () => invoke(IPC.sharedPickFile),
+    createFile: () => invoke(IPC.sharedCreateFile),
+    onChanged: (cb) => subscribe(IPC.sharedChanged, cb)
+  },
+
   settings: {
     load: () => invoke(IPC.settingsLoad),
     save: (data) => invoke(IPC.settingsSave, data)
@@ -49,7 +58,8 @@ const api: LinTermApi = {
     info: () => invoke(IPC.secretsInfo),
     has: (id) => invoke(IPC.secretsHas, id),
     set: (id, kind, value) => invoke(IPC.secretsSet, id, kind, value),
-    remove: (id, kind) => invoke(IPC.secretsRemove, id, kind)
+    remove: (id, kind) => invoke(IPC.secretsRemove, id, kind),
+    removeByPrefix: (prefix) => invoke(IPC.secretsRemoveByPrefix, prefix)
   },
 
   vault: {
@@ -95,6 +105,13 @@ const api: LinTermApi = {
     onStage: (cb) => subscribe(IPC.sshStage, cb),
     onPrompt: (cb) => subscribe(IPC.sshPrompt, cb),
     onPromptCancel: (cb) => subscribe(IPC.sshPromptCancel, cb)
+  },
+
+  sessionLog: {
+    defaultDir: () => invoke(IPC.sessionLogDefaultDir),
+    pickDir: () => invoke(IPC.sessionLogPickDir),
+    openDir: () => invoke(IPC.sessionLogOpenDir),
+    onError: (cb) => subscribe(IPC.sessionLogError, cb)
   },
 
   rdp: {
