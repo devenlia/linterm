@@ -1,10 +1,9 @@
 import { mkdtempSync, promises as fs } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { expect, test } from '@playwright/test'
 import { hasGnuFind } from '../support/platform'
 import { startTestServer } from '../support/testServer'
-import { launch, SHOTS, tempUserData, terminalText } from './helpers'
+import { expect, launch, SHOTS, tempUserData, terminalText, test } from './helpers'
 
 // The test server emulates a Linux host through a local POSIX shell with GNU find and stat (not on Windows or macOS)
 test.skip(!hasGnuFind, 'needs a POSIX shell with GNU find to emulate the remote host')

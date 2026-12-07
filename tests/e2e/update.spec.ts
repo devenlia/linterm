@@ -2,9 +2,8 @@ import { promises as fs } from 'node:fs'
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
-import { expect, test } from '@playwright/test'
 import pkg from '../../package.json'
-import { launch, tempUserData } from './helpers'
+import { expect, launch, tempUserData, test } from './helpers'
 
 /** Stands in for the GitHub API: answers with the given tag and counts the requests. */
 async function fakeUpdateServer(tag: string): Promise<{ url: string; requests: () => number; close: () => Promise<void> }> {

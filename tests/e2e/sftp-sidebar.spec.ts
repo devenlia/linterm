@@ -1,9 +1,8 @@
 import { mkdtempSync, promises as fs } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { expect, test } from '@playwright/test'
 import { startTestServer } from '../support/testServer'
-import { launch, SHOTS, tempUserData, terminalText } from './helpers'
+import { expect, launch, SHOTS, tempUserData, terminalText, test } from './helpers'
 
 test('file browser in the sidebar: switch between sessions and files', async () => {
   const root = mkdtempSync(join(tmpdir(), 'linterm-sidebar-'))

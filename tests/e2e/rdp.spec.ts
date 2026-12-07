@@ -1,9 +1,8 @@
 import { promises as fs } from 'node:fs'
 import { join } from 'node:path'
-import { expect, test } from '@playwright/test'
 import { selfSignedCert, startFakeRdp } from '../support/fakeRdp'
 import { onPath } from '../support/platform'
-import { launch, SHOTS, tempUserData } from './helpers'
+import { expect, launch, SHOTS, tempUserData, test } from './helpers'
 
 test.skip(!onPath('openssl'), 'braucht openssl für das Testzertifikat')
 

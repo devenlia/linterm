@@ -1,15 +1,20 @@
 import { join } from 'node:path'
-import { expect, test } from '@playwright/test'
-import { launch, SHOTS, tempUserData, terminalText } from './helpers'
+import type { Page } from '@playwright/test'
+import { expect, launch, SHOTS, tempUserData, terminalText, test } from './helpers'
 
 const mod = process.platform === 'darwin' ? 'Meta' : 'Control+Shift'
+
+/** Waits for the prompt of the shell in a pane ($, %, # or >), so that input typed while it starts is not lost. */
+async function waitForPrompt(page: Page, pane = 0): Promise<void> {
+  await expect.poll(async () => (await terminalText(page, pane)).trimEnd(), { timeout: 10_000 }).toMatch(/[$%#>]$/)
+}
 
 test('lokales Terminal: Befehle, Split, exit und neue Shell, Statusleiste', async () => {
   const { app, page, errors } = await launch(tempUserData())
   await page.getByTestId('empty-local').click()
 
   // Die Shell rechnet selbst → beweist, dass eine echte lokale Shell läuft
-  await expect.poll(() => terminalText(page), { timeout: 10_000 }).toMatch(/\S/)
+  await waitForPrompt(page)
   await page.keyboard.type('echo LOKAL-$((40+2))')
   await page.keyboard.press('Enter')
   await expect.poll(() => terminalText(page), { timeout: 10_000 }).toContain('LOKAL-42')
@@ -23,6 +28,7 @@ test('lokales Terminal: Befehle, Split, exit und neue Shell, Statusleiste', asyn
 
   // Teilen → neue Gruppe mit zweiter lokaler Shell
   await page.keyboard.press(`${mod}+D`)
+  await waitForPrompt(page, 1)
   await page.keyboard.type('echo ZWEI-$((1+1))')
   await page.keyboard.press('Enter')
   await expect.poll(() => terminalText(page, 1), { timeout: 10_000 }).toContain('ZWEI-2')
@@ -33,6 +39,7 @@ test('lokales Terminal: Befehle, Split, exit und neue Shell, Statusleiste', asyn
   await page.keyboard.press('Enter')
   await expect.poll(() => terminalText(page, 1), { timeout: 10_000 }).toContain('Session ended')
   await page.keyboard.press('Enter')
+  await waitForPrompt(page, 1)
   await page.keyboard.type('echo NEU-$((2+3))')
   await page.keyboard.press('Enter')
   await expect.poll(() => terminalText(page, 1), { timeout: 10_000 }).toContain('NEU-5')

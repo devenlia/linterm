@@ -1,9 +1,9 @@
 import { mkdtempSync, promises as fs, readdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { expect, test, type Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
 import { startTestServer } from '../support/testServer'
-import { launch, SHOTS, tempUserData } from './helpers'
+import { expect, launch, SHOTS, tempUserData, test } from './helpers'
 
 /** Terminaltext eines Tabs (über seine Bereichs-ID). */
 async function paneText(page: Page, paneId: string): Promise<string> {

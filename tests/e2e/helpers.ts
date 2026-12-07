@@ -1,7 +1,29 @@
 import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { _electron as electron, type ElectronApplication, type Page } from '@playwright/test'
+import { _electron as electron, test as base, type ElectronApplication, type Page } from '@playwright/test'
+
+export { expect } from '@playwright/test'
+
+/** Apps started by the current test that are still running. */
+const running = new Set<ElectronApplication>()
+
+/**
+ * Playwright's `test` with one addition: an app that a test leaves open (for example after a failed
+ * step) is ended after the test. Closing it normally would show the quit confirmation for open
+ * terminals and block the teardown of the worker, which fails the run even when a retry passes.
+ */
+export const test = base.extend<{ endApps: void }>({
+  endApps: [
+    // eslint-disable-next-line no-empty-pattern -- Playwright requires an object pattern as the first fixture argument
+    async ({}, use) => {
+      await use()
+      for (const app of running) app.process().kill()
+      running.clear()
+    },
+    { auto: true }
+  ]
+})
 
 export const SHOTS = process.env.LINTERM_SHOTS ?? join(tmpdir(), 'linterm-shots')
 
@@ -39,6 +61,8 @@ export async function launch(userData: string, extraEnv: Record<string, string> 
     const { appendFileSync } = await import('node:fs')
     app.process().stdout?.on('data', (d) => appendFileSync(process.env.LINTERM_DEBUG_LOG!, String(d)))
   }
+  running.add(app)
+  app.on('close', () => running.delete(app))
   const page = await app.firstWindow()
   // On Windows and macOS the window is real and can lose the system focus to other windows (for example the
   // window of the previous test that is still closing). Keyboard input then does not reach the app. Emulate
