@@ -1,11 +1,12 @@
-import { existsSync, promises as fs } from 'node:fs'
+import { promises as fs } from 'node:fs'
 import { randomBytes } from 'node:crypto'
 import { join } from 'node:path'
 import { expect, test, type Page } from '@playwright/test'
 import { selfSignedCert, startFakeRdp } from '../support/fakeRdp'
+import { onPath } from '../support/platform'
 import { launch, SHOTS, tempUserData } from './helpers'
 
-test.skip(!existsSync('/usr/bin/openssl'), 'needs openssl for the test certificate')
+test.skip(!onPath('openssl'), 'needs openssl for the test certificate')
 
 /* A minimal NTLM challenge, so that the client sends its AUTHENTICATE message with the username */
 

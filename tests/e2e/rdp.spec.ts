@@ -1,10 +1,11 @@
-import { existsSync, promises as fs } from 'node:fs'
+import { promises as fs } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
 import { selfSignedCert, startFakeRdp } from '../support/fakeRdp'
+import { onPath } from '../support/platform'
 import { launch, SHOTS, tempUserData } from './helpers'
 
-test.skip(!existsSync('/usr/bin/openssl'), 'braucht openssl für das Testzertifikat')
+test.skip(!onPath('openssl'), 'braucht openssl für das Testzertifikat')
 
 test('RDP im Tab: IronRDP ↔ LinTerm-Proxy ↔ Server (X.224, TLS, Zertifikat, Beginn NLA)', async () => {
   const { key, cert } = selfSignedCert('win-test')
