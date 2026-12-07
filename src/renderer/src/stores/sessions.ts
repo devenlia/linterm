@@ -270,6 +270,7 @@ export const useSessions = create<SessionsState>((set, get) => ({
 
   insertImported(parentId, nodes) {
     if (nodes.length === 0) return
+<<<<<<< HEAD
     const ref = parentId ? parseSharedId(parentId) : null
     if (ref) {
       void applyAll(ref.sourceId, nodes.flatMap((n) => copyOps(n, ref.node, newId)))
@@ -277,6 +278,8 @@ export const useSessions = create<SessionsState>((set, get) => ({
       toast.success(t('Sessions imported'))
       return
     }
+=======
+>>>>>>> origin/main
     let tree = get().tree
     const parentExists = parentId !== null && findNode(tree, parentId)?.kind === 'folder'
     const target = parentExists ? parentId : null

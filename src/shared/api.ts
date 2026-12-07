@@ -90,6 +90,7 @@ export interface LinTermApi {
     importFromFile(): Promise<Result<SessionImportData> | null>
     /** Reads the OpenSSH client configuration of the user (~/.ssh/config) */
     importSshConfig(): Promise<Result<SessionImportData>>
+<<<<<<< HEAD
   }
 
   shared: {
@@ -104,6 +105,8 @@ export interface LinTermApi {
     /** Lets the user create a new, empty shared session file; null if cancelled */
     createFile(): Promise<Result<string> | null>
     onChanged(cb: (views: SharedSourceView[]) => void): Unsubscribe
+=======
+>>>>>>> origin/main
   }
 
   settings: {
@@ -252,12 +255,15 @@ export const IPC = {
   sessionsExport: 'sessions:export',
   sessionsImport: 'sessions:import',
   sessionsImportSshConfig: 'sessions:importSshConfig',
+<<<<<<< HEAD
   sharedList: 'shared:list',
   sharedApply: 'shared:apply',
   sharedRefresh: 'shared:refresh',
   sharedPickFile: 'shared:pickFile',
   sharedCreateFile: 'shared:createFile',
   sharedChanged: 'shared:changed',
+=======
+>>>>>>> origin/main
   settingsLoad: 'settings:load',
   settingsSave: 'settings:save',
   secretsInfo: 'secrets:info',

@@ -44,7 +44,10 @@ LinTerm brings everything you need to manage Linux and Windows servers into one 
 - Session tree with folders, drag & drop, search, colors and “Move to …”
 - Export the whole tree or a folder to a file and import it again, e.g. to pass sessions on to colleagues. Exports contain no passwords, and usernames equal to your default username are left out, so the sessions use the default username of whoever imports them. Sessions that already exist are skipped when importing.
 - Import sessions from `~/.ssh/config`, PuTTY (registry export `.reg`), MobaXterm (`.mxtsessions`), Remmina (`.remmina`) and Remote Desktop files (`.rdp`). SSH, SFTP and RDP connections are imported; other connection types such as Telnet or VNC are skipped.
+<<<<<<< HEAD
 - Shared session files on a network drive (SMB, NFS …), shown as their own folders below your sessions. Several people can use and edit the same file: each change is applied to the current content of the file, so changes of others are kept, and a change to a session that someone else changed in the meantime is refused. Editing is offered only to users with write permission on the file, so access can be controlled with file permissions. The files contain no passwords; each user saves their own. If the file is not reachable, the last copy is shown read only.
+=======
+>>>>>>> origin/main
 - SSH (password, SSH key, SSH agent, 2FA/keyboard-interactive) and RDP
 - Saved passwords, passphrases and sudo passwords encrypted with a master password, additionally protected by the system keyring where available (GNOME Keyring, KWallet, macOS Keychain, Windows DPAPI)
 - Host key check on first contact, clear warning when it changes
@@ -247,6 +250,10 @@ These are the next steps to make LinTerm ready for use in companies and larger t
 - Preset settings and policies for a whole team, set by an administrator (e.g. a file deployed by Group Policy, Intune or configuration management)
 - Policies such as “do not allow saving passwords”, “do not allow trusting unknown host keys” or “disable actions”
 - Shared, centrally maintained known hosts, and import of an existing `~/.ssh/known_hosts`, so users do not have to confirm host keys themselves
+<<<<<<< HEAD
+=======
+- Shared session files on a network drive, maintained by several people
+>>>>>>> origin/main
 
 **Actions**
 - Local log of every action run: when, which action, on which hosts, with which parameters (without passwords) and the exit codes

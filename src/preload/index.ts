@@ -38,6 +38,7 @@ const api: LinTermApi = {
     exportToFile: (folderId) => invoke(IPC.sessionsExport, folderId),
     importFromFile: () => invoke(IPC.sessionsImport),
     importSshConfig: () => invoke(IPC.sessionsImportSshConfig)
+<<<<<<< HEAD
   },
 
   shared: {
@@ -47,6 +48,8 @@ const api: LinTermApi = {
     pickFile: () => invoke(IPC.sharedPickFile),
     createFile: () => invoke(IPC.sharedCreateFile),
     onChanged: (cb) => subscribe(IPC.sharedChanged, cb)
+=======
+>>>>>>> origin/main
   },
 
   settings: {

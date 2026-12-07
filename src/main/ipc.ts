@@ -15,7 +15,10 @@ import {
   type ParseError
 } from '@shared/sessionTransfer'
 import { decodeText, detectFormat, parseForeign } from '@shared/sessionImporters'
+<<<<<<< HEAD
 import { parseSharedId, sharedIdPrefix, SharedOpSchema } from '@shared/sharedSessions'
+=======
+>>>>>>> origin/main
 import { applyRdpToken, normalizeRdpToken, rdpTokenFormatFor } from '@shared/rdpToken'
 import {
   agentKeySecretId,
@@ -32,7 +35,10 @@ import {
   type PromptResponse,
   type SessionsFile,
   type TreeNode,
+<<<<<<< HEAD
   type SessionNode,
+=======
+>>>>>>> origin/main
   type Settings
 } from '@shared/types'
 import type { JsonFile } from './store/JsonFile'
@@ -189,12 +195,18 @@ export function registerIpc(deps: Deps): void {
 
   handle(IPC.sessionsExport, [z.string().min(1).max(200).nullable()], async (folderId) => {
     const { defaultUsername, rdpDefaultUsername } = deps.settings.current
+<<<<<<< HEAD
     // Folders of shared files (prefixed IDs) are exported from that file; its top-level folder exports the whole file
     const ref = folderId ? parseSharedId(folderId) : null
     const source = ref ? (shared.findTree(ref.sourceId) ?? []) : deps.sessions.current.tree
     const file = buildExport(source, ref ? ref.node : folderId, { ssh: defaultUsername, rdp: rdpDefaultUsername })
     if (!file) return { ok: false, error: t('The folder no longer exists.') }
     const folder = ref && !ref.node ? (shared.views().find((v) => v.id === ref.sourceId)?.name ?? null) : folderId === null ? null : (file.tree[0]?.name ?? null)
+=======
+    const file = buildExport(deps.sessions.current.tree, folderId, { ssh: defaultUsername, rdp: rdpDefaultUsername })
+    if (!file) return { ok: false, error: t('The folder no longer exists.') }
+    const folder = folderId === null ? null : file.tree[0]?.name ?? null
+>>>>>>> origin/main
     const res = await dialog.showSaveDialog(win, {
       title: t('Export sessions'),
       defaultPath: join(app.getPath('documents'), exportFileName(folder)),
@@ -265,6 +277,7 @@ export function registerIpc(deps: Deps): void {
     return readImportFiles([path])
   })
 
+<<<<<<< HEAD
   /* ---------------- Shared session files ---------------- */
 
   const shared = new SharedSessions(join(app.getPath('userData'), 'shared-cache'), (views) => send(IPC.sharedChanged, views))
@@ -316,6 +329,8 @@ export function registerIpc(deps: Deps): void {
     }
   })
 
+=======
+>>>>>>> origin/main
   handle(IPC.settingsLoad, [], () => deps.settings.current)
   handle(IPC.settingsSave, [z.unknown()], async (raw) => {
     try {
