@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import net from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -16,6 +16,7 @@ import {
   selectedProtocol
 } from '../../src/main/rdp/rdcleanpath'
 import { certFingerprint, isKeyUsageError, parseDestination, RdpProxy, tlsOptions } from '../../src/main/rdp/RdpProxy'
+import { onPath } from '../support/platform'
 
 /* X.224 Connection Request / Confirm (wie von RDP-Clients/-Servern gesendet) */
 const x224Request = Buffer.from('030000130ee000000000000100080003000000', 'hex')
@@ -76,7 +77,7 @@ describe('RDCleanPath-Kodierung', () => {
 /* Proxy gegen einen nachgebildeten RDP-Server (X.224 + echtes TLS)    */
 /* ------------------------------------------------------------------ */
 
-const hasOpenssl = ['/usr/bin/openssl', '/bin/openssl', '/usr/local/bin/openssl'].some(existsSync)
+const hasOpenssl = onPath('openssl')
 let key = ''
 let cert = ''
 let dir = ''

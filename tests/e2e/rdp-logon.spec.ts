@@ -1,10 +1,10 @@
-import { promises as fs, existsSync } from 'node:fs'
+import { promises as fs } from 'node:fs'
 import { join } from 'node:path'
-import { expect, test } from '@playwright/test'
 import { selfSignedCert, startFakeRdp } from '../support/fakeRdp'
-import { launch, SHOTS, tempUserData } from './helpers'
+import { onPath } from '../support/platform'
+import { expect, launch, SHOTS, tempUserData, test } from './helpers'
 
-test.skip(!existsSync('/usr/bin/openssl'), 'needs openssl for the test certificate')
+test.skip(!onPath('openssl'), 'needs openssl for the test certificate')
 
 test('RDP: sign in on the logon screen of the server (no NLA, no password in LinTerm)', async () => {
   const { key, cert } = selfSignedCert('win-logon')

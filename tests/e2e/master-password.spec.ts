@@ -1,9 +1,10 @@
 import { mkdtempSync, promises as fs } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { expect, test, type ElectronApplication, type Page } from '@playwright/test'
+import type { ElectronApplication, Page } from '@playwright/test'
+import { keyringName } from '../../src/shared/keyring'
 import { startTestServer, type TestServer } from '../support/testServer'
-import { launch, SHOTS, tempUserData, terminalText } from './helpers'
+import { expect, launch, SHOTS, tempUserData, terminalText, test } from './helpers'
 
 const mod = process.platform === 'darwin' ? 'Meta' : 'Control+Shift'
 const MASTER = 'correct horse battery'
@@ -81,7 +82,9 @@ test('Saving a password requires a master password', async () => {
   await expect(page.getByTestId('vault-state')).toHaveAttribute('data-state', 'unlocked')
   await page.getByTestId('vault-details-toggle').click()
   await expect(page.getByTestId('vault-details')).toContainText('scrypt')
-  await expect(page.getByTestId('vault-details')).toContainText('Only the master password protects the data key.')
+  // The e2e tests start with --password-store=basic, so Linux has no keyring; macOS and Windows use theirs
+  if (process.platform === 'linux') await expect(page.getByTestId('vault-details')).toContainText('Only the master password protects the data key.')
+  else await expect(page.getByTestId('vault-details')).toContainText(`additionally encrypted with the keyring of the operating system (${keyringName(process.platform)})`)
   await page.getByTestId('vault-details').scrollIntoViewIfNeeded()
   await page.screenshot({ path: join(SHOTS, 'master-password-details.png') })
   await page.getByTestId('vault-lock').click()

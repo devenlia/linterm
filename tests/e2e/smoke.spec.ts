@@ -1,6 +1,5 @@
 import { join } from 'node:path'
-import { expect, test } from '@playwright/test'
-import { launch, SHOTS, tempUserData } from './helpers'
+import { expect, launch, SHOTS, tempUserData, test } from './helpers'
 
 test('startet ohne Fehler und zeigt den Willkommensbildschirm', async () => {
   const { app, page, errors } = await launch(tempUserData())

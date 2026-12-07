@@ -7,6 +7,7 @@ import { SftpService } from '../../src/main/sftp/SftpService'
 import { KnownHosts } from '../../src/main/ssh/KnownHosts'
 import { SshManager } from '../../src/main/ssh/SshManager'
 import { Secrets, type Encryptor } from '../../src/main/store/Secrets'
+import { agentSocketPath, hasGnuFind, isWindows, onPath } from '../support/platform'
 import { autoUnlock } from '../support/vault'
 import { genKey } from '../support/keys'
 import { startRefusingAgent } from '../support/refusingAgent'
@@ -578,9 +579,8 @@ describe('Standard-Benutzername und SSH-Agent', () => {
   })
 
   // Braucht OpenSSHs ssh-agent/ssh-add (in schlanken CI-Containern evtl. nicht vorhanden)
-  const hasSshAgent = ['ssh-agent', 'ssh-add'].every((b) =>
-    (process.env.PATH ?? '').split(':').some((d) => d && existsSync(join(d, b)))
-  )
+  // Windows: the OpenSSH agent there listens on a named pipe, not on the Unix socket this test uses
+  const hasSshAgent = !isWindows && ['ssh-agent', 'ssh-add'].every(onPath)
   it.skipIf(!hasSshAgent)('meldet sich über einen echten ssh-agent an und erkennt ihn automatisch', async () => {
     const { spawn, execFileSync } = await import('node:child_process')
     const { resolveAgentSocket, agentStatus } = await import('../../src/main/ssh/agent')
@@ -620,12 +620,17 @@ describe('Standard-Benutzername und SSH-Agent', () => {
 
 describe('Agent verweigert, Benutzername abfragen, Verbinden als, Wiederverbinden', () => {
   async function withHome<T>(home: string, fn: () => Promise<T>): Promise<T> {
-    const old = process.env.HOME
+    // os.homedir() reads HOME on Linux/macOS and USERPROFILE on Windows
+    const old = { HOME: process.env.HOME, USERPROFILE: process.env.USERPROFILE }
     process.env.HOME = home
+    process.env.USERPROFILE = home
     try {
       return await fn()
     } finally {
-      process.env.HOME = old
+      for (const [k, v] of Object.entries(old)) {
+        if (v === undefined) delete process.env[k]
+        else process.env[k] = v
+      }
     }
   }
 
@@ -633,12 +638,12 @@ describe('Agent verweigert, Benutzername abfragen, Verbinden als, Wiederverbinde
     const keys = genKey({ comment: 'gesperrt@test' })
     const keyPath = join(dir, 'id_k')
     await fs.writeFile(keyPath, keys.private)
-    const agent = await startRefusingAgent(join(dir, 'agent.sock'), keys.public)
+    const agent = await startRefusingAgent(agentSocketPath(dir, 'agent.sock'), keys.public)
     server = await startTestServer({ root, authorizedKey: keys.public })
     const stages: string[] = []
     const h = harness(server.port, { auth: 'agent' }, undefined, {
       agentUseSystem: true,
-      agentSocket: join(dir, 'agent.sock'),
+      agentSocket: agentSocketPath(dir, 'agent.sock'),
       agentTryDefaultKeys: false,
       agentKeys: [{ id: 'k', path: keyPath, label: '', fingerprint: '' }]
     })
@@ -658,12 +663,12 @@ describe('Agent verweigert, Benutzername abfragen, Verbinden als, Wiederverbinde
     await fs.mkdir(join(home, '.ssh'), { recursive: true })
     const keys = genKey({ passphrase: 'geheim', cipher: 'aes256-ctr', rounds: 2 })
     await fs.writeFile(join(home, '.ssh', 'id_ed25519'), keys.private)
-    const agent = await startRefusingAgent(join(dir, 'agent2.sock'), keys.public)
+    const agent = await startRefusingAgent(agentSocketPath(dir, 'agent2.sock'), keys.public)
     server = await startTestServer({ root, authorizedKey: keys.public })
     await withHome(home, async () => {
       const h = harness(server!.port, { auth: 'agent' }, undefined, {
         agentUseSystem: true,
-        agentSocket: join(dir, 'agent2.sock'),
+        agentSocket: agentSocketPath(dir, 'agent2.sock'),
         agentTryDefaultKeys: true
       })
       h.respond.fn = trustAnd('geheim', true)
@@ -747,7 +752,8 @@ describe('Auslastung', () => {
   })
 })
 
-describe('Dateibrowser mit sudo', () => {
+// The emulated host needs GNU find and stat, as on Linux servers
+describe.skipIf(!hasGnuFind)('Dateibrowser mit sudo', () => {
   async function setup(sudoPassword: string | null) {
     const { SudoFs } = await import('../../src/main/sftp/SudoFs')
     const prot = join(root, 'protected')
