@@ -1,10 +1,6 @@
 import * as ContextMenu from '@radix-ui/react-context-menu'
 import { Tree, type NodeApi, type NodeRendererProps, type TreeApi } from 'react-arborist'
-<<<<<<< HEAD
 import { ChevronRight, Columns2, Monitor, Folder, FolderInput, FolderOpen, FolderPlus, Pencil, Play, Plus, Copy, Trash2, TextCursorInput, PlugZap, UserRoundCog, FileInput, FileOutput, Users, Lock, CloudOff, RefreshCw, Settings2 } from 'lucide-react'
-=======
-import { ChevronRight, Columns2, Monitor, Folder, FolderInput, FolderOpen, FolderPlus, Pencil, Play, Plus, Copy, Trash2, TextCursorInput, PlugZap, UserRoundCog, FileInput, FileOutput } from 'lucide-react'
->>>>>>> origin/main
 import { TouchBackend } from 'react-dnd-touch-backend'
 import type { BackendFactory } from 'dnd-core'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -19,12 +15,9 @@ import { useTabs } from '@/stores/tabs'
 import { Kbd, menuContentClass, menuDangerClass, menuItemClass, menuSeparatorClass, StatusDot } from '../ui'
 import { ActionSubmenu } from '../ActionSubmenu'
 import { exportSessions, importSessions } from '../dialogs/SessionImportDialog'
-<<<<<<< HEAD
 import { isReadOnlyShared, sharedViewFor, useCombinedTree, useShared } from '@/stores/shared'
 import { isSharedId, parseSharedId } from '@shared/sharedSessions'
 import { api } from '@/lib/util'
-=======
->>>>>>> origin/main
 import { t } from '@shared/i18n'
 
 const ROW_HEIGHT = 28
@@ -466,20 +459,7 @@ function TreeMenu({ targetId, treeRef }: { targetId: string | null; treeRef: Rea
           <ContextMenu.Separator className={menuSeparatorClass} />
         </>
       )}
-<<<<<<< HEAD
       {!isReadOnlyShared(folderId) && (
-=======
-      <ContextMenu.Item className={menuItemClass} onSelect={() => openSessionEditor({ mode: 'create', parentId: folderId })}>
-        <Plus size={14} /> {t('New session …')}
-      </ContextMenu.Item>
-      <ContextMenu.Item className={menuItemClass} onSelect={newFolder}>
-        <FolderPlus size={14} /> {t('New folder')}
-      </ContextMenu.Item>
-      <ContextMenu.Item className={menuItemClass} onSelect={() => void importSessions(folderId)} data-testid="import-here">
-        <FileInput size={14} /> {t('Import sessions …')}
-      </ContextMenu.Item>
-      {node && (
->>>>>>> origin/main
         <>
           <ContextMenu.Item className={menuItemClass} onSelect={() => openSessionEditor({ mode: 'create', parentId: folderId })}>
             <Plus size={14} /> {t('New session …')}
