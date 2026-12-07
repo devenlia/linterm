@@ -7,6 +7,7 @@ import { SftpService } from '../../src/main/sftp/SftpService'
 import { KnownHosts } from '../../src/main/ssh/KnownHosts'
 import { SshManager } from '../../src/main/ssh/SshManager'
 import { Secrets, type Encryptor } from '../../src/main/store/Secrets'
+import { canEmulateHost, isWindows, onPath } from '../support/platform'
 import { autoUnlock } from '../support/vault'
 import { genKey } from '../support/keys'
 import { startRefusingAgent } from '../support/refusingAgent'
@@ -578,9 +579,8 @@ describe('Standard-Benutzername und SSH-Agent', () => {
   })
 
   // Braucht OpenSSHs ssh-agent/ssh-add (in schlanken CI-Containern evtl. nicht vorhanden)
-  const hasSshAgent = ['ssh-agent', 'ssh-add'].every((b) =>
-    (process.env.PATH ?? '').split(':').some((d) => d && existsSync(join(d, b)))
-  )
+  // Windows: the OpenSSH agent there listens on a named pipe, not on the Unix socket this test uses
+  const hasSshAgent = !isWindows && ['ssh-agent', 'ssh-add'].every(onPath)
   it.skipIf(!hasSshAgent)('meldet sich über einen echten ssh-agent an und erkennt ihn automatisch', async () => {
     const { spawn, execFileSync } = await import('node:child_process')
     const { resolveAgentSocket, agentStatus } = await import('../../src/main/ssh/agent')
@@ -747,7 +747,7 @@ describe('Auslastung', () => {
   })
 })
 
-describe('Dateibrowser mit sudo', () => {
+describe.skipIf(!canEmulateHost)('Dateibrowser mit sudo', () => {
   async function setup(sudoPassword: string | null) {
     const { SudoFs } = await import('../../src/main/sftp/SudoFs')
     const prot = join(root, 'protected')

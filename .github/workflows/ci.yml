@@ -1,25 +1,49 @@
-# Checks on every push to main and every pull request:
+# Checks on Linux, Windows and macOS:
 # type check, linter, unit/integration tests and end-to-end tests of the real app.
+#
+# Pull requests: unit/integration tests on all three systems, end-to-end tests on Linux only (keeps PRs fast).
+# Push to main, the nightly run and manual runs: end-to-end tests on all three systems.
 name: CI
 
 on:
   push:
     branches: [main]
   pull_request:
+  schedule:
+    - cron: '17 2 * * *'
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.ref }}-${{ github.event_name }}
   cancel-in-progress: true
 
 jobs:
   test:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    name: ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Linux
+            os: ubuntu-24.04
+          - name: Windows
+            os: windows-2022
+          - name: macOS
+            os: macos-15
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    env:
+      # End-to-end tests on Windows and macOS only outside of pull requests
+      RUN_E2E: ${{ matrix.name == 'Linux' || github.event_name != 'pull_request' }}
     steps:
+      # Keep LF line endings on Windows so that lint and file-based tests see the same files everywhere
+      - name: Keep line endings
+        if: runner.os == 'Windows'
+        run: git config --global core.autocrlf false
+
       - uses: actions/checkout@v7
 
       - uses: actions/setup-node@v7
@@ -29,21 +53,32 @@ jobs:
 
       # Ubuntu 24.04 blocks the user namespaces Electron's sandbox needs
       - name: Allow Electron sandbox
+        if: runner.os == 'Linux'
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
 
+      # Linux compiles node-pty for Electron; Windows and macOS use node-pty's prebuilt binaries
+      # (same as build.yml). Without install scripts Electron itself is fetched separately.
       - name: Install dependencies
-        run: npm ci
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = "Linux" ]; then
+            npm ci
+          else
+            npm ci --ignore-scripts
+            node node_modules/electron/install.js
+          fi
 
       - name: Type check, lint, unit and integration tests
         run: npm run check
 
       - name: End-to-end tests
+        if: env.RUN_E2E == 'true'
         run: npm run test:e2e
 
       - name: Keep traces of failed end-to-end tests
-        if: failure()
+        if: failure() && env.RUN_E2E == 'true'
         uses: actions/upload-artifact@v7
         with:
-          name: e2e-results
+          name: e2e-results-${{ matrix.name }}
           path: test-results/
           retention-days: 7

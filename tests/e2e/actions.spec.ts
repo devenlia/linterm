@@ -26,6 +26,9 @@ async function answerConnectPrompts(page: Page): Promise<void> {
   await page.getByTestId('prompt-submit').click()
 }
 
+// The test server emulates a Linux host through a local POSIX shell, which Windows does not have
+test.skip(process.platform === 'win32', 'needs a POSIX shell to emulate the remote host')
+
 test('Aktion: Skript mit Datei und sudo auf einem Host und auf einem ganzen Ordner', async () => {
   const root = mkdtempSync(join(tmpdir(), 'linterm-act-e2e-'))
   const local = mkdtempSync(join(tmpdir(), 'linterm-act-local-'))
