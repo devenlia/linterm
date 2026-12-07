@@ -1,5 +1,48 @@
 # Changelog
 
+## 1.2.0
+
+### Upgrade notes
+
+- **Saved passwords are now protected by a master password.** After the update, LinTerm asks you to set a master password the next time it needs a saved password. Passwords saved by 1.1.x are moved over at that point; you can also delete them instead. A forgotten master password cannot be recovered: the only way out is to delete all saved passwords.
+- **Downgrade:** the file with saved passwords (`secrets.json`) uses a new format. Version 1.1.x cannot read it: it renames the file to `secrets.json.corrupt-…` and starts without saved passwords. The file is not deleted.
+- **Default usernames:** SSH and RDP sessions now have separate default usernames. RDP sessions keep using the previous default username until you change the new RDP default.
+- **Settings layout:** the settings dialog now uses pages in a sidebar. Theme, interface size and tab style are under Appearance, the master password is under Security, and file browser options are under File browser. Session logs and shared session files have their own pages. The session editor shows rarely changed options in collapsible groups. `settings.json` and `sessions.json` are unchanged.
+
+### Added
+
+- **Master password for saved passwords** (Settings › Security): saved passwords are encrypted with AES-256-GCM using a key derived from the master password (scrypt); where the operating system keyring is available, it adds a second layer. LinTerm asks for the master password once per start, the first time a saved password is needed. You can change it, lock now, lock automatically after a period without use, and delete all saved passwords. While unlocked, a lock button appears in the sidebar. An info panel explains how passwords are stored and names the keyring in use (Windows DPAPI, macOS Keychain, Secret Service or KWallet).
+- **Saving passwords on Linux without a keyring:** possible now; in that case only the master password protects them.
+- **Session import and export:** export all sessions or a single folder to a JSON file without passwords, and import such files. Sessions can also be imported from `~/.ssh/config`, PuTTY registry exports (`.reg`), MobaXterm (`.mxtsessions`), Remmina (`.remmina`) and Remote Desktop files (`.rdp`). The import dialog can skip existing sessions and place the imported sessions in a new folder; an import can be undone.
+- **Shared session files:** add a session file on a network drive (Settings › Shared sessions). It appears as its own folder in the session tree and is updated automatically. Editing is offered only when you have write permission on the file, so access can be controlled with file permissions. Changes by several users are merged; conflicting changes to the same session are refused with a message. If the file is not reachable, the last copy is shown read-only. The file contains no passwords.
+- **Session logs:** the output of SSH sessions, and optionally local terminals, can be written to log files (Settings › Logging), as plain text or raw output, with optional time stamps, a file name pattern and a maximum file size. Logging can be set per session. Only output is logged, never keyboard input.
+- **Settings search:** a search field (`Ctrl+F` / `⌘F`) finds settings on all pages and shows where each one is. Rarely changed options are collapsed under "Advanced".
+- **Local shell selection:** select the shell for local terminals (Settings › Terminal › Local terminal): shells from `/etc/shells` on Linux and macOS; Windows PowerShell, PowerShell 7, Command Prompt and WSL distributions on Windows. Open a terminal with another shell from the tab menu, the "New" menu, the command palette, or the new context menu and "…" menu of the "Local terminal" entry in the sidebar.
+- **Terminal editor tab:** double-click a file in the file browser (or press Enter) to open it in nano, vim or another terminal editor in a new tab on the same SSH connection; in sudo mode the editor runs with sudo. The double-click action and the editor can be changed under Settings › File browser.
+- **File browser in the sidebar:** optionally show the file browser in the sidebar instead of on the right (Settings › File browser).
+- **Keyboard navigation in the file browser:** arrow keys, Home/End, Page up/down, type-ahead search, Enter to open, Backspace for the parent folder. The list is announced by screen readers.
+- **".." entry in the file browser:** outside the root folder, the file list of the SFTP file browser starts with a ".." entry that opens the parent folder (double-click or Enter), as in common file managers. It is never selected together with files, so Delete, F2 and Ctrl+A do not affect it.
+- **Appearance:** select the terminal font from the fonts installed on the computer, terminal zoom (`Ctrl` + `+`/`-`/`0` or `Ctrl` + mouse wheel), line height, letter spacing, minimum contrast, interface size (80 to 150 %), and new color schemes Solarized (light), High contrast (dark) and High contrast (light).
+- **RDP two-factor token:** LinTerm can ask for a token on every RDP connection and add it to the username or password in a configurable format, globally or per session. The token is never saved.
+- **System keys in RDP sessions:** while a remote desktop has the focus, system keys such as the Windows key, Alt+Tab and Alt+F4 go only to the remote computer. This can be turned off under Settings › RDP › Keyboard › "Send system keys to the remote computer" (on by default). Ctrl+Alt+Del always stays local; use the Ctrl+Alt+Del button instead. On macOS, system shortcuts such as Cmd+Tab cannot be captured and stay local.
+- **Separate default usernames for SSH and RDP** (Settings › SSH and Settings › RDP).
+- **Development builds:** builds of the current development state are published as the pre-release `dev` for testing. The update notice never offers them.
+
+### Changed
+
+- New look: slate greys with a teal accent, flatter controls, the LinTerm logo in the sidebar and a new app icon.
+- Session editor: the fields every session needs (connection type, host, port, username, display name, login, color) come first; rarely changed options are in collapsible groups under "Options" (Terminal, Session log, Display, Two-factor token, Notes). A collapsed group shows a summary and a "Customized" label when the session sets its own values. When a session overrides a setting, the value from the settings is shown below it, with "Use settings" to go back to it.
+- RDP: when the server rejects a login, LinTerm explains the reason and what to do (for example wrong credentials, account not allowed to log in via Remote Desktop, expired or locked account) instead of showing the internal error text. A saved password is only forgotten when it is actually wrong or expired.
+- File browser: toolbar buttons that do not fit into a narrow panel move into a "More actions" menu.
+- File browser: after ending sudo mode in a folder that needs it, LinTerm no longer asks for the sudo password again right away; it shows "Permission denied." with options to go to the parent or home folder or to enable sudo mode.
+
+### Fixed
+
+- RDP: with dynamic resolution, the tab stayed black when the server kept its own desktop size (IronRDP updated).
+- SSH: on a slow disk or a home folder on a network drive, connections could time out while LinTerm checked the host key, and the app could report an internal error. The connection time limit now waits for the host key check.
+- RDP sessions now show their connection status (connecting, connected, error) in the session tree, as SSH sessions already did.
+- The focus ring of the command palette search field was cut off.
+
 ## 1.1.2
 
 - **RDP sign-in on the server's logon screen**: RDP sessions have a new login option, “Server logon screen” (session editor › Login). LinTerm then does not ask for a password and connects without network level authentication (NLA); you sign in on the logon screen of the server inside the tab. This makes sign-in methods of the server usable, such as two-factor authentication. The server must allow connections without NLA. Existing sessions keep password login.
