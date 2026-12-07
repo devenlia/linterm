@@ -160,8 +160,10 @@ export function registerIpc(deps: Deps): void {
     try {
       const parsed = SettingsSchema.parse(raw)
       const autoLockChanged = parsed.masterPasswordAutoLock !== deps.settings.current.masterPasswordAutoLock
+      const scaleChanged = parsed.uiScale !== deps.settings.current.uiScale
       deps.settings.current = parsed
       if (autoLockChanged) deps.secrets.touch()
+      if (scaleChanged) deps.win.webContents.setZoomFactor(parsed.uiScale / 100)
       setLocale(resolveLocale(parsed.language, app.getLocale()))
       await deps.settingsFile.save(parsed)
       return { ok: true }

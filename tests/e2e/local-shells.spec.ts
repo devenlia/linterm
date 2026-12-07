@@ -33,7 +33,8 @@ const closeApp = async (app: Awaited<ReturnType<typeof launch>>['app'], page: Aw
 test('local terminal: default shell from the settings and another shell from the new tab menu', async () => {
   const { app, page, errors } = await launch(tempUserData(), shellsEnv())
 
-  // Select the default shell in the settings
+  // Select the default shell in the settings (once the app is ready, or the shortcut gets lost)
+  await expect(page.getByTestId('empty-local')).toBeVisible()
   await page.keyboard.press(process.platform === 'darwin' ? 'Meta+Comma' : 'Control+Comma')
   await page.getByRole('radio', { name: 'Terminal' }).click()
   const select = page.getByTestId('local-shell')

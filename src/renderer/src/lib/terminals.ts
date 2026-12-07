@@ -5,6 +5,7 @@ import { Unicode11Addon } from '@xterm/addon-unicode11'
 import { WebLinksAddon } from '@xterm/addon-web-links'
 import { WebglAddon } from '@xterm/addon-webgl'
 import type { Settings } from '@shared/types'
+import { terminalFontStack, WheelZoom, zoomFontSize } from '@shared/fonts'
 import { useSettings } from '@/stores/settings'
 import { resolveTerminalTheme } from './terminalThemes'
 import { api, isMac } from './util'
@@ -57,15 +58,20 @@ export function setShortcutFilter(fn: (e: KeyboardEvent) => boolean): void {
   shortcutFilter = fn
 }
 
-function fontStack(family: string): string {
-  const clean = family.replace(/["\\]/g, '').trim() || 'JetBrains Mono'
-  return `"${clean}", "JetBrains Mono", "DejaVu Sans Mono", monospace`
+/** Changes the font size of all terminals: 1 larger, -1 smaller, 0 back to the default size. */
+export function zoomTerminals(step: -1 | 0 | 1): void {
+  const s = useSettings.getState()
+  const fontSize = zoomFontSize(s.settings.fontSize, step)
+  if (fontSize !== s.settings.fontSize) s.update({ fontSize })
 }
 
 function optionsFrom(settings: Settings, dark: boolean): Terminal['options'] {
   return {
-    fontFamily: fontStack(settings.fontFamily),
+    fontFamily: terminalFontStack(settings.fontFamily),
     fontSize: settings.fontSize,
+    lineHeight: settings.lineHeight,
+    letterSpacing: settings.letterSpacing,
+    minimumContrastRatio: settings.minimumContrastRatio,
     cursorStyle: settings.cursorStyle,
     cursorBlink: settings.cursorBlink,
     scrollback: settings.scrollback,
@@ -159,6 +165,20 @@ export function createPane(paneId: string, tabId: string): TermEntry {
     }
     return !shortcutFilter(e)
   })
+
+  // Ctrl+mouse wheel (and pinch on touchpads, which arrives the same way) changes the font size
+  const wheelZoom = new WheelZoom()
+  el.addEventListener(
+    'wheel',
+    (e) => {
+      if (!e.ctrlKey || e.altKey || e.shiftKey) return
+      e.preventDefault()
+      e.stopPropagation()
+      const step = wheelZoom.step(e.deltaY)
+      if (step !== 0) zoomTerminals(step)
+    },
+    { passive: false, capture: true }
+  )
 
   el.addEventListener('contextmenu', (e) => {
     const { copyOnSelect, rightClickAction } = useSettings.getState().settings
@@ -380,7 +400,10 @@ useSettings.subscribe((state, prev) => {
   const opts = optionsFrom(state.settings, state.dark)
   for (const entry of entries.values()) {
     const fontChanged =
-      entry.term.options.fontFamily !== opts.fontFamily || entry.term.options.fontSize !== opts.fontSize
+      entry.term.options.fontFamily !== opts.fontFamily ||
+      entry.term.options.fontSize !== opts.fontSize ||
+      entry.term.options.lineHeight !== opts.lineHeight ||
+      entry.term.options.letterSpacing !== opts.letterSpacing
     entry.term.options = opts
     if (fontChanged) {
       // WebGL-Zeichenatlas neu aufbauen, dann neu einpassen.

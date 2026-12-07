@@ -15,6 +15,9 @@ export type ShortcutAction =
   | 'prevTab'
   | 'nextPane'
   | 'prevPane'
+  | 'zoomIn'
+  | 'zoomOut'
+  | 'zoomReset'
   | { tabIndex: number }
 
 /**
@@ -30,6 +33,14 @@ export function matchShortcut(e: KeyboardEvent): ShortcutAction | null {
   // Einstellungen: Strg+, bzw. ⌘,
   const settingsMod = isMac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey
   if (settingsMod && !e.altKey && !e.shiftKey && e.code === 'Comma') return 'settings'
+
+  // Terminal font size: Ctrl/Cmd with +, - or 0 (by character, so it works on every keyboard layout)
+  const zoomMod = isMac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey
+  if (zoomMod && !e.altKey) {
+    if (e.key === '+' || (e.key === '=' && !e.shiftKey) || e.code === 'NumpadAdd') return 'zoomIn'
+    if ((e.key === '-' && !e.shiftKey) || e.code === 'NumpadSubtract') return 'zoomOut'
+    if ((e.key === '0' && !e.shiftKey) || (e.code === 'Numpad0' && !e.shiftKey)) return 'zoomReset'
+  }
 
   const mod = isMac ? e.metaKey && !e.ctrlKey && !e.altKey : e.ctrlKey && e.shiftKey && !e.altKey && !e.metaKey
   if (!mod) return null
