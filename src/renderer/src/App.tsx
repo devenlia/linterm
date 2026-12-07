@@ -1,7 +1,7 @@
 import * as Tooltip from '@radix-ui/react-tooltip'
 import { Fragment, useEffect, useState } from 'react'
 import { matchShortcut, type ShortcutAction } from '@/lib/shortcuts'
-import { setShortcutFilter } from '@/lib/terminals'
+import { setShortcutFilter, zoomTerminals } from '@/lib/terminals'
 import { api } from '@/lib/util'
 import { anyModalOpen, confirmDialog, useDialogs } from '@/stores/dialogs'
 import { useActions } from '@/stores/actions'
@@ -92,6 +92,15 @@ function runShortcut(action: ShortcutAction): void {
     case 'prevPane':
       tabs.cycleGroup(-1)
       break
+    case 'zoomIn':
+      zoomTerminals(1)
+      break
+    case 'zoomOut':
+      zoomTerminals(-1)
+      break
+    case 'zoomReset':
+      zoomTerminals(0)
+      break
   }
 }
 
@@ -104,7 +113,8 @@ function useGlobalShortcuts(): void {
       if (!action) return
       e.preventDefault()
       e.stopPropagation()
-      if (e.repeat) return
+      // Holding a zoom key keeps zooming; other shortcuts run once
+      if (e.repeat && !(typeof action === 'string' && action.startsWith('zoom'))) return
       if (anyModalOpen()) {
         if (action === 'palette' && useDialogs.getState().paletteOpen) useDialogs.getState().setPaletteOpen(false)
         return

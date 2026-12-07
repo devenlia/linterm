@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { LANGUAGES } from './i18n'
 import { SHELL_ID_MAX } from './shells'
+import { BUNDLED_FONT, FONT_SIZE_DEFAULT, FONT_SIZE_MAX, FONT_SIZE_MIN, LETTER_SPACING_MAX, LETTER_SPACING_MIN } from './fonts'
 
 /* ------------------------------------------------------------------ */
 /* Sessions & Baum                                                     */
@@ -125,7 +126,16 @@ export const DEFAULT_SESSIONS_FILE: SessionsFile = { version: 1, tree: [], openF
 /* Einstellungen                                                       */
 /* ------------------------------------------------------------------ */
 
-export const TERMINAL_THEMES = ['auto', 'graphite', 'paper', 'midnight', 'solarized-dark'] as const
+export const TERMINAL_THEMES = [
+  'auto',
+  'graphite',
+  'paper',
+  'midnight',
+  'solarized-dark',
+  'solarized-light',
+  'contrast-dark',
+  'contrast-light'
+] as const
 export type TerminalThemeName = (typeof TERMINAL_THEMES)[number]
 
 export const AgentKeySchema = z.object({
@@ -162,8 +172,16 @@ const SettingsObjectSchema = z.object({
   agentTryDefaultKeys: z.boolean().catch(true),
   theme: z.enum(['system', 'light', 'dark']).catch('system'),
   terminalTheme: z.enum(TERMINAL_THEMES).catch('auto'),
-  fontSize: z.number().int().min(8).max(32).catch(14),
-  fontFamily: z.string().min(1).catch('JetBrains Mono'),
+  fontSize: z.number().int().min(FONT_SIZE_MIN).max(FONT_SIZE_MAX).catch(FONT_SIZE_DEFAULT),
+  fontFamily: z.string().min(1).catch(BUNDLED_FONT),
+  /** Terminal line height as a multiple of the font size */
+  lineHeight: z.number().min(1).max(2).catch(1),
+  /** Additional space between characters in the terminal, in pixels */
+  letterSpacing: z.number().int().min(LETTER_SPACING_MIN).max(LETTER_SPACING_MAX).catch(0),
+  /** Text in the terminal is lightened or darkened to reach this contrast ratio; 1 means no adjustment */
+  minimumContrastRatio: z.number().min(1).max(21).catch(1),
+  /** Scale of the whole user interface in percent */
+  uiScale: z.number().int().min(50).max(200).catch(100),
   cursorStyle: z.enum(['block', 'bar', 'underline']).catch('block'),
   cursorBlink: z.boolean().catch(true),
   scrollback: z.number().int().min(100).max(200000).catch(10000),

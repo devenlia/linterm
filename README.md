@@ -55,6 +55,7 @@ LinTerm brings everything you need to manage Linux and Windows servers into one 
 - Terminal with search, copy on select, context menu or right click = paste, middle click = paste
 - Status bar with CPU, memory, disk, load, uptime and network of the active server
 - Command palette (`Ctrl+⇧+P`), light and dark mode, native window controls
+- Appearance: terminal font selected from the installed fonts (monospace fonts first), font size also with `Ctrl` + `+`/`-`/`0` or `Ctrl` + mouse wheel, line height, letter spacing, eight terminal color schemes including high contrast, minimum contrast and interface size
 - English and German (follows the system language, switchable in the settings)
 - Update notice: if you agree at the first start, LinTerm asks GitHub at startup and once a day for a new version and shows a download link – nothing is installed automatically, no data about you is sent; “Check now” in the settings works anytime
 

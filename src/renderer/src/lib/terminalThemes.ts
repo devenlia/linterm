@@ -98,12 +98,89 @@ const solarizedDark: ITheme = {
   brightWhite: '#fdf6e3'
 }
 
+const solarizedLight: ITheme = {
+  background: '#fdf6e3',
+  foreground: '#586e75',
+  cursor: '#268bd2',
+  cursorAccent: '#fdf6e3',
+  selectionBackground: 'rgba(38, 139, 210, 0.25)',
+  black: '#073642',
+  red: '#dc322f',
+  green: '#859900',
+  yellow: '#b58900',
+  blue: '#268bd2',
+  magenta: '#d33682',
+  cyan: '#2aa198',
+  white: '#eee8d5',
+  brightBlack: '#002b36',
+  brightRed: '#cb4b16',
+  brightGreen: '#586e75',
+  brightYellow: '#657b83',
+  brightBlue: '#839496',
+  brightMagenta: '#6c71c4',
+  brightCyan: '#93a1a1',
+  brightWhite: '#fdf6e3'
+}
+
+/** Pure black background, saturated colors that all reach at least 7:1 against it */
+const contrastDark: ITheme = {
+  background: '#000000',
+  foreground: '#ffffff',
+  cursor: '#ffff00',
+  cursorAccent: '#000000',
+  selectionBackground: 'rgba(255, 255, 255, 0.35)',
+  black: '#000000',
+  red: '#ff6e6e',
+  green: '#4dff4d',
+  yellow: '#ffff4d',
+  blue: '#8cb4ff',
+  magenta: '#ff8cff',
+  cyan: '#4dffff',
+  white: '#e6e6e6',
+  brightBlack: '#b3b3b3',
+  brightRed: '#ffa3a3',
+  brightGreen: '#a3ffa3',
+  brightYellow: '#ffffa3',
+  brightBlue: '#bdd4ff',
+  brightMagenta: '#ffbdff',
+  brightCyan: '#a3ffff',
+  brightWhite: '#ffffff'
+}
+
+/** Pure white background, dark colors that all reach at least 7:1 against it */
+const contrastLight: ITheme = {
+  background: '#ffffff',
+  foreground: '#000000',
+  cursor: '#0000c0',
+  cursorAccent: '#ffffff',
+  selectionBackground: 'rgba(0, 0, 192, 0.25)',
+  black: '#000000',
+  red: '#a00000',
+  green: '#005f00',
+  yellow: '#5c4a00',
+  blue: '#0000c0',
+  magenta: '#8a008a',
+  cyan: '#005a66',
+  white: '#4d4d4d',
+  brightBlack: '#333333',
+  brightRed: '#8a0000',
+  brightGreen: '#004d00',
+  brightYellow: '#4a3b00',
+  brightBlue: '#00008a',
+  brightMagenta: '#700070',
+  brightCyan: '#00474f',
+  brightWhite: '#000000'
+}
+
 export const TERMINAL_THEME_LABEL: Record<TerminalThemeName, string> = {
   auto: tk('Automatic (follows the theme)'),
   graphite: tk('Graphite (dark)'),
   paper: tk('Paper (light)'),
   midnight: tk('Midnight (dark)'),
-  'solarized-dark': tk('Solarized (dark)')
+  'solarized-dark': tk('Solarized (dark)'),
+  'solarized-light': tk('Solarized (light)'),
+  'contrast-dark': tk('High contrast (dark)'),
+  'contrast-light': tk('High contrast (light)')
 }
 
 export function resolveTerminalTheme(name: TerminalThemeName, appDark: boolean): ITheme {
@@ -116,6 +193,12 @@ export function resolveTerminalTheme(name: TerminalThemeName, appDark: boolean):
       return midnight
     case 'solarized-dark':
       return solarizedDark
+    case 'solarized-light':
+      return solarizedLight
+    case 'contrast-dark':
+      return contrastDark
+    case 'contrast-light':
+      return contrastLight
     default:
       return appDark ? graphite : paper
   }

@@ -64,6 +64,8 @@ async function main(): Promise<void> {
   const win = createWindow(winState)
 
   registerIpc({ win, sessionsFile, sessions, settingsFile, settings, actionsFile, actions, secrets, vaultHooks, knownHosts })
+  // Scale of the user interface; applied after every load because a reload resets it
+  win.webContents.on('did-finish-load', () => win.webContents.setZoomFactor(settings.current.uiScale / 100))
 
   let saveTimer: NodeJS.Timeout | null = null
   const saveWindowState = (): void => {

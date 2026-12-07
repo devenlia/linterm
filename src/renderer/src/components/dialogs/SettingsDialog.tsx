@@ -3,10 +3,23 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { newId } from '@shared/tree'
 import { agentKeySecretId, TERMINAL_THEMES, type AgentKey, type AgentStatus, type Protocol, type Settings, type TerminalThemeName } from '@shared/types'
 import { allSessions } from '@shared/tree'
-import { BUNDLED_FONT, cleanFontFamily, fontChoices, terminalFontStack, type InstalledFont } from '@shared/fonts'
+import {
+  BUNDLED_FONT,
+  cleanFontFamily,
+  FONT_SIZE_MAX,
+  FONT_SIZE_MIN,
+  fontChoices,
+  LETTER_SPACING_MAX,
+  LETTER_SPACING_MIN,
+  LINE_HEIGHTS,
+  MIN_CONTRAST_RATIOS,
+  terminalFontStack,
+  UI_SCALES,
+  type InstalledFont
+} from '@shared/fonts'
 import { installedFonts } from '@/lib/localFonts'
 import { TERMINAL_THEME_LABEL } from '@/lib/terminalThemes'
-import { api, cn } from '@/lib/util'
+import { api, cn, isMac } from '@/lib/util'
 import { confirmDialog, textDialog, useDialogs, type SettingsTab } from '@/stores/dialogs'
 import { useLocalShells } from '@/stores/localShells'
 import { useSessions } from '@/stores/sessions'
@@ -122,6 +135,17 @@ function GeneralTab() {
               { value: 'dark', label: t('Dark') }
             ]}
           />
+        </Row>
+        <Row label={t('Interface size')}>
+          <Select value={settings.uiScale} onChange={(e) => set('uiScale', Number(e.target.value))} className="w-44" data-testid="ui-scale">
+            {(UI_SCALES.includes(settings.uiScale as (typeof UI_SCALES)[number]) ? UI_SCALES : [...UI_SCALES, settings.uiScale].sort((a, b) => a - b)).map(
+              (v) => (
+                <option key={v} value={v}>
+                  {formatNumber(v)} %
+                </option>
+              )
+            )}
+          </Select>
         </Row>
         <Row label={t('File browser')} hint={t('In the sidebar, the file browser replaces the session list. Switch between them at the top of the sidebar.')}>
           <Segmented
@@ -324,7 +348,12 @@ function TerminalTab() {
     <>
       <Section title={t('Appearance')}>
         <Row label={t('Colors')}>
-          <Select value={settings.terminalTheme} onChange={(e) => set('terminalTheme', e.target.value as TerminalThemeName)} className="w-64">
+          <Select
+            value={settings.terminalTheme}
+            onChange={(e) => set('terminalTheme', e.target.value as TerminalThemeName)}
+            className="w-64"
+            data-testid="terminal-theme"
+          >
             {TERMINAL_THEMES.map((name) => (
               <option key={name} value={name}>
                 {t(TERMINAL_THEME_LABEL[name])}
@@ -333,16 +362,60 @@ function TerminalTab() {
           </Select>
         </Row>
         <FontRow />
-        <Row label={t('Font size')}>
-          <div className="flex items-center gap-1">
-            <Button size="sm" aria-label={t('Smaller')} onClick={() => set('fontSize', Math.max(8, settings.fontSize - 1))}>
-              <Minus size={12} />
-            </Button>
-            <span className="w-12 text-center text-[13px] tabular-nums">{settings.fontSize} pt</span>
-            <Button size="sm" aria-label={t('Larger')} onClick={() => set('fontSize', Math.min(32, settings.fontSize + 1))}>
-              <Plus size={12} />
-            </Button>
-          </div>
+        <Row
+          label={t('Font size')}
+          hint={t('In the terminal, also with {keys} or the mouse wheel while holding {mod}.', {
+            keys: isMac ? '⌘+ / ⌘− / ⌘0' : `${t('Ctrl')}++ / ${t('Ctrl')}+− / ${t('Ctrl')}+0`,
+            mod: t('Ctrl')
+          })}
+        >
+          <Stepper
+            value={settings.fontSize}
+            label={`${settings.fontSize} pt`}
+            min={FONT_SIZE_MIN}
+            max={FONT_SIZE_MAX}
+            onChange={(v) => set('fontSize', v)}
+            testId="font-size"
+          />
+        </Row>
+        <Row label={t('Line height')}>
+          <Select value={settings.lineHeight} onChange={(e) => set('lineHeight', Number(e.target.value))} className="w-28" data-testid="line-height">
+            {(LINE_HEIGHTS.includes(settings.lineHeight as (typeof LINE_HEIGHTS)[number])
+              ? LINE_HEIGHTS
+              : [...LINE_HEIGHTS, settings.lineHeight].sort((a, b) => a - b)
+            ).map((v) => (
+              <option key={v} value={v}>
+                {formatNumber(v, v === 1.75 ? 2 : 1)}
+              </option>
+            ))}
+          </Select>
+        </Row>
+        <Row label={t('Letter spacing')}>
+          <Stepper
+            value={settings.letterSpacing}
+            label={`${formatNumber(settings.letterSpacing)} px`}
+            min={LETTER_SPACING_MIN}
+            max={LETTER_SPACING_MAX}
+            onChange={(v) => set('letterSpacing', v)}
+            testId="letter-spacing"
+          />
+        </Row>
+        <Row label={t('Minimum contrast')} hint={t('Lightens or darkens text that is hard to read on its background.')}>
+          <Select
+            value={settings.minimumContrastRatio}
+            onChange={(e) => set('minimumContrastRatio', Number(e.target.value))}
+            className="w-44"
+            data-testid="minimum-contrast"
+          >
+            {MIN_CONTRAST_RATIOS.map((v) => (
+              <option key={v} value={v}>
+                {v === 1 ? t('Off') : t('{ratio}:1', { ratio: formatNumber(v, Number.isInteger(v) ? 0 : 1) })}
+              </option>
+            ))}
+            {!MIN_CONTRAST_RATIOS.includes(settings.minimumContrastRatio as (typeof MIN_CONTRAST_RATIOS)[number]) && (
+              <option value={settings.minimumContrastRatio}>{t('{ratio}:1', { ratio: formatNumber(settings.minimumContrastRatio, Number.isInteger(settings.minimumContrastRatio) ? 0 : 1) })}</option>
+            )}
+          </Select>
         </Row>
         <Row label="Cursor">
           <Segmented
@@ -401,6 +474,35 @@ function TerminalTab() {
 }
 
 /** Shell for new local terminals. */
+/** Number with smaller and larger buttons */
+function Stepper({
+  value,
+  label,
+  min,
+  max,
+  onChange,
+  testId
+}: {
+  value: number
+  label: string
+  min: number
+  max: number
+  onChange: (v: number) => void
+  testId: string
+}) {
+  return (
+    <div className="flex items-center gap-1" data-testid={testId}>
+      <Button size="sm" aria-label={t('Smaller')} disabled={value <= min} onClick={() => onChange(Math.max(min, value - 1))}>
+        <Minus size={12} />
+      </Button>
+      <span className="w-12 text-center text-[13px] tabular-nums">{label}</span>
+      <Button size="sm" aria-label={t('Larger')} disabled={value >= max} onClick={() => onChange(Math.min(max, value + 1))}>
+        <Plus size={12} />
+      </Button>
+    </div>
+  )
+}
+
 const CUSTOM_FONT = '\u0000custom'
 
 /** Terminal font: installed fonts to select from, monospace first, or any font name entered by hand. */
