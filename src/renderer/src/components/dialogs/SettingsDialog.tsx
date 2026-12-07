@@ -1,4 +1,4 @@
-import { CheckCircle2, FilePlus, Users, Info, KeyRound, Lock, Minus, Plus, RefreshCw, ShieldAlert, ShieldCheck, Trash2, XCircle } from 'lucide-react'
+import { CheckCircle2, FilePlus, FolderOpen, Users, Info, KeyRound, Lock, Minus, Plus, RefreshCw, ShieldAlert, ShieldCheck, Trash2, XCircle } from 'lucide-react'
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { newId } from '@shared/tree'
 import { agentKeySecretId, TERMINAL_THEMES, type AgentKey, type AgentStatus, type Protocol, type Settings, type TerminalThemeName } from '@shared/types'
@@ -18,6 +18,7 @@ import {
   UI_SCALES,
   type InstalledFont
 } from '@shared/fonts'
+import { DEFAULT_LOG_FILE_NAME, isValidLogFileName, LOG_FILE_NAME_MAX, LOG_SIZE_LIMITS, type SessionLogFormat } from '@shared/sessionLog'
 import { installedFonts } from '@/lib/localFonts'
 import { TERMINAL_THEME_LABEL } from '@/lib/terminalThemes'
 import { api, cn, isMac } from '@/lib/util'
@@ -582,7 +583,124 @@ function TerminalTab() {
           </Select>
         </Row>
       </Section>
+      <SessionLogSection />
     </>
+  )
+}
+
+/** Session logs: terminal output written to files. */
+function SessionLogSection() {
+  const settings = useSettings((s) => s.settings)
+  const set = useSet()
+  const [defaultDir, setDefaultDir] = useState('')
+  const [draft, setDraft] = useState(settings.sessionLogFileName)
+  useEffect(() => {
+    void api.sessionLog.defaultDir().then(setDefaultDir)
+  }, [])
+  const draftValid = isValidLogFileName(draft.trim())
+  const saveDraft = (): void => {
+    if (draftValid) set('sessionLogFileName', draft.trim())
+  }
+  const pickDir = async (): Promise<void> => {
+    const dir = await api.sessionLog.pickDir()
+    if (dir) set('sessionLogDir', dir)
+  }
+  const openDir = async (): Promise<void> => {
+    const r = await api.sessionLog.openDir()
+    if (!r.ok) toast.error(t('The log folder could not be opened.'), r.error)
+  }
+  const text = settings.sessionLogFormat === 'text'
+
+  return (
+    <Section
+      title={t('Session logs')}
+      description={t(
+        'Logs contain all terminal output, which may include confidential data such as file contents. Keyboard input is not logged, so passwords entered at prompts that do not display the input are not included.'
+      )}
+    >
+      <Switch
+        label={t('Log all SSH sessions')}
+        description={t('Writes the terminal output of every SSH session to a file. Sessions can override this in their properties.')}
+        checked={settings.sessionLog}
+        onChange={(v) => set('sessionLog', v)}
+      />
+      <Switch label={t('Log local terminals')} checked={settings.sessionLogLocal} onChange={(v) => set('sessionLogLocal', v)} />
+      <Row label={t('Folder')} hint={settings.sessionLogDir || defaultDir}>
+        <div className="flex gap-1">
+          <Button size="sm" onClick={() => void pickDir()} data-testid="session-log-pick-dir">
+            {t('Select …')}
+          </Button>
+          {settings.sessionLogDir && (
+            <Button size="sm" onClick={() => set('sessionLogDir', '')}>
+              {t('Default')}
+            </Button>
+          )}
+          <IconButton label={t('Open folder')} onClick={() => void openDir()}>
+            <FolderOpen size={15} />
+          </IconButton>
+        </div>
+      </Row>
+      <Row
+        label={t('File name')}
+        hint={
+          draft.trim() && !draftValid
+            ? t('Enter a relative file name on a single line, for example {example}.', { example: DEFAULT_LOG_FILE_NAME })
+            : t('Placeholders: {list}. Use / to create subfolders.', { list: '{session} {host} {port} {user} {date} {time}' })
+        }
+      >
+        <Input
+          className="w-56"
+          data-testid="session-log-file-name"
+          value={draft}
+          maxLength={LOG_FILE_NAME_MAX}
+          placeholder={DEFAULT_LOG_FILE_NAME}
+          onChange={(e) => setDraft(e.target.value)}
+          onBlur={saveDraft}
+          onKeyDown={(e) => e.key === 'Enter' && saveDraft()}
+        />
+      </Row>
+      <Row
+        label={t('Format')}
+        hint={
+          text
+            ? t('Colors and control characters are removed. Output of full-screen programs such as vim or less is not included.')
+            : t('The output as received, including escape sequences. It can be replayed in a terminal, for example with cat.')
+        }
+      >
+        <Select
+          className="w-40"
+          data-testid="session-log-format"
+          value={settings.sessionLogFormat}
+          onChange={(e) => set('sessionLogFormat', e.target.value as SessionLogFormat)}
+        >
+          <option value="text">{t('Plain text')}</option>
+          <option value="raw">{t('Raw output')}</option>
+        </Select>
+      </Row>
+      {text && (
+        <Switch
+          label={t('Time stamp on every line')}
+          checked={settings.sessionLogTimestamps}
+          onChange={(v) => set('sessionLogTimestamps', v)}
+        />
+      )}
+      <Row label={t('Maximum file size')} hint={t('When this size is reached, the log continues in a new file.')}>
+        <Select
+          className="w-40"
+          value={String(settings.sessionLogMaxSizeMb)}
+          onChange={(e) => set('sessionLogMaxSizeMb', Number(e.target.value))}
+        >
+          {(LOG_SIZE_LIMITS as readonly number[]).includes(settings.sessionLogMaxSizeMb) ? null : (
+            <option value={String(settings.sessionLogMaxSizeMb)}>{formatNumber(settings.sessionLogMaxSizeMb)} MB</option>
+          )}
+          {LOG_SIZE_LIMITS.map((mb) => (
+            <option key={mb} value={String(mb)}>
+              {mb === 0 ? t('No limit') : mb >= 1000 ? `${formatNumber(mb / 1000)} GB` : `${formatNumber(mb)} MB`}
+            </option>
+          ))}
+        </Select>
+      </Row>
+    </Section>
   )
 }
 

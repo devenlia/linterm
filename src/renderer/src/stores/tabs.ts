@@ -22,6 +22,7 @@ import { anyModalOpen, confirmDialog, useDialogs } from './dialogs'
 import { getSession, whenSaved } from './sessions'
 import { shellLabel } from './localShells'
 import { flushSettings, userAtHost, useSettings } from './settings'
+import { toast } from './toasts'
 import { t, tk } from '@shared/i18n'
 
 /**
@@ -851,6 +852,10 @@ api.editor.onExit((termId, code, signal) => {
 api.ssh.onShellClosed((termId) => {
   if (getEntry(termId)?.state !== 'live') return
   markDead(termId, t('Session ended.'), t('Enter: start a new shell · Esc: close tab'), 'info')
+})
+
+api.sessionLog.onError((_paneId, message) => {
+  toast.error(t('Session log'), message)
 })
 
 api.ssh.onPrompt((e) => {
