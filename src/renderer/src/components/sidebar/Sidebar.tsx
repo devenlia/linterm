@@ -1,7 +1,7 @@
 import * as ContextMenu from '@radix-ui/react-context-menu'
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
 import type { TreeApi } from 'react-arborist'
-import { Ellipsis, FolderPlus, PanelLeftClose, Plus, Search, Settings as SettingsIcon, LockKeyholeOpen, SquareTerminal, X, Zap } from 'lucide-react'
+import { Ellipsis, FileInput, FileOutput, FolderPlus, PanelLeftClose, Plus, Search, Settings as SettingsIcon, LockKeyholeOpen, SquareTerminal, X, Zap } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import type { TreeNode } from '@shared/types'
 import { startHorizontalDrag } from '@/lib/hooks'
@@ -18,6 +18,7 @@ import { SftpPanel } from '../sftp/SftpPanel'
 import { WindowControls } from '../WindowControls'
 import { LocalTerminalMenuItems } from './LocalTerminalMenuItems'
 import { editWhenReady, SessionTree } from './SessionTree'
+import { exportSessions, importSessions } from '../dialogs/SessionImportDialog'
 import { t } from '@shared/i18n'
 
 export function Sidebar() {
@@ -145,6 +146,16 @@ export function Sidebar() {
                   <LocalShellSubmenu onSelect={(shell) => useTabs.getState().openLocal(undefined, shell)} />
                   <DropdownMenu.Item className={menuItemClass} data-testid="open-actions" onSelect={() => useDialogs.getState().openActionsManager()}>
                     <Zap size={14} /> {t('Manage actions …')}
+                  </DropdownMenu.Item>
+                  <DropdownMenu.Separator className={menuSeparatorClass} />
+                  <DropdownMenu.Item className={menuItemClass} data-testid="import-sessions" onSelect={() => void importSessions(null)}>
+                    <FileInput size={14} /> {t('Import sessions …')}
+                  </DropdownMenu.Item>
+                  <DropdownMenu.Item className={menuItemClass} data-testid="import-ssh-config" onSelect={() => void importSessions(null, 'sshConfig')}>
+                    <FileInput size={14} /> {t('Import from SSH configuration …')}
+                  </DropdownMenu.Item>
+                  <DropdownMenu.Item className={menuItemClass} data-testid="export-sessions" onSelect={() => void exportSessions(null)}>
+                    <FileOutput size={14} /> {t('Export all sessions …')}
                   </DropdownMenu.Item>
                 </DropdownMenu.Content>
               </DropdownMenu.Portal>
