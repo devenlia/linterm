@@ -40,6 +40,11 @@ export async function launch(userData: string, extraEnv: Record<string, string> 
     app.process().stdout?.on('data', (d) => appendFileSync(process.env.LINTERM_DEBUG_LOG!, String(d)))
   }
   const page = await app.firstWindow()
+  // On Windows and macOS the window is real and can lose the system focus to other windows (for example the
+  // window of the previous test that is still closing). Keyboard input then does not reach the app. Emulate
+  // a focused page, as the headless Linux runs have it, so that tests behave the same on every system.
+  const cdp = await app.context().newCDPSession(page)
+  await cdp.send('Emulation.setFocusEmulationEnabled', { enabled: true })
   const errors: string[] = []
   page.on('console', (m) => {
     if (m.type() === 'error') errors.push(m.text())
