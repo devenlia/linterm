@@ -49,6 +49,17 @@ const api: LinTermApi = {
     remove: (id, kind) => invoke(IPC.secretsRemove, id, kind)
   },
 
+  vault: {
+    status: () => invoke(IPC.vaultStatus),
+    setup: (master) => invoke(IPC.vaultSetup, master),
+    change: (oldMaster, newMaster) => invoke(IPC.vaultChange, oldMaster, newMaster),
+    lock: () => invoke(IPC.vaultLock),
+    reset: () => invoke(IPC.vaultReset),
+    respondPrompt: (requestId, response) => send(IPC.vaultPromptReply, requestId, response),
+    onPrompt: (cb) => subscribe(IPC.vaultPrompt, cb),
+    onChanged: (cb) => subscribe(IPC.vaultChanged, cb)
+  },
+
   agent: {
     status: () => invoke(IPC.agentStatus),
     inspectKey: (path) => invoke(IPC.agentInspectKey, path),

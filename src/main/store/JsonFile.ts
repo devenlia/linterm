@@ -44,6 +44,12 @@ export class JsonFile<T> {
     return run
   }
 
+  /** Deletes the backup, e.g. when it still holds data that must not stay on disk. */
+  async removeBackup(): Promise<void> {
+    await this.queue
+    await fs.rm(this.path + '.bak', { force: true })
+  }
+
   private async write(value: T): Promise<void> {
     const parsed = this.schema.parse(value)
     const json = JSON.stringify(parsed, null, 2) + '\n'

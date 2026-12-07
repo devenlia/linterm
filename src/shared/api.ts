@@ -8,7 +8,10 @@ import type {
   ConnStageEvent,
   ConnStatusEvent,
   KeyInfo,
+  MasterPasswordPromptEvent,
+  MasterPasswordResponse,
   PromptEvent,
+  VaultState,
   PromptResponse,
   RemoteEntry,
   Result,
@@ -27,8 +30,17 @@ export interface MonitorEvent {
 }
 
 export interface SecretsInfo {
-  /** Passwörter können sicher im System-Schlüsselbund gespeichert werden. */
+  /** Passwords can be saved (protected by the master password) */
   available: boolean
+  backend: string
+}
+
+export interface VaultStatus {
+  state: VaultState
+  /** Sessions with passwords saved by an older version, waiting for a master password */
+  legacy: number
+  /** The master-password-protected key is additionally encrypted with the keyring of the operating system */
+  keyring: boolean
   backend: string
 }
 
@@ -70,6 +82,19 @@ export interface LinTermApi {
     has(sessionId: string): Promise<{ password: boolean; passphrase: boolean }>
     set(sessionId: string, kind: 'password' | 'passphrase', value: string): Promise<Result>
     remove(sessionId: string, kind?: 'password' | 'passphrase'): Promise<Result>
+  }
+
+  vault: {
+    status(): Promise<VaultStatus>
+    /** Sets the first master password (and migrates passwords saved by an older version) */
+    setup(master: string): Promise<Result>
+    change(oldMaster: string, newMaster: string): Promise<Result>
+    lock(): Promise<void>
+    /** Deletes all saved passwords and the master password */
+    reset(): Promise<Result>
+    respondPrompt(requestId: string, response: MasterPasswordResponse): void
+    onPrompt(cb: (e: MasterPasswordPromptEvent) => void): Unsubscribe
+    onChanged(cb: (state: VaultState) => void): Unsubscribe
   }
 
   agent: {
@@ -182,6 +207,14 @@ export const IPC = {
   secretsHas: 'secrets:has',
   secretsSet: 'secrets:set',
   secretsRemove: 'secrets:remove',
+  vaultStatus: 'vault:status',
+  vaultSetup: 'vault:setup',
+  vaultChange: 'vault:change',
+  vaultLock: 'vault:lock',
+  vaultReset: 'vault:reset',
+  vaultPrompt: 'vault:prompt',
+  vaultPromptReply: 'vault:promptReply',
+  vaultChanged: 'vault:changed',
   pickKeyFile: 'dialog:pickKeyFile',
   agentStatus: 'agent:status',
   agentInspectKey: 'agent:inspectKey',

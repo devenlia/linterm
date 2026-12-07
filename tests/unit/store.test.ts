@@ -1,10 +1,11 @@
 import { mkdtempSync, promises as fs, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 import { JsonFile } from '../../src/main/store/JsonFile'
 import { Secrets, type Encryptor } from '../../src/main/store/Secrets'
+import { autoUnlock, TEST_MASTER_PASSWORD } from '../support/vault'
 import { fingerprint, keyType, KnownHosts } from '../../src/main/ssh/KnownHosts'
 import { describeError, shellQuote } from '../../src/main/ssh/SshManager'
 import { DEFAULT_SETTINGS, defaultUsernameFor, SessionConfigSchema, SessionsFileSchema, SettingsSchema } from '@shared/types'
@@ -74,20 +75,46 @@ const fakeEnc = (available = true): Encryptor => ({
 })
 
 describe('Secrets', () => {
-  it('speichert verschlüsselt und liest zurück', async () => {
-    const path = join(dir, 'secrets.json')
-    const s = new Secrets(path, fakeEnc())
+  const pathOf = (): string => join(dir, 'secrets.json')
+  const readFile = async (): Promise<string> => fs.readFile(pathOf(), 'utf8')
+
+  it('saves encrypted with the master password and reads back', async () => {
+    const opts = autoUnlock()
+    const s = new Secrets(pathOf(), fakeEnc(), opts)
+    expect((await s.status()).state).toBe('off')
     await s.set('id1', 'password', 'geheim')
+    expect(opts.requests).toEqual([{ mode: 'setup', migrate: 0 }])
     expect(await s.get('id1', 'password')).toBe('geheim')
     expect(await s.has('id1')).toEqual({ password: true, passphrase: false })
-    const raw = await fs.readFile(path, 'utf8')
-    expect(raw).not.toContain('geheim')
-    // neue Instanz liest aus Datei
-    expect(await new Secrets(path, fakeEnc()).get('id1', 'password')).toBe('geheim')
+    expect(await readFile()).not.toContain('geheim')
+    expect(JSON.parse(await readFile())).toMatchObject({ version: 2, vault: { os: true, kdf: { name: 'scrypt' } } })
+    // A new instance (next app start) asks to unlock once
+    const next = autoUnlock()
+    const s2 = new Secrets(pathOf(), fakeEnc(), next)
+    expect((await s2.status()).state).toBe('locked')
+    expect(await s2.get('id1', 'password')).toBe('geheim')
+    expect(await s2.get('id1', 'password')).toBe('geheim')
+    expect(next.requests).toEqual([{ mode: 'unlock', retry: false }])
   })
 
-  it('entfernt einzelne und alle Einträge', async () => {
-    const s = new Secrets(join(dir, 'secrets.json'), fakeEnc())
+  it('does not ask for the master password when nothing is saved', async () => {
+    const opts = autoUnlock()
+    const s = new Secrets(pathOf(), fakeEnc(), opts)
+    expect(await s.get('missing', 'password')).toBeUndefined()
+    expect(opts.requests).toEqual([])
+  })
+
+  it('tells whether a value is saved without asking for the master password', async () => {
+    await new Secrets(pathOf(), fakeEnc(), autoUnlock()).set('id', 'sudo', 'x')
+    const opts = autoUnlock()
+    const s = new Secrets(pathOf(), fakeEnc(), opts)
+    expect(await s.isSaved('id', 'sudo')).toBe(true)
+    expect(await s.isSaved('id', 'password')).toBe(false)
+    expect(opts.requests).toEqual([])
+  })
+
+  it('removes single and all entries', async () => {
+    const s = new Secrets(pathOf(), fakeEnc(), autoUnlock())
     await s.set('id1', 'password', 'a')
     await s.set('id1', 'passphrase', 'b')
     await s.remove('id1', 'password')
@@ -96,8 +123,8 @@ describe('Secrets', () => {
     expect(await s.has('id1')).toEqual({ password: false, passphrase: false })
   })
 
-  it('räumt verwaiste Einträge auf', async () => {
-    const s = new Secrets(join(dir, 'secrets.json'), fakeEnc())
+  it('removes entries of deleted sessions', async () => {
+    const s = new Secrets(pathOf(), fakeEnc(), autoUnlock())
     await s.set('keep', 'password', 'a')
     await s.set('drop', 'password', 'b')
     await s.prune(new Set(['keep']))
@@ -105,10 +132,146 @@ describe('Secrets', () => {
     expect((await s.has('keep')).password).toBe(true)
   })
 
-  it('verweigert Speichern ohne Schlüsselbund', async () => {
-    const s = new Secrets(join(dir, 'secrets.json'), fakeEnc(false))
+  it('saves with the master password alone when no keyring is available', async () => {
+    const s = new Secrets(pathOf(), fakeEnc(false), autoUnlock())
+    await s.set('id', 'password', 'x')
+    expect(JSON.parse(await readFile()).vault.os).toBe(false)
+    expect(await new Secrets(pathOf(), fakeEnc(false), autoUnlock()).get('id', 'password')).toBe('x')
+  })
+
+  it('does not save when the master password setup is cancelled', async () => {
+    const s = new Secrets(pathOf(), fakeEnc(), autoUnlock(() => ({ action: 'cancel' })))
     await expect(s.set('id', 'password', 'x')).rejects.toThrow()
+    expect(await s.has('id')).toEqual({ password: false, passphrase: false })
+    expect((await s.status()).state).toBe('off')
+  })
+
+  it('rejects master passwords that are too short', async () => {
+    const s = new Secrets(pathOf(), fakeEnc(), autoUnlock(() => ({ action: 'submit', password: 'short' })))
+    await expect(s.set('id', 'password', 'x')).rejects.toThrow()
+    await expect(s.setup('short')).rejects.toThrow()
+    expect((await s.status()).state).toBe('off')
+  })
+
+  it('keeps the entry when unlocking is cancelled', async () => {
+    await new Secrets(pathOf(), fakeEnc(), autoUnlock()).set('id', 'password', 'x')
+    const s = new Secrets(pathOf(), fakeEnc(), autoUnlock(() => ({ action: 'cancel' })))
     expect(await s.get('id', 'password')).toBeUndefined()
+    expect((await s.has('id')).password).toBe(true)
+  })
+
+  it('asks again after an incorrect master password and gives up after several attempts', async () => {
+    await new Secrets(pathOf(), fakeEnc(), autoUnlock()).set('id', 'password', 'x')
+    let n = 0
+    const opts = autoUnlock(() => ({ action: 'submit', password: ++n < 3 ? 'incorrect-password' : TEST_MASTER_PASSWORD }))
+    expect(await new Secrets(pathOf(), fakeEnc(), opts).get('id', 'password')).toBe('x')
+    expect(opts.requests.map((r) => r.mode === 'unlock' && r.retry)).toEqual([false, true, true])
+
+    const wrong = autoUnlock(() => ({ action: 'submit', password: 'incorrect-password' }))
+    const s = new Secrets(pathOf(), fakeEnc(), wrong)
+    expect(await s.get('id', 'password')).toBeUndefined()
+    expect(wrong.requests).toHaveLength(5)
+    expect((await s.has('id')).password).toBe(true)
+  })
+
+  it('shares one prompt between parallel requests', async () => {
+    await new Secrets(pathOf(), fakeEnc(), autoUnlock()).set('a', 'password', '1')
+    await new Secrets(pathOf(), fakeEnc(), autoUnlock()).set('b', 'sudo', '2')
+    const opts = autoUnlock()
+    const s = new Secrets(pathOf(), fakeEnc(), opts)
+    expect(await Promise.all([s.get('a', 'password'), s.get('b', 'sudo')])).toEqual(['1', '2'])
+    expect(opts.requests).toHaveLength(1)
+  })
+
+  it('migrates passwords saved by version 1 and removes the old backup', async () => {
+    const enc = fakeEnc()
+    const v1 = (value: string): string => enc.encrypt(value).toString('base64')
+    const legacy = { version: 1, entries: { s1: { password: v1('alt-pw'), sudo: v1('sudo-pw') }, s2: { passphrase: v1('pp') } } }
+    await fs.writeFile(pathOf(), JSON.stringify(legacy))
+    await fs.writeFile(pathOf() + '.bak', JSON.stringify(legacy))
+    const opts = autoUnlock()
+    const s = new Secrets(pathOf(), enc, opts)
+    expect(await s.status()).toMatchObject({ state: 'off', legacy: 2 })
+    expect(await s.has('s1')).toEqual({ password: true, passphrase: false })
+    expect(await s.get('s1', 'password')).toBe('alt-pw')
+    expect(opts.requests).toEqual([{ mode: 'setup', migrate: 2 }])
+    expect(await s.get('s1', 'sudo')).toBe('sudo-pw')
+    expect(await s.get('s2', 'passphrase')).toBe('pp')
+    const raw = JSON.parse(await readFile())
+    expect(raw.version).toBe(2)
+    expect(raw.entries.s1.password).not.toBe(legacy.entries.s1.password)
+    await expect(fs.access(pathOf() + '.bak')).rejects.toThrow()
+    expect(await new Secrets(pathOf(), enc, autoUnlock()).get('s2', 'passphrase')).toBe('pp')
+  })
+
+  it('discards passwords of version 1 when the user resets them', async () => {
+    const enc = fakeEnc()
+    await fs.writeFile(pathOf(), JSON.stringify({ version: 1, entries: { s1: { password: enc.encrypt('x').toString('base64') } } }))
+    const s = new Secrets(pathOf(), enc, autoUnlock(() => ({ action: 'reset' })))
+    expect(await s.get('s1', 'password')).toBeUndefined()
+    expect(await s.has('s1')).toEqual({ password: false, passphrase: false })
+    expect(await s.status()).toMatchObject({ state: 'off', legacy: 0 })
+  })
+
+  it('deletes all saved passwords when the master password is reset', async () => {
+    await new Secrets(pathOf(), fakeEnc(), autoUnlock()).set('id', 'password', 'x')
+    const s = new Secrets(pathOf(), fakeEnc(), autoUnlock(() => ({ action: 'reset' })))
+    expect(await s.get('id', 'password')).toBeUndefined()
+    expect(JSON.parse(await readFile())).toEqual({ version: 2, entries: {} })
+    await expect(fs.access(pathOf() + '.bak')).rejects.toThrow()
+  })
+
+  it('changes the master password without re-encrypting the entries', async () => {
+    const s = new Secrets(pathOf(), fakeEnc(), autoUnlock())
+    await s.set('id', 'password', 'x')
+    const before = JSON.parse(await readFile()).entries
+    await expect(s.change('incorrect-password', 'new-master-password')).rejects.toThrow()
+    await s.change(TEST_MASTER_PASSWORD, 'new-master-password')
+    expect(JSON.parse(await readFile()).entries).toEqual(before)
+    const old = new Secrets(pathOf(), fakeEnc(), autoUnlock())
+    await expect(old.unlock(TEST_MASTER_PASSWORD)).rejects.toThrow()
+    const next = new Secrets(pathOf(), fakeEnc(), autoUnlock(() => ({ action: 'submit', password: 'new-master-password' })))
+    expect(await next.get('id', 'password')).toBe('x')
+  })
+
+  it('asks again after locking and locks automatically after the set time', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      const opts = { ...autoUnlock(), autoLockMinutes: () => 5 }
+      const s = new Secrets(pathOf(), fakeEnc(), opts)
+      await s.set('id', 'password', 'x')
+      s.lock()
+      expect((await s.status()).state).toBe('locked')
+      expect(await s.get('id', 'password')).toBe('x')
+      expect(opts.requests.map((r) => r.mode)).toEqual(['setup', 'unlock'])
+      vi.advanceTimersByTime(4 * 60_000)
+      expect((await s.status()).state).toBe('unlocked')
+      vi.advanceTimersByTime(60_000)
+      expect((await s.status()).state).toBe('locked')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('reports the passwords as unreadable when the keyring that protects them is missing', async () => {
+    await new Secrets(pathOf(), fakeEnc(), autoUnlock()).set('id', 'password', 'x')
+    const opts = autoUnlock()
+    const s = new Secrets(pathOf(), fakeEnc(false), opts)
+    expect((await s.status()).state).toBe('unreadable')
+    expect(await s.get('id', 'password')).toBeUndefined()
+    expect(opts.requests).toEqual([{ mode: 'unreadable' }])
+  })
+
+  it('does not accept values copied to another entry', async () => {
+    const s = new Secrets(pathOf(), fakeEnc(), autoUnlock())
+    await s.set('a', 'password', 'secret-a')
+    await s.set('b', 'password', 'secret-b')
+    const raw = JSON.parse(await readFile())
+    raw.entries.b.password = raw.entries.a.password
+    await fs.writeFile(pathOf(), JSON.stringify(raw))
+    const s2 = new Secrets(pathOf(), fakeEnc(), autoUnlock())
+    expect(await s2.get('b', 'password')).toBeUndefined()
+    expect(await s2.get('a', 'password')).toBe('secret-a')
   })
 })
 

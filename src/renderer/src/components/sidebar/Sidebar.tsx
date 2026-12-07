@@ -1,6 +1,6 @@
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
 import type { TreeApi } from 'react-arborist'
-import { FolderPlus, PanelLeftClose, Plus, Search, Settings as SettingsIcon, ShieldAlert, SquareTerminal, X, Zap } from 'lucide-react'
+import { FolderPlus, PanelLeftClose, Plus, Search, Settings as SettingsIcon, LockKeyholeOpen, SquareTerminal, X, Zap } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import type { TreeNode } from '@shared/types'
 import { startHorizontalDrag } from '@/lib/hooks'
@@ -9,6 +9,7 @@ import { useDialogs } from '@/stores/dialogs'
 import { useSessions } from '@/stores/sessions'
 import { useSettings } from '@/stores/settings'
 import { useTabs } from '@/stores/tabs'
+import { useVault } from '@/stores/vault'
 import { IconButton, menuContentClass, menuItemClass, menuSeparatorClass, Tip } from '../ui'
 import { WindowControls } from '../WindowControls'
 import { editWhenReady, SessionTree } from './SessionTree'
@@ -21,10 +22,10 @@ export function Sidebar() {
   const [search, setSearch] = useState('')
   const treeRef = useRef<TreeApi<TreeNode> | null>(null)
   const searchRef = useRef<HTMLInputElement>(null)
-  const [keyringOk, setKeyringOk] = useState(true)
+  const vaultUnlocked = useVault((s) => s.status?.state === 'unlocked')
 
   useEffect(() => {
-    void api.secrets.info().then((i) => setKeyringOk(i.available))
+    void useVault.getState().refresh()
   }, [])
 
   const newFolder = (): void => {
@@ -126,12 +127,10 @@ export function Sidebar() {
         <IconButton label={t('Settings')} shortcut={api.platform === 'darwin' ? '⌘,' : `${t('Ctrl')}+,`} onClick={() => useDialogs.getState().setSettingsOpen(true)}>
           <SettingsIcon size={15} />
         </IconButton>
-        {!keyringOk && (
-          <Tip label={t('No keyring found. Passwords cannot be saved.')}>
-            <span className="inline-flex h-7 items-center gap-1 rounded-md px-1.5 text-xs text-warning">
-              <ShieldAlert size={14} /> {t('No keyring')}
-            </span>
-          </Tip>
+        {vaultUnlocked && (
+          <IconButton label={t('Lock saved passwords')} onClick={() => void api.vault.lock()} data-testid="vault-lock-sidebar">
+            <LockKeyholeOpen size={15} />
+          </IconButton>
         )}
       </div>
 

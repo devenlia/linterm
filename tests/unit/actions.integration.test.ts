@@ -9,6 +9,7 @@ import { ActionRunner } from '../../src/main/actions/ActionRunner'
 import { KnownHosts } from '../../src/main/ssh/KnownHosts'
 import { SshManager } from '../../src/main/ssh/SshManager'
 import { Secrets } from '../../src/main/store/Secrets'
+import { autoUnlock } from '../support/vault'
 import { startTestServer, type TestServer, type TestServerOptions } from '../support/testServer'
 
 let dir: string
@@ -45,7 +46,7 @@ async function setup(opts: Partial<TestServerOptions> = {}) {
     backend: () => 'test',
     encrypt: (s) => Buffer.from(s).reverse(),
     decrypt: (b) => Buffer.from(b).reverse().toString()
-  })
+  }, autoUnlock())
   const ssh = new SshManager({
     getSession: async (id) => (id === session.id ? session : undefined),
     getSettings: () => ({ ...DEFAULT_SETTINGS, agentUseSystem: false }),

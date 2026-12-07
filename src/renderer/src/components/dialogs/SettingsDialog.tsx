@@ -2,13 +2,13 @@ import { CheckCircle2, KeyRound, Lock, Minus, Plus, RefreshCw, ShieldAlert, Shie
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { newId } from '@shared/tree'
 import { agentKeySecretId, TERMINAL_THEMES, type AgentKey, type AgentStatus, type Protocol, type Settings, type TerminalThemeName } from '@shared/types'
-import type { SecretsInfo } from '@shared/api'
 import { allSessions } from '@shared/tree'
 import { TERMINAL_THEME_LABEL } from '@/lib/terminalThemes'
 import { api, cn } from '@/lib/util'
 import { confirmDialog, textDialog, useDialogs, type SettingsTab } from '@/stores/dialogs'
 import { useSessions } from '@/stores/sessions'
 import { useSettings } from '@/stores/settings'
+import { useVault } from '@/stores/vault'
 import { toast } from '@/stores/toasts'
 import { checkForUpdates } from '@/lib/updates'
 import { RdpTokenFormatEditor } from './RdpTokenFormatEditor'
@@ -97,11 +97,7 @@ function useSet(): <K extends keyof Settings>(key: K, value: Settings[K]) => voi
 function GeneralTab() {
   const settings = useSettings((s) => s.settings)
   const set = useSet()
-  const [info, setInfo] = useState<SecretsInfo | null>(null)
   const [checkingUpdate, setCheckingUpdate] = useState(false)
-  useEffect(() => {
-    void api.secrets.info().then(setInfo)
-  }, [])
 
   return (
     <>
@@ -173,25 +169,107 @@ function GeneralTab() {
           </Button>
         </Row>
       </Section>
-      <Section title={t('Passwords')}>
-        <div className="flex items-start gap-2.5 py-1.5">
-          {info?.available ? <ShieldCheck size={18} className="mt-0.5 shrink-0 text-success" /> : <ShieldAlert size={18} className="mt-0.5 shrink-0 text-warning" />}
-          <div className="text-[13px]">
-            {info?.available ? (
-              <>
-                {t('Passwords are stored encrypted in the system keyring.')}
-                <div className="text-xs text-fg-3">Backend: {info.backend}</div>
-              </>
-            ) : (
-              <>
-                {t('No keyring was found. Passwords cannot be saved and are requested on every connection.')}
-                <div className="text-xs text-fg-3">{t('On Linux, install a keyring service such as “gnome-keyring” or “KWallet”.')}</div>
-              </>
-            )}
-          </div>
-        </div>
-      </Section>
+      <PasswordsSection />
     </>
+  )
+}
+
+/* ------------------------------------------------------------------ */
+
+const AUTO_LOCK_MINUTES = [0, 5, 15, 30, 60, 240]
+
+function PasswordsSection() {
+  const settings = useSettings((s) => s.settings)
+  const set = useSet()
+  const status = useVault((s) => s.status)
+  const openForm = useVault((s) => s.openForm)
+  useEffect(() => {
+    void useVault.getState().refresh()
+  }, [])
+  const state = status?.state
+
+  const reset = async (): Promise<void> => {
+    const ok = await confirmDialog({
+      title: t('Delete saved passwords?'),
+      message: t('The master password and all saved passwords, passphrases and sudo passwords will be deleted. This cannot be undone.'),
+      confirmLabel: t('Delete saved passwords'),
+      danger: true
+    })
+    if (!ok) return
+    const r = await api.vault.reset()
+    if (!r.ok) toast.error(t('The saved passwords could not be deleted'), r.error)
+    await useVault.getState().refresh()
+  }
+
+  return (
+    <Section title={t('Passwords')}>
+      <div className="flex items-start gap-2.5 py-1.5" data-testid="vault-state" data-state={state ?? ''}>
+        {state === 'unreadable' ? (
+          <ShieldAlert size={18} className="mt-0.5 shrink-0 text-warning" />
+        ) : state === 'off' ? (
+          <KeyRound size={18} className="mt-0.5 shrink-0 text-fg-3" />
+        ) : (
+          <ShieldCheck size={18} className="mt-0.5 shrink-0 text-success" />
+        )}
+        <div className="text-[13px]">
+          {state === 'off' && t('No master password is set. Set a master password to save passwords.')}
+          {state === 'locked' && t('Saved passwords are encrypted with the master password and locked.')}
+          {state === 'unlocked' && t('Saved passwords are encrypted with the master password and unlocked.')}
+          {state === 'unreadable' &&
+            t('The saved passwords cannot be decrypted because the keyring of the operating system that additionally protects them is not available.')}
+          {status && state !== 'off' && (
+            <div className="text-xs text-fg-3">
+              {status.keyring
+                ? t('Additionally protected by the keyring of the operating system ({backend}).', { backend: status.backend })
+                : t('Not additionally protected by a keyring of the operating system.')}
+            </div>
+          )}
+          {status && state === 'off' && status.legacy > 0 && (
+            <div className="text-xs text-warning">
+              {t('Passwords that an earlier version saved for {n} sessions or keys will be encrypted with the master password.', { n: status.legacy })}
+            </div>
+          )}
+        </div>
+      </div>
+      <div className="flex flex-wrap justify-end gap-2 py-1.5">
+        {state === 'off' && (
+          <Button size="sm" onClick={() => openForm('setup')} data-testid="vault-setup">
+            {t('Set master password …')}
+          </Button>
+        )}
+        {(state === 'locked' || state === 'unlocked') && (
+          <Button size="sm" onClick={() => openForm('change')} data-testid="vault-change">
+            {t('Change master password …')}
+          </Button>
+        )}
+        {state === 'unlocked' && (
+          <Button size="sm" onClick={() => void api.vault.lock().then(() => useVault.getState().refresh())} data-testid="vault-lock">
+            <Lock size={13} /> {t('Lock now')}
+          </Button>
+        )}
+        {state && (state !== 'off' || (status?.legacy ?? 0) > 0) && (
+          <Button size="sm" variant="ghost" className="text-danger" onClick={() => void reset()} data-testid="vault-reset">
+            <Trash2 size={13} /> {t('Delete saved passwords …')}
+          </Button>
+        )}
+      </div>
+      {state !== 'off' && (
+        <Row label={t('Lock automatically')} hint={t('After this time without using a saved password')}>
+          <Select
+            value={settings.masterPasswordAutoLock}
+            onChange={(e) => set('masterPasswordAutoLock', Number(e.target.value))}
+            className="w-44"
+            data-testid="vault-autolock"
+          >
+            {AUTO_LOCK_MINUTES.map((m) => (
+              <option key={m} value={m}>
+                {m === 0 ? t('Only when LinTerm quits') : m < 60 ? t('After {n} minutes', { n: m }) : t('After {n} hours', { n: m / 60 })}
+              </option>
+            ))}
+          </Select>
+        </Row>
+      )}
+    </Section>
   )
 }
 
@@ -387,7 +465,7 @@ function SshTab() {
       for (let attempt = 0; attempt < 3; attempt++) {
         const pass = await textDialog({
           title: t('Passphrase for the key'),
-          message: attempt > 0 ? t('Incorrect passphrase. Please try again.') : `${path}\n${t('The passphrase is stored securely in the keyring and does not need to be entered on every connection.')}`,
+          message: attempt > 0 ? t('Incorrect passphrase. Please try again.') : `${path}\n${t('The passphrase is saved encrypted with the master password and does not need to be entered on every connection.')}`,
           label: t('Passphrase'),
           password: true,
           confirmLabel: t('Save'),
@@ -511,7 +589,7 @@ function SshTab() {
 
       <Section
         title={t('Keys in LinTerm')}
-        description={t('Available without a system agent. Passphrases are stored encrypted in the keyring.')}
+        description={t('Available without a system agent. Passphrases are saved encrypted with the master password.')}
       >
         {settings.agentKeys.length === 0 && <p className="py-2 text-[13px] text-fg-3">{t('No keys have been added.')}</p>}
         {settings.agentKeys.map((key) => (

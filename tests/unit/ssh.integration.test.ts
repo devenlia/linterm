@@ -7,6 +7,7 @@ import { SftpService } from '../../src/main/sftp/SftpService'
 import { KnownHosts } from '../../src/main/ssh/KnownHosts'
 import { SshManager } from '../../src/main/ssh/SshManager'
 import { Secrets, type Encryptor } from '../../src/main/store/Secrets'
+import { autoUnlock } from '../support/vault'
 import { genKey } from '../support/keys'
 import { startRefusingAgent } from '../support/refusingAgent'
 import { startTestServer, type TestServer } from '../support/testServer'
@@ -72,7 +73,7 @@ function harness(
   const transfers: TransferEvent[] = []
   const respond: { fn: Responder } = { fn: () => ({ ok: false }) }
   const settings: Settings = { ...DEFAULT_SETTINGS, agentUseSystem: false, ...settingsPatch }
-  const secrets = new Secrets(join(dir, 'secrets.json'), enc)
+  const secrets = new Secrets(join(dir, 'secrets.json'), enc, autoUnlock())
   const knownHosts = new KnownHosts(join(dir, 'known_hosts.json'))
   const ssh = new SshManager({
     getSession: async (id) => (id === session.id ? session : undefined),

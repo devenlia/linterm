@@ -17,13 +17,16 @@ import {
   type KeyInfo,
   type RdpPrepared,
   type Result,
+  type MasterPasswordResponse,
   type PromptRequest,
   type PromptResponse,
   type SessionsFile,
   type Settings
 } from '@shared/types'
 import type { JsonFile } from './store/JsonFile'
-import type { Secrets } from './store/Secrets'
+import { WrongMasterPassword } from './store/vault'
+import type { MasterPasswordPrompt, Secrets } from './store/Secrets'
+import type { VaultState } from '@shared/types'
 import type { KnownHosts } from './ssh/KnownHosts'
 import { agentStatus, checkPassphrase, defaultKeyPaths, findLocalKeys, inspectKey } from './ssh/agent'
 import { SshManager } from './ssh/SshManager'
@@ -45,6 +48,8 @@ interface Deps {
   actionsFile: JsonFile<ActionsFile>
   actions: { current: ActionsFile }
   secrets: Secrets
+  /** Set here: how the master password is requested and state changes are reported */
+  vaultHooks: { prompt: MasterPasswordPrompt; changed: (state: VaultState) => void }
   knownHosts: KnownHosts
 }
 
@@ -152,7 +157,9 @@ export function registerIpc(deps: Deps): void {
   handle(IPC.settingsSave, [z.unknown()], async (raw) => {
     try {
       const parsed = SettingsSchema.parse(raw)
+      const autoLockChanged = parsed.masterPasswordAutoLock !== deps.settings.current.masterPasswordAutoLock
       deps.settings.current = parsed
+      if (autoLockChanged) deps.secrets.touch()
       setLocale(resolveLocale(parsed.language, app.getLocale()))
       await deps.settingsFile.save(parsed)
       return { ok: true }
@@ -182,6 +189,46 @@ export function registerIpc(deps: Deps): void {
       return { ok: false, error: errorText(err) }
     }
   })
+
+  /* ---------------- Master password ---------------- */
+
+  const MasterPassword = z.string().min(1).max(1024)
+  const pendingVaultPrompts = new Map<string, (r: MasterPasswordResponse) => void>()
+  const MasterPasswordResponseSchema: z.ZodType<MasterPasswordResponse> = z.union([
+    z.object({ action: z.literal('cancel') }),
+    z.object({ action: z.literal('reset') }),
+    z.object({ action: z.literal('submit'), password: MasterPassword })
+  ])
+  deps.vaultHooks.prompt = (request) =>
+    new Promise<MasterPasswordResponse>((resolve) => {
+      if (win.isDestroyed()) return resolve({ action: 'cancel' })
+      const requestId = crypto.randomUUID()
+      pendingVaultPrompts.set(requestId, resolve)
+      send(IPC.vaultPrompt, { requestId, request })
+    })
+  deps.vaultHooks.changed = (state) => send(IPC.vaultChanged, state)
+  on(IPC.vaultPromptReply, [Id, MasterPasswordResponseSchema], (requestId, response) => {
+    const resolve = pendingVaultPrompts.get(requestId)
+    if (!resolve) return
+    pendingVaultPrompts.delete(requestId)
+    resolve(response)
+  })
+  const vaultAction = async (fn: () => Promise<void> | void): Promise<Result> => {
+    try {
+      await fn()
+      return { ok: true, value: undefined }
+    } catch (err) {
+      return { ok: false, error: err instanceof WrongMasterPassword ? t('Incorrect master password.') : errorText(err) }
+    }
+  }
+  handle(IPC.vaultStatus, [], () => deps.secrets.status())
+  handle(IPC.vaultSetup, [MasterPassword], (master) => vaultAction(() => deps.secrets.setup(master)))
+  handle(IPC.vaultChange, [MasterPassword, MasterPassword], (oldMaster, newMaster) =>
+    vaultAction(() => deps.secrets.change(oldMaster, newMaster))
+  )
+  handle(IPC.vaultLock, [], () => deps.secrets.lock())
+  handle(IPC.vaultReset, [], () => vaultAction(() => deps.secrets.reset()))
+
   // Verwaiste Einträge (gelöschte Sessions/Schlüssel) beim Start aufräumen.
   void deps.secrets
     .prune(
@@ -580,7 +627,7 @@ export function registerIpc(deps: Deps): void {
   handle(IPC.sftpSudoState, [Id], async (connId) => {
     const sessionId = ssh.sessionIdOf(connId)
     const canSave = !!sessionId && deps.secrets.info().available
-    const saved = sessionId ? !!(await deps.secrets.get(sessionId, 'sudo')) : false
+    const saved = sessionId ? await deps.secrets.isSaved(sessionId, 'sudo') : false
     return { active: sudoPasswords.has(connId), saved, canSave }
   })
   handle(IPC.sftpSudoEnable, [Id, z.string().max(10_000).optional(), z.boolean().optional()], async (connId, password, save): Promise<Result> => {
@@ -611,6 +658,8 @@ export function registerIpc(deps: Deps): void {
     if (!isMainFrame || isInPlace) return
     for (const resolve of pendingPrompts.values()) resolve({ ok: false })
     pendingPrompts.clear()
+    for (const resolve of pendingVaultPrompts.values()) resolve({ action: 'cancel' })
+    pendingVaultPrompts.clear()
     ssh.disconnectAll()
     local.closeAll()
     for (const id of [...rdpPendingSave.keys()]) rdpProxy.close(id)
@@ -621,6 +670,8 @@ export function registerIpc(deps: Deps): void {
     local.closeAll()
     for (const resolve of pendingPrompts.values()) resolve({ ok: false })
     pendingPrompts.clear()
+    for (const resolve of pendingVaultPrompts.values()) resolve({ action: 'cancel' })
+    pendingVaultPrompts.clear()
     ssh.disconnectAll()
   })
 }
