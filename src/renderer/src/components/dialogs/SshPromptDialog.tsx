@@ -114,7 +114,7 @@ function PromptView({ prompt }: { prompt: PromptEvent }) {
           }}
         >
           <Input type="password" autoFocus value={value} onChange={(e) => setValue(e.target.value)} data-testid="prompt-password" />
-          {req.canSave && <Checkbox checked={save} onChange={setSave} label={t('Save in keyring')} />}
+          {req.canSave && <Checkbox checked={save} onChange={setSave} label={isPw ? t('Save password') : t('Save passphrase')} />}
         </form>
       </Modal>
     )
@@ -154,7 +154,7 @@ function PromptView({ prompt }: { prompt: PromptEvent }) {
           }}
         >
           <Input type="password" autoFocus value={value} onChange={(e) => setValue(e.target.value)} data-testid="prompt-sudo-password" />
-          {req.canSave && <Checkbox checked={save} onChange={setSave} label={t('Save in keyring')} />}
+          {req.canSave && <Checkbox checked={save} onChange={setSave} label={t('Save password')} />}
         </form>
       </Modal>
     )

@@ -161,7 +161,9 @@ export const SettingsSchema = z.object({
   /** Statusleiste mit Auslastung des Servers */
   showHostStats: z.boolean().catch(true),
   /** Look for new versions on GitHub; 'ask' = not decided yet, the user is asked once at startup */
-  updateCheck: z.enum(['ask', 'on', 'off']).catch('ask')
+  updateCheck: z.enum(['ask', 'on', 'off']).catch('ask'),
+  /** Lock saved passwords again after this many minutes without use; 0 = only when the app quits */
+  masterPasswordAutoLock: z.number().int().min(0).max(1440).catch(0)
 })
 export type Settings = z.infer<typeof SettingsSchema>
 export const DEFAULT_SETTINGS: Settings = SettingsSchema.parse({})
@@ -247,6 +249,33 @@ export type PromptRequest =
 export type PromptResponse =
   | { ok: false }
   | { ok: true; value?: string; values?: string[]; save?: boolean }
+
+/* ------------------------------------------------------------------ */
+/* Master password for saved passwords                                 */
+/* ------------------------------------------------------------------ */
+
+/** Minimum length of the master password */
+export const MASTER_PASSWORD_MIN_LENGTH = 8
+
+/**
+ * - `setup`: no master password exists yet; `migrate` = number of sessions with passwords saved by an older version
+ * - `unlock`: the saved passwords are locked
+ * - `unreadable`: the saved passwords are bound to a keyring that is not available on this system
+ */
+export type MasterPasswordRequest =
+  | { mode: 'setup'; migrate: number }
+  | { mode: 'unlock'; retry: boolean }
+  | { mode: 'unreadable' }
+
+/** `reset` deletes all saved passwords (forgotten master password or discarding old entries). */
+export type MasterPasswordResponse = { action: 'cancel' } | { action: 'submit'; password: string } | { action: 'reset' }
+
+export interface MasterPasswordPromptEvent {
+  requestId: string
+  request: MasterPasswordRequest
+}
+
+export type VaultState = 'off' | 'locked' | 'unlocked' | 'unreadable'
 
 export interface PromptEvent {
   requestId: string

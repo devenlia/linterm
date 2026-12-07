@@ -2,6 +2,7 @@ import { create } from 'zustand'
 import type { SplitDirection } from '@shared/layout'
 import type { PromptEvent, PromptResponse } from '@shared/types'
 import { api } from '@/lib/util'
+import { useVault } from './vault'
 
 /* ------------------------------------------------------------------ */
 /* Bestätigen / Text eingeben (Promise-basiert)                        */
@@ -165,6 +166,8 @@ export function anyModalOpen(): boolean {
   return !!(
     s.pending ||
     s.sshPrompts.length ||
+    useVault.getState().prompts.length ||
+    useVault.getState().form ||
     s.sessionEditor ||
     s.settingsOpen ||
     s.paletteOpen ||

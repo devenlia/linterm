@@ -638,7 +638,7 @@ function SudoWarningDialog({ onDone }: { onDone: (ok: boolean) => void }) {
           <li>{t('All files on the server, including system files, can be read, modified and deleted. There are no safeguards against unintended changes.')}</li>
           <li>{t('Deleting or overwriting critical files (for example in /etc or /boot) can render the server inoperable or prevent further access. These changes cannot be undone.')}</li>
           <li>{t('Uploaded files and new folders are owned by root. Other users and services may not be able to access them until the owner is changed.')}</li>
-          <li>{t('LinTerm keeps the sudo password in memory until sudo mode is ended or the connection is closed. It is only stored permanently if you choose to save it in the keyring.')}</li>
+          <li>{t('LinTerm keeps the sudo password in memory until sudo mode is ended or the connection is closed. It is only stored permanently if you choose to save it, encrypted with the master password.')}</li>
         </ul>
         <Checkbox checked={hide} onChange={setHide} label={t('Do not show this warning again')} />
         <div className="text-xs text-fg-3">{t('The warning can be re-enabled in the settings.')}</div>
@@ -696,7 +696,7 @@ function SudoDialog({ connId, canSave, onDone }: { connId: string; canSave: bool
         <Field label={t('sudo password')} error={error}>
           <Input type="password" autoFocus value={password} invalid={!!error} onChange={(e) => setPassword(e.target.value)} data-testid="sudo-password" />
         </Field>
-        {canSave && <Checkbox checked={save} onChange={setSave} label={t('Save in the keyring for this session')} />}
+        {canSave && <Checkbox checked={save} onChange={setSave} label={t('Save for this session')} />}
       </form>
     </Modal>
   )

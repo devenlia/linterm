@@ -17,6 +17,7 @@ import { RunActionDialog } from './components/dialogs/RunActionDialog'
 import { SessionEditor } from './components/dialogs/SessionEditor'
 import { SettingsDialog } from './components/dialogs/SettingsDialog'
 import { SshPromptDialog } from './components/dialogs/SshPromptDialog'
+import { MasterPasswordDialog } from './components/dialogs/MasterPasswordDialog'
 import { Sidebar } from './components/sidebar/Sidebar'
 import { Toolbar } from './components/tabs/Toolbar'
 import { Workspace } from './components/terminal/Workspace'
@@ -180,6 +181,7 @@ export function App() {
         <ActionsDialog />
         <RunActionDialog />
         <SshPromptDialog />
+        <MasterPasswordDialog />
         <PendingDialog />
         <Toasts />
       </Fragment>

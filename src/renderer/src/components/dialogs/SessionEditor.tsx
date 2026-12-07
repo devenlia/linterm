@@ -105,11 +105,9 @@ function EditorForm({ target, onClose }: { target: SessionEditorTarget; onClose:
   const [showAdvanced, setShowAdvanced] = useState(false)
   const [touched, setTouched] = useState(false)
   const [saved, setSaved] = useState<{ password: boolean; passphrase: boolean }>({ password: false, passphrase: false })
-  const [keyringOk, setKeyringOk] = useState(true)
   const defaultUser = useSettings((s) => s.settings.defaultUsername.trim())
 
   useEffect(() => {
-    void api.secrets.info().then((i) => setKeyringOk(i.available))
     if (session) void api.secrets.has(session.id).then(setSaved)
   }, [session])
 
@@ -355,18 +353,15 @@ function EditorForm({ target, onClose }: { target: SessionEditorTarget; onClose:
           <Field
             label={secretKind === 'password' ? t('Password') : t('Key passphrase')}
             hint={
-              !keyringOk
-                ? t('No keyring available. Requested on every connection.')
-                : hasSavedSecret
-                  ? t('Stored securely in the keyring. Enter a new value to replace it.')
-                  : t('Optional. Stored encrypted in the system keyring. Leave empty to be asked when connecting.')
+              hasSavedSecret
+                ? t('Saved encrypted with the master password. Enter a new value to replace it.')
+                : t('Optional. Saved encrypted with the master password. Leave empty to be asked when connecting.')
             }
           >
             <div className="flex items-center gap-2">
               <Input
                 type="password"
                 value={form.password}
-                disabled={!keyringOk}
                 placeholder={hasSavedSecret ? `••••••••  (${t('saved')})` : secretKind === 'passphrase' ? t('Required only for encrypted keys') : ''}
                 data-testid="session-password"
                 onChange={(e) => set('password', e.target.value)}

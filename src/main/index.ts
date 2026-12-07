@@ -5,7 +5,8 @@ import { ensureUniqueIds } from '@shared/tree'
 import { ActionsFileSchema, DEFAULT_ACTIONS_FILE } from '@shared/actions'
 import { resolveLocale, setLocale } from '@shared/i18n'
 import { JsonFile } from './store/JsonFile'
-import { Secrets } from './store/Secrets'
+import { Secrets, type MasterPasswordPrompt } from './store/Secrets'
+import type { VaultState } from '@shared/types'
 import { KnownHosts } from './ssh/KnownHosts'
 import { registerIpc } from './ipc'
 import { titleBarOverlay } from './windowStyle'
@@ -27,14 +28,28 @@ async function main(): Promise<void> {
   const sessionsFile = new JsonFile(join(dir, 'sessions.json'), SessionsFileSchema, () => structuredClone(DEFAULT_SESSIONS_FILE))
   const settingsFile = new JsonFile(join(dir, 'settings.json'), SettingsSchema, () => ({ ...DEFAULT_SETTINGS }))
   const windowFile = new JsonFile(join(dir, 'window.json'), WindowStateSchema, () => WindowStateSchema.parse({}))
-  const secrets = new Secrets(join(dir, 'secrets.json'), {
-    available: () =>
-      safeStorage.isEncryptionAvailable() &&
-      (process.platform !== 'linux' || safeStorage.getSelectedStorageBackend() !== 'basic_text'),
-    backend: () => (process.platform === 'linux' ? safeStorage.getSelectedStorageBackend() : 'system'),
-    encrypt: (s) => safeStorage.encryptString(s),
-    decrypt: (b) => safeStorage.decryptString(b)
-  })
+  // Set by registerIpc once the window exists
+  const vaultHooks: { prompt: MasterPasswordPrompt; changed: (state: VaultState) => void } = {
+    prompt: () => Promise.resolve({ action: 'cancel' }),
+    changed: () => undefined
+  }
+  const settings = { current: await settingsFile.load() }
+  const secrets = new Secrets(
+    join(dir, 'secrets.json'),
+    {
+      available: () =>
+        safeStorage.isEncryptionAvailable() &&
+        (process.platform !== 'linux' || safeStorage.getSelectedStorageBackend() !== 'basic_text'),
+      backend: () => (process.platform === 'linux' ? safeStorage.getSelectedStorageBackend() : 'system'),
+      encrypt: (s) => safeStorage.encryptString(s),
+      decrypt: (b) => safeStorage.decryptString(b)
+    },
+    {
+      prompt: (request) => vaultHooks.prompt(request),
+      onChange: (state) => vaultHooks.changed(state),
+      autoLockMinutes: () => settings.current.masterPasswordAutoLock
+    }
+  )
   const knownHosts = new KnownHosts(join(dir, 'known_hosts.json'))
   const actionsFile = new JsonFile(join(dir, 'actions.json'), ActionsFileSchema, () => structuredClone(DEFAULT_ACTIONS_FILE))
 
@@ -42,13 +57,12 @@ async function main(): Promise<void> {
   const initial = await sessionsFile.load()
   const sessions = { current: { ...initial, tree: ensureUniqueIds(initial.tree) } }
 
-  const settings = { current: await settingsFile.load() }
   setLocale(resolveLocale(settings.current.language, app.getLocale()))
   const actions = { current: await actionsFile.load() }
   const winState = await windowFile.load()
   const win = createWindow(winState)
 
-  registerIpc({ win, sessionsFile, sessions, settingsFile, settings, actionsFile, actions, secrets, knownHosts })
+  registerIpc({ win, sessionsFile, sessions, settingsFile, settings, actionsFile, actions, secrets, vaultHooks, knownHosts })
 
   let saveTimer: NodeJS.Timeout | null = null
   const saveWindowState = (): void => {

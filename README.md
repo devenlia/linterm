@@ -31,7 +31,7 @@
 
 LinTerm brings everything you need to manage Linux and Windows servers into one app: a session tree for all your hosts, SSH terminals, a file browser, remote desktop and one-click scripts that run on a single host or a whole folder of hosts. It runs natively on Linux, Windows and macOS and needs no extra programs.
 
-- **Secure by default:** host keys and RDP certificates are verified, passwords are stored only in the system keyring, the UI is sandboxed.
+- **Secure by default:** host keys and RDP certificates are verified, saved passwords are encrypted with a master password, the UI is sandboxed.
 - **Private:** no account, no cloud, no telemetry – your sessions stay on your machine.
 - **Open:** MIT licensed, tested on every change with unit, integration and end-to-end tests.
 
@@ -43,7 +43,7 @@ LinTerm brings everything you need to manage Linux and Windows servers into one 
 **Sessions**
 - Session tree with folders, drag & drop, search, colors and “Move to …”
 - SSH (password, SSH key, SSH agent, 2FA/keyboard-interactive) and RDP
-- Passwords and passphrases encrypted in the system keyring (GNOME Keyring, KWallet, macOS Keychain, Windows DPAPI)
+- Saved passwords, passphrases and sudo passwords encrypted with a master password, additionally protected by the system keyring where available (GNOME Keyring, KWallet, macOS Keychain, Windows DPAPI)
 - Host key check on first contact, clear warning when it changes
 - Default username for all sessions; “Connect as …” for one-off exceptions
 - Finds the SSH agent automatically (even without `SSH_AUTH_SOCK`); default keys from `~/.ssh` like OpenSSH
@@ -66,7 +66,7 @@ LinTerm brings everything you need to manage Linux and Windows servers into one 
 **Actions (scripts at the push of a button)**
 - Run your own scripts plus files (e.g. `bootstrap-salt.sh`, configs, packages) on one host or on every host in a folder: right click → “Run action”
 - LinTerm transfers everything over the existing SSH connection – the host downloads nothing, no scp, no firewall rules for a file server
-- Parameters (e.g. the Salt master) are asked for before each run; optionally with sudo (password prompt, can be saved in the keyring)
+- Parameters (e.g. the Salt master) are asked for before each run; optionally with sudo (password prompt, can be saved)
 - Live output in the tab, ✓/✗ with exit code, Enter runs it again; template “Install Salt minion” included
 
 **RDP (Remote Desktop)**
@@ -161,7 +161,8 @@ tests/
 - Saved passwords never leave the main process.
 - sudo passwords only go to `sudo` via standard input or the terminal – never onto a command line.
 - Exception RDP: IronRDP performs the login (NLA/CredSSP) in the UI, so the RDP password is passed there for the connection (not stored).
-- Without a keyring no passwords are saved.
+- Saving passwords requires a master password. A random data key encrypts every saved value with AES-256-GCM; the data key is encrypted with a key derived from the master password (scrypt, about 128 MiB) and, where available, additionally with the system keyring. The master password is requested once after the start and is never stored. Saved passwords can be locked manually or automatically after a set time without use.
+- A forgotten master password cannot be recovered; the saved passwords can only be deleted. Passwords saved by version 1.1 and earlier (keyring only) are encrypted with the master password when it is set.
 
 Data (sessions, actions, settings, known hosts, encrypted secrets) lives in the user data folder; files are written atomically with a backup:
 
