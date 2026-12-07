@@ -25,3 +25,5 @@ No real SSH or RDP server is needed for the tests – the project brings its own
 ## Releases
 
 Maintainers create a GitHub release with a tag like `v1.2.3`. The release workflow builds the packages for Linux, Windows and macOS and attaches them to the release; the version is taken from the tag.
+
+Every push to `main` also builds a development version (for example `1.1.3-dev.42.gabc1234`) and publishes it as the pre-release [`dev`](https://github.com/devenlia/linterm/releases/tag/dev), which replaces the previous one ([`dev-release.yml`](.github/workflows/dev-release.yml)). It is for testing only and is never offered by the update notice.
