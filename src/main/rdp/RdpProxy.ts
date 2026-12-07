@@ -157,9 +157,10 @@ export class RdpProxy {
     this.active.set(ticket.connId, set)
     ws.on('close', end)
 
-    try {
+    /** Steps 1 to 3. Returns null if the server refused the negotiation (already reported) or the tunnel was closed. */
+    const open = async (rsaKeyExchange: boolean): Promise<{ x224Response: Buffer; serverAddr: string; secure: tls.TLSSocket } | null> => {
       // 1) TCP-Verbindung
-      tcp = await new Promise<net.Socket>((resolve, reject) => {
+      const sock = await new Promise<net.Socket>((resolve, reject) => {
         const s = net.connect({ host: ticket.host, port: ticket.port })
         const timer = setTimeout(() => {
           s.destroy()
@@ -174,36 +175,70 @@ export class RdpProxy {
           reject(e)
         })
       })
-      if (ended) return
-      const serverAddr = tcp.remoteAddress ?? ticket.host
+      tcp = sock
+      if (ended) {
+        sock.destroy()
+        return null
+      }
 
       // 2) X.224-Aushandlung durchreichen (optional mit Preconnection-Blob)
-      if (preconnectionBlob) tcp.write(preconnectionPdu(preconnectionBlob))
-      tcp.write(x224Request)
-      const x224Response = await readTpkt(tcp)
+      if (preconnectionBlob) sock.write(preconnectionPdu(preconnectionBlob))
+      sock.write(x224Request)
+      const x224Response = await readTpkt(sock)
       const sel = selectedProtocol(x224Response)
       if ('failure' in sel) {
-        return fail(NEGOTIATION_ERROR, negotiationMessage(sel.failure), {}, ticket)
+        fail(NEGOTIATION_ERROR, negotiationMessage(sel.failure), {}, ticket)
+        return null
       }
       if (sel.protocol === 0) {
-        return fail(NEGOTIATION_ERROR, t('The server only supports legacy RDP encryption without TLS. Enable TLS or NLA on the server.'), {}, ticket)
+        fail(NEGOTIATION_ERROR, t('The server only supports legacy RDP encryption without TLS. Enable TLS or NLA on the server.'), {}, ticket)
+        return null
       }
 
       // 3) TLS-Handshake (die eigentliche Prüfung erfolgt per Fingerprint, s. u.)
-      const s = tcp
-      secure = await new Promise<tls.TLSSocket>((resolve, reject) => {
+      const secureSock = await new Promise<tls.TLSSocket>((resolve, reject) => {
         const t = tls.connect({
-          socket: s,
+          socket: sock,
           rejectUnauthorized: false,
           servername: net.isIP(ticket.host) ? undefined : ticket.host,
-          minVersion: 'TLSv1.2'
+          ...tlsOptions(rsaKeyExchange)
         })
         t.once('secureConnect', () => resolve(t))
-        t.once('error', reject)
+        t.once('error', (e) => {
+          t.destroy()
+          sock.destroy()
+          reject(e)
+        })
       })
-      const chain = certChain(secure)
+      secure = secureSock
+      if (ended) {
+        secureSock.destroy()
+        return null
+      }
+      return { x224Response, serverAddr: sock.remoteAddress ?? ticket.host, secure: secureSock }
+    }
+
+    try {
+      let opened: Awaited<ReturnType<typeof open>>
+      try {
+        opened = await open(false)
+      } catch (err) {
+        if (ended || !isKeyUsageError(err)) throw err
+        // The certificate allows neither ECDHE nor TLS 1.3 (see tlsOptions): connect again with RSA key exchange.
+        opened = await open(true).catch((retryErr: NodeJS.ErrnoException) => {
+          if (typeof retryErr.code !== 'string' || !retryErr.code.startsWith('ERR_SSL_')) throw retryErr
+          throw new Error(
+            t(
+              'The certificate of the server does not permit a supported TLS key exchange. Its key usage does not include “Digital Signature”, and the server does not offer RSA key exchange. Install a Remote Desktop certificate with the key usage “Digital Signature” on the server.'
+            )
+          )
+        })
+      }
+      if (!opened) return
+      const { x224Response, serverAddr, secure: sock } = opened
+      const chain = certChain(sock)
       if (chain.length === 0) return fail(GENERAL_ERROR, t('The server did not send a TLS certificate.'), {}, ticket)
-      const peer = secure.getPeerCertificate()
+      const peer = sock.getPeerCertificate()
       const subject = typeof peer.subject?.CN === 'string' ? peer.subject.CN : ticket.host
       if (!(await ticket.verifyCertificate(certFingerprint(chain[0]!), subject))) {
         return fail(GENERAL_ERROR, t('Certificate was not accepted. Connection aborted.'), {}, ticket)
@@ -212,7 +247,6 @@ export class RdpProxy {
 
       // 4) Antwort an IronRDP, danach Daten tunneln
       ws.send(encodeResponse(x224Response, chain, serverAddr))
-      const sock = secure
       ws.on('message', (data: Buffer) => {
         if (!sock.destroyed) sock.write(data)
       })
@@ -274,6 +308,31 @@ function readTpkt(sock: net.Socket): Promise<Buffer> {
   })
 }
 
+/**
+ * TLS options for the handshake with the RDP server.
+ *
+ * Windows creates its self-signed Remote Desktop certificates with the key usage "Key Encipherment,
+ * Data Encipherment" but without "Digital Signature". Electron's TLS library (BoringSSL) enforces the key
+ * usage and rejects such certificates for ECDHE key exchange and for TLS 1.3, which both need a signature
+ * (error KEY_USAGE_BIT_INCORRECT). Clients that do not enforce it, such as the Windows Remote Desktop client,
+ * connect anyway. With `rsaKeyExchange`, only TLS 1.2 cipher suites with RSA key exchange are offered, which
+ * these certificates allow. They have no forward secrecy, so they are only used when the normal handshake failed
+ * for this reason. The server is authenticated the same way in both cases: by the certificate fingerprint.
+ */
+export function tlsOptions(rsaKeyExchange: boolean): tls.ConnectionOptions {
+  if (!rsaKeyExchange) return { minVersion: 'TLSv1.2' }
+  return { minVersion: 'TLSv1.2', maxVersion: 'TLSv1.2', ciphers: RSA_KEY_EXCHANGE_CIPHERS }
+}
+
+/** TLS 1.2 cipher suites with RSA key exchange, strongest first (OpenSSL names, also understood by BoringSSL). */
+export const RSA_KEY_EXCHANGE_CIPHERS = 'AES256-GCM-SHA384:AES128-GCM-SHA256:AES256-SHA:AES128-SHA'
+
+/** The server certificate's key usage does not allow the negotiated key exchange (see tlsOptions). */
+export function isKeyUsageError(err: unknown): boolean {
+  const e = err as { code?: unknown; message?: unknown } | null
+  return e?.code === 'ERR_SSL_KEY_USAGE_BIT_INCORRECT' || (typeof e?.message === 'string' && e.message.includes('KEY_USAGE_BIT_INCORRECT'))
+}
+
 /** Zertifikatskette (DER) vom Server, Blatt-Zertifikat zuerst. */
 function certChain(sock: tls.TLSSocket): Buffer[] {
   const out: Buffer[] = []
@@ -332,6 +391,13 @@ function connectMessage(e: NodeJS.ErrnoException, host: string, port: number): s
       return t('{where} is not reachable.', { where })
     case 'ECONNRESET':
       return t('The connection was reset by the server.')
+  }
+  // TLS errors carry the library's internal error text in the message; show only the reason
+  if (typeof e.code === 'string' && e.code.startsWith('ERR_SSL_')) {
+    return t('The TLS handshake with {where} failed ({reason}). Verify the TLS configuration of the Remote Desktop server.', {
+      where,
+      reason: e.code.slice('ERR_SSL_'.length)
+    })
   }
   return e.message
 }

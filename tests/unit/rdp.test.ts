@@ -15,7 +15,7 @@ import {
   RDCLEANPATH_VERSION,
   selectedProtocol
 } from '../../src/main/rdp/rdcleanpath'
-import { certFingerprint, parseDestination, RdpProxy } from '../../src/main/rdp/RdpProxy'
+import { certFingerprint, isKeyUsageError, parseDestination, RdpProxy, tlsOptions } from '../../src/main/rdp/RdpProxy'
 
 /* X.224 Connection Request / Confirm (wie von RDP-Clients/-Servern gesendet) */
 const x224Request = Buffer.from('030000130ee000000000000100080003000000', 'hex')
@@ -63,6 +63,13 @@ describe('RDCleanPath-Kodierung', () => {
     expect(parseDestination('[fe80::1]:3390')).toEqual({ host: 'fe80::1', port: 3390 })
     expect(parseDestination('ohne-port')).toBeNull()
   })
+
+  it('recognizes TLS errors caused by the key usage of the server certificate', () => {
+    expect(isKeyUsageError(Object.assign(new Error('x'), { code: 'ERR_SSL_KEY_USAGE_BIT_INCORRECT' }))).toBe(true)
+    expect(isKeyUsageError(new Error('1:error:1000012e:SSL routines:OPENSSL_internal:KEY_USAGE_BIT_INCORRECT:ssl_cert.cc:403:'))).toBe(true)
+    expect(isKeyUsageError(Object.assign(new Error('x'), { code: 'ERR_SSL_WRONG_VERSION_NUMBER' }))).toBe(false)
+    expect(isKeyUsageError(null)).toBe(false)
+  })
 })
 
 /* ------------------------------------------------------------------ */
@@ -82,8 +89,11 @@ beforeAll(() => {
   return () => rmSync(dir, { recursive: true, force: true })
 })
 
-/** Nimmt X.224 an, antwortet mit „TLS/NLA gewählt“, macht TLS und spiegelt danach alle Daten. */
-function fakeRdpServer(protocol = 2): Promise<{ port: number; close(): void; received: () => Buffer }> {
+/**
+ * Nimmt X.224 an, antwortet mit „TLS/NLA gewählt“, macht TLS und spiegelt danach alle Daten.
+ * `notTls`: answers the TLS handshake with plain data.
+ */
+function fakeRdpServer(protocol = 2, notTls = false): Promise<{ port: number; close(): void; received: () => Buffer }> {
   let received = Buffer.alloc(0)
   return new Promise((resolve) => {
     const srv = net.createServer((sock) => {
@@ -91,6 +101,7 @@ function fakeRdpServer(protocol = 2): Promise<{ port: number; close(): void; rec
         expect(d.equals(x224Request)).toBe(true)
         sock.write(x224Confirm(protocol))
         if (protocol === 0) return
+        if (notTls) return void sock.once('data', () => sock.end('HTTP/1.1 400 Bad Request\r\n\r\n')) // answers the TLS ClientHello
         const t = new tls.TLSSocket(sock, { isServer: true, key, cert })
         t.on('data', (data: Buffer) => {
           received = Buffer.concat([received, data])
@@ -185,6 +196,32 @@ describe.skipIf(!hasOpenssl)('RDP-Proxy', () => {
     expect(decodeResponse(await old.next()).errorCode).toBe(2)
     expect(errors[1]).toContain('legacy RDP encryption')
     legacy.close()
+  })
+
+  it('reports TLS errors without the internal error text of the TLS library', async () => {
+    proxy = new RdpProxy()
+    const server = await fakeRdpServer(2, true)
+    const errors: string[] = []
+    const { next } = await open({ connId: 'c1', host: '127.0.0.1', port: server.port, verifyCertificate: async () => true, onError: (m) => errors.push(m) }, `127.0.0.1:${server.port}`)
+    expect(decodeResponse(await next()).errorCode).toBe(1)
+    expect(errors[0]).toMatch(/^The TLS handshake with 127\.0\.0\.1:\d+ failed \([A-Z_]+\)\. Verify the TLS configuration of the Remote Desktop server\.$/)
+    server.close()
+  })
+
+  it('offers only TLS 1.2 with RSA key exchange for certificates without the digital signature key usage', async () => {
+    const srv = tls.createServer({ key, cert }, (s) => s.end())
+    await new Promise<void>((r) => srv.listen(0, '127.0.0.1', r))
+    try {
+      for (const [rsa, kx] of [[false, /^ECDHE|^TLS_/], [true, /^AES(128|256)-/]] as const) {
+        const s = tls.connect({ host: '127.0.0.1', port: (srv.address() as net.AddressInfo).port, rejectUnauthorized: false, ...tlsOptions(rsa) })
+        await new Promise((r) => s.once('secureConnect', r))
+        expect(s.getCipher().name).toMatch(kx)
+        if (rsa) expect(s.getProtocol()).toBe('TLSv1.2')
+        s.destroy()
+      }
+    } finally {
+      srv.close()
+    }
   })
 
   it('beendet offene Tunnel beim Schließen des Tabs', async () => {

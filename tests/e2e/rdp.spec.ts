@@ -59,3 +59,78 @@ test('RDP im Tab: IronRDP ↔ LinTerm-Proxy ↔ Server (X.224, TLS, Zertifikat, 
     await app.close()
   }
 })
+
+// Windows creates self-signed Remote Desktop certificates with the key usage "Key Encipherment, Data Encipherment"
+// but without "Digital Signature". Electron's TLS library rejects such certificates for ECDHE and TLS 1.3 handshakes.
+for (const tlsMaxVersion of ['TLSv1.3', 'TLSv1.2'] as const) {
+  test(`RDP: server certificate without the digital signature key usage (${tlsMaxVersion})`, async () => {
+    const { key, cert } = selfSignedCert('win-keyusage', { keyUsage: 'keyEncipherment,dataEncipherment' })
+    const server = await startFakeRdp({ protocol: 2, key, cert, tlsMaxVersion })
+    const ud = tempUserData()
+    await fs.writeFile(
+      join(ud, 'sessions.json'),
+      JSON.stringify({
+        version: 1,
+        openFolders: [],
+        tree: [
+          {
+            id: 'r1',
+            kind: 'session',
+            name: 'Windows',
+            config: { protocol: 'rdp', host: '127.0.0.1', port: server.port, username: 'admin', auth: 'password', color: 'blue', keepaliveSec: 30, rdpResolution: 'dynamic', rdpClipboard: true, rdpShareHome: false }
+          }
+        ]
+      })
+    )
+    const { app, page } = await launch(ud)
+    try {
+      await page.getByTestId('tree-item-Windows').dblclick()
+      await page.getByTestId('prompt-password').fill('secret')
+      await page.getByTestId('prompt-submit').click()
+
+      // The TLS handshake succeeds and the certificate is shown for confirmation instead of a TLS error
+      await expect(page.getByText('TLS certificate (win-keyusage)')).toBeVisible({ timeout: 15_000 })
+      await page.getByTestId('hostkey-accept').click()
+      await expect.poll(() => server.afterTls().length, { timeout: 15_000 }).toBeGreaterThan(0)
+      expect(server.afterTls()[0]).toBe(0x30) // CredSSP TSRequest
+      // First attempt rejected by the TLS library, second one with RSA key exchange
+      expect(server.x224Requests).toHaveLength(2)
+      await expect(page.getByTestId('rdp-message')).not.toContainText('KEY_USAGE')
+    } finally {
+      await app.close()
+      await server.close()
+    }
+  })
+}
+
+test('RDP: certificate without the digital signature key usage on a server without RSA key exchange', async () => {
+  const { key, cert } = selfSignedCert('win-keyusage', { keyUsage: 'keyEncipherment,dataEncipherment' })
+  const server = await startFakeRdp({ protocol: 2, key, cert, tlsMaxVersion: 'TLSv1.2', tlsCiphers: 'ECDHE-RSA-AES256-GCM-SHA384:ECDHE-RSA-AES128-GCM-SHA256' })
+  const ud = tempUserData()
+  await fs.writeFile(
+    join(ud, 'sessions.json'),
+    JSON.stringify({
+      version: 1,
+      openFolders: [],
+      tree: [
+        {
+          id: 'r1',
+          kind: 'session',
+          name: 'Windows',
+          config: { protocol: 'rdp', host: '127.0.0.1', port: server.port, username: 'admin', auth: 'password', color: 'blue', keepaliveSec: 30, rdpResolution: 'dynamic', rdpClipboard: true, rdpShareHome: false }
+        }
+      ]
+    })
+  )
+  const { app, page } = await launch(ud)
+  try {
+    await page.getByTestId('tree-item-Windows').dblclick()
+    await page.getByTestId('prompt-password').fill('secret')
+    await page.getByTestId('prompt-submit').click()
+    await expect(page.getByTestId('rdp-message')).toContainText('Install a Remote Desktop certificate with the key usage “Digital Signature”', { timeout: 15_000 })
+    expect(server.x224Requests).toHaveLength(2)
+  } finally {
+    await app.close()
+    await server.close()
+  }
+})

@@ -70,6 +70,10 @@ export const de: Record<string, string> = {
   'RDP negotiation refused (code {code}).': 'RDP-Aushandlung abgelehnt (Code {code}).',
   'Connection to {where} was refused. Verify that Remote Desktop is enabled on port {port}.':
     'Die Verbindung zu {where} wurde abgelehnt. Überprüfen Sie, ob Remotedesktop auf Port {port} aktiviert ist.',
+  'The TLS handshake with {where} failed ({reason}). Verify the TLS configuration of the Remote Desktop server.':
+    'Der TLS-Handshake mit {where} ist fehlgeschlagen ({reason}). Überprüfen Sie die TLS-Konfiguration des Remotedesktop-Servers.',
+  'The certificate of the server does not permit a supported TLS key exchange. Its key usage does not include “Digital Signature”, and the server does not offer RSA key exchange. Install a Remote Desktop certificate with the key usage “Digital Signature” on the server.':
+    'Das Zertifikat des Servers erlaubt keinen unterstützten TLS-Schlüsselaustausch. Seine Schlüsselverwendung enthält nicht „Digitale Signatur“, und der Server bietet keinen RSA-Schlüsselaustausch an. Installieren Sie auf dem Server ein Remotedesktop-Zertifikat mit der Schlüsselverwendung „Digitale Signatur“.',
   'The file “{path}” was not found.': 'Die Datei „{path}“ wurde nicht gefunden.',
   '“{path}” is not a file.': '„{path}“ ist keine Datei.',
   'The total file size exceeds the limit of 100 MB.': 'Die Gesamtgröße der Dateien überschreitet das Limit von 100 MB.',
