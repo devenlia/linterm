@@ -90,7 +90,7 @@ test('RDP: two-factor token from the settings is added to the username', async (
   try {
     await expect(page.getByTestId('tree-item-Windows')).toBeVisible()
     await openSettings(page)
-    await page.getByRole('radio', { name: 'RDP' }).click()
+    await page.getByTestId('settings-nav-rdp').click()
     // The token format is shown only while the token is turned on
     await expect(page.getByTestId('rdp-token-format-separator')).toHaveCount(0)
     await page.getByRole('switch', { name: /Ask for a two-factor token/ }).click()

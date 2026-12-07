@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import type { SplitDirection } from '@shared/layout'
+import type { SettingsPageId } from '@shared/settingsIndex'
 import type { PromptEvent, PromptResponse } from '@shared/types'
 import { api } from '@/lib/util'
 import { useVault } from './vault'
@@ -31,7 +32,7 @@ export interface TextRequest {
   cancelLabel?: string
 }
 
-export type SettingsTab = 'general' | 'terminal' | 'ssh' | 'rdp'
+export type SettingsTab = SettingsPageId
 
 type Pending =
   | { kind: 'confirm'; req: ConfirmRequest; resolve: (ok: boolean) => void }

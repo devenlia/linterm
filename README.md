@@ -66,6 +66,7 @@ LinTerm brings everything you need to manage Linux and Windows servers into one 
 - Terminal with search, copy on select, context menu or right click = paste, middle click = paste
 - Status bar with CPU, memory, disk, load, uptime and network of the active server
 - Command palette (`Ctrl+⇧+P`), light and dark mode, native window controls
+- Settings on pages by topic with a search field (`Ctrl+F`) that finds a setting on any page; rarely changed options are collapsed under “Advanced”
 - Appearance: terminal font selected from the installed fonts (monospace fonts first), font size also with `Ctrl` + `+`/`-`/`0` or `Ctrl` + mouse wheel, line height, letter spacing, eight terminal color schemes including high contrast, minimum contrast and interface size
 - English and German (follows the system language, switchable in the settings)
 - Update notice: if you agree at the first start, LinTerm asks GitHub at startup and once a day for a new version and shows a download link – nothing is installed automatically, no data about you is sent; “Check now” in the settings works anytime
@@ -84,8 +85,8 @@ LinTerm brings everything you need to manage Linux and Windows servers into one 
 - File browser next to the terminal or, if you prefer, in the sidebar in place of the session tree (switch between sessions and files at the top): upload/download (folders too, drag & drop from the desktop), rename, delete, create folders
 - Keyboard navigation: arrow keys, Home/End and Page Up/Down move the selection (Shift extends it), typing the first letters of a name jumps to it, Enter opens, Backspace goes to the parent folder
 - Transfers with progress and cancel
-- **Terminal editor**: double-click a file (or right click → “Open in terminal editor”) to edit it on the host with nano, vim, the host's default editor or your own command. It opens in a new tab on the same connection, without a new login, and the tab closes when you quit the editor. In sudo mode the editor runs with sudo. Settings → General → File browser selects the editor and whether a double-click opens or downloads files
-- **sudo**: on “Permission denied” LinTerm offers to retry with sudo. A warning names the risks first; you can turn it off in the dialog and back on in Settings → Behavior
+- **Terminal editor**: double-click a file (or right click → “Open in terminal editor”) to edit it on the host with nano, vim, the host's default editor or your own command. It opens in a new tab on the same connection, without a new login, and the tab closes when you quit the editor. In sudo mode the editor runs with sudo. Settings → File browser selects the editor and whether a double-click opens or downloads files
+- **sudo**: on “Permission denied” LinTerm offers to retry with sudo. A warning names the risks first; you can turn it off in the dialog and back on in Settings → File browser
 
 <details>
 <summary>Screenshots: file browser</summary>

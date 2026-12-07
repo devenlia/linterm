@@ -5,7 +5,7 @@ import { launch, SHOTS, tempUserData } from './helpers'
 const openTerminalSettings = async (page: Awaited<ReturnType<typeof launch>>['page']): Promise<void> => {
   await expect(page.getByTestId('empty-local')).toBeVisible()
   await page.keyboard.press(process.platform === 'darwin' ? 'Meta+Comma' : 'Control+Comma')
-  await page.getByRole('radio', { name: 'Terminal' }).click()
+  await page.getByTestId('settings-nav-terminal').click()
 }
 
 test('terminal font: select an installed font or enter another font name', async () => {
@@ -66,7 +66,7 @@ test('terminal appearance: zoom with keys and mouse wheel, line height, contrast
   await page.mouse.wheel(0, 120)
   await page.keyboard.up('Control')
   await page.keyboard.press(process.platform === 'darwin' ? 'Meta+Comma' : 'Control+Comma')
-  await page.getByRole('radio', { name: 'Terminal' }).click()
+  await page.getByTestId('settings-nav-terminal').click()
   await expect(fontSize).toHaveText('15 pt')
   await page.getByRole('button', { name: 'Done' }).click()
   await expect(input).toBeFocused()
@@ -74,8 +74,11 @@ test('terminal appearance: zoom with keys and mouse wheel, line height, contrast
 
   // Line height, letter spacing, colors and contrast
   await page.keyboard.press(process.platform === 'darwin' ? 'Meta+Comma' : 'Control+Comma')
-  await page.getByRole('radio', { name: 'Terminal' }).click()
+  await page.getByTestId('settings-nav-terminal').click()
   await expect(fontSize).toHaveText('14 pt')
+  // Line height, letter spacing and minimum contrast are in the collapsed "Advanced" part
+  const advanced = page.getByTestId('settings-advanced-font')
+  if ((await advanced.getAttribute('aria-expanded')) === 'false') await advanced.click()
   await page.getByTestId('line-height').selectOption('1.3')
   await page.getByTestId('letter-spacing').getByRole('button', { name: 'Larger' }).click()
   await expect(page.getByTestId('letter-spacing')).toContainText('1 px')
@@ -84,7 +87,7 @@ test('terminal appearance: zoom with keys and mouse wheel, line height, contrast
   await page.screenshot({ path: join(SHOTS, '19-terminal-appearance.png') })
 
   // Interface size
-  await page.getByRole('radio', { name: 'General' }).click()
+  await page.getByTestId('settings-nav-appearance').click()
   const width = await innerWidth()
   await page.getByTestId('ui-scale').selectOption('125')
   await expect.poll(() => innerWidth()).toBeLessThan(width * 0.9)
