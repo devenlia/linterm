@@ -1,4 +1,4 @@
-import { KeyRound, Lock, ShieldAlert, ShieldCheck, ShieldQuestion, UserRound } from 'lucide-react'
+import { KeyRound, Lock, ShieldAlert, ShieldCheck, ShieldEllipsis, ShieldQuestion, UserRound } from 'lucide-react'
 import { useState } from 'react'
 import type { PromptEvent, PromptResponse } from '@shared/types'
 import { useDialogs } from '@/stores/dialogs'
@@ -19,6 +19,7 @@ function PromptView({ prompt }: { prompt: PromptEvent }) {
   const req = prompt.request
 
   const [value, setValue] = useState('')
+  const [token, setToken] = useState('')
   const [save, setSave] = useState(false)
   const [values, setValues] = useState<string[]>(() => (req.kind === 'keyboardInteractive' ? req.prompts.map(() => '') : []))
 
@@ -77,8 +78,42 @@ function PromptView({ prompt }: { prompt: PromptEvent }) {
     )
   }
 
+  if (req.kind === 'token') {
+    return (
+      <Modal
+        open
+        onClose={cancel}
+        icon={<ShieldEllipsis size={26} className="text-accent" />}
+        title={t('Two-factor token for {target}', { target: `${req.username ? req.username + '@' : ''}${req.host}` })}
+        description={tabTitle}
+        footer={
+          <>
+            <Button variant="ghost" onClick={cancel}>
+              {t('Cancel')}
+            </Button>
+            <Button variant="primary" type="submit" form="token-form" disabled={!token.trim()} data-testid="prompt-submit">
+              {t('Connect')}
+            </Button>
+          </>
+        }
+      >
+        <form
+          id="token-form"
+          className="flex flex-col gap-3"
+          onSubmit={(e) => {
+            e.preventDefault()
+            if (token.trim()) answer({ ok: true, token })
+          }}
+        >
+          <TokenInput value={token} onChange={setToken} autoFocus />
+        </form>
+      </Modal>
+    )
+  }
+
   if (req.kind === 'password' || req.kind === 'passphrase') {
     const isPw = req.kind === 'password'
+    const askToken = isPw && req.token === true
     return (
       <Modal
         open
@@ -99,7 +134,7 @@ function PromptView({ prompt }: { prompt: PromptEvent }) {
             <Button variant="ghost" onClick={cancel}>
               {t('Cancel')}
             </Button>
-            <Button variant="primary" type="submit" form="prompt-form" data-testid="prompt-submit">
+            <Button variant="primary" type="submit" form="prompt-form" disabled={askToken && !token.trim()} data-testid="prompt-submit">
               {t('Connect')}
             </Button>
           </>
@@ -110,10 +145,20 @@ function PromptView({ prompt }: { prompt: PromptEvent }) {
           className="flex flex-col gap-3"
           onSubmit={(e) => {
             e.preventDefault()
-            answer({ ok: true, value, save })
+            if (!askToken) answer({ ok: true, value, save })
+            else if (token.trim()) answer({ ok: true, value, save, token })
           }}
         >
-          <Input type="password" autoFocus value={value} onChange={(e) => setValue(e.target.value)} data-testid="prompt-password" />
+          {askToken ? (
+            <>
+              <Field label={t('Password')}>
+                <Input type="password" autoFocus value={value} onChange={(e) => setValue(e.target.value)} data-testid="prompt-password" />
+              </Field>
+              <TokenInput value={token} onChange={setToken} />
+            </>
+          ) : (
+            <Input type="password" autoFocus value={value} onChange={(e) => setValue(e.target.value)} data-testid="prompt-password" />
+          )}
           {req.canSave && <Checkbox checked={save} onChange={setSave} label={isPw ? t('Save password') : t('Save passphrase')} />}
         </form>
       </Modal>
@@ -231,5 +276,22 @@ function PromptView({ prompt }: { prompt: PromptEvent }) {
         ))}
       </form>
     </Modal>
+  )
+}
+
+/** One-time token of a two-factor login; it is never saved. */
+function TokenInput({ value, onChange, autoFocus }: { value: string; onChange: (v: string) => void; autoFocus?: boolean }) {
+  return (
+    <Field label={t('Two-factor token')} hint={t('The token is not saved.')}>
+      <Input
+        autoFocus={autoFocus}
+        autoComplete="one-time-code"
+        className="font-mono"
+        maxLength={256}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        data-testid="prompt-token"
+      />
+    </Field>
   )
 }

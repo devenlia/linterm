@@ -68,7 +68,7 @@ function PaletteBody({ onClose }: { onClose: () => void }) {
     }
     const sessionItems: Item[] = allSessions(tree).map((s) => {
       const path = folderPath(tree, s.id)
-      const target = userAtHost(s.config.username, s.config.host)
+      const target = userAtHost(s.config.username, s.config.host, s.config.protocol)
       const score = query ? Math.max(fuzzyScore(s.name, query), fuzzyScore(target, query) - 5, fuzzyScore([...path, s.name].join(' '), query) - 10) : 0
       return {
         id: s.id,

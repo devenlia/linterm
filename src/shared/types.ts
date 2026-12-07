@@ -28,6 +28,22 @@ export type Protocol = (typeof PROTOCOLS)[number]
 export const RDP_RESOLUTIONS = ['dynamic', 'fullscreen', '1920x1080', '1600x900', '1366x768', '1280x720'] as const
 export type RdpResolution = (typeof RDP_RESOLUTIONS)[number]
 
+/**
+ * RDP: where a two-factor token is added to the credentials. Some two-factor solutions for Windows
+ * expect the one-time token as part of the username or password, e.g. "alice,123456".
+ */
+export const RdpTokenFormatSchema = z.object({
+  target: z.enum(['username', 'password']).catch('username'),
+  position: z.enum(['end', 'start']).catch('end'),
+  /** Characters between the username or password and the token; may be empty */
+  separator: z.string().max(16).regex(/^[^\p{Cc}]*$/u).catch('')
+})
+export type RdpTokenFormat = z.infer<typeof RdpTokenFormatSchema>
+export const DEFAULT_RDP_TOKEN_FORMAT: RdpTokenFormat = { target: 'username', position: 'end', separator: '' }
+/** Per session: 'default' as in the settings, 'on' ask for a token, 'off' do not ask */
+export const RDP_TOKEN_MODES = ['default', 'on', 'off'] as const
+export type RdpTokenMode = (typeof RDP_TOKEN_MODES)[number]
+
 export const SessionConfigSchema = z.object({
   /** Fehlt bei älteren Sessions → SSH */
   protocol: z.enum(PROTOCOLS).catch('ssh'),
@@ -51,7 +67,11 @@ export const SessionConfigSchema = z.object({
    * authentication (NLA/CredSSP), so sign-in methods of the server such as two-factor authentication work.
    * Missing in older sessions → password.
    */
-  rdpServerLogon: z.boolean().optional().catch(undefined)
+  rdpServerLogon: z.boolean().optional().catch(undefined),
+  /** Ask for a two-factor token when connecting; missing → as in the settings */
+  rdpToken: z.enum(RDP_TOKEN_MODES).optional().catch(undefined),
+  /** Own token format of this session; missing → format from the settings */
+  rdpTokenFormat: RdpTokenFormatSchema.optional().catch(undefined)
 })
 export type SessionConfig = z.infer<typeof SessionConfigSchema>
 
@@ -121,11 +141,16 @@ export const agentKeySecretId = (keyId: string): string => `agentkey:${keyId}`
 /** ID für die Passphrase eines Standardschlüssels aus ~/.ssh */
 export const defaultKeySecretId = (path: string): string => `defaultkey:${path}`
 
-export const SettingsSchema = z.object({
+const SettingsObjectSchema = z.object({
   /** Sprache der Oberfläche; 'system' = Sprache des Betriebssystems */
   language: z.enum(LANGUAGES).catch('system'),
-  /** Wird verwendet, wenn eine Session keinen Benutzernamen hat. Leer = Benutzername des Rechners. */
+  /** Used for SSH sessions without a username. Empty: the username is requested when connecting. */
   defaultUsername: z.string().trim().max(200).catch(''),
+  /** Used for RDP sessions without a username. Empty: the username is requested when connecting. */
+  rdpDefaultUsername: z.string().trim().max(200).catch(''),
+  /** RDP sessions with password login ask for a two-factor token, unless the session sets otherwise */
+  rdpToken: z.boolean().catch(false),
+  rdpTokenFormat: RdpTokenFormatSchema.catch(() => ({ ...DEFAULT_RDP_TOKEN_FORMAT })),
   /** System-Agent (z. B. GNOME-Schlüsselbund) verwenden */
   agentUseSystem: z.boolean().catch(true),
   /** Eigener Agent-Socket; leer = automatisch erkennen */
@@ -165,8 +190,22 @@ export const SettingsSchema = z.object({
   /** Lock saved passwords again after this many minutes without use; 0 = only when the app quits */
   masterPasswordAutoLock: z.number().int().min(0).max(1440).catch(0)
 })
+
+/**
+ * Settings files from before the separate RDP default have one default username for all sessions:
+ * RDP sessions keep using it until the user changes the RDP default.
+ */
+export const SettingsSchema = z.preprocess((raw) => {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw) || 'rdpDefaultUsername' in raw || !('defaultUsername' in raw)) return raw
+  return { ...raw, rdpDefaultUsername: raw.defaultUsername }
+}, SettingsObjectSchema)
 export type Settings = z.infer<typeof SettingsSchema>
 export const DEFAULT_SETTINGS: Settings = SettingsSchema.parse({})
+
+/** Default username for sessions of a protocol without their own username; '' if none is set. */
+export function defaultUsernameFor(settings: Pick<Settings, 'defaultUsername' | 'rdpDefaultUsername'>, protocol: Protocol): string {
+  return (protocol === 'rdp' ? settings.rdpDefaultUsername : settings.defaultUsername).trim()
+}
 
 export const WindowStateSchema = z.object({
   x: z.number().optional(),
@@ -223,7 +262,11 @@ export type PromptRequest =
       username: string
       canSave: boolean
       retry: boolean
+      /** RDP: also ask for the two-factor token */
+      token?: boolean
     }
+  /** RDP: two-factor token when the password is stored */
+  | { kind: 'token'; host: string; username: string }
   | {
       kind: 'passphrase'
       keyPath: string
@@ -248,7 +291,7 @@ export type PromptRequest =
 
 export type PromptResponse =
   | { ok: false }
-  | { ok: true; value?: string; values?: string[]; save?: boolean }
+  | { ok: true; value?: string; values?: string[]; save?: boolean; token?: string }
 
 /* ------------------------------------------------------------------ */
 /* Master password for saved passwords                                 */
@@ -336,6 +379,8 @@ export interface RdpPrepared {
   domain: string
   /** Sign in on the logon screen of the server: connect without NLA/CredSSP, no password */
   serverLogon: boolean
+  /** A two-factor token was added to the username or password */
+  twoFactor: boolean
 }
 
 export type Result<T = void> = { ok: true; value: T } | { ok: false; error: string }

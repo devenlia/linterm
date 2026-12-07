@@ -45,7 +45,7 @@ LinTerm brings everything you need to manage Linux and Windows servers into one 
 - SSH (password, SSH key, SSH agent, 2FA/keyboard-interactive) and RDP
 - Saved passwords, passphrases and sudo passwords encrypted with a master password, additionally protected by the system keyring where available (GNOME Keyring, KWallet, macOS Keychain, Windows DPAPI)
 - Host key check on first contact, clear warning when it changes
-- Default username for all sessions; “Connect as …” for one-off exceptions
+- Separate default usernames for SSH and RDP sessions; “Connect as …” for one-off exceptions
 - Finds the SSH agent automatically (even without `SSH_AUTH_SOCK`); default keys from `~/.ssh` like OpenSSH
 
 **Workspace**
@@ -74,6 +74,7 @@ LinTerm brings everything you need to manage Linux and Windows servers into one 
 - Based on [IronRDP](https://github.com/Devolutions/IronRDP) (Rust/WebAssembly) with TLS and network level authentication (NLA/CredSSP)
 - Resolution follows the tab (or fixed), shared clipboard, Ctrl+Alt+Del
 - Login with a password, or on the logon screen of the server for sign-in methods such as two-factor authentication (the server must allow connections without NLA)
+- Two-factor tokens for solutions that expect the token as part of the username or password: LinTerm asks for the token on every connection and adds it where you configure it (before or after the username or password, with an optional separator). Set globally in the settings and per session; the token is never saved
 - The certificate is confirmed on first contact and verified afterwards (like SSH host keys)
 
 <p align="center">
@@ -160,7 +161,7 @@ tests/
 - The UI has no Node access (`contextIsolation`, `sandbox`); every IPC message is validated with zod.
 - Saved passwords never leave the main process.
 - sudo passwords only go to `sudo` via standard input or the terminal – never onto a command line.
-- Exception RDP: IronRDP performs the login (NLA/CredSSP) in the UI, so the RDP password is passed there for the connection (not stored).
+- Exception RDP: IronRDP performs the login (NLA/CredSSP) in the UI, so the RDP password (and a two-factor token, if used) is passed there for the connection (not stored).
 - Saving passwords requires a master password. A random data key encrypts every saved value with AES-256-GCM; the data key is encrypted with a key derived from the master password (scrypt, about 128 MiB) and, where available, additionally with the system keyring. The master password is requested once after the start and is never stored. Saved passwords can be locked manually or automatically after a set time without use.
 - A forgotten master password cannot be recovered; the saved passwords can only be deleted. Passwords saved by version 1.1 and earlier (keyring only) are encrypted with the master password when it is set.
 

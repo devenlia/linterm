@@ -169,6 +169,24 @@ export const de: Record<string, string> = {
   'RDP session ended.': 'RDP-Sitzung beendet.',
   'RDP session ended: {reason}': 'RDP-Sitzung beendet: {reason}',
   'Login failed. Check the username, domain and password.': 'Anmeldung fehlgeschlagen. Überprüfen Sie Benutzername, Domäne und Passwort.',
+  'An account restriction prevents the login, for example a policy that does not allow empty passwords for logins over the network.':
+    'Eine Kontoeinschränkung verhindert die Anmeldung, z. B. eine Richtlinie, die leere Passwörter bei Anmeldungen über das Netzwerk nicht zulässt.',
+  'The account is not permitted to log in at this time.': 'Das Konto darf sich zu dieser Zeit nicht anmelden.',
+  'The account is not permitted to log in from this computer.': 'Das Konto darf sich von diesem Computer aus nicht anmelden.',
+  'The password of the account has expired. Change the password, then connect again.': 'Das Passwort des Kontos ist abgelaufen. Ändern Sie das Passwort, und verbinden Sie sich dann erneut.',
+  'The account is disabled. Contact the administrator of the server or domain.': 'Das Konto ist deaktiviert. Wenden Sie sich an den Administrator des Servers oder der Domäne.',
+  'The server accepted the credentials, but the account is not permitted to log in this way. Verify that the account may log in via Remote Desktop Services and access the server over the network, for example as a member of the “Remote Desktop Users” group. Software or policies for two-factor authentication can also deny the login.':
+    'Der Server hat die Anmeldedaten akzeptiert, aber das Konto darf sich auf diese Weise nicht anmelden. Überprüfen Sie, ob sich das Konto über die Remotedesktopdienste anmelden und über das Netzwerk auf den Server zugreifen darf, z. B. als Mitglied der Gruppe „Remotedesktopbenutzer“. Auch Software oder Richtlinien für die Zwei-Faktor-Authentifizierung können die Anmeldung verweigern.',
+  'The account has expired. Contact the administrator of the server or domain.': 'Das Konto ist abgelaufen. Wenden Sie sich an den Administrator des Servers oder der Domäne.',
+  'The password of the account must be changed before the next login. Change the password, then connect again.':
+    'Das Passwort des Kontos muss vor der nächsten Anmeldung geändert werden. Ändern Sie das Passwort, und verbinden Sie sich dann erneut.',
+  'The account is locked, for example after too many failed logins. Try again later or contact the administrator.':
+    'Das Konto ist gesperrt, z. B. nach zu vielen fehlgeschlagenen Anmeldungen. Versuchen Sie es später erneut, oder wenden Sie sich an den Administrator.',
+  'The account requires a login with a smart card. LinTerm does not support smart card logins.': 'Das Konto erfordert eine Anmeldung mit Smartcard. LinTerm unterstützt keine Anmeldung mit Smartcard.',
+  'An authentication policy of the domain does not permit this account to log in to this server.': 'Eine Authentifizierungsrichtlinie der Domäne erlaubt diesem Konto keine Anmeldung an diesem Server.',
+  'The server or domain does not permit NTLM authentication, which LinTerm uses for the RDP login.':
+    'Der Server oder die Domäne lässt keine NTLM-Authentifizierung zu, die LinTerm für die RDP-Anmeldung verwendet.',
+  'The server refused the login ({status}).': 'Der Server hat die Anmeldung abgelehnt ({status}).',
   'Access denied. The user is not permitted to log in via Remote Desktop.': 'Zugriff verweigert. Der Benutzer ist nicht berechtigt, sich per Remotedesktop anzumelden.',
   'Connection to the server failed.': 'Verbindung zum Server fehlgeschlagen.',
   'The connection to the server ended unexpectedly.': 'Die Verbindung zum Server wurde unerwartet beendet.',
@@ -262,8 +280,10 @@ export const de: Record<string, string> = {
   'detected automatically': 'automatisch erkannt',
   'Username': 'Benutzername',
   'Default username': 'Standard-Benutzername',
-  'Applies to all sessions without a specific username. If empty, the username is requested when connecting.':
-    'Gilt für alle Sitzungen ohne eigenen Benutzernamen. Ist das Feld leer, wird der Benutzername beim Verbinden abgefragt.',
+  'Applies to all SSH sessions without a specific username. If empty, the username is requested when connecting.':
+    'Gilt für alle SSH-Sitzungen ohne eigenen Benutzernamen. Ist das Feld leer, wird der Benutzername beim Verbinden abgefragt.',
+  'Applies to all RDP sessions without a specific username. If empty, the username is requested when connecting.':
+    'Gilt für alle RDP-Sitzungen ohne eigenen Benutzernamen. Ist das Feld leer, wird der Benutzername beim Verbinden abgefragt.',
   'Not set': 'Nicht gesetzt',
   'SSH agent': 'SSH-Agent',
   'Sessions that use “SSH agent” authentication first try the system agent and then the keys added to LinTerm below.':
@@ -556,6 +576,37 @@ export const de: Record<string, string> = {
   'Folder': 'Ordner',
   '{name} (as {user})': '{name} (als {user})',
   'Tab': 'Tab',
+
+  /* RDP two-factor token */
+  'No two-factor token was entered.': 'Es wurde kein Token für die Zwei-Faktor-Authentifizierung eingegeben.',
+  'The two-factor token may also be incorrect or expired.': 'Möglicherweise ist auch das Token für die Zwei-Faktor-Authentifizierung falsch oder abgelaufen.',
+  'Two-factor token for {target}': 'Zwei-Faktor-Token für {target}',
+  'Two-factor token': 'Zwei-Faktor-Token',
+  'The token is not saved.': 'Das Token wird nicht gespeichert.',
+  'Two-factor authentication': 'Zwei-Faktor-Authentifizierung',
+  'Some two-factor solutions for Windows expect the one-time token as part of the username or password. LinTerm can ask for the token on every connection and add it. The token is not saved.':
+    'Manche Lösungen zur Zwei-Faktor-Authentifizierung für Windows erwarten das Einmal-Token als Teil des Benutzernamens oder Passworts. LinTerm kann das Token bei jeder Verbindung abfragen und anfügen. Das Token wird nicht gespeichert.',
+  'Ask for a two-factor token': 'Zwei-Faktor-Token abfragen',
+  'Applies to RDP sessions with password login. Each session can override this setting.':
+    'Gilt für RDP-Sitzungen mit Anmeldung per Passwort. Jede Sitzung kann diese Einstellung überschreiben.',
+  'Token format': 'Format des Tokens',
+  'Used by all sessions that ask for a token, unless a session sets its own format.':
+    'Gilt für alle Sitzungen, die ein Token abfragen, sofern eine Sitzung kein eigenes Format festlegt.',
+  'Add the token to': 'Token anfügen an',
+  'Position': 'Position',
+  'At the end': 'Am Ende',
+  'At the start': 'Am Anfang',
+  'Separator': 'Trennzeichen',
+  'Characters between the token and the username or password, for example a comma. Leave empty to add the token directly.':
+    'Zeichen zwischen dem Token und dem Benutzernamen oder Passwort, z. B. ein Komma. Leer lassen, um das Token direkt anzufügen.',
+  'Example with the token 123456:': 'Beispiel mit dem Token 123456:',
+  'Requested on every connection and added to the username or password. The token is not saved.':
+    'Wird bei jeder Verbindung abgefragt und an den Benutzernamen oder das Passwort angefügt. Das Token wird nicht gespeichert.',
+  'As in the settings: ask for a token': 'Wie in den Einstellungen: Token abfragen',
+  'As in the settings: do not ask': 'Wie in den Einstellungen: nicht abfragen',
+  'Ask for a token': 'Token abfragen',
+  'Do not ask': 'Nicht abfragen',
+  'Use a different token format for this session': 'Für diese Sitzung ein anderes Format verwenden',
 
   /* Updates */
   'Unexpected response from the update server.': 'Unerwartete Antwort vom Update-Server.',

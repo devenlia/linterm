@@ -581,7 +581,7 @@ async function connectConn(connId: string): Promise<void> {
   connecting.add(connId)
   try {
     const { host, port, username } = session.config
-    const target = `${userAtHost(conn.override?.username ?? username, host)}${port !== 22 ? ':' + port : ''}`
+    const target = `${userAtHost(conn.override?.username ?? username, host, 'ssh')}${port !== 22 ? ':' + port : ''}`
     for (const tid of termsOfConn(connId)) {
       setPaneState(tid, 'idle')
       writeStatus(tid, 'info', t('Connecting to {target} …', { target }))

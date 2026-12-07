@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import { DEFAULT_SETTINGS, type Settings } from '@shared/types'
+import { DEFAULT_SETTINGS, defaultUsernameFor, type Protocol, type Settings } from '@shared/types'
 import { resolveLocale, setLocale, type LanguagePref, type Locale } from '@shared/i18n'
 import { api } from '@/lib/util'
 import { toast } from './toasts'
@@ -96,22 +96,23 @@ export const useSettings = create<SettingsState>((set, get) => ({
   }
 }))
 
-/** Benutzername, der für eine Session verwendet wird ('' = wird beim Verbinden gefragt). */
-export function effectiveUser(username: string): string {
-  return username.trim() || useSettings.getState().settings.defaultUsername.trim()
+/** Username used for a session; '' if it is requested when connecting. */
+export function effectiveUser(username: string, protocol: Protocol): string {
+  return username.trim() || defaultUsernameFor(useSettings.getState().settings, protocol)
 }
 
-/** „benutzer@host“ bzw. nur „host“, wenn noch kein Benutzer feststeht. */
-export function userAtHost(username: string, host: string): string {
-  const user = effectiveUser(username)
+/** "user@host", or only "host" while the user is not known yet. */
+export function userAtHost(username: string, host: string, protocol: Protocol): string {
+  const user = effectiveUser(username, protocol)
   return user ? `${user}@${host}` : host
 }
 
-/** Hook-Variante (aktualisiert sich, wenn der Standard geändert wird). */
-export function useUserAtHost(): (username: string, host: string) => string {
-  const def = useSettings((s) => s.settings.defaultUsername)
-  return (username: string, host: string) => {
-    const user = username.trim() || def.trim()
+/** Hook variant: updates when a default username changes. */
+export function useUserAtHost(): (username: string, host: string, protocol: Protocol) => string {
+  const ssh = useSettings((s) => s.settings.defaultUsername)
+  const rdp = useSettings((s) => s.settings.rdpDefaultUsername)
+  return (username, host, protocol) => {
+    const user = username.trim() || defaultUsernameFor({ defaultUsername: ssh, rdpDefaultUsername: rdp }, protocol)
     return user ? `${user}@${host}` : host
   }
 }

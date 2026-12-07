@@ -2,6 +2,7 @@ import type { UserInteraction } from '@devolutions/iron-remote-desktop'
 import type { ConnStatus, RdpResolution } from '@shared/types'
 import { api } from './util'
 import { t } from '@shared/i18n'
+import { rdpLogonError } from '@shared/rdpLogonError'
 
 /**
  * RDP-Sitzungen (IronRDP, WebAssembly) – leben wie die Terminals außerhalb von React,
@@ -185,7 +186,8 @@ export async function rdpConnect(
       api.rdp.authFailed(connId)
       cb.authFailed()
     }
-    cb.status('error', message)
+    // The server cannot tell a wrong password from a wrong or expired token
+    cb.status('error', auth && prep.value.twoFactor ? `${message} ${t('The two-factor token may also be incorrect or expired.')}` : message)
   } finally {
     if (gen === e.generation) shutdownViewer(e, false)
   }
@@ -239,6 +241,10 @@ function describeEnd(reason: string): string {
 function describeError(err: unknown, proxyMessage?: string): { message: string; auth: boolean } {
   const e = err as { kind?: () => number; backtrace?: () => string; message?: string }
   const kind = typeof e?.kind === 'function' ? e.kind() : -1
+  const raw = typeof e?.backtrace === 'function' ? e.backtrace().split('\n')[0]! : (e?.message ?? String(err))
+  // Login errors reported by the server (NTSTATUS), e.g. an expired password or a missing right
+  const logon = rdpLogonError(raw)
+  if (logon) return logon
   // Kinds: 0 General, 1 WrongPassword, 2 LogonFailure, 3 AccessDenied, 4 RDCleanPath, 5 ProxyConnect, 6 NegotiationFailure
   switch (kind) {
     case 1:
@@ -253,7 +259,6 @@ function describeError(err: unknown, proxyMessage?: string): { message: string; 
       return { message: proxyMessage ?? 'Sicherheitsaushandlung fehlgeschlagen (TLS/NLA).', auth: false }
   }
   if (proxyMessage) return { message: proxyMessage, auth: false }
-  const raw = typeof e?.backtrace === 'function' ? e.backtrace().split('\n')[0]! : (e?.message ?? String(err))
   if (/not enough bytes|unexpected eof|connection (reset|closed)|websocket.*clos|broken pipe/i.test(raw)) {
     return { message: t('The connection to the server ended unexpectedly.'), auth: false }
   }
