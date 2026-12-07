@@ -112,7 +112,8 @@ const api: LinTermApi = {
   },
 
   local: {
-    spawn: (paneId, cols, rows) => invoke(IPC.localSpawn, paneId, cols, rows)
+    spawn: (paneId, cols, rows, shellId) => invoke(IPC.localSpawn, paneId, cols, rows, shellId ?? ''),
+    shells: () => invoke(IPC.localShells)
   },
 
   monitor: {

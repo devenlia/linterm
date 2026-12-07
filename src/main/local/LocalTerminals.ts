@@ -4,9 +4,10 @@ import { StringDecoder } from 'node:string_decoder'
 import type { IPty } from 'node-pty'
 import type { Result } from '@shared/types'
 import { t } from '@shared/i18n'
+import { detectShells, type ShellCommand } from './shells'
 
 /** Standard-Shell des Benutzers ermitteln. */
-export function defaultShell(): { file: string; args: string[] } {
+export function defaultShell(): ShellCommand {
   if (process.platform === 'win32') {
     return { file: process.env.COMSPEC && /pwsh|powershell/i.test(process.env.COMSPEC) ? process.env.COMSPEC : 'powershell.exe', args: ['-NoLogo'] }
   }
@@ -37,12 +38,21 @@ export class LocalTerminals {
     return this.ptys.has(paneId)
   }
 
-  async spawn(paneId: string, cols: number, rows: number): Promise<Result> {
+  /** `shellId`: one of the detected shells (see shells.ts); empty for the default shell of the user. */
+  async spawn(paneId: string, cols: number, rows: number, shellId = ''): Promise<Result> {
     if (this.ptys.has(paneId)) return { ok: true, value: undefined }
     try {
+      let command = defaultShell()
+      if (shellId) {
+        // Only shells found on this computer are started, never a path chosen by the renderer.
+        const found = (await detectShells()).find((d) => d.shell.id === shellId)
+        if (!found) return { ok: false, error: t('The shell “{name}” is not available on this computer. Select another shell in the settings.', { name: shellId }) }
+        command = found.command
+      }
+      if (this.ptys.has(paneId)) return { ok: true, value: undefined }
       // Erst bei Bedarf laden: ein Fehler im nativen Modul darf den Rest der App nicht stören.
       const pty = await import('node-pty')
-      const { file, args } = defaultShell()
+      const { file, args } = command
       const env: Record<string, string> = {}
       for (const [k, v] of Object.entries(process.env)) {
         // Electron-interne Variablen nicht an die Shell weitergeben

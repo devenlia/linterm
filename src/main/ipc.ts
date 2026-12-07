@@ -34,6 +34,8 @@ import { SftpService } from './sftp/SftpService'
 import { SudoFs } from './sftp/SudoFs'
 import { RdpProxy } from './rdp/RdpProxy'
 import { LocalTerminals } from './local/LocalTerminals'
+import { detectShells } from './local/shells'
+import { SHELL_ID_MAX } from '@shared/shells'
 import { ActionRunner, readActionFiles } from './actions/ActionRunner'
 import { exec as execChild } from 'node:child_process'
 import { titleBarOverlay } from './windowStyle'
@@ -448,7 +450,8 @@ export function registerIpc(deps: Deps): void {
     data: (paneId, data) => send(IPC.sshData, paneId, data),
     exit: (paneId) => send(IPC.sshShellClosed, paneId)
   })
-  handle(IPC.localSpawn, [Id, Dim, Dim], (paneId, cols, rows) => local.spawn(paneId, cols, rows))
+  handle(IPC.localSpawn, [Id, Dim, Dim, z.string().max(SHELL_ID_MAX)], (paneId, cols, rows, shellId) => local.spawn(paneId, cols, rows, shellId))
+  handle(IPC.localShells, [], async () => (await detectShells()).map((d) => d.shell))
 
   on(IPC.sshCloseShell, [Id], (paneId) => {
     actionRunner.cancel(paneId)

@@ -6,6 +6,7 @@ import { allSessions } from '@shared/tree'
 import { TERMINAL_THEME_LABEL } from '@/lib/terminalThemes'
 import { api, cn } from '@/lib/util'
 import { confirmDialog, textDialog, useDialogs, type SettingsTab } from '@/stores/dialogs'
+import { useLocalShells } from '@/stores/localShells'
 import { useSessions } from '@/stores/sessions'
 import { useSettings } from '@/stores/settings'
 import { useVault } from '@/stores/vault'
@@ -325,6 +326,7 @@ function TerminalTab() {
         </Row>
         <Switch label={t('Blinking cursor')} checked={settings.cursorBlink} onChange={(v) => set('cursorBlink', v)} />
       </Section>
+      <LocalShellSection />
       <Section title={t('Behavior')}>
         <Switch label={t('Copy selected text automatically')} checked={settings.copyOnSelect} onChange={(v) => set('copyOnSelect', v)} />
         <Row label={t('Tab style')} hint={settings.tabStyle === 'tabs' ? t('Tabs side by side in each group') : t('Compact menu at the top left of each group')}>
@@ -364,6 +366,41 @@ function TerminalTab() {
         </Row>
       </Section>
     </>
+  )
+}
+
+/** Shell for new local terminals. */
+function LocalShellSection() {
+  const value = useSettings((s) => s.settings.localShell)
+  const { shells, loaded } = useLocalShells()
+  const set = useSet()
+  useEffect(() => {
+    // Picks up shells or WSL distributions installed while the app is running
+    void useLocalShells.getState().refresh()
+  }, [])
+  const missing = loaded && value !== '' && !shells.some((s) => s.id === value)
+
+  return (
+    <Section title={t('Local terminal')}>
+      <Row
+        label={t('Shell')}
+        hint={
+          missing
+            ? t('The selected shell is not available on this computer. Select another shell.')
+            : t('Used for new local terminals. Other shells can be opened from the new tab menu.')
+        }
+      >
+        <Select value={value} onChange={(e) => set('localShell', e.target.value)} className="w-64" data-testid="local-shell">
+          <option value="">{t('System default')}</option>
+          {shells.map((s) => (
+            <option key={s.id} value={s.id}>
+              {s.label}
+            </option>
+          ))}
+          {missing && <option value={value}>{t('{name} (not available)', { name: value })}</option>}
+        </Select>
+      </Row>
+    </Section>
   )
 }
 

@@ -20,6 +20,7 @@ import {
 import { getAction, whenActionsSaved } from './actions'
 import { anyModalOpen, confirmDialog, useDialogs } from './dialogs'
 import { getSession, whenSaved } from './sessions'
+import { shellLabel } from './localShells'
 import { flushSettings, userAtHost, useSettings } from './settings'
 import { t, tk } from '@shared/i18n'
 
@@ -47,6 +48,8 @@ export interface Conn {
   sftpPath: string | null
   /** RDP: letzte Anmeldung fehlgeschlagen → Passwort neu abfragen */
   retryAuth?: boolean
+  /** Local terminals: ID of the shell (see shared/shells.ts); empty for the default shell of the user */
+  shell?: string
 }
 
 export interface Term {
@@ -77,7 +80,8 @@ export interface Group {
 /** Womit ein neues Terminal gefüllt wird. */
 export type SplitTarget =
   | { type: 'same' }
-  | { type: 'local' }
+  /** `shell` omitted: the shell from the settings */
+  | { type: 'local'; shell?: string }
   | { type: 'session'; sessionId: string; override?: ConnectOverride }
 
 export type DropSide = 'left' | 'right' | 'top' | 'bottom'
@@ -92,8 +96,8 @@ interface TabsState {
   sftpOpen: boolean
 
   openSession(sessionId: string, opts?: { background?: boolean; override?: ConnectOverride; groupId?: string }): string | null
-  /** Lokales Terminal (Shell auf diesem Rechner) öffnen */
-  openLocal(groupId?: string): string
+  /** Open a local terminal (shell on this computer); without `shell` the one from the settings */
+  openLocal(groupId?: string, shell?: string): string
   /** Neues Terminal mit gleicher Verbindung wie `termId` in derselben Gruppe */
   duplicate(termId: string): void
   closeTab(termId: string): Promise<void>
@@ -133,8 +137,8 @@ export const useTabs = create<TabsState>((set, get) => ({
     return termId
   },
 
-  openLocal(groupId) {
-    const conn = newLocalConn()
+  openLocal(groupId, shell) {
+    const conn = newLocalConn(shell)
     set({ conns: { ...get().conns, [conn.id]: conn } })
     const termId = addTerm(conn.id, groupId)
     void openShellFor(conn.id, termId, false)
@@ -148,7 +152,7 @@ export const useTabs = create<TabsState>((set, get) => ({
     const conn = get().conns[term.connId]
     if (!conn) return
     if (conn.kind === 'local') {
-      get().openLocal(group.id)
+      get().openLocal(group.id, conn.shell)
       return
     }
     if (conn.kind === 'rdp') {
@@ -253,14 +257,14 @@ export const useTabs = create<TabsState>((set, get) => ({
     if (target.type === 'same') {
       conn = sourceTerm ? get().conns[sourceTerm.connId] : undefined
       if (conn?.kind === 'local') {
-        conn = newLocalConn()
+        conn = newLocalConn(conn.shell)
         isNew = true
       } else if (conn?.kind === 'rdp') {
         conn = newSshConn(conn.sessionId)
         isNew = true
       }
     } else if (target.type === 'local') {
-      conn = newLocalConn()
+      conn = newLocalConn(target.shell)
       isNew = true
     } else {
       conn = newSshConn(target.sessionId, target.override)
@@ -410,8 +414,8 @@ function newSshConn(sessionId: string, override?: ConnectOverride): Conn | undef
   }
 }
 
-function newLocalConn(): Conn {
-  return { id: newId(), kind: 'local', sessionId: '', label: t('Local'), color: 'none', status: 'ready', sftpPath: null }
+function newLocalConn(shell = useSettings.getState().settings.localShell): Conn {
+  return { id: newId(), kind: 'local', sessionId: '', label: shellLabel(shell) ?? t('Local'), color: 'none', status: 'ready', sftpPath: null, shell }
 }
 
 /** Neues Terminal in eine (bestehende oder neue) Gruppe legen. */
@@ -647,7 +651,7 @@ async function openShellFor(connId: string, termId: string, runStartup: boolean)
   if (useTabs.getState().terms[termId]?.action) return startAction(connId, termId)
   const r =
     conn.kind === 'local'
-      ? await api.local.spawn(termId, entry.term.cols, entry.term.rows)
+      ? await api.local.spawn(termId, entry.term.cols, entry.term.rows, conn.shell)
       : await api.ssh.openShell(connId, termId, entry.term.cols, entry.term.rows, runStartup)
   if (!getEntry(termId)) {
     // Terminal wurde inzwischen geschlossen.

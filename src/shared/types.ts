@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { LANGUAGES } from './i18n'
+import { SHELL_ID_MAX } from './shells'
 
 /* ------------------------------------------------------------------ */
 /* Sessions & Baum                                                     */
@@ -171,6 +172,11 @@ const SettingsObjectSchema = z.object({
   rightClickAction: z.enum(['menu', 'paste']).catch('menu'),
   /** Mittlere Maustaste fügt ein (Linux: zuletzt markierter Text) */
   middleClickPaste: z.boolean().catch(true),
+  /**
+   * Shell for new local terminals: an ID from the detected shells (see shared/shells.ts).
+   * Empty: the default shell of the user ($SHELL, or Windows PowerShell on Windows).
+   */
+  localShell: z.string().trim().max(SHELL_ID_MAX).catch(''),
   /** Vor dem Schließen eines Tabs mit laufender Shell fragen */
   confirmCloseConnected: z.boolean().catch(true),
   /** Vor dem Beenden der App mit laufenden Shells fragen */
