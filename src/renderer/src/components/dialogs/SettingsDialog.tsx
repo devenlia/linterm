@@ -1,5 +1,5 @@
-import { CheckCircle2, FilePlus, FolderOpen, Users, Info, KeyRound, Lock, Minus, Plus, RefreshCw, ShieldAlert, ShieldCheck, Trash2, XCircle } from 'lucide-react'
-import { useCallback, useEffect, useState, type ReactNode } from 'react'
+import { CheckCircle2, ChevronRight, FilePlus, FolderOpen, Info, KeyRound, Lock, Minus, Plus, RefreshCw, Search, ShieldAlert, ShieldCheck, Trash2, Users, X, XCircle } from 'lucide-react'
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { newId } from '@shared/tree'
 import { agentKeySecretId, TERMINAL_THEMES, type AgentKey, type AgentStatus, type Protocol, type Settings, type TerminalThemeName } from '@shared/types'
 import { allSessions } from '@shared/tree'
@@ -18,15 +18,26 @@ import {
   UI_SCALES,
   type InstalledFont
 } from '@shared/fonts'
+import {
+  SETTINGS_GROUPS,
+  SETTINGS_ITEMS,
+  SETTINGS_PAGES,
+  SETTINGS_SECTIONS,
+  searchSettings,
+  type SettingsItem,
+  type SettingsItemId,
+  type SettingsPageId,
+  type SettingsSectionId
+} from '@shared/settingsIndex'
 import { DEFAULT_LOG_FILE_NAME, isValidLogFileName, LOG_FILE_NAME_MAX, LOG_SIZE_LIMITS, type SessionLogFormat } from '@shared/sessionLog'
+import { SHARED_SOURCES_MAX, sharedIdPrefix } from '@shared/sharedSessions'
 import { installedFonts } from '@/lib/localFonts'
 import { TERMINAL_THEME_LABEL } from '@/lib/terminalThemes'
 import { api, cn, isMac } from '@/lib/util'
-import { confirmDialog, textDialog, useDialogs, type SettingsTab } from '@/stores/dialogs'
+import { confirmDialog, textDialog, useDialogs } from '@/stores/dialogs'
 import { useLocalShells } from '@/stores/localShells'
 import { useSessions } from '@/stores/sessions'
 import { useShared } from '@/stores/shared'
-import { SHARED_SOURCES_MAX, sharedIdPrefix } from '@shared/sharedSessions'
 import { useSettings } from '@/stores/settings'
 import { useVault } from '@/stores/vault'
 import { toast } from '@/stores/toasts'
@@ -35,44 +46,178 @@ import { RdpTokenFormatEditor } from './RdpTokenFormatEditor'
 import { Button, IconButton, Input, Modal, Segmented, Select, Switch } from '../ui'
 import { formatNumber, t, type LanguagePref } from '@shared/i18n'
 
-function Section({ title, description, children }: { title: string; description?: ReactNode; children: ReactNode }) {
+/* ------------------------------------------------------------------ */
+/* Building blocks: labels come from the settings index, and while    */
+/* searching, everything that does not match is hidden.               */
+/* ------------------------------------------------------------------ */
+
+/** Settings that match the search, or null when not searching */
+const SearchContext = createContext<Set<SettingsItemId> | null>(null)
+
+const ITEMS = SETTINGS_ITEMS as Record<SettingsItemId, SettingsItem>
+const itemIds = Object.keys(ITEMS) as SettingsItemId[]
+
+function useVisible(id: SettingsItemId): boolean {
+  const found = useContext(SearchContext)
+  return !found || found.has(id)
+}
+
+function sectionHasMatch(found: Set<SettingsItemId>, section: SettingsSectionId, advanced?: boolean): boolean {
+  return itemIds.some((id) => ITEMS[id].section === section && (advanced === undefined || !!ITEMS[id].advanced === advanced) && found.has(id))
+}
+
+function pageHasMatch(found: Set<SettingsItemId>, page: SettingsPageId): boolean {
+  return itemIds.some((id) => SETTINGS_SECTIONS[ITEMS[id].section].page === page && found.has(id))
+}
+
+const pageLabel = (page: SettingsPageId): string => t(SETTINGS_PAGES.find((p) => p.id === page)?.label ?? page)
+
+function Section({ id, description, children }: { id: SettingsSectionId; description?: ReactNode; children: ReactNode }) {
+  const found = useContext(SearchContext)
+  if (found && !sectionHasMatch(found, id)) return null
+  const section = SETTINGS_SECTIONS[id]
   return (
-    <section className="mb-4">
-      <h3 className="mb-1.5 border-l-2 border-accent pl-1.5 text-xs font-semibold text-fg-2">{title}</h3>
+    <section className="mb-4" data-testid={`settings-section-${id}`}>
+      <h3 className="mb-1.5 border-l-2 border-accent pl-1.5 text-xs font-semibold text-fg-2">
+        {found && <span className="font-normal text-fg-3">{pageLabel(section.page)} › </span>}
+        {t(section.label)}
+      </h3>
       {description && <p className="mb-1.5 text-xs text-fg-3">{description}</p>}
       <div className="rounded-lg bg-window px-3 py-1.5">{children}</div>
     </section>
   )
 }
 
-function Row({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
+/** Shows its children unless a search is active that does not match the setting */
+function Item({ id, children }: { id: SettingsItemId; children: ReactNode }) {
+  return useVisible(id) ? <>{children}</> : null
+}
+
+function Row({ id, label, hint, children }: { id: SettingsItemId; label?: string; hint?: string; children: ReactNode }) {
+  const visible = useVisible(id)
+  if (!visible) return null
+  const item = ITEMS[id]
+  const shownHint = hint ?? (item.hint && t(item.hint))
   return (
-    <div className="flex items-center justify-between gap-4 py-1.5">
+    <div className="flex items-center justify-between gap-4 py-1.5" data-setting={id}>
       <span className="flex flex-col">
-        <span className="text-[13px]">{label}</span>
-        {hint && <span className="text-xs text-fg-3">{hint}</span>}
+        <span className="text-[13px]">{label ?? t(item.label)}</span>
+        {shownHint && <span className="text-xs text-fg-3">{shownHint}</span>}
       </span>
       <div className="flex shrink-0 items-center">{children}</div>
     </div>
   )
 }
 
+function SettingSwitch({
+  id,
+  checked,
+  onChange,
+  description
+}: {
+  id: SettingsItemId
+  checked: boolean
+  onChange: (v: boolean) => void
+  description?: string
+}) {
+  const visible = useVisible(id)
+  if (!visible) return null
+  const item = ITEMS[id]
+  return <Switch label={t(item.label)} description={description ?? (item.hint && t(item.hint))} checked={checked} onChange={onChange} />
+}
+
+/** Sections whose "Advanced" part is open; kept while the app runs */
+const openAdvanced = new Set<SettingsSectionId>()
+
+/** Collapsed part of a section for settings that are rarely changed; opens by itself for search results */
+function Advanced({ section, children }: { section: SettingsSectionId; children: ReactNode }) {
+  const found = useContext(SearchContext)
+  const [open, setOpen] = useState(() => openAdvanced.has(section))
+  if (found && !sectionHasMatch(found, section, true)) return null
+  const names = itemIds.filter((id) => ITEMS[id].section === section && ITEMS[id].advanced).map((id) => t(ITEMS[id].label))
+  const expanded = open || !!found
+  return (
+    <div className="border-t border-line">
+      {!found && (
+        <button
+          type="button"
+          aria-expanded={open}
+          data-testid={`settings-advanced-${section}`}
+          className="flex w-full items-center gap-1.5 py-2 text-left text-xs text-fg-2 hover:text-fg"
+          onClick={() => {
+            if (open) openAdvanced.delete(section)
+            else openAdvanced.add(section)
+            setOpen(!open)
+          }}
+        >
+          <ChevronRight size={13} className={cn('shrink-0 transition-transform', open && 'rotate-90')} />
+          {t('Advanced')}
+          {!open && <span className="truncate text-fg-3">· {names.join(', ')}</span>}
+        </button>
+      )}
+      {expanded && <div className="pb-1">{children}</div>}
+    </div>
+  )
+}
+
+/* ------------------------------------------------------------------ */
+
+const PAGES: Record<SettingsPageId, () => ReactNode> = {
+  general: GeneralPage,
+  appearance: AppearancePage,
+  security: SecurityPage,
+  terminal: TerminalPage,
+  ssh: SshPage,
+  rdp: RdpPage,
+  files: FilesPage,
+  logging: LoggingPage,
+  sharing: SharingPage
+}
+
 export function SettingsDialog() {
   const open = useDialogs((s) => s.settingsOpen)
-  const tab = useDialogs((s) => s.settingsTab)
+  const page = useDialogs((s) => s.settingsTab)
   const setOpen = useDialogs((s) => s.setSettingsOpen)
   const [version, setVersion] = useState('')
+  const [query, setQuery] = useState('')
+  const searchRef = useRef<HTMLInputElement>(null)
+  const scrollRef = useRef<HTMLDivElement>(null)
+  // Cheap enough to run on every render, which also picks up a change of the language
+  const found = searchSettings(query, t)
 
   useEffect(() => {
-    if (open) void api.app.version().then(setVersion)
+    if (!open) return
+    void api.app.version().then(setVersion)
+    setQuery('')
+    const onKey = (e: KeyboardEvent): void => {
+      if ((isMac ? e.metaKey : e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'f') {
+        e.preventDefault()
+        searchRef.current?.focus()
+        searchRef.current?.select()
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
   }, [open])
+
+  useEffect(() => {
+    scrollRef.current?.scrollTo({ top: 0 })
+  }, [page, query])
+
+  const goTo = (id: SettingsPageId): void => {
+    setQuery('')
+    useDialogs.setState({ settingsTab: id })
+  }
+  const Page = PAGES[page]
 
   return (
     <Modal
       open={open}
       onClose={() => setOpen(false)}
       title={t('Settings')}
-      width={580}
+      width={820}
+      height={640}
+      flush
       noInitialFocus
       footer={
         <>
@@ -88,21 +233,84 @@ export function SettingsDialog() {
         </>
       }
     >
-      <Segmented<SettingsTab>
-        className="mb-4 flex w-full"
-        value={tab}
-        onChange={(v) => useDialogs.setState({ settingsTab: v })}
-        options={[
-          { value: 'general', label: t('General') },
-          { value: 'terminal', label: 'Terminal' },
-          { value: 'ssh', label: t('SSH & Keys') },
-          { value: 'rdp', label: 'RDP' }
-        ]}
-      />
-      {tab === 'general' && <GeneralTab />}
-      {tab === 'terminal' && <TerminalTab />}
-      {tab === 'ssh' && <SshTab />}
-      {tab === 'rdp' && <RdpTab />}
+      <nav className="flex w-52 shrink-0 flex-col gap-px overflow-y-auto border-t border-r border-line bg-window px-2 py-2.5" aria-label={t('Settings')}>
+        <div className="relative mb-1.5">
+          <Search size={13} className="pointer-events-none absolute top-1/2 left-2 -translate-y-1/2 text-fg-3" />
+          <Input
+            ref={searchRef}
+            value={query}
+            placeholder={t('Search …')}
+            aria-label={t('Search settings')}
+            data-testid="settings-search"
+            data-clear-on-escape
+            className="w-full pr-7 pl-7"
+            maxLength={100}
+            onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape' && query) setQuery('')
+            }}
+          />
+          {query && (
+            <button
+              type="button"
+              aria-label={t('Clear search')}
+              className="absolute top-1/2 right-1.5 flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded text-fg-3 hover:bg-hover hover:text-fg"
+              onClick={() => {
+                setQuery('')
+                searchRef.current?.focus()
+              }}
+            >
+              <X size={12} />
+            </button>
+          )}
+        </div>
+        {SETTINGS_GROUPS.map((group) => (
+          <div key={group.id} className="flex flex-col gap-px">
+            <div className="px-2 pt-2.5 pb-1 text-[10.5px] font-medium tracking-wide text-fg-3 uppercase">{t(group.label)}</div>
+            {SETTINGS_PAGES.filter((navPage) => navPage.group === group.id).map((navPage) => {
+              const current = !found && navPage.id === page
+              const dimmed = found && !pageHasMatch(found, navPage.id)
+              return (
+                <button
+                  key={navPage.id}
+                  type="button"
+                  aria-current={current ? 'page' : undefined}
+                  data-testid={`settings-nav-${navPage.id}`}
+                  onClick={() => goTo(navPage.id)}
+                  className={cn(
+                    'rounded-md px-2 py-1.5 text-left text-[13px]',
+                    current ? 'bg-selected text-fg' : 'text-fg-2 hover:bg-hover hover:text-fg',
+                    dimmed && 'opacity-50'
+                  )}
+                >
+                  {t(navPage.label)}
+                </button>
+              )
+            })}
+          </div>
+        ))}
+      </nav>
+      <div ref={scrollRef} className="min-w-0 flex-1 overflow-y-auto border-t border-line px-5 pt-4 pb-2" data-testid="settings-page" data-page={found ? 'search' : page}>
+        <SearchContext.Provider value={found}>
+          {found ? (
+            found.size === 0 ? (
+              <p className="py-8 text-center text-[13px] text-fg-3" data-testid="settings-no-results">
+                {t('No settings match “{query}”.', { query: query.trim() })}
+              </p>
+            ) : (
+              SETTINGS_PAGES.filter((p) => pageHasMatch(found, p.id)).map((p) => {
+                const Result = PAGES[p.id]
+                return <Result key={p.id} />
+              })
+            )
+          ) : (
+            <>
+              <h2 className="mb-3 text-[15px] font-semibold">{pageLabel(page)}</h2>
+              <Page />
+            </>
+          )}
+        </SearchContext.Provider>
+      </div>
     </Modal>
   )
 }
@@ -114,90 +322,32 @@ function useSet(): <K extends keyof Settings>(key: K, value: Settings[K]) => voi
 
 /* ------------------------------------------------------------------ */
 
-function GeneralTab() {
+function GeneralPage() {
   const settings = useSettings((s) => s.settings)
   const set = useSet()
   const [checkingUpdate, setCheckingUpdate] = useState(false)
 
   return (
     <>
-      <Section title={t('Appearance')}>
-        <Row label={t('Language')}>
+      <Section id="language">
+        <Row id="language">
           <Select value={settings.language} onChange={(e) => set('language', e.target.value as LanguagePref)} className="w-44" data-testid="language">
             <option value="system">{t('System language')}</option>
             <option value="en">English</option>
             <option value="de">Deutsch</option>
           </Select>
         </Row>
-        <Row label={t('Theme')}>
-          <Segmented
-            value={settings.theme}
-            onChange={(v) => set('theme', v)}
-            options={[
-              { value: 'system', label: t('System') },
-              { value: 'light', label: t('Light') },
-              { value: 'dark', label: t('Dark') }
-            ]}
-          />
-        </Row>
-        <Row label={t('Interface size')}>
-          <Select value={settings.uiScale} onChange={(e) => set('uiScale', Number(e.target.value))} className="w-44" data-testid="ui-scale">
-            {(UI_SCALES.includes(settings.uiScale as (typeof UI_SCALES)[number]) ? UI_SCALES : [...UI_SCALES, settings.uiScale].sort((a, b) => a - b)).map(
-              (v) => (
-                <option key={v} value={v}>
-                  {formatNumber(v)} %
-                </option>
-              )
-            )}
-          </Select>
-        </Row>
-        <Row label={t('File browser')} hint={t('In the sidebar, the file browser replaces the session list. Switch between them at the top of the sidebar.')}>
-          <Segmented
-            value={settings.sftpPosition}
-            onChange={(v) => set('sftpPosition', v)}
-            options={[
-              { value: 'right', label: <span data-testid="sftp-position-right">{t('Right')}</span> },
-              { value: 'sidebar', label: <span data-testid="sftp-position-sidebar">{t('Sidebar')}</span> }
-            ]}
-          />
-        </Row>
       </Section>
-      <FileBrowserSection />
-      <Section title={t('Behavior')}>
-        <Switch
-          label={t('Show server load in the status bar')}
-          description={t('CPU, memory, disk, load and network usage of the active server (Linux only)')}
-          checked={settings.showHostStats}
-          onChange={(v) => set('showHostStats', v)}
-        />
-        <Switch
-          label={t('Confirm before closing tabs')}
-          description={t('Only when a shell is still running in the tab')}
-          checked={settings.confirmCloseConnected}
-          onChange={(v) => set('confirmCloseConnected', v)}
-        />
-        <Switch
-          label={t('Confirm before quitting')}
-          description={t('Only when shells are still running')}
-          checked={settings.confirmQuit}
-          onChange={(v) => set('confirmQuit', v)}
-        />
-        <Switch
-          label={t('Warn before sudo mode')}
-          description={t('Show a risk notice before the file browser uses administrator rights')}
-          checked={settings.sudoWarning}
-          onChange={(v) => set('sudoWarning', v)}
-        />
+      <Section id="confirmations">
+        <SettingSwitch id="confirmCloseConnected" checked={settings.confirmCloseConnected} onChange={(v) => set('confirmCloseConnected', v)} />
+        <SettingSwitch id="confirmQuit" checked={settings.confirmQuit} onChange={(v) => set('confirmQuit', v)} />
       </Section>
-      <SharedSessionsSection />
-      <Section title={t('Updates')}>
-        <Switch
-          label={t('Check for updates automatically')}
-          description={t('Checks GitHub at startup and once a day. Updates are not downloaded or installed automatically.')}
-          checked={settings.updateCheck === 'on'}
-          onChange={(v) => set('updateCheck', v ? 'on' : 'off')}
-        />
-        <Row label={t('Check for updates now')}>
+      <Section id="statusBar">
+        <SettingSwitch id="showHostStats" checked={settings.showHostStats} onChange={(v) => set('showHostStats', v)} />
+      </Section>
+      <Section id="updates">
+        <SettingSwitch id="updateCheck" checked={settings.updateCheck === 'on'} onChange={(v) => set('updateCheck', v ? 'on' : 'off')} />
+        <Row id="updateNow">
           <Button
             size="sm"
             disabled={checkingUpdate}
@@ -212,117 +362,57 @@ function GeneralTab() {
           </Button>
         </Row>
       </Section>
-      <PasswordsSection />
     </>
   )
 }
 
-/* ------------------------------------------------------------------ */
-
-/** Shared session files on a network drive */
-function SharedSessionsSection() {
-  const sources = useSettings((s) => s.settings.sharedSources)
-  const views = useShared((s) => s.views)
+function AppearancePage() {
+  const settings = useSettings((s) => s.settings)
   const set = useSet()
-
-  const add = (path: string): void => {
-    if (sources.some((x) => x.path === path)) {
-      toast.info(t('This file has already been added.'))
-      return
-    }
-    set('sharedSources', [...sources, { id: globalThis.crypto.randomUUID(), path, name: '' }])
-  }
-
-  const remove = async (id: string): Promise<void> => {
-    const ok = await confirmDialog({
-      title: t('Remove shared session file?'),
-      message: t('The sessions of this file are no longer shown. The file itself is not changed. Passwords saved for its sessions are deleted.'),
-      confirmLabel: t('Remove'),
-      danger: true
-    })
-    if (!ok) return
-    set(
-      'sharedSources',
-      sources.filter((x) => x.id !== id)
-    )
-    await api.secrets.removeByPrefix(sharedIdPrefix(id))
-  }
-
-  const statusText = (id: string): string => {
-    const view = views.find((v) => v.id === id)
-    if (!view) return ''
-    if (view.status === 'offline') return t('Not reachable. The last copy that could be read is shown.')
-    if (view.status === 'invalid') return t('The file is not a valid LinTerm session file.')
-    return view.writable ? t('Editable') : t('Read only. You do not have permission to change the file.')
-  }
-
   return (
-    <Section
-      title={t('Shared session files')}
-      description={t(
-        'Session files on a network drive that several people use, shown below your own sessions. They contain no passwords. Editing is offered only if you have write permission on the file.'
-      )}
-    >
-      {sources.length === 0 && <p className="py-2 text-[13px] text-fg-3">{t('No shared session files have been added.')}</p>}
-      {sources.map((source) => {
-        const view = views.find((v) => v.id === source.id)
-        return (
-          <div key={source.id} className="flex items-center gap-2.5 border-b border-line py-2 last:border-b-0" data-testid="shared-source">
-            <Users size={15} className="shrink-0 text-accent" />
-            <div className="min-w-0 flex-1">
-              <Input
-                className="h-7 max-w-64"
-                value={source.name}
-                placeholder={view?.name ?? ''}
-                aria-label={t('Name')}
-                onChange={(e) => set('sharedSources', sources.map((x) => (x.id === source.id ? { ...x, name: e.target.value } : x)))}
-              />
-              <div className="mt-1 truncate font-mono text-xs text-fg-3" title={source.path}>
-                {source.path}
-              </div>
-              <div className={cn('text-xs', view && view.status !== 'ok' ? 'text-warning' : 'text-fg-3')} data-testid="shared-source-status">
-                {statusText(source.id)}
-              </div>
-            </div>
-            <button
-              type="button"
-              aria-label={t('Remove')}
-              onClick={() => void remove(source.id)}
-              className="flex h-6 w-6 shrink-0 items-center justify-center rounded text-fg-3 hover:bg-hover hover:text-danger"
-            >
-              <Trash2 size={14} />
-            </button>
-          </div>
-        )
-      })}
-      <div className="flex flex-wrap items-center gap-2 py-2">
-        <Button
-          size="sm"
-          disabled={sources.length >= SHARED_SOURCES_MAX}
-          data-testid="shared-add"
-          onClick={async () => {
-            const p = await api.shared.pickFile()
-            if (p) add(p)
-          }}
-        >
-          <Plus size={12} /> {t('Add file …')}
-        </Button>
-        <Button
-          size="sm"
-          disabled={sources.length >= SHARED_SOURCES_MAX}
-          data-testid="shared-create"
-          onClick={async () => {
-            const r = await api.shared.createFile()
-            if (!r) return
-            if (r.ok) add(r.value)
-            else toast.error(t('The file could not be created'), r.error)
-          }}
-        >
-          <FilePlus size={12} /> {t('Create new file …')}
-        </Button>
-      </div>
-    </Section>
+    <>
+      <Section id="theme">
+        <Row id="theme">
+          <Segmented
+            value={settings.theme}
+            onChange={(v) => set('theme', v)}
+            options={[
+              { value: 'system', label: t('System') },
+              { value: 'light', label: t('Light') },
+              { value: 'dark', label: t('Dark') }
+            ]}
+          />
+        </Row>
+        <Row id="uiScale">
+          <Select value={settings.uiScale} onChange={(e) => set('uiScale', Number(e.target.value))} className="w-44" data-testid="ui-scale">
+            {(UI_SCALES.includes(settings.uiScale as (typeof UI_SCALES)[number]) ? UI_SCALES : [...UI_SCALES, settings.uiScale].sort((a, b) => a - b)).map(
+              (v) => (
+                <option key={v} value={v}>
+                  {formatNumber(v)} %
+                </option>
+              )
+            )}
+          </Select>
+        </Row>
+      </Section>
+      <Section id="tabs">
+        <Row id="tabStyle" hint={settings.tabStyle === 'tabs' ? t('Tabs side by side in each group') : t('Compact menu at the top left of each group')}>
+          <Segmented
+            value={settings.tabStyle}
+            onChange={(v) => set('tabStyle', v)}
+            options={[
+              { value: 'tabs', label: t('Tabs') },
+              { value: 'menu', label: t('Menu') }
+            ]}
+          />
+        </Row>
+      </Section>
+    </>
   )
+}
+
+function SecurityPage() {
+  return <PasswordsSection />
 }
 
 /* ------------------------------------------------------------------ */
@@ -371,69 +461,71 @@ function PasswordsSection() {
   }
 
   return (
-    <Section title={t('Passwords')}>
-      <div className="flex items-start gap-2.5 py-1.5" data-testid="vault-state" data-state={state ?? ''}>
-        {state === 'unreadable' ? (
-          <ShieldAlert size={18} className="mt-0.5 shrink-0 text-warning" />
-        ) : state === 'off' ? (
-          <KeyRound size={18} className="mt-0.5 shrink-0 text-fg-3" />
-        ) : (
-          <ShieldCheck size={18} className="mt-0.5 shrink-0 text-success" />
-        )}
-        <div className="text-[13px]">
-          {state === 'off' && t('No master password is set. Set a master password to save passwords.')}
-          {state === 'locked' && t('Saved passwords are encrypted with the master password and locked.')}
-          {state === 'unlocked' && t('Saved passwords are encrypted with the master password and unlocked.')}
-          {state === 'unreadable' &&
-            t('The saved passwords cannot be decrypted because the keyring of the operating system that additionally protects them is not available.')}
-          {status && state !== 'off' && (
-            <div className="text-xs text-fg-3">
-              {status.keyring
-                ? t('Additionally protected by the keyring of the operating system ({backend}).', { backend: status.backend })
-                : t('Not additionally protected by a keyring of the operating system.')}
-            </div>
+    <Section id="passwords">
+      <Item id="masterPassword">
+        <div className="flex items-start gap-2.5 py-1.5" data-testid="vault-state" data-state={state ?? ''}>
+          {state === 'unreadable' ? (
+            <ShieldAlert size={18} className="mt-0.5 shrink-0 text-warning" />
+          ) : state === 'off' ? (
+            <KeyRound size={18} className="mt-0.5 shrink-0 text-fg-3" />
+          ) : (
+            <ShieldCheck size={18} className="mt-0.5 shrink-0 text-success" />
           )}
-          {status && state === 'off' && status.legacy > 0 && (
-            <div className="text-xs text-warning">
-              {t('Passwords that an earlier version saved for {n} sessions or keys will be encrypted with the master password.', { n: status.legacy })}
-            </div>
+          <div className="text-[13px]">
+            {state === 'off' && t('No master password is set. Set a master password to save passwords.')}
+            {state === 'locked' && t('Saved passwords are encrypted with the master password and locked.')}
+            {state === 'unlocked' && t('Saved passwords are encrypted with the master password and unlocked.')}
+            {state === 'unreadable' &&
+              t('The saved passwords cannot be decrypted because the keyring of the operating system that additionally protects them is not available.')}
+            {status && state !== 'off' && (
+              <div className="text-xs text-fg-3">
+                {status.keyring
+                  ? t('Additionally protected by the keyring of the operating system ({backend}).', { backend: status.backend })
+                  : t('Not additionally protected by a keyring of the operating system.')}
+              </div>
+            )}
+            {status && state === 'off' && status.legacy > 0 && (
+              <div className="text-xs text-warning">
+                {t('Passwords that an earlier version saved for {n} sessions or keys will be encrypted with the master password.', { n: status.legacy })}
+              </div>
+            )}
+          </div>
+          <IconButton
+            label={t('How saved passwords are stored')}
+            active={details}
+            onClick={() => setDetails((v) => !v)}
+            className="ml-auto"
+            data-testid="vault-details-toggle"
+          >
+            <Info size={15} />
+          </IconButton>
+        </div>
+        {details && status && <StorageDetails keyring={state === 'off' ? status.backend !== 'none' : status.keyring} backend={status.backend} />}
+        <div className="flex flex-wrap justify-end gap-2 py-1.5">
+          {state === 'off' && (
+            <Button size="sm" onClick={() => openForm('setup')} data-testid="vault-setup">
+              {t('Set master password …')}
+            </Button>
+          )}
+          {(state === 'locked' || state === 'unlocked') && (
+            <Button size="sm" onClick={() => openForm('change')} data-testid="vault-change">
+              {t('Change master password …')}
+            </Button>
+          )}
+          {state === 'unlocked' && (
+            <Button size="sm" onClick={() => void api.vault.lock().then(() => useVault.getState().refresh())} data-testid="vault-lock">
+              <Lock size={13} /> {t('Lock now')}
+            </Button>
+          )}
+          {state && (state !== 'off' || (status?.legacy ?? 0) > 0) && (
+            <Button size="sm" variant="ghost" className="text-danger" onClick={() => void reset()} data-testid="vault-reset">
+              <Trash2 size={13} /> {t('Delete saved passwords …')}
+            </Button>
           )}
         </div>
-        <IconButton
-          label={t('How saved passwords are stored')}
-          active={details}
-          onClick={() => setDetails((v) => !v)}
-          className="ml-auto"
-          data-testid="vault-details-toggle"
-        >
-          <Info size={15} />
-        </IconButton>
-      </div>
-      {details && status && <StorageDetails keyring={state === 'off' ? status.backend !== 'none' : status.keyring} backend={status.backend} />}
-      <div className="flex flex-wrap justify-end gap-2 py-1.5">
-        {state === 'off' && (
-          <Button size="sm" onClick={() => openForm('setup')} data-testid="vault-setup">
-            {t('Set master password …')}
-          </Button>
-        )}
-        {(state === 'locked' || state === 'unlocked') && (
-          <Button size="sm" onClick={() => openForm('change')} data-testid="vault-change">
-            {t('Change master password …')}
-          </Button>
-        )}
-        {state === 'unlocked' && (
-          <Button size="sm" onClick={() => void api.vault.lock().then(() => useVault.getState().refresh())} data-testid="vault-lock">
-            <Lock size={13} /> {t('Lock now')}
-          </Button>
-        )}
-        {state && (state !== 'off' || (status?.legacy ?? 0) > 0) && (
-          <Button size="sm" variant="ghost" className="text-danger" onClick={() => void reset()} data-testid="vault-reset">
-            <Trash2 size={13} /> {t('Delete saved passwords …')}
-          </Button>
-        )}
-      </div>
+      </Item>
       {state !== 'off' && (
-        <Row label={t('Lock automatically')} hint={t('After this time without using a saved password')}>
+        <Row id="masterPasswordAutoLock">
           <Select
             value={settings.masterPasswordAutoLock}
             onChange={(e) => set('masterPasswordAutoLock', Number(e.target.value))}
@@ -454,14 +546,14 @@ function PasswordsSection() {
 
 /* ------------------------------------------------------------------ */
 
-function TerminalTab() {
+function TerminalPage() {
   const settings = useSettings((s) => s.settings)
   const set = useSet()
 
   return (
     <>
-      <Section title={t('Appearance')}>
-        <Row label={t('Colors')}>
+      <Section id="font">
+        <Row id="terminalTheme">
           <Select
             value={settings.terminalTheme}
             onChange={(e) => set('terminalTheme', e.target.value as TerminalThemeName)}
@@ -477,7 +569,7 @@ function TerminalTab() {
         </Row>
         <FontRow />
         <Row
-          label={t('Font size')}
+          id="fontSize"
           hint={t('In the terminal, also with {keys} or the mouse wheel while holding {mod}.', {
             keys: isMac ? '⌘+ / ⌘− / ⌘0' : `${t('Ctrl')}++ / ${t('Ctrl')}+− / ${t('Ctrl')}+0`,
             mod: t('Ctrl')
@@ -492,46 +584,52 @@ function TerminalTab() {
             testId="font-size"
           />
         </Row>
-        <Row label={t('Line height')}>
-          <Select value={settings.lineHeight} onChange={(e) => set('lineHeight', Number(e.target.value))} className="w-28" data-testid="line-height">
-            {(LINE_HEIGHTS.includes(settings.lineHeight as (typeof LINE_HEIGHTS)[number])
-              ? LINE_HEIGHTS
-              : [...LINE_HEIGHTS, settings.lineHeight].sort((a, b) => a - b)
-            ).map((v) => (
-              <option key={v} value={v}>
-                {formatNumber(v, v === 1.75 ? 2 : 1)}
-              </option>
-            ))}
-          </Select>
-        </Row>
-        <Row label={t('Letter spacing')}>
-          <Stepper
-            value={settings.letterSpacing}
-            label={`${formatNumber(settings.letterSpacing)} px`}
-            min={LETTER_SPACING_MIN}
-            max={LETTER_SPACING_MAX}
-            onChange={(v) => set('letterSpacing', v)}
-            testId="letter-spacing"
-          />
-        </Row>
-        <Row label={t('Minimum contrast')} hint={t('Lightens or darkens text that is hard to read on its background.')}>
-          <Select
-            value={settings.minimumContrastRatio}
-            onChange={(e) => set('minimumContrastRatio', Number(e.target.value))}
-            className="w-44"
-            data-testid="minimum-contrast"
-          >
-            {MIN_CONTRAST_RATIOS.map((v) => (
-              <option key={v} value={v}>
-                {v === 1 ? t('Off') : t('{ratio}:1', { ratio: formatNumber(v, Number.isInteger(v) ? 0 : 1) })}
-              </option>
-            ))}
-            {!MIN_CONTRAST_RATIOS.includes(settings.minimumContrastRatio as (typeof MIN_CONTRAST_RATIOS)[number]) && (
-              <option value={settings.minimumContrastRatio}>{t('{ratio}:1', { ratio: formatNumber(settings.minimumContrastRatio, Number.isInteger(settings.minimumContrastRatio) ? 0 : 1) })}</option>
-            )}
-          </Select>
-        </Row>
-        <Row label="Cursor">
+        <Advanced section="font">
+          <Row id="lineHeight">
+            <Select value={settings.lineHeight} onChange={(e) => set('lineHeight', Number(e.target.value))} className="w-28" data-testid="line-height">
+              {(LINE_HEIGHTS.includes(settings.lineHeight as (typeof LINE_HEIGHTS)[number])
+                ? LINE_HEIGHTS
+                : [...LINE_HEIGHTS, settings.lineHeight].sort((a, b) => a - b)
+              ).map((v) => (
+                <option key={v} value={v}>
+                  {formatNumber(v, v === 1.75 ? 2 : 1)}
+                </option>
+              ))}
+            </Select>
+          </Row>
+          <Row id="letterSpacing">
+            <Stepper
+              value={settings.letterSpacing}
+              label={`${formatNumber(settings.letterSpacing)} px`}
+              min={LETTER_SPACING_MIN}
+              max={LETTER_SPACING_MAX}
+              onChange={(v) => set('letterSpacing', v)}
+              testId="letter-spacing"
+            />
+          </Row>
+          <Row id="minimumContrastRatio">
+            <Select
+              value={settings.minimumContrastRatio}
+              onChange={(e) => set('minimumContrastRatio', Number(e.target.value))}
+              className="w-44"
+              data-testid="minimum-contrast"
+            >
+              {MIN_CONTRAST_RATIOS.map((v) => (
+                <option key={v} value={v}>
+                  {v === 1 ? t('Off') : t('{ratio}:1', { ratio: formatNumber(v, Number.isInteger(v) ? 0 : 1) })}
+                </option>
+              ))}
+              {!MIN_CONTRAST_RATIOS.includes(settings.minimumContrastRatio as (typeof MIN_CONTRAST_RATIOS)[number]) && (
+                <option value={settings.minimumContrastRatio}>
+                  {t('{ratio}:1', { ratio: formatNumber(settings.minimumContrastRatio, Number.isInteger(settings.minimumContrastRatio) ? 0 : 1) })}
+                </option>
+              )}
+            </Select>
+          </Row>
+        </Advanced>
+      </Section>
+      <Section id="cursor">
+        <Row id="cursorStyle">
           <Segmented
             value={settings.cursorStyle}
             onChange={(v) => set('cursorStyle', v)}
@@ -542,22 +640,10 @@ function TerminalTab() {
             ]}
           />
         </Row>
-        <Switch label={t('Blinking cursor')} checked={settings.cursorBlink} onChange={(v) => set('cursorBlink', v)} />
+        <SettingSwitch id="cursorBlink" checked={settings.cursorBlink} onChange={(v) => set('cursorBlink', v)} />
       </Section>
-      <LocalShellSection />
-      <Section title={t('Behavior')}>
-        <Switch label={t('Copy selected text automatically')} checked={settings.copyOnSelect} onChange={(v) => set('copyOnSelect', v)} />
-        <Row label={t('Tab style')} hint={settings.tabStyle === 'tabs' ? t('Tabs side by side in each group') : t('Compact menu at the top left of each group')}>
-          <Segmented
-            value={settings.tabStyle}
-            onChange={(v) => set('tabStyle', v)}
-            options={[
-              { value: 'tabs', label: t('Tabs') },
-              { value: 'menu', label: t('Menu') }
-            ]}
-          />
-        </Row>
-        <Row label={t('Right click')} hint={settings.rightClickAction === 'paste' ? t('Right click pastes directly') : t('Copy, paste, search, split …')}>
+      <Section id="mouse">
+        <Row id="rightClickAction" hint={settings.rightClickAction === 'paste' ? t('Right click pastes directly') : t('Copy, paste, search, split …')}>
           <Segmented
             value={settings.rightClickAction}
             onChange={(v) => set('rightClickAction', v)}
@@ -567,13 +653,16 @@ function TerminalTab() {
             ]}
           />
         </Row>
-        <Switch
-          label={t('Middle click pastes')}
+        <SettingSwitch id="copyOnSelect" checked={settings.copyOnSelect} onChange={(v) => set('copyOnSelect', v)} />
+        <SettingSwitch
+          id="middleClickPaste"
           description={api.platform === 'linux' ? t('Pastes the most recently selected text, as is standard in Linux terminals') : t('Pastes the clipboard content')}
           checked={settings.middleClickPaste}
           onChange={(v) => set('middleClickPaste', v)}
         />
-        <Row label={t('Scrollback lines')}>
+      </Section>
+      <Section id="scrollback">
+        <Row id="scrollback">
           <Select value={String(settings.scrollback)} onChange={(e) => set('scrollback', Number(e.target.value))} className="w-32">
             {[1000, 5000, 10000, 50000, 100000].map((n) => (
               <option key={n} value={n}>
@@ -583,128 +672,11 @@ function TerminalTab() {
           </Select>
         </Row>
       </Section>
-      <SessionLogSection />
+      <LocalShellSection />
     </>
   )
 }
 
-/** Session logs: terminal output written to files. */
-function SessionLogSection() {
-  const settings = useSettings((s) => s.settings)
-  const set = useSet()
-  const [defaultDir, setDefaultDir] = useState('')
-  const [draft, setDraft] = useState(settings.sessionLogFileName)
-  useEffect(() => {
-    void api.sessionLog.defaultDir().then(setDefaultDir)
-  }, [])
-  const draftValid = isValidLogFileName(draft.trim())
-  const saveDraft = (): void => {
-    if (draftValid) set('sessionLogFileName', draft.trim())
-  }
-  const pickDir = async (): Promise<void> => {
-    const dir = await api.sessionLog.pickDir()
-    if (dir) set('sessionLogDir', dir)
-  }
-  const openDir = async (): Promise<void> => {
-    const r = await api.sessionLog.openDir()
-    if (!r.ok) toast.error(t('The log folder could not be opened.'), r.error)
-  }
-  const text = settings.sessionLogFormat === 'text'
-
-  return (
-    <Section
-      title={t('Session logs')}
-      description={t(
-        'Logs contain all terminal output, which may include confidential data such as file contents. Keyboard input is not logged, so passwords entered at prompts that do not display the input are not included.'
-      )}
-    >
-      <Switch
-        label={t('Log all SSH sessions')}
-        description={t('Writes the terminal output of every SSH session to a file. Sessions can override this in their properties.')}
-        checked={settings.sessionLog}
-        onChange={(v) => set('sessionLog', v)}
-      />
-      <Switch label={t('Log local terminals')} checked={settings.sessionLogLocal} onChange={(v) => set('sessionLogLocal', v)} />
-      <Row label={t('Folder')} hint={settings.sessionLogDir || defaultDir}>
-        <div className="flex gap-1">
-          <Button size="sm" onClick={() => void pickDir()} data-testid="session-log-pick-dir">
-            {t('Select …')}
-          </Button>
-          {settings.sessionLogDir && (
-            <Button size="sm" onClick={() => set('sessionLogDir', '')}>
-              {t('Default')}
-            </Button>
-          )}
-          <IconButton label={t('Open folder')} onClick={() => void openDir()}>
-            <FolderOpen size={15} />
-          </IconButton>
-        </div>
-      </Row>
-      <Row
-        label={t('File name')}
-        hint={
-          draft.trim() && !draftValid
-            ? t('Enter a relative file name on a single line, for example {example}.', { example: DEFAULT_LOG_FILE_NAME })
-            : t('Placeholders: {list}. Use / to create subfolders.', { list: '{session} {host} {port} {user} {date} {time}' })
-        }
-      >
-        <Input
-          className="w-56"
-          data-testid="session-log-file-name"
-          value={draft}
-          maxLength={LOG_FILE_NAME_MAX}
-          placeholder={DEFAULT_LOG_FILE_NAME}
-          onChange={(e) => setDraft(e.target.value)}
-          onBlur={saveDraft}
-          onKeyDown={(e) => e.key === 'Enter' && saveDraft()}
-        />
-      </Row>
-      <Row
-        label={t('Format')}
-        hint={
-          text
-            ? t('Colors and control characters are removed. Output of full-screen programs such as vim or less is not included.')
-            : t('The output as received, including escape sequences. It can be replayed in a terminal, for example with cat.')
-        }
-      >
-        <Select
-          className="w-40"
-          data-testid="session-log-format"
-          value={settings.sessionLogFormat}
-          onChange={(e) => set('sessionLogFormat', e.target.value as SessionLogFormat)}
-        >
-          <option value="text">{t('Plain text')}</option>
-          <option value="raw">{t('Raw output')}</option>
-        </Select>
-      </Row>
-      {text && (
-        <Switch
-          label={t('Time stamp on every line')}
-          checked={settings.sessionLogTimestamps}
-          onChange={(v) => set('sessionLogTimestamps', v)}
-        />
-      )}
-      <Row label={t('Maximum file size')} hint={t('When this size is reached, the log continues in a new file.')}>
-        <Select
-          className="w-40"
-          value={String(settings.sessionLogMaxSizeMb)}
-          onChange={(e) => set('sessionLogMaxSizeMb', Number(e.target.value))}
-        >
-          {(LOG_SIZE_LIMITS as readonly number[]).includes(settings.sessionLogMaxSizeMb) ? null : (
-            <option value={String(settings.sessionLogMaxSizeMb)}>{formatNumber(settings.sessionLogMaxSizeMb)} MB</option>
-          )}
-          {LOG_SIZE_LIMITS.map((mb) => (
-            <option key={mb} value={String(mb)}>
-              {mb === 0 ? t('No limit') : mb >= 1000 ? `${formatNumber(mb / 1000)} GB` : `${formatNumber(mb)} MB`}
-            </option>
-          ))}
-        </Select>
-      </Row>
-    </Section>
-  )
-}
-
-/** Shell for new local terminals. */
 /** Number with smaller and larger buttons */
 function Stepper({
   value,
@@ -736,8 +708,10 @@ function Stepper({
 
 const CUSTOM_EDITOR = '\u0000custom'
 
-/** File browser: what a double-click on a file does, and which terminal editor opens files. */
-function FileBrowserSection() {
+/** File browser: where it is shown, what a double-click on a file does, which terminal editor opens files, sudo mode. */
+function FilesPage() {
+  const position = useSettings((s) => s.settings.sftpPosition)
+  const sudoWarning = useSettings((s) => s.settings.sudoWarning)
   const fileAction = useSettings((s) => s.settings.sftpFileAction)
   const editor = useSettings((s) => s.settings.terminalEditor)
   const set = useSet()
@@ -751,59 +725,77 @@ function FileBrowserSection() {
   }
 
   return (
-    <Section title={t('File browser')}>
-      <Row label={t('Double-click on a file')}>
-        <Select
-          className="w-48"
-          data-testid="sftp-file-action"
-          value={fileAction}
-          onChange={(e) => set('sftpFileAction', e.target.value === 'download' ? 'download' : 'editor')}
-        >
-          <option value="editor">{t('Open in terminal editor')}</option>
-          <option value="download">{t('Download')}</option>
-        </Select>
-      </Row>
-      <Row label={t('Terminal editor')} hint={t('Runs on the host in a new tab. The tab closes when the editor exits.')}>
-        <Select
-          className="w-48"
-          data-testid="terminal-editor"
-          value={showCustom ? CUSTOM_EDITOR : editor}
-          onChange={(e) => {
-            if (e.target.value === CUSTOM_EDITOR) {
-              setCustom(true)
-              return
-            }
-            setCustom(false)
-            set('terminalEditor', e.target.value)
-          }}
-        >
-          {EDITOR_PRESETS.map((e) => (
-            <option key={e} value={e}>
-              {e}
-            </option>
-          ))}
-          <option value={SYSTEM_EDITOR}>{t('Default editor of the host')}</option>
-          <option value={CUSTOM_EDITOR}>{t('Custom command')}</option>
-        </Select>
-      </Row>
-      {showCustom && (
-        <Row
-          label={t('Editor command')}
-          hint={draft.trim() && !draftValid ? t('Enter a command on a single line.') : t('The path of the file is added at the end of the command, for example vim -R.')}
-        >
-          <Input
-            className="w-48"
-            data-testid="terminal-editor-custom"
-            value={draft}
-            maxLength={EDITOR_COMMAND_MAX}
-            placeholder="micro"
-            onChange={(e) => setDraft(e.target.value)}
-            onBlur={saveDraft}
-            onKeyDown={(e) => e.key === 'Enter' && saveDraft()}
+    <>
+      <Section id="filesLayout">
+        <Row id="sftpPosition" hint={t('In the sidebar, the file browser replaces the session list. Switch between them at the top of the sidebar.')}>
+          <Segmented
+            value={position}
+            onChange={(v) => set('sftpPosition', v)}
+            options={[
+              { value: 'right', label: <span data-testid="sftp-position-right">{t('Right')}</span> },
+              { value: 'sidebar', label: <span data-testid="sftp-position-sidebar">{t('Sidebar')}</span> }
+            ]}
           />
         </Row>
-      )}
-    </Section>
+      </Section>
+      <Section id="filesOpen">
+        <Row id="sftpFileAction">
+          <Select
+            className="w-48"
+            data-testid="sftp-file-action"
+            value={fileAction}
+            onChange={(e) => set('sftpFileAction', e.target.value === 'download' ? 'download' : 'editor')}
+          >
+            <option value="editor">{t('Open in terminal editor')}</option>
+            <option value="download">{t('Download')}</option>
+          </Select>
+        </Row>
+        <Row id="terminalEditor">
+          <Select
+            className="w-48"
+            data-testid="terminal-editor"
+            value={showCustom ? CUSTOM_EDITOR : editor}
+            onChange={(e) => {
+              if (e.target.value === CUSTOM_EDITOR) {
+                setCustom(true)
+                return
+              }
+              setCustom(false)
+              set('terminalEditor', e.target.value)
+            }}
+          >
+            {EDITOR_PRESETS.map((e) => (
+              <option key={e} value={e}>
+                {e}
+              </option>
+            ))}
+            <option value={SYSTEM_EDITOR}>{t('Default editor of the host')}</option>
+            <option value={CUSTOM_EDITOR}>{t('Custom command')}</option>
+          </Select>
+        </Row>
+        {showCustom && (
+          <Row
+            id="terminalEditor"
+            label={t('Editor command')}
+            hint={draft.trim() && !draftValid ? t('Enter a command on a single line.') : t('The path of the file is added at the end of the command, for example vim -R.')}
+          >
+            <Input
+              className="w-48"
+              data-testid="terminal-editor-custom"
+              value={draft}
+              maxLength={EDITOR_COMMAND_MAX}
+              placeholder="micro"
+              onChange={(e) => setDraft(e.target.value)}
+              onBlur={saveDraft}
+              onKeyDown={(e) => e.key === 'Enter' && saveDraft()}
+            />
+          </Row>
+        )}
+      </Section>
+      <Section id="sudo">
+        <SettingSwitch id="sudoWarning" checked={sudoWarning} onChange={(v) => set('sudoWarning', v)} />
+      </Section>
+    </>
   )
 }
 
@@ -848,9 +840,9 @@ function FontRow() {
     )
 
   return (
-    <>
+    <Item id="fontFamily">
       <Row
-        label={t('Font')}
+        id="fontFamily"
         hint={
           missing
             ? t('This font is not installed on this computer. The terminal uses {font} instead.', { font: BUNDLED_FONT })
@@ -880,7 +872,7 @@ function FontRow() {
         </Select>
       </Row>
       {showCustom && (
-        <Row label={t('Font name')} hint={t('Enter the name of an installed font.')}>
+        <Row id="fontFamily" label={t('Font name')} hint={t('Enter the name of an installed font.')}>
           <Input
             className="w-64"
             data-testid="font-family-custom"
@@ -899,7 +891,7 @@ function FontRow() {
       >
         user@host:~$ ls -la  0O 1lI {'{}'} [] =&gt; ~
       </div>
-    </>
+    </Item>
   )
 }
 
@@ -914,9 +906,9 @@ function LocalShellSection() {
   const missing = loaded && value !== '' && !shells.some((s) => s.id === value)
 
   return (
-    <Section title={t('Local terminal')}>
+    <Section id="localShell">
       <Row
-        label={t('Shell')}
+        id="localShell"
         hint={
           missing
             ? t('The selected shell is not available on this computer. Select another shell.')
@@ -974,7 +966,7 @@ function DefaultUsernameRow({ protocol }: { protocol: Protocol }) {
 
   return (
     <Row
-      label={t('Default username')}
+      id={protocol === 'rdp' ? 'rdpDefaultUsername' : 'defaultUsername'}
       hint={
         protocol === 'rdp'
           ? t('Applies to all RDP sessions without a specific username. If empty, the username is requested when connecting.')
@@ -1000,7 +992,7 @@ function DefaultUsernameRow({ protocol }: { protocol: Protocol }) {
   )
 }
 
-function SshTab() {
+function SshPage() {
   const settings = useSettings((s) => s.settings)
   const set = useSet()
   const [socketDraft, setSocketDraft] = useState(settings.agentSocket)
@@ -1071,140 +1063,178 @@ function SshTab() {
 
   return (
     <>
-      <Section title={t('Username')}>
+      <Section id="sshUsername">
         <DefaultUsernameRow protocol="ssh" />
       </Section>
 
       <Section
-        title={t('SSH agent')}
+        id="agent"
         description={t('Sessions that use “SSH agent” authentication first try the system agent and then the keys added to LinTerm below.')}
       >
-        <Switch
-          label={t('Use system agent')}
-          description={t('For example GNOME Keyring, ssh-agent, 1Password or KeePassXC')}
+        <SettingSwitch
+          id="agentUseSystem"
           checked={settings.agentUseSystem}
           onChange={(v) => set('agentUseSystem', v)}
         />
         {settings.agentUseSystem && (
           <>
-            <div className="flex items-start gap-2.5 border-t border-line py-2.5" data-testid="agent-status">
-              {checking || !status ? (
-                <RefreshCw size={16} className="mt-0.5 shrink-0 animate-spin text-fg-3" />
-              ) : status.socket && !status.error ? (
-                <CheckCircle2 size={16} className="mt-0.5 shrink-0 text-success" />
-              ) : (
-                <XCircle size={16} className="mt-0.5 shrink-0 text-danger" />
-              )}
-              <div className="min-w-0 flex-1 text-[13px]">
-                {!status ? (
-                  t('Searching for agent …')
-                ) : !status.socket ? (
-                  t('No agent was found. Add keys to LinTerm below or specify a socket path.')
-                ) : status.error ? (
-                  <>
-                    {status.error}
-                    <div className="truncate font-mono text-xs text-fg-3">{status.socket}</div>
-                  </>
+            <Item id="agentUseSystem">
+              <div className="flex items-start gap-2.5 border-t border-line py-2.5" data-testid="agent-status">
+                {checking || !status ? (
+                  <RefreshCw size={16} className="mt-0.5 shrink-0 animate-spin text-fg-3" />
+                ) : status.socket && !status.error ? (
+                  <CheckCircle2 size={16} className="mt-0.5 shrink-0 text-success" />
                 ) : (
-                  <>
-                    {t('Agent found ({source})', { source: sourceLabel })} ·{' '}
-                    {status.identities.length === 0
-                      ? t('contains no keys')
-                      : status.identities.length === 1
-                        ? t('1 key')
-                        : t('{count} keys', { count: status.identities.length })}
-                    <div className="truncate font-mono text-xs text-fg-3" title={status.socket}>
-                      {status.socket}
-                    </div>
-                    {status.identities.map((id) => (
-                      <div key={id.fingerprint} className="mt-1 flex items-center gap-1.5 text-xs text-fg-2">
-                        <KeyRound size={12} className="shrink-0 text-fg-3" />
-                        <span className="truncate">{id.comment || id.type}</span>
-                        <span className="truncate font-mono text-fg-3">{id.fingerprint.slice(0, 22)}…</span>
-                      </div>
-                    ))}
-                  </>
+                  <XCircle size={16} className="mt-0.5 shrink-0 text-danger" />
                 )}
+                <div className="min-w-0 flex-1 text-[13px]">
+                  {!status ? (
+                    t('Searching for agent …')
+                  ) : !status.socket ? (
+                    t('No agent was found. Add keys to LinTerm below or specify a socket path.')
+                  ) : status.error ? (
+                    <>
+                      {status.error}
+                      <div className="truncate font-mono text-xs text-fg-3">{status.socket}</div>
+                    </>
+                  ) : (
+                    <>
+                      {t('Agent found ({source})', { source: sourceLabel })} ·{' '}
+                      {status.identities.length === 0
+                        ? t('contains no keys')
+                        : status.identities.length === 1
+                          ? t('1 key')
+                          : t('{count} keys', { count: status.identities.length })}
+                      <div className="truncate font-mono text-xs text-fg-3" title={status.socket}>
+                        {status.socket}
+                      </div>
+                      {status.identities.map((id) => (
+                        <div key={id.fingerprint} className="mt-1 flex items-center gap-1.5 text-xs text-fg-2">
+                          <KeyRound size={12} className="shrink-0 text-fg-3" />
+                          <span className="truncate">{id.comment || id.type}</span>
+                          <span className="truncate font-mono text-fg-3">{id.fingerprint.slice(0, 22)}…</span>
+                        </div>
+                      ))}
+                    </>
+                  )}
+                </div>
+                <Button size="sm" variant="ghost" onClick={() => void refresh()} aria-label={t('Check again')}>
+                  <RefreshCw size={12} />
+                </Button>
               </div>
-              <Button size="sm" variant="ghost" onClick={() => void refresh()} aria-label={t('Check again')}>
-                <RefreshCw size={12} />
-              </Button>
-            </div>
-            <Row label={t('Socket path')} hint={t('Leave empty to detect automatically')}>
-              <Input
-                className="w-56 font-mono text-xs"
-                value={socketDraft}
-                placeholder={status?.source !== 'custom' && status?.socket ? status.socket : '/run/user/…/ssh'}
-                onChange={(e) => setSocketDraft(e.target.value)}
-                onBlur={() => set('agentSocket', socketDraft.trim())}
-                onKeyDown={(e) => {
-                  if (e.key !== 'Enter') return
-                  e.preventDefault()
-                  set('agentSocket', socketDraft.trim())
-                }}
-              />
-            </Row>
+            </Item>
+            <Advanced section="agent">
+              <Row id="agentSocket">
+                <Input
+                  className="w-56 font-mono text-xs"
+                  value={socketDraft}
+                  placeholder={status?.source !== 'custom' && status?.socket ? status.socket : '/run/user/…/ssh'}
+                  onChange={(e) => setSocketDraft(e.target.value)}
+                  onBlur={() => set('agentSocket', socketDraft.trim())}
+                  onKeyDown={(e) => {
+                    if (e.key !== 'Enter') return
+                    e.preventDefault()
+                    set('agentSocket', socketDraft.trim())
+                  }}
+                />
+              </Row>
+            </Advanced>
           </>
         )}
       </Section>
 
-      <Section title={t('Fallback')}>
-        <Switch
-          label={t('Try default keys from ~/.ssh')}
-          description={t('As in OpenSSH, id_ed25519, id_ecdsa and id_rsa are tried if the agent provides no suitable key. Passphrases are requested once.')}
+      <Section id="keys" description={t('Available without a system agent. Passphrases are saved encrypted with the master password.')}>
+        <Item id="agentKeys">
+          {settings.agentKeys.length === 0 && <p className="py-2 text-[13px] text-fg-3">{t('No keys have been added.')}</p>}
+          {settings.agentKeys.map((key) => (
+            <div key={key.id} className="flex items-center gap-2.5 border-b border-line py-2 last:border-b-0" data-testid="agent-key">
+              <Lock size={15} className="shrink-0 text-accent" />
+              <div className="min-w-0 flex-1">
+                <div className="truncate text-[13px]">{key.label}</div>
+                <div className="truncate font-mono text-xs text-fg-3" title={key.path}>
+                  {key.path}
+                </div>
+              </div>
+              <button
+                type="button"
+                aria-label={t('Remove')}
+                onClick={() => void removeKey(key)}
+                className="flex h-6 w-6 shrink-0 items-center justify-center rounded text-fg-3 hover:bg-hover hover:text-danger"
+              >
+                <Trash2 size={14} />
+              </button>
+            </div>
+          ))}
+          <div className="flex flex-wrap items-center gap-2 py-2">
+            <Button
+              size="sm"
+              onClick={async () => {
+                const p = await api.dialog.pickKeyFile()
+                if (p) await addKey(p)
+              }}
+            >
+              <Plus size={12} /> {t('Add key file …')}
+            </Button>
+          </div>
+          {suggestions.length > 0 && (
+            <div className="border-t border-line py-2">
+              <div className="mb-1 text-xs text-fg-3">{t('Found in ~/.ssh:')}</div>
+              {suggestions.map((p) => (
+                <div key={p} className="flex items-center gap-2 py-0.5">
+                  <KeyRound size={13} className="shrink-0 text-fg-3" />
+                  <span className="min-w-0 flex-1 truncate font-mono text-xs">{p}</span>
+                  <button type="button" className={cn('text-xs font-medium text-accent hover:underline')} onClick={() => void addKey(p)}>
+                    {t('Add')}
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </Item>
+      </Section>
+
+      <Section id="fallback">
+        <SettingSwitch
+          id="agentTryDefaultKeys"
           checked={settings.agentTryDefaultKeys}
           onChange={(v) => set('agentTryDefaultKeys', v)}
         />
       </Section>
+    </>
+  )
+}
+
+/* ------------------------------------------------------------------ */
+
+function RdpPage() {
+  const settings = useSettings((s) => s.settings)
+  const set = useSet()
+  return (
+    <>
+      <Section id="rdpUsername">
+        <DefaultUsernameRow protocol="rdp" />
+      </Section>
 
       <Section
-        title={t('Keys in LinTerm')}
-        description={t('Available without a system agent. Passphrases are saved encrypted with the master password.')}
+        id="rdpToken"
+        description={t(
+          'Some two-factor solutions for Windows expect the one-time token as part of the username or password. LinTerm can ask for the token on every connection and add it. The token is not saved.'
+        )}
       >
-        {settings.agentKeys.length === 0 && <p className="py-2 text-[13px] text-fg-3">{t('No keys have been added.')}</p>}
-        {settings.agentKeys.map((key) => (
-          <div key={key.id} className="flex items-center gap-2.5 border-b border-line py-2 last:border-b-0" data-testid="agent-key">
-            <Lock size={15} className="shrink-0 text-accent" />
-            <div className="min-w-0 flex-1">
-              <div className="truncate text-[13px]">{key.label}</div>
-              <div className="truncate font-mono text-xs text-fg-3" title={key.path}>
-                {key.path}
-              </div>
+        <SettingSwitch id="rdpToken" checked={settings.rdpToken} onChange={(v) => set('rdpToken', v)} />
+        {settings.rdpToken && (
+          <Item id="rdpToken">
+            <div className="border-t border-line py-2">
+              <div className="text-[13px]">{t('Token format')}</div>
+              <div className="mb-2 text-xs text-fg-3">{t('Used by all sessions that ask for a token, unless a session sets its own format.')}</div>
+              <RdpTokenFormatEditor
+                value={settings.rdpTokenFormat}
+                onChange={(v) => set('rdpTokenFormat', v)}
+                exampleUser={settings.rdpDefaultUsername}
+                testId="rdp-token-format"
+              />
             </div>
-            <button
-              type="button"
-              aria-label={t('Remove')}
-              onClick={() => void removeKey(key)}
-              className="flex h-6 w-6 shrink-0 items-center justify-center rounded text-fg-3 hover:bg-hover hover:text-danger"
-            >
-              <Trash2 size={14} />
-            </button>
-          </div>
-        ))}
-        <div className="flex flex-wrap items-center gap-2 py-2">
-          <Button
-            size="sm"
-            onClick={async () => {
-              const p = await api.dialog.pickKeyFile()
-              if (p) await addKey(p)
-            }}
-          >
-            <Plus size={12} /> {t('Add key file …')}
-          </Button>
-        </div>
-        {suggestions.length > 0 && (
-          <div className="border-t border-line py-2">
-            <div className="mb-1 text-xs text-fg-3">{t('Found in ~/.ssh:')}</div>
-            {suggestions.map((p) => (
-              <div key={p} className="flex items-center gap-2 py-0.5">
-                <KeyRound size={13} className="shrink-0 text-fg-3" />
-                <span className="min-w-0 flex-1 truncate font-mono text-xs">{p}</span>
-                <button type="button" className={cn('text-xs font-medium text-accent hover:underline')} onClick={() => void addKey(p)}>
-                  {t('Add')}
-                </button>
-              </div>
-            ))}
-          </div>
+          </Item>
         )}
       </Section>
     </>
@@ -1213,39 +1243,229 @@ function SshTab() {
 
 /* ------------------------------------------------------------------ */
 
-function RdpTab() {
+/** Session logs: terminal output written to files. */
+function LoggingPage() {
   const settings = useSettings((s) => s.settings)
   const set = useSet()
+  const [defaultDir, setDefaultDir] = useState('')
+  const [draft, setDraft] = useState(settings.sessionLogFileName)
+  useEffect(() => {
+    void api.sessionLog.defaultDir().then(setDefaultDir)
+  }, [])
+  const draftValid = isValidLogFileName(draft.trim())
+  const saveDraft = (): void => {
+    if (draftValid) set('sessionLogFileName', draft.trim())
+  }
+  const pickDir = async (): Promise<void> => {
+    const dir = await api.sessionLog.pickDir()
+    if (dir) set('sessionLogDir', dir)
+  }
+  const openDir = async (): Promise<void> => {
+    const r = await api.sessionLog.openDir()
+    if (!r.ok) toast.error(t('The log folder could not be opened.'), r.error)
+  }
+  const text = settings.sessionLogFormat === 'text'
+
   return (
-    <>
-      <Section title={t('Username')}>
-        <DefaultUsernameRow protocol="rdp" />
-      </Section>
-
-      <Section
-        title={t('Two-factor authentication')}
-        description={t(
-          'Some two-factor solutions for Windows expect the one-time token as part of the username or password. LinTerm can ask for the token on every connection and add it. The token is not saved.'
-        )}
-      >
-        <Switch
-          label={t('Ask for a two-factor token')}
-          description={t('Applies to RDP sessions with password login. Each session can override this setting.')}
-          checked={settings.rdpToken}
-          onChange={(v) => set('rdpToken', v)}
-        />
-      </Section>
-
-      {settings.rdpToken && (
-        <Section title={t('Token format')} description={t('Used by all sessions that ask for a token, unless a session sets its own format.')}>
-          <RdpTokenFormatEditor
-            value={settings.rdpTokenFormat}
-            onChange={(v) => set('rdpTokenFormat', v)}
-            exampleUser={settings.rdpDefaultUsername}
-            testId="rdp-token-format"
-          />
-        </Section>
+    <Section
+      id="sessionLogs"
+      description={t(
+        'Logs contain all terminal output, which may include confidential data such as file contents. Keyboard input is not logged, so passwords entered at prompts that do not display the input are not included.'
       )}
-    </>
+    >
+      <SettingSwitch
+        id="sessionLog"
+        checked={settings.sessionLog}
+        onChange={(v) => set('sessionLog', v)}
+      />
+      <SettingSwitch id="sessionLogLocal" checked={settings.sessionLogLocal} onChange={(v) => set('sessionLogLocal', v)} />
+      <Row id="sessionLogDir" hint={settings.sessionLogDir || defaultDir}>
+        <div className="flex gap-1">
+          <Button size="sm" onClick={() => void pickDir()} data-testid="session-log-pick-dir">
+            {t('Select …')}
+          </Button>
+          {settings.sessionLogDir && (
+            <Button size="sm" onClick={() => set('sessionLogDir', '')}>
+              {t('Default')}
+            </Button>
+          )}
+          <IconButton label={t('Open folder')} onClick={() => void openDir()}>
+            <FolderOpen size={15} />
+          </IconButton>
+        </div>
+      </Row>
+      <Row
+        id="sessionLogFormat"
+        hint={
+          text
+            ? t('Colors and control characters are removed. Output of full-screen programs such as vim or less is not included.')
+            : t('The output as received, including escape sequences. It can be replayed in a terminal, for example with cat.')
+        }
+      >
+        <Select
+          className="w-40"
+          data-testid="session-log-format"
+          value={settings.sessionLogFormat}
+          onChange={(e) => set('sessionLogFormat', e.target.value as SessionLogFormat)}
+        >
+          <option value="text">{t('Plain text')}</option>
+          <option value="raw">{t('Raw output')}</option>
+        </Select>
+      </Row>
+      {text && (
+        <SettingSwitch
+          id="sessionLogTimestamps"
+          checked={settings.sessionLogTimestamps}
+          onChange={(v) => set('sessionLogTimestamps', v)}
+        />
+      )}
+      <Advanced section="sessionLogs">
+        <Row
+          id="sessionLogFileName"
+          hint={
+            draft.trim() && !draftValid
+              ? t('Enter a relative file name on a single line, for example {example}.', { example: DEFAULT_LOG_FILE_NAME })
+              : t('Placeholders: {list}. Use / to create subfolders.', { list: '{session} {host} {port} {user} {date} {time}' })
+          }
+        >
+          <Input
+            className="w-56"
+            data-testid="session-log-file-name"
+            value={draft}
+            maxLength={LOG_FILE_NAME_MAX}
+            placeholder={DEFAULT_LOG_FILE_NAME}
+            onChange={(e) => setDraft(e.target.value)}
+            onBlur={saveDraft}
+            onKeyDown={(e) => e.key === 'Enter' && saveDraft()}
+          />
+        </Row>
+        <Row id="sessionLogMaxSizeMb">
+          <Select
+            className="w-40"
+            value={String(settings.sessionLogMaxSizeMb)}
+            onChange={(e) => set('sessionLogMaxSizeMb', Number(e.target.value))}
+          >
+            {(LOG_SIZE_LIMITS as readonly number[]).includes(settings.sessionLogMaxSizeMb) ? null : (
+              <option value={String(settings.sessionLogMaxSizeMb)}>{formatNumber(settings.sessionLogMaxSizeMb)} MB</option>
+            )}
+            {LOG_SIZE_LIMITS.map((mb) => (
+              <option key={mb} value={String(mb)}>
+                {mb === 0 ? t('No limit') : mb >= 1000 ? `${formatNumber(mb / 1000)} GB` : `${formatNumber(mb)} MB`}
+              </option>
+            ))}
+          </Select>
+        </Row>
+      </Advanced>
+    </Section>
+  )
+}
+
+/* ------------------------------------------------------------------ */
+
+/** Shared session files on a network drive */
+function SharingPage() {
+  const sources = useSettings((s) => s.settings.sharedSources)
+  const views = useShared((s) => s.views)
+  const set = useSet()
+
+  const add = (path: string): void => {
+    if (sources.some((x) => x.path === path)) {
+      toast.info(t('This file has already been added.'))
+      return
+    }
+    set('sharedSources', [...sources, { id: globalThis.crypto.randomUUID(), path, name: '' }])
+  }
+
+  const remove = async (id: string): Promise<void> => {
+    const ok = await confirmDialog({
+      title: t('Remove shared session file?'),
+      message: t('The sessions of this file are no longer shown. The file itself is not changed. Passwords saved for its sessions are deleted.'),
+      confirmLabel: t('Remove'),
+      danger: true
+    })
+    if (!ok) return
+    set(
+      'sharedSources',
+      sources.filter((x) => x.id !== id)
+    )
+    await api.secrets.removeByPrefix(sharedIdPrefix(id))
+  }
+
+  const statusText = (id: string): string => {
+    const view = views.find((v) => v.id === id)
+    if (!view) return ''
+    if (view.status === 'offline') return t('Not reachable. The last copy that could be read is shown.')
+    if (view.status === 'invalid') return t('The file is not a valid LinTerm session file.')
+    return view.writable ? t('Editable') : t('Read only. You do not have permission to change the file.')
+  }
+
+  return (
+    <Section
+      id="sharedSources"
+      description={t(
+        'Session files on a network drive that several people use, shown below your own sessions. They contain no passwords. Editing is offered only if you have write permission on the file.'
+      )}
+    >
+      <Item id="sharedSources">
+        {sources.length === 0 && <p className="py-2 text-[13px] text-fg-3">{t('No shared session files have been added.')}</p>}
+        {sources.map((source) => {
+          const view = views.find((v) => v.id === source.id)
+          return (
+            <div key={source.id} className="flex items-center gap-2.5 border-b border-line py-2 last:border-b-0" data-testid="shared-source">
+              <Users size={15} className="shrink-0 text-accent" />
+              <div className="min-w-0 flex-1">
+                <Input
+                  className="h-7 max-w-64"
+                  value={source.name}
+                  placeholder={view?.name ?? ''}
+                  aria-label={t('Name')}
+                  onChange={(e) => set('sharedSources', sources.map((x) => (x.id === source.id ? { ...x, name: e.target.value } : x)))}
+                />
+                <div className="mt-1 truncate font-mono text-xs text-fg-3" title={source.path}>
+                  {source.path}
+                </div>
+                <div className={cn('text-xs', view && view.status !== 'ok' ? 'text-warning' : 'text-fg-3')} data-testid="shared-source-status">
+                  {statusText(source.id)}
+                </div>
+              </div>
+              <button
+                type="button"
+                aria-label={t('Remove')}
+                onClick={() => void remove(source.id)}
+                className="flex h-6 w-6 shrink-0 items-center justify-center rounded text-fg-3 hover:bg-hover hover:text-danger"
+              >
+                <Trash2 size={14} />
+              </button>
+            </div>
+          )
+        })}
+        <div className="flex flex-wrap items-center gap-2 py-2">
+          <Button
+            size="sm"
+            disabled={sources.length >= SHARED_SOURCES_MAX}
+            data-testid="shared-add"
+            onClick={async () => {
+              const p = await api.shared.pickFile()
+              if (p) add(p)
+            }}
+          >
+            <Plus size={12} /> {t('Add file …')}
+          </Button>
+          <Button
+            size="sm"
+            disabled={sources.length >= SHARED_SOURCES_MAX}
+            data-testid="shared-create"
+            onClick={async () => {
+              const r = await api.shared.createFile()
+              if (!r) return
+              if (r.ok) add(r.value)
+              else toast.error(t('The file could not be created'), r.error)
+            }}
+          >
+            <FilePlus size={12} /> {t('Create new file …')}
+          </Button>
+        </div>
+      </Item>
+    </Section>
   )
 }

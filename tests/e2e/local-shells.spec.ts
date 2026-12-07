@@ -35,7 +35,7 @@ test('local terminal: default shell from the settings and another shell from the
   // Select the default shell in the settings (once the app is ready, or the shortcut gets lost)
   await expect(page.getByTestId('empty-local')).toBeVisible()
   await page.keyboard.press(process.platform === 'darwin' ? 'Meta+Comma' : 'Control+Comma')
-  await page.getByRole('radio', { name: 'Terminal' }).click()
+  await page.getByTestId('settings-nav-terminal').click()
   const select = page.getByTestId('local-shell')
   await expect(select.locator('option')).toHaveText(['System default', 'sh', 'bash'])
   await select.selectOption({ label: 'sh' })
@@ -99,7 +99,7 @@ test('local terminal: a shell that is not installed is not started', async () =>
   await expect.poll(() => terminalText(page), { timeout: 10_000 }).toContain('is not available on this computer')
 
   await page.keyboard.press(process.platform === 'darwin' ? 'Meta+Comma' : 'Control+Comma')
-  await page.getByRole('radio', { name: 'Terminal' }).click()
+  await page.getByTestId('settings-nav-terminal').click()
   await expect(page.getByTestId('local-shell')).toHaveValue(missing)
   await expect(page.getByText('The selected shell is not available on this computer.')).toBeVisible()
   await page.getByRole('button', { name: 'Done' }).click()

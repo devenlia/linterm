@@ -268,7 +268,7 @@ export class SshManager {
     try {
       if (cfg.auth === 'agent' && !agentPlan.socket && agentPlan.keys.length === 0) {
         throw new Error(
-          t('No SSH agent was found and no keys are available. Add keys under Settings › SSH & Keys.')
+          t('No SSH agent was found and no keys are available. Add keys under Settings › SSH.')
         )
       }
       await this.attempt(conn, auth, {

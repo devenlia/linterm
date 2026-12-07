@@ -91,6 +91,7 @@ test('Shared session file: shown next to the own sessions, edited without overwr
 
     // Settings show the file and its state
     await page.keyboard.press(process.platform === 'darwin' ? 'Meta+Comma' : 'Control+Comma')
+    await page.getByTestId('settings-nav-sharing').click()
     await expect(page.getByTestId('shared-source')).toBeVisible()
     await expect(page.getByTestId('shared-source-status')).toHaveText('Not reachable. The last copy that could be read is shown.')
     await page.screenshot({ path: join(SHOTS, 'shared-settings.png') })

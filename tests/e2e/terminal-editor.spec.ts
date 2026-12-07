@@ -56,6 +56,7 @@ test('file browser: open files in the terminal editor in a tab that closes with 
 
     // Settings: double-click opens the terminal editor (default), with a custom command
     await page.keyboard.press(process.platform === 'darwin' ? 'Meta+Comma' : 'Control+Comma')
+    await page.getByTestId('settings-nav-files').click()
     await expect(page.getByTestId('sftp-file-action')).toHaveValue('editor')
     await expect(page.getByTestId('terminal-editor')).toHaveValue('nano')
     await page.getByTestId('terminal-editor').selectOption({ label: 'Custom command' })
@@ -110,6 +111,7 @@ test('file browser: open files in the terminal editor in a tab that closes with 
 
     // Download stays available as the double-click action
     await page.keyboard.press(process.platform === 'darwin' ? 'Meta+Comma' : 'Control+Comma')
+    await page.getByTestId('settings-nav-files').click()
     await page.getByTestId('sftp-file-action').selectOption('download')
     await page.getByRole('button', { name: 'Done' }).click()
     await expect.poll(async () => JSON.parse(await fs.readFile(join(ud, 'settings.json'), 'utf8')).sftpFileAction).toBe('download')

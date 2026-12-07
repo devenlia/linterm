@@ -24,6 +24,7 @@ test('file browser in the sidebar: switch between sessions and files', async () 
 
     // Move the file browser into the sidebar in the settings
     await page.getByTestId('sidebar').getByRole('button', { name: 'Settings' }).click()
+    await page.getByTestId('settings-nav-files').click()
     await page.getByTestId('sftp-position-sidebar').click()
     await page.getByRole('button', { name: 'Done' }).click()
     await expect(page.getByTestId('sidebar-view-files')).toBeVisible()

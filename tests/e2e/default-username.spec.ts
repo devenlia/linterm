@@ -26,7 +26,7 @@ test('Separate default usernames for SSH and RDP sessions', async () => {
     // RDP sessions keep the previous default until the RDP default is changed
     await expect(page.getByTestId('tree-item-Windows default')).toHaveAttribute('title', 'tester@192.0.2.11:3389')
     await page.keyboard.press(process.platform === 'darwin' ? 'Meta+Comma' : 'Control+Comma')
-    await page.getByRole('radio', { name: 'RDP' }).click()
+    await page.getByTestId('settings-nav-rdp').click()
     await expect(page.getByTestId('rdp-default-username')).toHaveValue('tester')
     await page.screenshot({ path: join(SHOTS, '22-settings-rdp.png') })
 
@@ -38,7 +38,7 @@ test('Separate default usernames for SSH and RDP sessions', async () => {
     await expect(page.getByText('1 session now uses the default username')).toBeVisible()
 
     // The SSH default is unchanged
-    await page.getByRole('radio', { name: 'SSH & Keys' }).click()
+    await page.getByTestId('settings-nav-ssh').click()
     await expect(page.getByTestId('default-username')).toHaveValue('tester')
     await page.getByRole('button', { name: 'Done' }).click()
 

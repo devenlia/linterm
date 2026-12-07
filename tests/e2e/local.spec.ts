@@ -117,7 +117,7 @@ test('Rechtsklick-Menü, mittlere Maustaste und umstellbares Rechtsklick-Verhalt
 
     // 3) Switch: right click pastes directly
     await page.keyboard.press(process.platform === 'darwin' ? 'Meta+Comma' : 'Control+Comma')
-    await page.getByRole('radio', { name: 'Terminal' }).click()
+    await page.getByTestId('settings-nav-terminal').click()
     await page.getByRole('radio', { name: 'Paste' }).click()
     await page.getByRole('button', { name: 'Done' }).click()
     await setClip('echo RECHTS-$((1+2))')
@@ -129,7 +129,7 @@ test('Rechtsklick-Menü, mittlere Maustaste und umstellbares Rechtsklick-Verhalt
 
     // 4) Rückfrage beim Schließen von Tabs abschalten → Tab mit laufender Shell schließt sofort
     await page.keyboard.press(process.platform === 'darwin' ? 'Meta+Comma' : 'Control+Comma')
-    await page.getByRole('radio', { name: 'General' }).click()
+    await page.getByTestId('settings-nav-general').click()
     await page.getByRole('switch', { name: /before closing tabs/ }).click()
     await page.getByRole('switch', { name: /before quitting/ }).click()
     await page.getByRole('button', { name: 'Done' }).click()
@@ -198,7 +198,7 @@ test('Tabs per Ziehen auf Gruppen verteilen , Tab-Darstellung umschaltbar', asyn
 
   // 4) Auf kompaktes Menü umstellen
   await page.keyboard.press(process.platform === 'darwin' ? 'Meta+Comma' : 'Control+Comma')
-  await page.getByRole('radio', { name: 'Terminal' }).click()
+  await page.getByTestId('settings-nav-appearance').click()
   await page.getByRole('radio', { name: 'Menu', exact: true }).click()
   await page.getByRole('button', { name: 'Done' }).click()
   await expect(page.getByTestId('tab-menu')).toContainText('2/2')

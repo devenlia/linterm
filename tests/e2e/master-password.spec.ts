@@ -44,6 +44,7 @@ async function connectViaPalette(page: Page): Promise<void> {
 
 async function openPasswordSettings(page: Page): Promise<void> {
   await page.keyboard.press(process.platform === 'darwin' ? 'Meta+Comma' : 'Control+Comma')
+  await page.getByTestId('settings-nav-security').click()
   await expect(page.getByTestId('vault-state')).toBeVisible()
 }
 

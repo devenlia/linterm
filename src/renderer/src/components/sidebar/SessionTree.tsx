@@ -477,7 +477,7 @@ function TreeMenu({ targetId, treeRef }: { targetId: string | null; treeRef: Rea
           <ContextMenu.Item className={menuItemClass} onSelect={() => void api.shared.refresh()} data-testid="shared-refresh">
             <RefreshCw size={14} /> {t('Refresh')}
           </ContextMenu.Item>
-          <ContextMenu.Item className={menuItemClass} onSelect={() => useDialogs.getState().setSettingsOpen(true, 'general')}>
+          <ContextMenu.Item className={menuItemClass} onSelect={() => useDialogs.getState().setSettingsOpen(true, 'sharing')}>
             <Settings2 size={14} /> {t('Shared session files …')}
           </ContextMenu.Item>
         </>

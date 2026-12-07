@@ -39,10 +39,11 @@ test('session logs: all SSH sessions are logged when turned on, unless a session
     // Turn on logging for all SSH sessions, with time stamps (once the app is ready, or the shortcut gets lost)
     await expect(page.getByTestId('tree-item-Web')).toBeVisible()
     await page.keyboard.press(process.platform === 'darwin' ? 'Meta+Comma' : 'Control+Comma')
-    await page.getByRole('radio', { name: 'Terminal' }).click()
+    await page.getByTestId('settings-nav-logging').click()
     await page.getByText('Log all SSH sessions').click()
     await page.getByText('Time stamp on every line').click()
     await expect(page.getByText(logDir)).toBeVisible()
+    await page.getByTestId('settings-advanced-sessionLogs').click()
     await page.getByText('Maximum file size').scrollIntoViewIfNeeded()
     await page.waitForTimeout(300) // switch animation
     await page.screenshot({ path: join(SHOTS, 'session-log-settings.png') })

@@ -234,7 +234,9 @@ export function Modal({
   footer,
   icon,
   dismissable = true,
-  noInitialFocus = false
+  noInitialFocus = false,
+  height,
+  flush = false
 }: {
   open: boolean
   onClose: () => void
@@ -247,13 +249,22 @@ export function Modal({
   dismissable?: boolean
   /** Beim Öffnen kein Element vorauswählen (Fokus liegt auf dem Dialog selbst) */
   noInitialFocus?: boolean
+  /** Fixed height, e.g. so the dialog keeps its size when its content changes */
+  height?: number
+  /** Children fill the space between title and footer without padding or scrolling; they handle both themselves */
+  flush?: boolean
 }) {
   return (
     <Dialog.Root open={open} onOpenChange={(o) => !o && onClose()}>
       <Dialog.Portal>
         <Dialog.Overlay className="animate-fade fixed inset-0 z-50 bg-[var(--backdrop)]" />
         <Dialog.Content
-          onEscapeKeyDown={(e) => !dismissable && e.preventDefault()}
+          onEscapeKeyDown={(e) => {
+            // A field marked with data-clear-on-escape clears its text first instead of closing the dialog
+            const target = e.target
+            const clears = target instanceof HTMLInputElement && target.dataset.clearOnEscape !== undefined && target.value !== ''
+            if (!dismissable || clears) e.preventDefault()
+          }}
           onPointerDownOutside={(e) => e.preventDefault()}
           onCloseAutoFocus={restoreFocusAfterDialog}
           onOpenAutoFocus={(e) => {
@@ -263,7 +274,7 @@ export function Modal({
           }}
           aria-describedby={undefined}
           className="animate-sheet fixed top-1/2 left-1/2 z-50 flex max-h-[85vh] -translate-x-1/2 -translate-y-1/2 flex-col rounded-xl bg-elevated text-fg shadow-[var(--shadow-sheet)]"
-          style={{ width: `min(${width}px, calc(100vw - 32px))` }}
+          style={{ width: `min(${width}px, calc(100vw - 32px))`, height: height ? `min(${height}px, 85vh)` : undefined }}
         >
           <div className="flex items-start gap-3 px-5 pt-5 pb-2">
             {icon && <div className="mt-0.5 shrink-0">{icon}</div>}
@@ -281,7 +292,8 @@ export function Modal({
             )}
           </div>
           {/* pt-1: Platz für den Fokusrahmen des ersten Feldes (sonst oben abgeschnitten) */}
-          {children && <div className="min-h-0 overflow-y-auto px-5 pt-1 pb-4">{children}</div>}
+          {children && flush && <div className="flex min-h-0 flex-1">{children}</div>}
+          {children && !flush && <div className="min-h-0 overflow-y-auto px-5 pt-1 pb-4">{children}</div>}
           {footer && <div className="flex items-center justify-end gap-2 border-t border-line px-5 py-3">{footer}</div>}
         </Dialog.Content>
       </Dialog.Portal>

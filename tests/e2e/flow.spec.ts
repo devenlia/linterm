@@ -154,6 +154,7 @@ test('Nach Neustart ist alles noch da; Befehlspalette und Dunkelmodus', async ()
 
   // Dunkelmodus über Einstellungen
   await page.keyboard.press(process.platform === 'darwin' ? 'Meta+Comma' : 'Control+Comma')
+  await page.getByTestId('settings-nav-appearance').click()
   await page.getByRole('radio', { name: 'Dark' }).click()
   await page.screenshot({ path: join(SHOTS, '07-settings-dark.png') })
   await page.getByRole('button', { name: 'Done' }).click()
@@ -214,7 +215,7 @@ test('Falsches Passwort, Abbrechen und gelöschte Sessions mit Rückgängig', as
 
   // Standard-Benutzername setzen → bestehende Session auf „Standard“ umstellen
   await page.keyboard.press(process.platform === 'darwin' ? 'Meta+Comma' : 'Control+Comma')
-  await page.getByRole('radio', { name: 'SSH & Keys' }).click()
+  await page.getByTestId('settings-nav-ssh').click()
   await expect(page.getByTestId('agent-status')).toBeVisible()
   await page.screenshot({ path: join(SHOTS, '10-settings-ssh.png') })
   await page.getByTestId('default-username').fill('tester')

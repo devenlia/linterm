@@ -83,6 +83,7 @@ test('Dateibrowser: Keine Berechtigung → mit sudo erneut versuchen', async () 
 
     // The warning can be turned back on in the settings
     await page.keyboard.press(process.platform === 'darwin' ? 'Meta+Comma' : 'Control+Comma')
+    await page.getByTestId('settings-nav-files').click()
     const warnSwitch = page.getByRole('switch', { name: /Warn before sudo mode/ })
     await expect(warnSwitch).toHaveAttribute('aria-checked', 'false')
     await warnSwitch.click()

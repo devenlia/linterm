@@ -1,0 +1,283 @@
+import { tk } from './i18n'
+
+/**
+ * Structure of the settings dialog: pages in the sidebar, sections on each page and the
+ * settings in each section. The dialog takes labels from here, and the search runs over it,
+ * so every setting the dialog shows needs an entry.
+ */
+
+export const SETTINGS_GROUPS = [
+  { id: 'app', label: tk('Application') },
+  { id: 'connections', label: tk('Connections') },
+  { id: 'data', label: tk('Data') }
+] as const
+export type SettingsGroupId = (typeof SETTINGS_GROUPS)[number]['id']
+
+export const SETTINGS_PAGES = [
+  { id: 'general', group: 'app', label: tk('General') },
+  { id: 'appearance', group: 'app', label: tk('Appearance') },
+  { id: 'security', group: 'app', label: tk('Security') },
+  { id: 'terminal', group: 'connections', label: tk('Terminal') },
+  { id: 'ssh', group: 'connections', label: tk('SSH') },
+  { id: 'rdp', group: 'connections', label: tk('RDP') },
+  { id: 'files', group: 'connections', label: tk('File browser') },
+  { id: 'logging', group: 'data', label: tk('Logging') },
+  { id: 'sharing', group: 'data', label: tk('Shared sessions') }
+] as const satisfies readonly {
+  id: string
+  group: SettingsGroupId
+  label: string
+}[]
+export type SettingsPageId = (typeof SETTINGS_PAGES)[number]['id']
+
+export const SETTINGS_SECTIONS = {
+  language: { page: 'general', label: tk('Language') },
+  confirmations: { page: 'general', label: tk('Confirmations') },
+  statusBar: { page: 'general', label: tk('Status bar') },
+  updates: { page: 'general', label: tk('Updates') },
+  theme: { page: 'appearance', label: tk('Theme') },
+  tabs: { page: 'appearance', label: tk('Tabs') },
+  passwords: { page: 'security', label: tk('Saved passwords') },
+  font: { page: 'terminal', label: tk('Font and colors') },
+  cursor: { page: 'terminal', label: tk('Cursor') },
+  mouse: { page: 'terminal', label: tk('Mouse and clipboard') },
+  scrollback: { page: 'terminal', label: tk('Scrollback') },
+  localShell: { page: 'terminal', label: tk('Local terminal') },
+  sshUsername: { page: 'ssh', label: tk('Username') },
+  agent: { page: 'ssh', label: tk('SSH agent') },
+  keys: { page: 'ssh', label: tk('Keys in LinTerm') },
+  fallback: { page: 'ssh', label: tk('Fallback') },
+  rdpUsername: { page: 'rdp', label: tk('Username') },
+  rdpToken: { page: 'rdp', label: tk('Two-factor authentication') },
+  filesLayout: { page: 'files', label: tk('Layout') },
+  filesOpen: { page: 'files', label: tk('Opening files') },
+  sudo: { page: 'files', label: tk('Sudo mode') },
+  sessionLogs: { page: 'logging', label: tk('Session logs') },
+  sharedSources: { page: 'sharing', label: tk('Shared session files') }
+} as const satisfies Record<string, { page: SettingsPageId; label: string }>
+export type SettingsSectionId = keyof typeof SETTINGS_SECTIONS
+
+export interface SettingsItem {
+  section: SettingsSectionId
+  label: string
+  /** Shown below the label unless the dialog shows a hint that depends on the state */
+  hint?: string
+  /** Additional search terms in English and German, e.g. synonyms */
+  keywords?: readonly string[]
+  /** Shown in the collapsed "Advanced" part of its section */
+  advanced?: boolean
+}
+
+export const SETTINGS_ITEMS = {
+  language: {
+    section: 'language',
+    label: tk('Language'),
+    keywords: ['locale', 'Sprache', 'English', 'Deutsch']
+  },
+  confirmCloseConnected: {
+    section: 'confirmations',
+    label: tk('Confirm before closing tabs'),
+    hint: tk('Only when a shell is still running in the tab')
+  },
+  confirmQuit: {
+    section: 'confirmations',
+    label: tk('Confirm before quitting'),
+    hint: tk('Only when shells are still running')
+  },
+  showHostStats: {
+    section: 'statusBar',
+    label: tk('Show server load in the status bar'),
+    hint: tk('CPU, memory, disk, load and network usage of the active server (Linux only)'),
+    keywords: ['monitoring', 'CPU', 'RAM']
+  },
+  updateCheck: {
+    section: 'updates',
+    label: tk('Check for updates automatically'),
+    hint: tk('Checks GitHub at startup and once a day. Updates are not downloaded or installed automatically.')
+  },
+  updateNow: { section: 'updates', label: tk('Check for updates now') },
+  theme: {
+    section: 'theme',
+    label: tk('Theme'),
+    keywords: ['dark', 'light', 'dunkel', 'hell', 'Design']
+  },
+  uiScale: {
+    section: 'theme',
+    label: tk('Interface size'),
+    keywords: ['zoom', 'scale', 'Skalierung']
+  },
+  tabStyle: { section: 'tabs', label: tk('Tab style') },
+  masterPassword: {
+    section: 'passwords',
+    label: tk('Master password'),
+    keywords: ['password', 'passphrase', 'encryption', 'keyring', 'Passwort', 'Verschlüsselung', 'Schlüsselbund']
+  },
+  masterPasswordAutoLock: {
+    section: 'passwords',
+    label: tk('Lock automatically'),
+    hint: tk('After this time without using a saved password')
+  },
+  terminalTheme: {
+    section: 'font',
+    label: tk('Colors'),
+    keywords: ['color scheme', 'Farbschema', 'Solarized', 'contrast']
+  },
+  fontFamily: {
+    section: 'font',
+    label: tk('Font'),
+    keywords: ['Schriftart', 'monospace']
+  },
+  fontSize: { section: 'font', label: tk('Font size'), keywords: ['zoom'] },
+  lineHeight: { section: 'font', label: tk('Line height'), advanced: true },
+  letterSpacing: {
+    section: 'font',
+    label: tk('Letter spacing'),
+    advanced: true
+  },
+  minimumContrastRatio: {
+    section: 'font',
+    label: tk('Minimum contrast'),
+    hint: tk('Lightens or darkens text that is hard to read on its background.'),
+    advanced: true,
+    keywords: ['accessibility', 'Barrierefreiheit']
+  },
+  cursorStyle: { section: 'cursor', label: tk('Cursor style') },
+  cursorBlink: { section: 'cursor', label: tk('Blinking cursor') },
+  rightClickAction: {
+    section: 'mouse',
+    label: tk('Right click'),
+    keywords: ['context menu', 'paste', 'Kontextmenü', 'einfügen']
+  },
+  copyOnSelect: {
+    section: 'mouse',
+    label: tk('Copy selected text automatically'),
+    keywords: ['clipboard', 'Zwischenablage']
+  },
+  middleClickPaste: {
+    section: 'mouse',
+    label: tk('Middle click pastes'),
+    keywords: ['clipboard', 'Zwischenablage']
+  },
+  scrollback: {
+    section: 'scrollback',
+    label: tk('Scrollback lines'),
+    keywords: ['history', 'buffer', 'Verlauf', 'Puffer']
+  },
+  localShell: {
+    section: 'localShell',
+    label: tk('Shell'),
+    keywords: ['bash', 'zsh', 'PowerShell', 'WSL', 'cmd']
+  },
+  defaultUsername: {
+    section: 'sshUsername',
+    label: tk('Default username'),
+    keywords: ['user', 'Benutzer']
+  },
+  agentUseSystem: {
+    section: 'agent',
+    label: tk('Use system agent'),
+    hint: tk('For example GNOME Keyring, ssh-agent, 1Password or KeePassXC'),
+    keywords: ['ssh-agent', 'Pageant']
+  },
+  agentSocket: {
+    section: 'agent',
+    label: tk('Socket path'),
+    hint: tk('Leave empty to detect automatically'),
+    advanced: true,
+    keywords: ['SSH_AUTH_SOCK']
+  },
+  agentKeys: {
+    section: 'keys',
+    label: tk('Key files'),
+    keywords: ['private key', 'passphrase', 'id_ed25519', 'Schlüssel', 'Passphrase']
+  },
+  agentTryDefaultKeys: {
+    section: 'fallback',
+    label: tk('Try default keys from ~/.ssh'),
+    hint: tk('As in OpenSSH, id_ed25519, id_ecdsa and id_rsa are tried if the agent provides no suitable key. Passphrases are requested once.')
+  },
+  rdpDefaultUsername: {
+    section: 'rdpUsername',
+    label: tk('Default username'),
+    keywords: ['user', 'Benutzer']
+  },
+  rdpToken: {
+    section: 'rdpToken',
+    label: tk('Ask for a two-factor token'),
+    hint: tk('Applies to RDP sessions with password login. Each session can override this setting.'),
+    keywords: ['2FA', 'MFA', 'OTP', 'token format', 'Token-Format']
+  },
+  sftpPosition: {
+    section: 'filesLayout',
+    label: tk('Position'),
+    keywords: ['SFTP', 'sidebar', 'Seitenleiste']
+  },
+  sftpFileAction: {
+    section: 'filesOpen',
+    label: tk('Double-click on a file'),
+    keywords: ['SFTP', 'download', 'herunterladen']
+  },
+  terminalEditor: {
+    section: 'filesOpen',
+    label: tk('Terminal editor'),
+    hint: tk('Runs on the host in a new tab. The tab closes when the editor exits.'),
+    keywords: ['vim', 'nano', 'edit', 'bearbeiten']
+  },
+  sudoWarning: {
+    section: 'sudo',
+    label: tk('Warn before sudo mode'),
+    hint: tk('Show a risk notice before the file browser uses administrator rights'),
+    keywords: ['root', 'administrator']
+  },
+  sessionLog: {
+    section: 'sessionLogs',
+    label: tk('Log all SSH sessions'),
+    hint: tk('Writes the terminal output of every SSH session to a file. Sessions can override this in their properties.'),
+    keywords: ['log', 'logging', 'record', 'Protokoll', 'aufzeichnen']
+  },
+  sessionLogLocal: { section: 'sessionLogs', label: tk('Log local terminals'), keywords: ['log', 'Protokoll'] },
+  sessionLogDir: { section: 'sessionLogs', label: tk('Folder'), keywords: ['log', 'directory', 'Verzeichnis'] },
+  sessionLogFormat: { section: 'sessionLogs', label: tk('Format'), keywords: ['log', 'plain text', 'raw', 'Text'] },
+  sessionLogTimestamps: { section: 'sessionLogs', label: tk('Time stamp on every line'), keywords: ['log', 'time', 'Zeit'] },
+  sessionLogFileName: { section: 'sessionLogs', label: tk('File name'), advanced: true, keywords: ['log', 'Protokoll'] },
+  sessionLogMaxSizeMb: {
+    section: 'sessionLogs',
+    label: tk('Maximum file size'),
+    hint: tk('When this size is reached, the log continues in a new file.'),
+    advanced: true,
+    keywords: ['log', 'rotate', 'Protokoll']
+  },
+  sharedSources: {
+    section: 'sharedSources',
+    label: tk('Shared session files'),
+    keywords: ['network drive', 'team', 'share', 'Netzlaufwerk', 'gemeinsam', 'teilen']
+  }
+} as const satisfies Record<string, SettingsItem>
+export type SettingsItemId = keyof typeof SETTINGS_ITEMS
+
+export function itemPage(id: SettingsItemId): SettingsPageId {
+  return SETTINGS_SECTIONS[SETTINGS_ITEMS[id].section].page
+}
+
+function normalize(s: string): string {
+  return s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
+}
+
+/**
+ * Settings that match a search. Every word of the query must appear in the label, hint,
+ * section, page or keywords, in the displayed language or in English.
+ * Returns null for an empty query (nothing is filtered).
+ */
+export function searchSettings(query: string, translate: (text: string) => string): Set<SettingsItemId> | null {
+  const words = normalize(query).split(/\s+/).filter(Boolean)
+  if (words.length === 0) return null
+  const pageLabel = new Map<string, string>(SETTINGS_PAGES.map((p) => [p.id, p.label]))
+  const found = new Set<SettingsItemId>()
+  for (const [id, item] of Object.entries(SETTINGS_ITEMS) as [SettingsItemId, SettingsItem][]) {
+    const section = SETTINGS_SECTIONS[item.section]
+    const texts = [item.label, item.hint ?? '', section.label, pageLabel.get(section.page) ?? '']
+    const haystack = normalize([...texts, ...texts.map((x) => (x ? translate(x) : '')), ...(item.keywords ?? [])].join('\n'))
+    if (words.every((w) => haystack.includes(w))) found.add(id)
+  }
+  return found
+}
