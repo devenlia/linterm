@@ -708,6 +708,13 @@ export const de: Record<string, string> = {
   'Used for new local terminals. Other shells can be opened from the new tab menu.':
     'Wird für neue lokale Terminals verwendet. Andere Shells können über das Menü für neue Tabs geöffnet werden.',
   '{name} (not available)': '{name} (nicht verfügbar)',
+
+  // Local terminal: menu in the sidebar
+  'More options': 'Weitere Optionen',
+  'New terminal with {shell}': 'Neues Terminal mit {shell}',
+  'Select default shell …': 'Standard-Shell auswählen …',
+
+  // Password storage
   'How saved passwords are stored': 'So werden gespeicherte Passwörter gespeichert',
   'Saved passwords, passphrases and sudo passwords are stored in the file secrets.json in the LinTerm user data folder.': 'Gespeicherte Passwörter, Passphrasen und sudo-Passwörter liegen in der Datei secrets.json im Benutzerdatenordner von LinTerm.',
   'Each value is encrypted with AES-256-GCM using a random 256-bit data key. The data key is encrypted with a key that is derived from the master password with scrypt (N = 2^17, r = 8, p = 1). The master password itself is not stored.': 'Jeder Wert wird mit AES-256-GCM und einem zufälligen 256-Bit-Datenschlüssel verschlüsselt. Der Datenschlüssel wird mit einem Schlüssel verschlüsselt, der per scrypt (N = 2^17, r = 8, p = 1) aus dem Master-Passwort abgeleitet wird. Das Master-Passwort selbst wird nicht gespeichert.',
