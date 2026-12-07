@@ -67,6 +67,26 @@ test('local terminal: default shell from the settings and another shell from the
   await run(page, 2, 'echo ID-$0')
   await expect.poll(() => terminalText(page, 2), { timeout: 10_000 }).toContain('ID-/bin/bash')
 
+  // Right click on the local terminal in the sidebar: another shell, no switch to an existing terminal
+  await page.getByTestId('sidebar-local').click({ button: 'right' })
+  await expect(page.getByTestId('sidebar-local-context')).toBeVisible()
+  await page.screenshot({ path: join(SHOTS, '17-local-context-menu.png') })
+  await page.getByTestId('local-menu-shell-sh').click()
+  await expect(page.getByTestId('sidebar-local-count')).toHaveText('4')
+  await expect(page.getByTestId('active-title')).toContainText('sh (2)')
+  await expect.poll(() => terminalText(page, 3), { timeout: 10_000 }).toMatch(/\S/)
+  await run(page, 3, 'echo ID-$0')
+  await expect.poll(() => terminalText(page, 3), { timeout: 10_000 }).toContain('ID-/bin/sh')
+
+  // The "…" button offers the same menu, including the default shell setting
+  await page.getByTestId('sidebar-local-menu').click()
+  await expect(page.getByTestId('local-menu-shell-bash')).toBeVisible()
+  await page.screenshot({ path: join(SHOTS, '18-local-more-menu.png') })
+  await page.getByTestId('local-menu-settings').click()
+  await expect(page.getByTestId('local-shell')).toBeVisible()
+  await page.getByRole('button', { name: 'Done' }).click()
+  await expect(page.getByTestId('sidebar-local-count')).toHaveText('4')
+
   expect(errors).toEqual([])
   await closeApp(app, page)
 })

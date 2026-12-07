@@ -1,6 +1,7 @@
+import * as ContextMenu from '@radix-ui/react-context-menu'
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
 import type { TreeApi } from 'react-arborist'
-import { FolderPlus, PanelLeftClose, Plus, Search, Settings as SettingsIcon, LockKeyholeOpen, SquareTerminal, X, Zap } from 'lucide-react'
+import { Ellipsis, FolderPlus, PanelLeftClose, Plus, Search, Settings as SettingsIcon, LockKeyholeOpen, SquareTerminal, X, Zap } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import type { TreeNode } from '@shared/types'
 import { startHorizontalDrag } from '@/lib/hooks'
@@ -13,6 +14,7 @@ import { useVault } from '@/stores/vault'
 import { IconButton, menuContentClass, menuItemClass, menuSeparatorClass, Tip } from '../ui'
 import { LocalShellSubmenu } from '../LocalShellSubmenu'
 import { WindowControls } from '../WindowControls'
+import { LocalTerminalMenuItems } from './LocalTerminalMenuItems'
 import { editWhenReady, SessionTree } from './SessionTree'
 import { t } from '@shared/i18n'
 
@@ -151,9 +153,16 @@ export function Sidebar() {
   )
 }
 
+/** React passes events from the menus (portals) up to the entry: keep clicks and Enter from also running `open`. */
+const stopBubbling = {
+  onClick: (e: { stopPropagation(): void }) => e.stopPropagation(),
+  onKeyDown: (e: { stopPropagation(): void }) => e.stopPropagation()
+}
+
 /**
  * Lokales Terminal als feste „Standardverbindung“ über dem Session-Baum.
- * Klick: zum zuletzt geöffneten lokalen Terminal springen (oder eins öffnen); „+“: weiteres öffnen.
+ * Click: switch to the most recent local terminal (or open one). Right click and the "…" button
+ * open a menu to start another local terminal, with the default or another installed shell.
  */
 function LocalTerminalEntry() {
   // Als Zeichenkette auswählen: ein neues Array bei jedem Aufruf würde endlos neu rendern
@@ -180,44 +189,60 @@ function LocalTerminalEntry() {
 
   return (
     <div className="shrink-0 px-2 pb-1.5">
-      <div
-        role="button"
-        tabIndex={0}
-        data-testid="sidebar-local"
-        title={count ? t('Switch to the local terminal') : t('Open local terminal')}
-        onClick={open}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter' || e.key === ' ') {
-            e.preventDefault()
-            open()
-          }
-        }}
-        className={
-          'group flex h-7 cursor-default items-center gap-1.5 rounded-md pr-1 pl-2 text-[13px] outline-none select-none ' +
-          'focus-visible:shadow-[var(--focus-ring)] ' +
-          (activeIsLocal ? 'bg-selected' : 'hover:bg-hover')
-        }
-      >
-        <span className="flex h-[15px] w-[15px] shrink-0 items-center justify-center rounded-[4px] bg-fg-2 text-sidebar">
-          <SquareTerminal size={11} strokeWidth={2.5} />
-        </span>
-        <span className="min-w-0 flex-1 truncate">{t('Local terminal')}</span>
-        {count > 0 && <span className="text-[11px] text-fg-3 tabular-nums" data-testid="sidebar-local-count">{count}</span>}
-        <Tip label={t('New local terminal')} shortcut={shortcutLabel('L')}>
-          <button
-            type="button"
-            aria-label={t('New local terminal')}
-            data-testid="sidebar-local-new"
-            onClick={(e) => {
-              e.stopPropagation()
-              useTabs.getState().openLocal()
+      <ContextMenu.Root>
+        <ContextMenu.Trigger asChild>
+          <div
+            role="button"
+            tabIndex={0}
+            data-testid="sidebar-local"
+            title={count ? t('Switch to the local terminal') : t('Open local terminal')}
+            onClick={open}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault()
+                open()
+              }
             }}
-            className="flex h-5 w-5 items-center justify-center rounded text-fg-3 opacity-0 group-hover:opacity-100 hover:bg-active hover:text-fg focus-visible:opacity-100"
+            className={
+              'group flex h-7 cursor-default items-center gap-1.5 rounded-md pr-1 pl-2 text-[13px] outline-none select-none ' +
+              'focus-visible:shadow-[var(--focus-ring)] ' +
+              (activeIsLocal ? 'bg-selected' : 'hover:bg-hover')
+            }
           >
-            <Plus size={13} />
-          </button>
-        </Tip>
-      </div>
+            <span className="flex h-[15px] w-[15px] shrink-0 items-center justify-center rounded-[4px] bg-fg-2 text-sidebar">
+              <SquareTerminal size={11} strokeWidth={2.5} />
+            </span>
+            <span className="min-w-0 flex-1 truncate">{t('Local terminal')}</span>
+            {count > 0 && <span className="text-[11px] text-fg-3 tabular-nums" data-testid="sidebar-local-count">{count}</span>}
+            <DropdownMenu.Root>
+              <Tip label={t('More options')}>
+                <DropdownMenu.Trigger asChild>
+                  <button
+                    type="button"
+                    aria-label={t('More options')}
+                    data-testid="sidebar-local-menu"
+                    onClick={(e) => e.stopPropagation()}
+                    onKeyDown={(e) => e.stopPropagation()}
+                    className="flex h-5 w-5 items-center justify-center rounded text-fg-3 hover:bg-active hover:text-fg data-[state=open]:bg-active data-[state=open]:text-fg"
+                  >
+                    <Ellipsis size={14} />
+                  </button>
+                </DropdownMenu.Trigger>
+              </Tip>
+              <DropdownMenu.Portal>
+                <DropdownMenu.Content align="start" sideOffset={4} className={menuContentClass} {...stopBubbling}>
+                  <LocalTerminalMenuItems Item={DropdownMenu.Item} Separator={DropdownMenu.Separator} />
+                </DropdownMenu.Content>
+              </DropdownMenu.Portal>
+            </DropdownMenu.Root>
+          </div>
+        </ContextMenu.Trigger>
+        <ContextMenu.Portal>
+          <ContextMenu.Content className={menuContentClass} data-testid="sidebar-local-context" {...stopBubbling}>
+            <LocalTerminalMenuItems Item={ContextMenu.Item} Separator={ContextMenu.Separator} />
+          </ContextMenu.Content>
+        </ContextMenu.Portal>
+      </ContextMenu.Root>
       <div className="mx-1 mt-1.5 h-px bg-line" />
     </div>
   )

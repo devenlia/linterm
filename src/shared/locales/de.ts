@@ -703,4 +703,9 @@ export const de: Record<string, string> = {
   'Used for new local terminals. Other shells can be opened from the new tab menu.':
     'Wird für neue lokale Terminals verwendet. Andere Shells können über das Menü für neue Tabs geöffnet werden.',
   '{name} (not available)': '{name} (nicht verfügbar)',
+
+  // Local terminal: menu in the sidebar
+  'More options': 'Weitere Optionen',
+  'New terminal with {shell}': 'Neues Terminal mit {shell}',
+  'Select default shell …': 'Standard-Shell auswählen …',
 }
