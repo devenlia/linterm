@@ -6,6 +6,7 @@ import { api } from '@/lib/util'
 import { anyModalOpen, confirmDialog, useDialogs } from '@/stores/dialogs'
 import { useActions } from '@/stores/actions'
 import { useSessions } from '@/stores/sessions'
+import { useLocalShells } from '@/stores/localShells'
 import { useLocale, useSettings } from '@/stores/settings'
 import { useUpdateCheck } from '@/lib/updates'
 import { activeConn, activeGroup, activeTermId, allTermIds, isLive, useTabs } from '@/stores/tabs'
@@ -152,6 +153,8 @@ export function App() {
   const locale = useLocale()
 
   useEffect(() => {
+    // Not awaited: detecting WSL distributions can take a moment and is only needed for the shell menus
+    void useLocalShells.getState().refresh()
     void Promise.all([useSettings.getState().load(), useSessions.getState().load(), useActions.getState().load(), loadFonts()]).finally(() =>
       setReady(true)
     )

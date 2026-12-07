@@ -1,5 +1,6 @@
 import type { ActionsFile } from './actions'
 import type { HostStats } from './monitor'
+import type { LocalShell } from './shells'
 import type { UpdateInfo } from './update'
 import type {
   AgentStatus,
@@ -162,7 +163,9 @@ export interface LinTermApi {
 
   local: {
     /** Startet eine lokale Shell in diesem Bereich (Ein-/Ausgabe wie bei SSH über ssh.write/onData) */
-    spawn(paneId: string, cols: number, rows: number): Promise<Result>
+    spawn(paneId: string, cols: number, rows: number, shellId?: string): Promise<Result>
+    /** Shells installed on this computer that can be selected for the local terminal */
+    shells(): Promise<LocalShell[]>
   }
 
   monitor: {
@@ -236,6 +239,7 @@ export const IPC = {
   sshPrompt: 'ssh:prompt',
   sshPromptCancel: 'ssh:promptCancel',
   localSpawn: 'local:spawn',
+  localShells: 'local:shells',
   actionsLoad: 'actions:load',
   actionsSave: 'actions:save',
   actionsCheck: 'actions:check',

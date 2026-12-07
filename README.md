@@ -51,7 +51,7 @@ LinTerm brings everything you need to manage Linux and Windows servers into one 
 **Workspace**
 - Tabs in groups: drag a tab to an edge → new group side by side or stacked
 - Every tab has its own connection – SSH, RDP and local terminals mixed freely
-- Local terminal, always at the top of the sidebar
+- Local terminal, always at the top of the sidebar, with a selectable shell: the installed shells from `/etc/shells` on Linux and macOS; Windows PowerShell, PowerShell 7, Command Prompt and installed WSL distributions on Windows
 - Terminal with search, copy on select, context menu or right click = paste, middle click = paste
 - Status bar with CPU, memory, disk, load, uptime and network of the active server
 - Command palette (`Ctrl+⇧+P`), light and dark mode, native window controls

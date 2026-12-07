@@ -688,4 +688,19 @@ export const de: Record<string, string> = {
   'LinTerm keeps the sudo password in memory until sudo mode is ended or the connection is closed. It is only stored permanently if you choose to save it, encrypted with the master password.': 'LinTerm behält das sudo-Passwort im Arbeitsspeicher, bis der sudo-Modus beendet oder die Verbindung geschlossen wird. Dauerhaft gespeichert wird es nur, wenn Sie das Speichern auswählen, und dann mit dem Master-Passwort verschlüsselt.',
   'Save for this session': 'Für diese Sitzung speichern',
   'Lock saved passwords': 'Gespeicherte Passwörter sperren',
+
+  // Local terminal: shell selection
+  'Command Prompt': 'Eingabeaufforderung',
+  'The shell “{name}” is not available on this computer. Select another shell in the settings.':
+    'Die Shell „{name}“ ist auf diesem Computer nicht verfügbar. Wählen Sie in den Einstellungen eine andere Shell aus.',
+  'Local terminal with': 'Lokales Terminal mit',
+  'Local terminal with {shell}': 'Lokales Terminal mit {shell}',
+  'Open local terminal with {shell}': 'Lokales Terminal mit {shell} öffnen',
+  'Shell': 'Shell',
+  'System default': 'Systemstandard',
+  'The selected shell is not available on this computer. Select another shell.':
+    'Die ausgewählte Shell ist auf diesem Computer nicht verfügbar. Wählen Sie eine andere Shell aus.',
+  'Used for new local terminals. Other shells can be opened from the new tab menu.':
+    'Wird für neue lokale Terminals verwendet. Andere Shells können über das Menü für neue Tabs geöffnet werden.',
+  '{name} (not available)': '{name} (nicht verfügbar)',
 }

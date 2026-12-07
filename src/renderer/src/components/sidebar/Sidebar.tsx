@@ -11,6 +11,7 @@ import { useSettings } from '@/stores/settings'
 import { useTabs } from '@/stores/tabs'
 import { useVault } from '@/stores/vault'
 import { IconButton, menuContentClass, menuItemClass, menuSeparatorClass, Tip } from '../ui'
+import { LocalShellSubmenu } from '../LocalShellSubmenu'
 import { WindowControls } from '../WindowControls'
 import { editWhenReady, SessionTree } from './SessionTree'
 import { t } from '@shared/i18n'
@@ -112,6 +113,7 @@ export function Sidebar() {
               <DropdownMenu.Item className={menuItemClass} data-testid="new-local" onSelect={() => useTabs.getState().openLocal()}>
                 <SquareTerminal size={14} /> {t('Local terminal')}
               </DropdownMenu.Item>
+              <LocalShellSubmenu onSelect={(shell) => useTabs.getState().openLocal(undefined, shell)} />
               <DropdownMenu.Item className={menuItemClass} data-testid="open-actions" onSelect={() => useDialogs.getState().openActionsManager()}>
                 <Zap size={14} /> {t('Manage actions …')}
               </DropdownMenu.Item>

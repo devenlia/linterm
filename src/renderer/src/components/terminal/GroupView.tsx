@@ -8,6 +8,7 @@ import { useDialogs } from '@/stores/dialogs'
 import { useSettings } from '@/stores/settings'
 import { connOfTerm, termTitle, useTabs, type DropSide, type Group } from '@/stores/tabs'
 import { Kbd, menuContentClass, menuItemClass, StatusDot } from '../ui'
+import { LocalShellSubmenu } from '../LocalShellSubmenu'
 import { RdpPane } from './RdpPane'
 import { TerminalPane } from './TerminalPane'
 import { t } from '@shared/i18n'
@@ -314,6 +315,7 @@ function NewTabButton({ group }: { group: Group }) {
           <DropdownMenu.Item className={menuItemClass} onSelect={() => useTabs.getState().openLocal(group.id)} data-testid="new-tab-local">
             <SquareTerminal size={14} /> {t('Local terminal')}
           </DropdownMenu.Item>
+          <LocalShellSubmenu onSelect={(shell) => useTabs.getState().openLocal(group.id, shell)} />
           <DropdownMenu.Item
             className={menuItemClass}
             onSelect={() => {

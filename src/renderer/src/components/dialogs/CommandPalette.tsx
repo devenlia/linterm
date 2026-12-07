@@ -6,6 +6,7 @@ import { restoreFocusAfterDialog } from '@/lib/focus'
 import { cn, fuzzyScore, SESSION_COLOR_HEX, shortcutLabel } from '@/lib/util'
 import { useActions } from '@/stores/actions'
 import { useDialogs } from '@/stores/dialogs'
+import { useLocalShells } from '@/stores/localShells'
 import { useSessions } from '@/stores/sessions'
 import { userAtHost, useSettings } from '@/stores/settings'
 import { activeConn, activeTermId, useTabs } from '@/stores/tabs'
@@ -60,6 +61,7 @@ function PaletteBody({ onClose }: { onClose: () => void }) {
   const tree = useSessions((s) => s.tree)
   const split = useDialogs((s) => s.paletteSplit)
   const actionDefs = useActions((s) => s.actions)
+  const shells = useLocalShells((s) => s.shells)
 
   const items = useMemo(() => {
     const run = (fn: () => void) => () => {
@@ -87,13 +89,25 @@ function PaletteBody({ onClose }: { onClose: () => void }) {
         { id: 'same', section: 'Commands', title: t('Same connection'), icon: <Link2 size={15} />, run: run(() => useTabs.getState().split(split, { type: 'same' })), score: query ? fuzzyScore(t('Same connection'), query) : 0 },
         { id: 'local', section: 'Commands', title: t('Local terminal'), icon: <SquareTerminal size={15} />, run: run(() => useTabs.getState().split(split, { type: 'local' })), score: query ? fuzzyScore(t('Local terminal'), query) : 0 }
       ]
-      const list = [...sessionItems, ...extra]
+      const shellItems: Item[] = shells.length > 1 ? shells.map((sh) => {
+        const title = t('Local terminal with {shell}', { shell: sh.label })
+        return { id: `local:${sh.id}`, section: 'Commands', title, icon: <SquareTerminal size={15} />, run: run(() => useTabs.getState().split(split, { type: 'local', shell: sh.id })), score: query ? fuzzyScore(title, query) : 0 }
+      }) : []
+      const list = [...sessionItems, ...extra, ...shellItems]
       return query ? list.filter((i) => i.score >= 0).sort((a, b) => b.score - a.score).slice(0, 50) : list.slice(0, 60)
     }
 
     const hasTerm = !!activeTermId()
     const actions: Item[] = [
       { id: 'local', title: t('Open local terminal'), icon: <SquareTerminal size={15} />, hint: shortcutLabel('L'), run: run(() => useTabs.getState().openLocal()) },
+      ...(shells.length > 1
+        ? shells.map((sh) => ({
+            id: `local:${sh.id}`,
+            title: t('Open local terminal with {shell}', { shell: sh.label }),
+            icon: <SquareTerminal size={15} />,
+            run: run(() => useTabs.getState().openLocal(undefined, sh.id))
+          }))
+        : []),
       { id: 'new', title: t('New session …'), icon: <Plus size={15} />, hint: shortcutLabel('N'), run: run(() => useDialogs.getState().openSessionEditor({ mode: 'create', parentId: null })) },
       { id: 'sidebar', title: t('Toggle sidebar'), icon: <PanelLeft size={15} />, hint: shortcutLabel('B'), run: run(() => useSettings.getState().update({ sidebarVisible: !useSettings.getState().settings.sidebarVisible })) },
       { id: 'settings', title: t('Settings'), icon: <SettingsIcon size={15} />, run: run(() => useDialogs.getState().setSettingsOpen(true)) },
@@ -148,7 +162,7 @@ function PaletteBody({ onClose }: { onClose: () => void }) {
     const all = [...sessionItems, ...actionItems, ...actions, ...quickItems]
     if (!query) return [...sessionItems.slice(0, 50), ...actionItems, ...actions]
     return all.filter((i) => i.score >= 0).sort((a, b) => b.score - a.score).slice(0, 50)
-  }, [tree, query, onClose, split, actionDefs])
+  }, [tree, query, onClose, split, actionDefs, shells])
 
   useEffect(() => setIndex(0), [query])
   useEffect(() => {
