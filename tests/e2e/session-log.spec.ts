@@ -7,6 +7,22 @@ import { launch, SHOTS, tempUserData, terminalText } from './helpers'
 
 const listLogs = async (dir: string): Promise<string[]> => (await fs.readdir(dir).catch(() => [] as string[])).sort()
 
+/**
+ * Types a command once the shell accepts input: the output of the server (e.g. its welcome text) can arrive
+ * before the terminal is marked as connected and focused, and keys typed before that are not sent.
+ */
+async function run(page: Page, command: string): Promise<void> {
+  await expect
+    .poll(() => page.evaluate(() => (globalThis as unknown as { __linterm: { panes(): { state: string }[] } }).__linterm.panes().map((p) => p.state)))
+    .toEqual(expect.arrayContaining(['live']))
+  await expect
+    .poll(() => page.evaluate(() => (globalThis as unknown as { __linterm: { panes(): { state: string }[] } }).__linterm.panes().every((p) => p.state === 'live')))
+    .toBe(true)
+  await expect(page.locator('textarea.xterm-helper-textarea:focus')).toHaveCount(1)
+  await page.keyboard.type(command)
+  await page.keyboard.press('Enter')
+}
+
 async function login(page: Page, name: string): Promise<void> {
   await page.getByTestId(`tree-item-${name}`).dblclick()
   const hostKey = page.getByTestId('hostkey-accept')
@@ -57,11 +73,9 @@ test('session logs: all SSH sessions are logged when turned on, unless a session
 
     await login(page, 'Web')
     await expect.poll(() => terminalText(page), { timeout: 10_000 }).toContain('Welcome')
-    await page.keyboard.type('echo hello-log')
-    await page.keyboard.press('Enter')
+    await run(page, 'echo hello-log')
     await expect.poll(() => terminalText(page)).toContain('hello-log\n')
-    await page.keyboard.type('exit')
-    await page.keyboard.press('Enter')
+    await run(page, 'exit')
     await expect.poll(() => terminalText(page)).toContain('Session ended.')
 
     // One plain text log with the session name, time stamps and no escape sequences
@@ -84,8 +98,7 @@ test('session logs: all SSH sessions are logged when turned on, unless a session
     await expect(page.getByTestId('tab-0')).toHaveCount(0)
     await login(page, 'Quiet')
     await expect.poll(() => terminalText(page, 0), { timeout: 10_000 }).toContain('Welcome')
-    await page.keyboard.type('echo quiet')
-    await page.keyboard.press('Enter')
+    await run(page, 'echo quiet')
     await expect.poll(() => terminalText(page, 0)).toContain('quiet\n')
     expect(await listLogs(logDir)).toEqual([name])
 
@@ -109,8 +122,7 @@ test('session logs: all SSH sessions are logged when turned on, unless a session
     await login(page, 'Web')
     await expect.poll(() => listLogs(logDir)).toHaveLength(2)
     await expect.poll(() => terminalText(page, 1), { timeout: 10_000 }).toContain('Welcome')
-    await page.keyboard.type('echo before-quit')
-    await page.keyboard.press('Enter')
+    await run(page, 'echo before-quit')
     await expect.poll(() => terminalText(page, 1)).toContain('before-quit\n')
     expect(errors).toEqual([])
   } finally {
