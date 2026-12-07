@@ -121,6 +121,16 @@ function GeneralTab() {
             ]}
           />
         </Row>
+        <Row label={t('File browser')} hint={t('In the sidebar, the file browser replaces the session list. Switch between them at the top of the sidebar.')}>
+          <Segmented
+            value={settings.sftpPosition}
+            onChange={(v) => set('sftpPosition', v)}
+            options={[
+              { value: 'right', label: <span data-testid="sftp-position-right">{t('Right')}</span> },
+              { value: 'sidebar', label: <span data-testid="sftp-position-sidebar">{t('Sidebar')}</span> }
+            ]}
+          />
+        </Row>
       </Section>
       <Section title={t('Behavior')}>
         <Switch

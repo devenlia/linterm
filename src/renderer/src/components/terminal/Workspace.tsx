@@ -21,6 +21,7 @@ export function Workspace() {
   // SFTP folgt dem aktiven Terminal (nur SSH)
   const connId = useTabs((s) => activeConn(s)?.id)
   const sftpWidth = useSettings((s) => s.settings.sftpWidth)
+  const sftpRight = useSettings((s) => s.settings.sftpPosition === 'right')
   const update = useSettings((s) => s.update)
   const [liveWidth, setLiveWidth] = useState<number | null>(null)
 
@@ -32,7 +33,7 @@ export function Workspace() {
       <div className="relative min-w-0 flex-1">
         <LayoutNode node={layout} multi={multi} />
       </div>
-      {sftpOpen && connId && (
+      {sftpOpen && sftpRight && connId && (
         <div className="relative flex shrink-0 border-l border-line" style={{ width: liveWidth ?? sftpWidth }}>
           <div
             className="absolute top-0 -left-[3px] z-10 h-full w-[6px] cursor-col-resize"
