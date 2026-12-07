@@ -708,4 +708,13 @@ export const de: Record<string, string> = {
   'More options': 'Weitere Optionen',
   'New terminal with {shell}': 'Neues Terminal mit {shell}',
   'Select default shell …': 'Standard-Shell auswählen …',
+
+  // Password storage
+  'How saved passwords are stored': 'So werden gespeicherte Passwörter gespeichert',
+  'Saved passwords, passphrases and sudo passwords are stored in the file secrets.json in the LinTerm user data folder.': 'Gespeicherte Passwörter, Passphrasen und sudo-Passwörter liegen in der Datei secrets.json im Benutzerdatenordner von LinTerm.',
+  'Each value is encrypted with AES-256-GCM using a random 256-bit data key. The data key is encrypted with a key that is derived from the master password with scrypt (N = 2^17, r = 8, p = 1). The master password itself is not stored.': 'Jeder Wert wird mit AES-256-GCM und einem zufälligen 256-Bit-Datenschlüssel verschlüsselt. Der Datenschlüssel wird mit einem Schlüssel verschlüsselt, der per scrypt (N = 2^17, r = 8, p = 1) aus dem Master-Passwort abgeleitet wird. Das Master-Passwort selbst wird nicht gespeichert.',
+  'The encrypted data key is additionally encrypted with the keyring of the operating system ({backend}), so the file cannot be decrypted with another user account or on another computer.': 'Der verschlüsselte Datenschlüssel wird zusätzlich mit dem Schlüsselbund des Betriebssystems ({backend}) verschlüsselt. Die Datei kann daher nicht mit einem anderen Benutzerkonto oder auf einem anderen Computer entschlüsselt werden.',
+  'No keyring of the operating system is available. Only the master password protects the data key.': 'Es ist kein Schlüsselbund des Betriebssystems verfügbar. Der Datenschlüssel ist nur durch das Master-Passwort geschützt.',
+  'After unlocking, the data key stays in the memory of the LinTerm main process until the passwords are locked or LinTerm quits. Saved passwords are not passed to the user interface, with one exception: the RDP login runs in the user interface, so the RDP password is passed there for the connection.': 'Nach dem Entsperren bleibt der Datenschlüssel im Arbeitsspeicher des LinTerm-Hauptprozesses, bis die Passwörter gesperrt werden oder LinTerm beendet wird. Gespeicherte Passwörter werden nicht an die Benutzeroberfläche übergeben, mit einer Ausnahme: Die RDP-Anmeldung läuft in der Benutzeroberfläche, daher wird das RDP-Passwort für die Verbindung dorthin übergeben.',
+  'A forgotten master password cannot be recovered.': 'Ein vergessenes Master-Passwort kann nicht wiederhergestellt werden.',
 }

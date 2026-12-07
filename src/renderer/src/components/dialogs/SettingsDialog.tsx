@@ -1,4 +1,4 @@
-import { CheckCircle2, KeyRound, Lock, Minus, Plus, RefreshCw, ShieldAlert, ShieldCheck, Trash2, XCircle } from 'lucide-react'
+import { CheckCircle2, Info, KeyRound, Lock, Minus, Plus, RefreshCw, ShieldAlert, ShieldCheck, Trash2, XCircle } from 'lucide-react'
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { newId } from '@shared/tree'
 import { agentKeySecretId, TERMINAL_THEMES, type AgentKey, type AgentStatus, type Protocol, type Settings, type TerminalThemeName } from '@shared/types'
@@ -13,7 +13,7 @@ import { useVault } from '@/stores/vault'
 import { toast } from '@/stores/toasts'
 import { checkForUpdates } from '@/lib/updates'
 import { RdpTokenFormatEditor } from './RdpTokenFormatEditor'
-import { Button, Input, Modal, Segmented, Select, Switch } from '../ui'
+import { Button, IconButton, Input, Modal, Segmented, Select, Switch } from '../ui'
 import { formatNumber, t, type LanguagePref } from '@shared/i18n'
 
 function Section({ title, description, children }: { title: string; description?: ReactNode; children: ReactNode }) {
@@ -179,6 +179,23 @@ function GeneralTab() {
 
 const AUTO_LOCK_MINUTES = [0, 5, 15, 30, 60, 240]
 
+/** How saved passwords are stored, for users who want to verify it */
+function StorageDetails({ keyring, backend }: { keyring: boolean; backend: string }) {
+  return (
+    <div className="mb-1.5 flex flex-col gap-1.5 rounded-md border border-line px-3 py-2 text-xs text-fg-2" data-testid="vault-details">
+      <p>{t('Saved passwords, passphrases and sudo passwords are stored in the file secrets.json in the LinTerm user data folder.')}</p>
+      <p>{t('Each value is encrypted with AES-256-GCM using a random 256-bit data key. The data key is encrypted with a key that is derived from the master password with scrypt (N = 2^17, r = 8, p = 1). The master password itself is not stored.')}</p>
+      <p>
+        {keyring
+          ? t('The encrypted data key is additionally encrypted with the keyring of the operating system ({backend}), so the file cannot be decrypted with another user account or on another computer.', { backend })
+          : t('No keyring of the operating system is available. Only the master password protects the data key.')}
+      </p>
+      <p>{t('After unlocking, the data key stays in the memory of the LinTerm main process until the passwords are locked or LinTerm quits. Saved passwords are not passed to the user interface, with one exception: the RDP login runs in the user interface, so the RDP password is passed there for the connection.')}</p>
+      <p>{t('A forgotten master password cannot be recovered.')}</p>
+    </div>
+  )
+}
+
 function PasswordsSection() {
   const settings = useSettings((s) => s.settings)
   const set = useSet()
@@ -188,6 +205,7 @@ function PasswordsSection() {
     void useVault.getState().refresh()
   }, [])
   const state = status?.state
+  const [details, setDetails] = useState(false)
 
   const reset = async (): Promise<void> => {
     const ok = await confirmDialog({
@@ -231,7 +249,17 @@ function PasswordsSection() {
             </div>
           )}
         </div>
+        <IconButton
+          label={t('How saved passwords are stored')}
+          active={details}
+          onClick={() => setDetails((v) => !v)}
+          className="ml-auto"
+          data-testid="vault-details-toggle"
+        >
+          <Info size={15} />
+        </IconButton>
       </div>
+      {details && status && <StorageDetails keyring={state === 'off' ? status.backend !== 'none' : status.keyring} backend={status.backend} />}
       <div className="flex flex-wrap justify-end gap-2 py-1.5">
         {state === 'off' && (
           <Button size="sm" onClick={() => openForm('setup')} data-testid="vault-setup">
@@ -703,14 +731,16 @@ function RdpTab() {
         />
       </Section>
 
-      <Section title={t('Token format')} description={t('Used by all sessions that ask for a token, unless a session sets its own format.')}>
-        <RdpTokenFormatEditor
-          value={settings.rdpTokenFormat}
-          onChange={(v) => set('rdpTokenFormat', v)}
-          exampleUser={settings.rdpDefaultUsername}
-          testId="rdp-token-format"
-        />
-      </Section>
+      {settings.rdpToken && (
+        <Section title={t('Token format')} description={t('Used by all sessions that ask for a token, unless a session sets its own format.')}>
+          <RdpTokenFormatEditor
+            value={settings.rdpTokenFormat}
+            onChange={(v) => set('rdpTokenFormat', v)}
+            exampleUser={settings.rdpDefaultUsername}
+            testId="rdp-token-format"
+          />
+        </Section>
+      )}
     </>
   )
 }

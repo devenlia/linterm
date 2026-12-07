@@ -139,6 +139,7 @@ function EditorForm({ target, onClose }: { target: SessionEditorTarget; onClose:
   const globalToken = useSettings((s) => s.settings.rdpToken)
   const globalTokenFormat = useSettings((s) => s.settings.rdpTokenFormat)
   const tokenAvailable = isRdp && !form.rdpServerLogon
+  const tokenOn = tokenAvailable && (form.rdpToken === 'on' || (form.rdpToken === 'default' && globalToken))
   const port = Number(form.port)
   const keepalive = Number(form.keepaliveSec)
   const errors = {
@@ -403,7 +404,7 @@ function EditorForm({ target, onClose }: { target: SessionEditorTarget; onClose:
         )}
 
         {tokenAvailable && (
-          <Field label={t('Two-factor token')} hint={form.rdpToken === 'on' || (form.rdpToken === 'default' && globalToken) ? t('Requested on every connection and added to the username or password. The token is not saved.') : undefined}>
+          <Field label={t('Two-factor token')} hint={tokenOn ? t('Requested on every connection and added to the username or password. The token is not saved.') : undefined}>
             <Select value={form.rdpToken} onChange={(e) => set('rdpToken', e.target.value as RdpTokenMode)} data-testid="session-rdp-token">
               <option value="default">{globalToken ? t('As in the settings: ask for a token') : t('As in the settings: do not ask')}</option>
               <option value="on">{t('Ask for a token')}</option>
@@ -412,7 +413,7 @@ function EditorForm({ target, onClose }: { target: SessionEditorTarget; onClose:
           </Field>
         )}
 
-        {tokenAvailable && form.rdpToken !== 'off' && (
+        {tokenOn && (
           <div className="flex flex-col gap-1">
             <Checkbox
               checked={form.rdpTokenOwnFormat}
