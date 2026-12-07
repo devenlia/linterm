@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { LANGUAGES } from './i18n'
 import { SHELL_ID_MAX } from './shells'
 import { BUNDLED_FONT, FONT_SIZE_DEFAULT, FONT_SIZE_MAX, FONT_SIZE_MIN, LETTER_SPACING_MAX, LETTER_SPACING_MIN } from './fonts'
+import { DEFAULT_EDITOR, isValidEditorCommand } from './editor'
 
 /* ------------------------------------------------------------------ */
 /* Sessions & Baum                                                     */
@@ -207,6 +208,10 @@ const SettingsObjectSchema = z.object({
   /** Where the file browser opens: right of the terminals, or in the sidebar in place of the session list */
   sftpPosition: z.enum(['right', 'sidebar']).catch('right'),
   showHiddenFiles: z.boolean().catch(false),
+  /** Double-click (or Enter) on a file in the file browser: open it in a terminal editor, or download it */
+  sftpFileAction: z.enum(['editor', 'download']).catch('editor'),
+  /** Command of the terminal editor on the server, e.g. nano or vim; '$EDITOR' is the default editor of the server */
+  terminalEditor: z.string().trim().refine(isValidEditorCommand).catch(DEFAULT_EDITOR),
   /** Tabs je Gruppe als Leiste oder als kompaktes Menü */
   tabStyle: z.enum(['tabs', 'menu']).catch('tabs'),
   /** Statusleiste mit Auslastung des Servers */

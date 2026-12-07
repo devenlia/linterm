@@ -62,13 +62,24 @@ test('Dateibrowser: Keine Berechtigung → mit sudo erneut versuchen', async () 
     await expect(page.getByTestId('sudo-badge')).toBeVisible()
     await page.screenshot({ path: join(SHOTS, '16-sudo.png') })
 
-    // sudo beenden → wieder normale Rechte → keine Berechtigung (the warning stays off)
+    // Ending sudo mode inside the protected folder shows that it is not accessible, without asking for sudo again
     await page.getByTestId('sudo-badge').click()
     await expect(page.getByTestId('sudo-badge')).toHaveCount(0)
-    await expect(page.getByText('Try again with sudo?', { exact: false })).toBeVisible()
+    await expect(page.getByTestId('sftp-denied')).toBeVisible()
+    await expect(page.getByTestId('sftp-entry-secret.conf')).toHaveCount(0)
+    await expect(page.getByText('Try again with sudo?', { exact: false })).toHaveCount(0)
     await expect(page.getByTestId('sudo-warning')).toHaveCount(0)
+
+    // Sudo mode can be enabled again from there (the warning stays off); cancelling keeps the state
+    await page.getByTestId('sftp-denied-sudo').click()
+    await expect(page.getByText('Try again with sudo?', { exact: false })).toBeVisible()
     await page.getByRole('button', { name: 'Cancel' }).click()
-    await expect(page.getByText('Permission denied.')).toBeVisible()
+    await expect(page.getByTestId('sftp-denied')).toBeVisible()
+
+    // Going to the parent folder works without sudo
+    await page.getByTestId('sftp-denied').getByRole('button', { name: 'Parent folder' }).click()
+    await expect(page.getByTestId('sftp-entry-protected')).toBeVisible()
+    await expect(page.getByTestId('sftp-denied')).toHaveCount(0)
 
     // The warning can be turned back on in the settings
     await page.keyboard.press(process.platform === 'darwin' ? 'Meta+Comma' : 'Control+Comma')

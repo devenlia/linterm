@@ -1,12 +1,12 @@
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
-import { Check, ChevronDown, Copy, Loader2, Plus, Server, SquareTerminal, X } from 'lucide-react'
+import { Check, ChevronDown, Copy, FilePen, Loader2, Plus, Server, SquareTerminal, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { create } from 'zustand'
 import { useShallow } from 'zustand/react/shallow'
 import { cn, SESSION_COLOR_HEX } from '@/lib/util'
 import { useDialogs } from '@/stores/dialogs'
 import { useSettings } from '@/stores/settings'
-import { connOfTerm, termTitle, useTabs, type DropSide, type Group } from '@/stores/tabs'
+import { connOfTerm, termTitle, termTooltip, useTabs, type DropSide, type Group } from '@/stores/tabs'
 import { Kbd, menuContentClass, menuItemClass, StatusDot } from '../ui'
 import { LocalShellSubmenu } from '../LocalShellSubmenu'
 import { RdpPane } from './RdpPane'
@@ -235,7 +235,7 @@ function TabButton({
       role="tab"
       aria-selected={selected}
       tabIndex={-1}
-      title={title}
+      title={termTooltip(termId, s)}
       data-testid={`tab-${index}`}
       data-title={title}
       onPointerDown={(e) => startTabDrag(e, termId, () => useTabs.getState().activate(termId))}
@@ -280,6 +280,17 @@ function TabButton({
 /** Status eines Tabs: Verbindungspunkt, bei Aktionen Fortschritt/Ergebnis. */
 function TermIndicator({ termId, status, className }: { termId: string; status?: string; className?: string }) {
   const state = useTabs((s) => s.terms[termId]?.action?.state)
+  const editor = useTabs((s) => !!s.terms[termId]?.editor)
+  if (editor) {
+    return (
+      <FilePen
+        size={11}
+        className={cn('shrink-0', status === 'ready' ? 'text-accent' : 'text-fg-3')}
+        data-testid="editor-tab-icon"
+        aria-label={t('Terminal editor')}
+      />
+    )
+  }
   if (!state) return <StatusDot status={status} className={className} />
   if (state === 'ok') return <Check size={11} strokeWidth={3} className="shrink-0 text-success" data-testid="action-state-ok" aria-label={t('Succeeded')} />
   if (state === 'failed') return <X size={11} strokeWidth={3} className="shrink-0 text-danger" data-testid="action-state-failed" aria-label={t('Failed')} />

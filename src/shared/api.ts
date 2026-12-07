@@ -161,6 +161,16 @@ export interface LinTermApi {
     onExit(cb: (paneId: string, code: number | null, signal?: string) => void): Unsubscribe
   }
 
+  editor: {
+    /**
+     * Open a remote file in the terminal editor from the settings, in terminal pane `paneId`
+     * (new channel on the existing SSH connection). `sudo`: as root, with the password of the sudo mode.
+     */
+    open(connId: string, paneId: string, path: string, sudo: boolean, cols: number, rows: number): Promise<Result>
+    /** Editor closed (exit code; null = ended by a signal) */
+    onExit(cb: (paneId: string, code: number | null, signal?: string) => void): Unsubscribe
+  }
+
   local: {
     /** Startet eine lokale Shell in diesem Bereich (Ein-/Ausgabe wie bei SSH über ssh.write/onData) */
     spawn(paneId: string, cols: number, rows: number, shellId?: string): Promise<Result>
@@ -238,6 +248,8 @@ export const IPC = {
   sshStage: 'ssh:stage',
   sshPrompt: 'ssh:prompt',
   sshPromptCancel: 'ssh:promptCancel',
+  editorOpen: 'editor:open',
+  editorExit: 'editor:exit',
   localSpawn: 'local:spawn',
   localShells: 'local:shells',
   actionsLoad: 'actions:load',

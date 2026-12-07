@@ -16,8 +16,8 @@
     "ssh2": "^1.17.0"
   },
   "devDependencies": {
-    "@devolutions/iron-remote-desktop": "^0.11.0",
-    "@devolutions/iron-remote-desktop-rdp": "^0.7.0",
+    "@devolutions/iron-remote-desktop": "^0.12.0",
+    "@devolutions/iron-remote-desktop-rdp": "^0.8.0",
     "@eslint/js": "^10.0.1",
     "@fontsource-variable/inter": "^5.3.0",
     "@fontsource/jetbrains-mono": "^5.3.0",

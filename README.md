@@ -48,6 +48,17 @@ LinTerm brings everything you need to manage Linux and Windows servers into one 
 - Separate default usernames for SSH and RDP sessions; “Connect as …” for one-off exceptions
 - Finds the SSH agent automatically (even without `SSH_AUTH_SOCK`); default keys from `~/.ssh` like OpenSSH
 
+<details>
+<summary>Screenshots: sessions and SSH</summary>
+<p align="center">
+  <img src="docs/screenshots/ssh-editor.png" width="405" alt="Session editor for an SSH session">
+  <img src="docs/screenshots/ssh-hostkey.png" width="405" alt="Host key confirmation on first contact">
+  <img src="docs/screenshots/ssh-context-menu.png" width="405" alt="Context menu of a session">
+  <img src="docs/screenshots/master-password-setup.png" width="405" alt="Setting the master password">
+  <img src="docs/screenshots/master-password-settings.png" width="405" alt="Password storage in the settings">
+</p>
+</details>
+
 **Workspace**
 - Tabs in groups: drag a tab to an edge → new group side by side or stacked
 - Every tab has its own connection – SSH, RDP and local terminals mixed freely
@@ -59,16 +70,44 @@ LinTerm brings everything you need to manage Linux and Windows servers into one 
 - English and German (follows the system language, switchable in the settings)
 - Update notice: if you agree at the first start, LinTerm asks GitHub at startup and once a day for a new version and shows a download link – nothing is installed automatically, no data about you is sent; “Check now” in the settings works anytime
 
+<details>
+<summary>Screenshots: workspace and appearance</summary>
+<p align="center">
+  <img src="docs/screenshots/dark.png" width="405" alt="Dark mode with a connected session">
+  <img src="docs/screenshots/palette.png" width="405" alt="Command palette">
+  <img src="docs/screenshots/settings-terminal.png" width="405" alt="Terminal appearance settings">
+  <img src="docs/screenshots/local-shells.png" width="405" alt="New local terminal with a selected shell">
+</p>
+</details>
+
 **Files (SFTP)**
 - File browser next to the terminal or, if you prefer, in the sidebar in place of the session tree (switch between sessions and files at the top): upload/download (folders too, drag & drop from the desktop), rename, delete, create folders
 - Transfers with progress and cancel
+- **Terminal editor**: double-click a file (or right click → “Open in terminal editor”) to edit it on the host with nano, vim, the host's default editor or your own command. It opens in a new tab on the same connection, without a new login, and the tab closes when you quit the editor. In sudo mode the editor runs with sudo. Settings → General → File browser selects the editor and whether a double-click opens or downloads files
 - **sudo**: on “Permission denied” LinTerm offers to retry with sudo. A warning names the risks first; you can turn it off in the dialog and back on in Settings → Behavior
+
+<details>
+<summary>Screenshots: file browser</summary>
+<p align="center">
+  <img src="docs/screenshots/sftp-sidebar.png" width="405" alt="File browser in the sidebar in place of the session tree">
+  <img src="docs/screenshots/sudo.png" width="405" alt="File browser in sudo mode">
+</p>
+</details>
 
 **Actions (scripts at the push of a button)**
 - Run your own scripts plus files (e.g. `bootstrap-salt.sh`, configs, packages) on one host or on every host in a folder: right click → “Run action”
 - LinTerm transfers everything over the existing SSH connection – the host downloads nothing, no scp, no firewall rules for a file server
 - Parameters (e.g. the Salt master) are asked for before each run; optionally with sudo (password prompt, can be saved)
 - Live output in the tab, ✓/✗ with exit code, Enter runs it again; template “Install Salt minion” included
+
+<details>
+<summary>Screenshots: actions</summary>
+<p align="center">
+  <img src="docs/screenshots/actions-menu.png" width="405" alt="Run an action on a folder of hosts">
+  <img src="docs/screenshots/actions-run.png" width="405" alt="Parameters before the run">
+  <img src="docs/screenshots/actions-manager.png" width="405" alt="Managing actions">
+</p>
+</details>
 
 **RDP (Remote Desktop)**
 - Built in, no extra program: the remote desktop runs right inside the tab
@@ -79,9 +118,17 @@ LinTerm brings everything you need to manage Linux and Windows servers into one 
 - The certificate is confirmed on first contact and verified afterwards (like SSH host keys)
 
 <p align="center">
-  <img src="docs/screenshots/dark.png" width="405" alt="Dark mode with the command palette">
-  <img src="docs/screenshots/sudo.png" width="405" alt="File browser in sudo mode">
+  <img src="docs/screenshots/rdp-desktop.png" width="820" alt="A remote desktop in a LinTerm tab">
 </p>
+
+<details>
+<summary>Screenshots: RDP</summary>
+<p align="center">
+  <img src="docs/screenshots/rdp-editor.png" width="405" alt="RDP session with a two-factor token">
+  <img src="docs/screenshots/rdp-token-prompt.png" width="405" alt="Password and two-factor token when connecting">
+  <img src="docs/screenshots/rdp-certificate.png" width="405" alt="Certificate confirmation on first contact">
+</p>
+</details>
 
 ## Installation
 
@@ -141,6 +188,10 @@ Everything runs over the existing SSH connection (`src/main/actions/`, `src/shar
 3. A small launcher runs in a terminal (PTY), with `sudo` if requested. It reads the variables and starts the script with the interpreter from its shebang line (this works even with a `noexec` `/tmp`). Afterwards it deletes the folder, also when aborted.
 
 User content never appears on a command line. The commands themselves contain no `'`, `\` or line breaks, so sh, bash, zsh, fish and tcsh as login shell all read them the same way. LinTerm detects the sudo prompt by a random marker in the output; the password only goes into the terminal, never onto a command line or into a file.
+
+### How the terminal editor works
+
+The editor runs on a new channel with a terminal (PTY) of the existing SSH connection (`src/main/ssh/TerminalEditor.ts`, `src/shared/editor.ts`). File names come from the server and are untrusted, and the login shell can be any shell, so the small script that starts the editor is sent hex encoded and decoded by `sh` with `awk`; the command line itself again contains no `'`, `\` or line breaks. In sudo mode, the password of the file browser's sudo mode answers the sudo prompt (detected by a random marker) through the terminal.
 
 ### How RDP works
 
