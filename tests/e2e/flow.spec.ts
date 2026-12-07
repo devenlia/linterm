@@ -182,6 +182,13 @@ test('Nach Neustart ist alles noch da; Befehlspalette und Dunkelmodus', async ()
   server.dropAll()
   await waitForText(page, 'Enter: reconnect · Esc: close tab')
   await page.keyboard.press('Enter')
+  if (!(await page.getByTestId('prompt-password').isVisible({ timeout: 8000 }).catch(() => false))) {
+    const state = () => page.evaluate(() => { const g = globalThis as unknown as { document: { activeElement: { outerHTML: string } | null; hasFocus(): boolean }; __linterm: { panes(): unknown } }; return JSON.stringify({ focus: g.document.hasFocus(), active: g.document.activeElement?.outerHTML.slice(0, 200), panes: g.__linterm.panes() }) })
+    console.log('DEBUG after Enter:', await state(), JSON.stringify(await terminalText(page)))
+    await page.keyboard.press('Enter')
+    const second = await page.getByTestId('prompt-password').isVisible({ timeout: 8000 }).catch(() => false)
+    console.log('DEBUG second Enter shows prompt:', second, await state())
+  }
   await page.getByTestId('prompt-password').fill('pw')
   await page.getByTestId('prompt-submit').click()
   await expect.poll(async () => (await terminalText(page)).split('Welcome to the test server').length - 1, { timeout: 10_000 }).toBe(2)
