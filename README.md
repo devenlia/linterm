@@ -74,6 +74,7 @@ LinTerm brings everything you need to manage Linux and Windows servers into one 
 - Based on [IronRDP](https://github.com/Devolutions/IronRDP) (Rust/WebAssembly) with TLS and network level authentication (NLA/CredSSP)
 - Resolution follows the tab (or fixed), shared clipboard, Ctrl+Alt+Del
 - Login with a password, or on the logon screen of the server for sign-in methods such as two-factor authentication (the server must allow connections without NLA)
+- Two-factor tokens for solutions that expect the token as part of the username or password: LinTerm asks for the token on every connection and adds it where you configure it (before or after the username or password, with an optional separator). Set globally in the settings and per session; the token is never saved
 - The certificate is confirmed on first contact and verified afterwards (like SSH host keys)
 
 <p align="center">
@@ -160,7 +161,7 @@ tests/
 - The UI has no Node access (`contextIsolation`, `sandbox`); every IPC message is validated with zod.
 - Saved passwords never leave the main process.
 - sudo passwords only go to `sudo` via standard input or the terminal – never onto a command line.
-- Exception RDP: IronRDP performs the login (NLA/CredSSP) in the UI, so the RDP password is passed there for the connection (not stored).
+- Exception RDP: IronRDP performs the login (NLA/CredSSP) in the UI, so the RDP password (and a two-factor token, if used) is passed there for the connection (not stored).
 - Without a keyring no passwords are saved.
 
 Data (sessions, actions, settings, known hosts, encrypted secrets) lives in the user data folder; files are written atomically with a backup:

@@ -11,6 +11,7 @@ import { useSessions } from '@/stores/sessions'
 import { useSettings } from '@/stores/settings'
 import { toast } from '@/stores/toasts'
 import { checkForUpdates } from '@/lib/updates'
+import { RdpTokenFormatEditor } from './RdpTokenFormatEditor'
 import { Button, Input, Modal, Segmented, Select, Switch } from '../ui'
 import { formatNumber, t, type LanguagePref } from '@shared/i18n'
 
@@ -565,9 +566,36 @@ function SshTab() {
 /* ------------------------------------------------------------------ */
 
 function RdpTab() {
+  const settings = useSettings((s) => s.settings)
+  const set = useSet()
   return (
-    <Section title={t('Username')}>
-      <DefaultUsernameRow protocol="rdp" />
-    </Section>
+    <>
+      <Section title={t('Username')}>
+        <DefaultUsernameRow protocol="rdp" />
+      </Section>
+
+      <Section
+        title={t('Two-factor authentication')}
+        description={t(
+          'Some two-factor solutions for Windows expect the one-time token as part of the username or password. LinTerm can ask for the token on every connection and add it. The token is not saved.'
+        )}
+      >
+        <Switch
+          label={t('Ask for a two-factor token')}
+          description={t('Applies to RDP sessions with password login. Each session can override this setting.')}
+          checked={settings.rdpToken}
+          onChange={(v) => set('rdpToken', v)}
+        />
+      </Section>
+
+      <Section title={t('Token format')} description={t('Used by all sessions that ask for a token, unless a session sets its own format.')}>
+        <RdpTokenFormatEditor
+          value={settings.rdpTokenFormat}
+          onChange={(v) => set('rdpTokenFormat', v)}
+          exampleUser={settings.rdpDefaultUsername}
+          testId="rdp-token-format"
+        />
+      </Section>
+    </>
   )
 }

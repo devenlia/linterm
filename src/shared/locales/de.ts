@@ -595,6 +595,38 @@ export const de: Record<string, string> = {
   '{name} (as {user})': '{name} (als {user})',
   'Tab': 'Tab',
 
+  /* RDP two-factor token */
+  'No two-factor token was entered.': 'Es wurde kein Token für die Zwei-Faktor-Authentifizierung eingegeben.',
+  'The two-factor token may also be incorrect or expired.': 'Möglicherweise ist auch das Token für die Zwei-Faktor-Authentifizierung falsch oder abgelaufen.',
+  'Two-factor token for {target}': 'Zwei-Faktor-Token für {target}',
+  'Two-factor token': 'Zwei-Faktor-Token',
+  'The token is not saved.': 'Das Token wird nicht gespeichert.',
+  'Save password in keyring': 'Passwort im Schlüsselbund speichern',
+  'Two-factor authentication': 'Zwei-Faktor-Authentifizierung',
+  'Some two-factor solutions for Windows expect the one-time token as part of the username or password. LinTerm can ask for the token on every connection and add it. The token is not saved.':
+    'Manche Lösungen zur Zwei-Faktor-Authentifizierung für Windows erwarten das Einmal-Token als Teil des Benutzernamens oder Passworts. LinTerm kann das Token bei jeder Verbindung abfragen und anfügen. Das Token wird nicht gespeichert.',
+  'Ask for a two-factor token': 'Zwei-Faktor-Token abfragen',
+  'Applies to RDP sessions with password login. Each session can override this setting.':
+    'Gilt für RDP-Sitzungen mit Anmeldung per Passwort. Jede Sitzung kann diese Einstellung überschreiben.',
+  'Token format': 'Format des Tokens',
+  'Used by all sessions that ask for a token, unless a session sets its own format.':
+    'Gilt für alle Sitzungen, die ein Token abfragen, sofern eine Sitzung kein eigenes Format festlegt.',
+  'Add the token to': 'Token anfügen an',
+  'Position': 'Position',
+  'At the end': 'Am Ende',
+  'At the start': 'Am Anfang',
+  'Separator': 'Trennzeichen',
+  'Characters between the token and the username or password, for example a comma. Leave empty to add the token directly.':
+    'Zeichen zwischen dem Token und dem Benutzernamen oder Passwort, z. B. ein Komma. Leer lassen, um das Token direkt anzufügen.',
+  'Example with the token 123456:': 'Beispiel mit dem Token 123456:',
+  'Requested on every connection and added to the username or password. The token is not saved.':
+    'Wird bei jeder Verbindung abgefragt und an den Benutzernamen oder das Passwort angefügt. Das Token wird nicht gespeichert.',
+  'As in the settings: ask for a token': 'Wie in den Einstellungen: Token abfragen',
+  'As in the settings: do not ask': 'Wie in den Einstellungen: nicht abfragen',
+  'Ask for a token': 'Token abfragen',
+  'Do not ask': 'Nicht abfragen',
+  'Use a different token format for this session': 'Für diese Sitzung ein anderes Format verwenden',
+
   /* Updates */
   'Unexpected response from the update server.': 'Unerwartete Antwort vom Update-Server.',
   'The update server could not be reached: {msg}': 'Der Update-Server ist nicht erreichbar: {msg}',
