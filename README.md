@@ -59,7 +59,7 @@ LinTerm brings everything you need to manage Linux and Windows servers into one 
 - Update notice: if you agree at the first start, LinTerm asks GitHub at startup and once a day for a new version and shows a download link – nothing is installed automatically, no data about you is sent; “Check now” in the settings works anytime
 
 **Files (SFTP)**
-- File browser next to the terminal: upload/download (folders too, drag & drop from the desktop), rename, delete, create folders
+- File browser next to the terminal or, if you prefer, in the sidebar in place of the session tree (switch between sessions and files at the top): upload/download (folders too, drag & drop from the desktop), rename, delete, create folders
 - Transfers with progress and cancel
 - **sudo**: on “Permission denied” LinTerm offers to retry with sudo. A warning names the risks first; you can turn it off in the dialog and back on in Settings → Behavior
 
