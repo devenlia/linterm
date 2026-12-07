@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import type { SplitDirection } from '@shared/layout'
-import type { PromptEvent, PromptResponse } from '@shared/types'
+import type { PromptEvent, PromptResponse, TreeNode } from '@shared/types'
 import { api } from '@/lib/util'
 import { useVault } from './vault'
 
@@ -49,6 +49,17 @@ export interface RunActionRequest {
   target: ActionTarget
 }
 
+/** Sessions read from an export file, waiting for the user to confirm the import */
+export interface SessionImportRequest {
+  parentId: string | null
+  /** Shown in the dialog, e.g. the file name */
+  source: string
+  /** Name for the folder that can be created for the import */
+  folderName: string
+  tree: TreeNode[]
+  unsupported: number
+}
+
 export type SessionEditorTarget =
   | { mode: 'create'; parentId: string | null; prefill?: Partial<{ host: string; port: number; username: string }> }
   | { mode: 'edit'; sessionId: string }
@@ -70,6 +81,7 @@ interface DialogState {
   actionsManager: true | string | null
   /** Rückfrage vor dem Ausführen einer Aktion */
   runAction: RunActionRequest | null
+  sessionImport: SessionImportRequest | null
 
   openSessionEditor(target: SessionEditorTarget): void
   closeSessionEditor(): void
@@ -80,6 +92,7 @@ interface DialogState {
   openActionsManager(selectId?: string): void
   closeActionsManager(): void
   setRunAction(req: RunActionRequest | null): void
+  setSessionImport(req: SessionImportRequest | null): void
 
   pushSshPrompt(e: PromptEvent): void
   answerSshPrompt(requestId: string, response: PromptResponse): void
@@ -98,6 +111,7 @@ export const useDialogs = create<DialogState>((set, get) => ({
   searchPaneId: null,
   actionsManager: null,
   runAction: null,
+  sessionImport: null,
 
   openSessionEditor: (target) => set({ sessionEditor: target, paletteOpen: false }),
   closeSessionEditor: () => set({ sessionEditor: null }),
@@ -108,6 +122,7 @@ export const useDialogs = create<DialogState>((set, get) => ({
   openActionsManager: (selectId) => set({ actionsManager: selectId ?? true, paletteOpen: false }),
   closeActionsManager: () => set({ actionsManager: null }),
   setRunAction: (req) => set({ runAction: req, paletteOpen: false }),
+  setSessionImport: (req) => set({ sessionImport: req, paletteOpen: false }),
 
   pushSshPrompt: (e) => set({ sshPrompts: [...get().sshPrompts, e] }),
   answerSshPrompt(requestId, response) {
@@ -173,6 +188,7 @@ export function anyModalOpen(): boolean {
     s.paletteOpen ||
     s.connectAs ||
     s.actionsManager ||
-    s.runAction
+    s.runAction ||
+    s.sessionImport
   )
 }
