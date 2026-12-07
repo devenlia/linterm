@@ -4,6 +4,7 @@ import { DEFAULT_SETTINGS, SettingsSchema, SessionsFileSchema, DEFAULT_SESSIONS_
 import { ensureUniqueIds } from '@shared/tree'
 import { ActionsFileSchema, DEFAULT_ACTIONS_FILE } from '@shared/actions'
 import { resolveLocale, setLocale } from '@shared/i18n'
+import { keyringName } from '@shared/keyring'
 import { JsonFile } from './store/JsonFile'
 import { Secrets, type MasterPasswordPrompt } from './store/Secrets'
 import type { VaultState } from '@shared/types'
@@ -40,7 +41,7 @@ async function main(): Promise<void> {
       available: () =>
         safeStorage.isEncryptionAvailable() &&
         (process.platform !== 'linux' || safeStorage.getSelectedStorageBackend() !== 'basic_text'),
-      backend: () => (process.platform === 'linux' ? safeStorage.getSelectedStorageBackend() : 'system'),
+      backend: () => keyringName(process.platform, process.platform === 'linux' ? safeStorage.getSelectedStorageBackend() : ''),
       encrypt: (s) => safeStorage.encryptString(s),
       decrypt: (b) => safeStorage.decryptString(b)
     },
