@@ -37,6 +37,8 @@ import { LocalTerminals } from './local/LocalTerminals'
 import { detectShells } from './local/shells'
 import { SHELL_ID_MAX } from '@shared/shells'
 import { ActionRunner, readActionFiles } from './actions/ActionRunner'
+import { TerminalEditor } from './ssh/TerminalEditor'
+import { EDITOR_PATH_MAX } from '@shared/editor'
 import { exec as execChild } from 'node:child_process'
 import { titleBarOverlay } from './windowStyle'
 import { resolveLocale, setLocale, t } from '@shared/i18n'
@@ -529,6 +531,20 @@ export function registerIpc(deps: Deps): void {
     })
     return res.canceled ? null : res.filePaths
   })
+
+  /* ---------------- Terminal editor ---------------- */
+
+  const terminalEditor = new TerminalEditor({
+    ssh,
+    editor: () => deps.settings.current.terminalEditor,
+    sudoPassword: (connId) => sudoPasswords.get(connId),
+    onExit: (paneId, code, signal) => send(IPC.editorExit, paneId, code, signal)
+  })
+  handle(
+    IPC.editorOpen,
+    [Id, Id, z.string().min(1).max(EDITOR_PATH_MAX), z.boolean(), Dim, Dim],
+    (connId, paneId, path, sudo, cols, rows): Promise<Result> => terminalEditor.open({ connId, paneId, path, sudo, cols, rows })
+  )
 
   /* ---------------- Auslastung (Statusleiste) ---------------- */
 

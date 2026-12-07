@@ -111,6 +111,11 @@ const api: LinTermApi = {
     onExit: (cb) => subscribe(IPC.actionsExit, cb)
   },
 
+  editor: {
+    open: (connId, paneId, path, sudo, cols, rows) => invoke(IPC.editorOpen, connId, paneId, path, sudo, cols, rows),
+    onExit: (cb) => subscribe(IPC.editorExit, cb)
+  },
+
   local: {
     spawn: (paneId, cols, rows, shellId) => invoke(IPC.localSpawn, paneId, cols, rows, shellId ?? ''),
     shells: () => invoke(IPC.localShells)
