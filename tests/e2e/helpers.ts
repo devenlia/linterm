@@ -18,7 +18,8 @@ export const test = base.extend<{ endApps: void }>({
     // eslint-disable-next-line no-empty-pattern -- Playwright requires an object pattern as the first fixture argument
     async ({}, use) => {
       await use()
-      for (const app of running) app.process().kill()
+      // SIGKILL: Electron answers SIGTERM with a normal quit, which shows the confirmation again
+      for (const app of running) app.process().kill('SIGKILL')
       running.clear()
     },
     { auto: true }
@@ -64,9 +65,14 @@ export async function launch(userData: string, extraEnv: Record<string, string> 
   running.add(app)
   app.on('close', () => running.delete(app))
   const page = await app.firstWindow()
-  // On Windows and macOS the window is real and can lose the system focus to other windows (for example the
-  // window of the previous test that is still closing). Keyboard input then does not reach the app. Emulate
-  // a focused page, as the headless Linux runs have it, so that tests behave the same on every system.
+  // On Windows and macOS the window is real and may not get the system focus: macOS does not activate an app
+  // started from a background process, and Windows may keep the focus on the window of the previous test.
+  // Keyboard input then does not reach the app. Activate the app and emulate a focused page, as the headless
+  // Linux runs have it, so that tests behave the same on every system.
+  await app.evaluate(({ app: electronApp, BrowserWindow }) => {
+    electronApp.focus({ steal: true })
+    BrowserWindow.getAllWindows()[0]?.focus()
+  })
   const cdp = await app.context().newCDPSession(page)
   await cdp.send('Emulation.setFocusEmulationEnabled', { enabled: true })
   const errors: string[] = []
