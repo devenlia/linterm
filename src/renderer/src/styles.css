@@ -1,63 +1,65 @@
 @import 'tailwindcss';
 
 /* ------------------------------------------------------------------ */
-/* Design-Tokens (Apple-inspiriert)                                    */
+/* Design tokens (LinTerm palette: slate neutrals, teal accent)       */
 /* ------------------------------------------------------------------ */
 
 :root {
   color-scheme: light;
-  --bg-window: #f5f5f7;
-  --bg-sidebar: #ececef;
-  --bg-content: #ffffff;
+  --bg-window: #eef1f4;
+  --bg-sidebar: #e4e8ec;
+  --bg-content: #fbfcfd;
   --bg-elevated: #ffffff;
   --bg-input: #ffffff;
-  --bg-hover: rgba(0, 0, 0, 0.045);
-  --bg-active: rgba(0, 0, 0, 0.08);
-  --bg-selected: rgba(0, 122, 255, 0.14);
-  --bg-segment: #ffffff;
-  --text: #1d1d1f;
-  --text-2: #6e6e73;
-  --text-3: #a1a1a6;
-  --border: rgba(0, 0, 0, 0.09);
-  --border-strong: rgba(0, 0, 0, 0.16);
-  --accent: #007aff;
-  --accent-hover: #0068d9;
+  --bg-hover: rgba(15, 40, 60, 0.05);
+  --bg-active: rgba(15, 40, 60, 0.09);
+  --bg-selected: rgba(13, 148, 136, 0.16);
+  --bg-segment: rgba(13, 148, 136, 0.14);
+  --text: #14191f;
+  --text-2: #556270;
+  --text-3: #8b97a3;
+  --border: rgba(15, 40, 60, 0.11);
+  --border-strong: rgba(15, 40, 60, 0.2);
+  --accent: #0f766e;
+  --accent-hover: #0d645d;
   --accent-fg: #ffffff;
-  --danger: #ff3b30;
-  --success: #28c840;
-  --warning: #ff9f0a;
-  --backdrop: rgba(0, 0, 0, 0.18);
-  --shadow-pop: 0 12px 40px rgba(0, 0, 0, 0.16), 0 0 0 0.5px rgba(0, 0, 0, 0.12);
-  --shadow-sheet: 0 24px 70px rgba(0, 0, 0, 0.22), 0 0 0 0.5px rgba(0, 0, 0, 0.12);
-  --focus-ring: 0 0 0 3px rgba(0, 122, 255, 0.35);
+  --danger: #dc2626;
+  --success: #16a34a;
+  --warning: #d97706;
+  --switch-off: rgba(15, 40, 60, 0.28);
+  --backdrop: rgba(10, 20, 30, 0.2);
+  --shadow-pop: 0 12px 40px rgba(10, 20, 30, 0.16), 0 0 0 0.5px rgba(10, 20, 30, 0.12);
+  --shadow-sheet: 0 24px 70px rgba(10, 20, 30, 0.22), 0 0 0 0.5px rgba(10, 20, 30, 0.12);
+  --focus-ring: 0 0 0 2px rgba(13, 148, 136, 0.5);
 }
 
 :root[data-theme='dark'] {
   color-scheme: dark;
-  --bg-window: #1c1c1e;
-  --bg-sidebar: #232326;
-  --bg-content: #1a1a1c;
-  --bg-elevated: #2c2c2e;
-  --bg-input: #1f1f21;
-  --bg-hover: rgba(255, 255, 255, 0.06);
-  --bg-active: rgba(255, 255, 255, 0.1);
-  --bg-selected: rgba(10, 132, 255, 0.28);
-  --bg-segment: #5b5b60;
-  --text: #f5f5f7;
-  --text-2: #a1a1a6;
-  --text-3: #6e6e73;
-  --border: rgba(255, 255, 255, 0.08);
-  --border-strong: rgba(255, 255, 255, 0.16);
-  --accent: #0a84ff;
-  --accent-hover: #3395ff;
-  --accent-fg: #ffffff;
-  --danger: #ff453a;
-  --success: #32d74b;
-  --warning: #ff9f0a;
-  --backdrop: rgba(0, 0, 0, 0.45);
-  --shadow-pop: 0 12px 40px rgba(0, 0, 0, 0.5), 0 0 0 0.5px rgba(255, 255, 255, 0.12);
-  --shadow-sheet: 0 24px 70px rgba(0, 0, 0, 0.6), 0 0 0 0.5px rgba(255, 255, 255, 0.14);
-  --focus-ring: 0 0 0 3px rgba(10, 132, 255, 0.45);
+  --bg-window: #12161b;
+  --bg-sidebar: #171c22;
+  --bg-content: #0e1216;
+  --bg-elevated: #1e242b;
+  --bg-input: #151a20;
+  --bg-hover: rgba(160, 200, 230, 0.06);
+  --bg-active: rgba(160, 200, 230, 0.1);
+  --bg-selected: rgba(45, 212, 191, 0.18);
+  --bg-segment: rgba(45, 212, 191, 0.16);
+  --text: #e6ebf0;
+  --text-2: #9aa7b4;
+  --text-3: #637180;
+  --border: rgba(160, 200, 230, 0.09);
+  --border-strong: rgba(160, 200, 230, 0.18);
+  --accent: #2dd4bf;
+  --accent-hover: #5eead4;
+  --accent-fg: #06201d;
+  --danger: #f05252;
+  --success: #34d399;
+  --warning: #fbbf24;
+  --switch-off: rgba(160, 200, 230, 0.32);
+  --backdrop: rgba(0, 0, 0, 0.5);
+  --shadow-pop: 0 12px 40px rgba(0, 0, 0, 0.5), 0 0 0 0.5px rgba(160, 200, 230, 0.12);
+  --shadow-sheet: 0 24px 70px rgba(0, 0, 0, 0.6), 0 0 0 0.5px rgba(160, 200, 230, 0.14);
+  --focus-ring: 0 0 0 2px rgba(45, 212, 191, 0.55);
 }
 
 @theme inline {
@@ -81,10 +83,15 @@
   --color-danger: var(--danger);
   --color-success: var(--success);
   --color-warning: var(--warning);
-  --font-sans: 'Inter Variable', -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', system-ui, sans-serif;
+  --color-switch-off: var(--switch-off);
+  --font-sans: 'Inter Variable', system-ui, 'Segoe UI', -apple-system, sans-serif;
   --font-mono: 'JetBrains Mono', 'SF Mono', ui-monospace, 'DejaVu Sans Mono', monospace;
   --shadow-pop: var(--shadow-pop);
   --shadow-sheet: var(--shadow-sheet);
+  /* Tighter radii than the Tailwind defaults */
+  --radius-md: 4px;
+  --radius-lg: 6px;
+  --radius-xl: 8px;
 }
 
 /* ------------------------------------------------------------------ */
@@ -144,7 +151,7 @@
     -webkit-app-region: no-drag;
   }
 
-  /* Dezente Scrollbalken im macOS-Stil */
+  /* Subtle scrollbars */
   ::-webkit-scrollbar {
     width: 10px;
     height: 10px;

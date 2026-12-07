@@ -164,14 +164,14 @@ export function Switch({ checked, onChange, label, description }: { checked: boo
         aria-checked={checked}
         onClick={() => onChange(!checked)}
         className={cn(
-          'relative mt-0.5 h-[22px] w-[38px] shrink-0 rounded-full transition-colors duration-200',
-          checked ? 'bg-accent' : 'bg-active'
+          'relative mt-1 h-4 w-[30px] shrink-0 rounded-full transition-colors duration-200',
+          checked ? 'bg-accent' : 'bg-switch-off'
         )}
       >
         <span
           className={cn(
-            'absolute top-[2px] left-[2px] h-[18px] w-[18px] rounded-full bg-white shadow-[0_1px_3px_rgba(0,0,0,0.25)] transition-transform duration-200',
-            checked && 'translate-x-4'
+            'absolute top-[2px] left-[2px] h-3 w-3 rounded-full transition-transform duration-200',
+            checked ? 'translate-x-3.5 bg-accent-fg' : 'bg-content'
           )}
         />
       </button>
@@ -200,7 +200,7 @@ export function Segmented<T extends string>({
   className?: string
 }) {
   return (
-    <div role="radiogroup" className={cn('inline-flex rounded-lg bg-active p-0.5', className)}>
+    <div role="radiogroup" className={cn('inline-flex gap-1', className)}>
       {options.map((o) => (
         <button
           key={o.value}
@@ -209,8 +209,8 @@ export function Segmented<T extends string>({
           aria-checked={o.value === value}
           onClick={() => onChange(o.value)}
           className={cn(
-            'flex h-6 flex-1 items-center justify-center gap-1.5 rounded-md px-3 text-xs font-medium transition-all',
-            o.value === value ? 'bg-segment text-fg shadow-[0_1px_3px_rgba(0,0,0,0.2)]' : 'text-fg-2 hover:text-fg'
+            'flex h-[26px] flex-1 items-center justify-center gap-1.5 rounded-lg px-3 text-xs font-medium transition-colors',
+            o.value === value ? 'bg-segment text-accent ring-1 ring-accent/45 ring-inset' : 'text-fg-2 hover:bg-hover hover:text-fg'
           )}
         >
           {o.label}

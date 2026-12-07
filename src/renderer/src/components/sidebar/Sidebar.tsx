@@ -4,6 +4,7 @@ import { FolderPlus, PanelLeftClose, Plus, Search, Settings as SettingsIcon, Loc
 import { useEffect, useRef, useState } from 'react'
 import type { TreeNode } from '@shared/types'
 import { startHorizontalDrag } from '@/lib/hooks'
+import logo from '@/assets/logo.png'
 import { api, shortcutLabel } from '@/lib/util'
 import { useDialogs } from '@/stores/dialogs'
 import { useSessions } from '@/stores/sessions'
@@ -41,7 +42,12 @@ export function Sidebar() {
     >
       <div className="drag flex h-11 shrink-0 items-center gap-1 pr-2 pl-3.5">
         <WindowControls />
-        <span className="flex-1 truncate text-[13px] font-semibold text-fg-2">{api.platform === 'darwin' ? '' : t('Sessions')}</span>
+        <span className="flex flex-1 items-center gap-1.5 truncate font-mono text-[13px] font-bold tracking-tight text-fg" data-testid="wordmark">
+          <img src={logo} alt="" width={18} height={18} className="shrink-0 select-none" draggable={false} />
+          <span>
+            Lin<span className="text-accent">Term</span>
+          </span>
+        </span>
         <IconButton label={t('Hide sidebar')} shortcut={shortcutLabel('B')} onClick={() => update({ sidebarVisible: false })}>
           <PanelLeftClose size={16} />
         </IconButton>

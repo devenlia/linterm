@@ -1,4 +1,4 @@
 /** Farben der nativen Windows-Fensterknöpfe (passend zur Toolbar). */
 export function titleBarOverlay(dark: boolean): Electron.TitleBarOverlayOptions {
-  return { color: dark ? '#1c1c1e' : '#f5f5f7', symbolColor: dark ? '#f5f5f7' : '#1d1d1f', height: 43 }
+  return { color: dark ? '#12161b' : '#eef1f4', symbolColor: dark ? '#e6ebf0' : '#14191f', height: 43 }
 }
