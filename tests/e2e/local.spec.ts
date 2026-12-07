@@ -16,7 +16,9 @@ test('lokales Terminal: Befehle, Split, exit und neue Shell, Statusleiste', asyn
 
   // Statusleiste zeigt diesen Rechner
   await expect(page.getByTestId('status-bar')).toContainText('This computer')
-  await expect(page.getByTestId('status-bar')).toContainText('%', { timeout: 10_000 })
+  // Metrics of this computer come from /proc, so only Linux shows them; macOS and Windows say they are not available
+  if (process.platform === 'linux') await expect(page.getByTestId('status-bar')).toContainText('%', { timeout: 10_000 })
+  else await expect(page.getByTestId('status-bar')).toContainText('System metrics not available', { timeout: 10_000 })
   await expect(page.getByTestId('toggle-sftp')).toBeDisabled()
 
   // Teilen → neue Gruppe mit zweiter lokaler Shell

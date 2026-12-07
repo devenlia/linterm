@@ -620,12 +620,17 @@ describe('Standard-Benutzername und SSH-Agent', () => {
 
 describe('Agent verweigert, Benutzername abfragen, Verbinden als, Wiederverbinden', () => {
   async function withHome<T>(home: string, fn: () => Promise<T>): Promise<T> {
-    const old = process.env.HOME
+    // os.homedir() reads HOME on Linux/macOS and USERPROFILE on Windows
+    const old = { HOME: process.env.HOME, USERPROFILE: process.env.USERPROFILE }
     process.env.HOME = home
+    process.env.USERPROFILE = home
     try {
       return await fn()
     } finally {
-      process.env.HOME = old
+      for (const [k, v] of Object.entries(old)) {
+        if (v === undefined) delete process.env[k]
+        else process.env[k] = v
+      }
     }
   }
 
