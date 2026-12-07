@@ -170,6 +170,13 @@ test('Nach Neustart ist alles noch da; Befehlspalette und Dunkelmodus', async ()
   await page.getByTestId('prompt-password').fill('pw')
   await page.getByTestId('prompt-submit').click()
   await waitForText(page, 'Welcome to the test server')
+  // After the password prompt the terminal has the keyboard focus again
+  try {
+    await expect(page.locator('[data-testid^="pane-"]').first().locator('textarea.xterm-helper-textarea')).toBeFocused()
+  } catch (e) {
+    console.log('DEBUG active element:', await page.evaluate(() => { const d = (globalThis as unknown as { document: { activeElement: { outerHTML: string } | null; hasFocus(): boolean } }).document; return `${d.hasFocus()} ${d.activeElement?.outerHTML.slice(0, 300)}` }))
+    throw e
+  }
 
   // Verbindungsabbruch → Hinweis → Enter verbindet neu
   server.dropAll()
