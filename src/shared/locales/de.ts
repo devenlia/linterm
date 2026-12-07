@@ -423,6 +423,10 @@ export const de: Record<string, string> = {
   'Error': 'Fehler',
   'Permission denied': 'Keine Berechtigung',
   'Enable sudo mode?': 'sudo-Modus aktivieren?',
+  'Enable sudo mode …': 'sudo-Modus aktivieren …',
+  'This folder can only be opened in sudo mode.': 'Dieser Ordner kann nur im sudo-Modus geöffnet werden.',
+  'The home directory could not be opened': 'Das Home-Verzeichnis konnte nicht geöffnet werden',
+  'More actions': 'Weitere Aktionen',
   'In sudo mode, the file browser works with administrator rights (root) on this server.': 'Im sudo-Modus arbeitet der Dateibrowser auf diesem Server mit Administratorrechten (root).',
   'All files on the server, including system files, can be read, modified and deleted. There are no safeguards against unintended changes.':
     'Alle Dateien auf dem Server, einschließlich Systemdateien, können gelesen, geändert und gelöscht werden. Es gibt keinen Schutz vor unbeabsichtigten Änderungen.',
