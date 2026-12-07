@@ -30,7 +30,7 @@ export interface TextRequest {
   cancelLabel?: string
 }
 
-export type SettingsTab = 'general' | 'terminal' | 'ssh'
+export type SettingsTab = 'general' | 'terminal' | 'ssh' | 'rdp'
 
 type Pending =
   | { kind: 'confirm'; req: ConfirmRequest; resolve: (ok: boolean) => void }

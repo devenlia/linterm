@@ -10,6 +10,7 @@ import {
   agentKeySecretId,
   ConnectOverrideSchema,
   defaultKeySecretId,
+  defaultUsernameFor,
   SessionsFileSchema,
   SettingsSchema,
   type KeyInfo,
@@ -297,7 +298,7 @@ export function registerIpc(deps: Deps): void {
     const c = session.config
     // Sign-in on the logon screen of the server: the username only pre-fills it, no password is needed
     const serverLogon = c.rdpServerLogon === true
-    let username = c.username.trim() || deps.settings.current.defaultUsername.trim()
+    let username = c.username.trim() || defaultUsernameFor(deps.settings.current, 'rdp')
     if (!username && !serverLogon) {
       const r = await promptUser(connId, { kind: 'username', host: c.host }, ctrl.signal)
       if (!r.ok || !r.value?.trim()) return { ok: false, error: t('Cancelled') }

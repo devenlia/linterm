@@ -45,7 +45,7 @@ LinTerm brings everything you need to manage Linux and Windows servers into one 
 - SSH (password, SSH key, SSH agent, 2FA/keyboard-interactive) and RDP
 - Passwords and passphrases encrypted in the system keyring (GNOME Keyring, KWallet, macOS Keychain, Windows DPAPI)
 - Host key check on first contact, clear warning when it changes
-- Default username for all sessions; “Connect as …” for one-off exceptions
+- Separate default usernames for SSH and RDP sessions; “Connect as …” for one-off exceptions
 - Finds the SSH agent automatically (even without `SSH_AUTH_SOCK`); default keys from `~/.ssh` like OpenSSH
 
 **Workspace**

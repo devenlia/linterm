@@ -38,7 +38,7 @@ export function StatusBar() {
 
   if (!enabled || !conn) return null
   const session = isLocal ? undefined : getSession(conn.sessionId)
-  const target = isLocal ? t('This computer') : session ? userAtHost(conn.override?.username ?? session.config.username, session.config.host) : conn.label
+  const target = isLocal ? t('This computer') : session ? userAtHost(conn.override?.username ?? session.config.username, session.config.host, session.config.protocol) : conn.label
   const s = data?.stats
 
   return (
