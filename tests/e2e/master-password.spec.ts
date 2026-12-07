@@ -79,6 +79,11 @@ test('Saving a password requires a master password', async () => {
 
   await openPasswordSettings(page)
   await expect(page.getByTestId('vault-state')).toHaveAttribute('data-state', 'unlocked')
+  await page.getByTestId('vault-details-toggle').click()
+  await expect(page.getByTestId('vault-details')).toContainText('scrypt')
+  await expect(page.getByTestId('vault-details')).toContainText('Only the master password protects the data key.')
+  await page.getByTestId('vault-details').scrollIntoViewIfNeeded()
+  await page.screenshot({ path: join(SHOTS, 'master-password-details.png') })
   await page.getByTestId('vault-lock').click()
   await expect(page.getByTestId('vault-state')).toHaveAttribute('data-state', 'locked')
   await page.getByTestId('vault-state').scrollIntoViewIfNeeded()
