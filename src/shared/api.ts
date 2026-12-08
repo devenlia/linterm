@@ -65,6 +65,8 @@ export interface LinTermApi {
     openExternal(url: string): Promise<void>
     /** Asks GitHub for the latest release (only on request or with the setting turned on) */
     checkUpdate(): Promise<Result<UpdateInfo>>
+    /** The system resumed from sleep or the screen was unlocked */
+    onResumed(cb: () => void): Unsubscribe
   }
 
   window: {
@@ -253,6 +255,7 @@ export const IPC = {
   appVersion: 'app:version',
   openExternal: 'app:openExternal',
   updateCheck: 'app:updateCheck',
+  appResumed: 'app:resumed',
   winClose: 'win:close',
   winSetTheme: 'win:setTheme',
   clipRead: 'clip:read',

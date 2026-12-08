@@ -1,4 +1,4 @@
-import { app, clipboard, dialog, ipcMain, nativeTheme, net, shell, type BrowserWindow, type IpcMainInvokeEvent } from 'electron'
+import { app, clipboard, dialog, ipcMain, nativeTheme, net, powerMonitor, shell, type BrowserWindow, type IpcMainInvokeEvent } from 'electron'
 import { z } from 'zod'
 import pkg from '../../package.json'
 import { MONITOR_COMMAND, parseStats, type MonitorCounters } from '@shared/monitor'
@@ -149,6 +149,14 @@ export function registerIpc(deps: Deps): void {
   handle(IPC.appVersion, [], () => pkg.version)
   handle(IPC.openExternal, [Str], async (url) => {
     if (/^https?:\/\//i.test(url)) await shell.openExternal(url)
+  })
+  // GPU resources (e.g. the terminal glyph textures) may be invalid after sleep; let the renderer redraw
+  const resumed = (): void => send(IPC.appResumed)
+  powerMonitor.on('resume', resumed)
+  powerMonitor.on('unlock-screen', resumed)
+  win.once('closed', () => {
+    powerMonitor.off('resume', resumed)
+    powerMonitor.off('unlock-screen', resumed)
   })
   // Update check: only the end-to-end tests may point it at a local test server
   const updateUrl = (process.env.LINTERM_E2E && process.env.LINTERM_UPDATE_URL) || RELEASES_API_URL
