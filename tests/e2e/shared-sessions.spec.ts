@@ -1,6 +1,8 @@
 import { promises as fs } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
+import { startTestServer } from '../support/testServer'
 import { launch, SHOTS, tempUserData } from './helpers'
 
 const ssh = { protocol: 'ssh', port: 22, auth: 'password', username: '' }
@@ -122,5 +124,51 @@ test('Shared session file without write permission is read only', async () => {
     expect(errors).toEqual([])
   } finally {
     await app.close()
+  }
+})
+
+test('Shared session file: "Save and connect" uses the changed host', async () => {
+  const root = await fs.mkdtemp(join(tmpdir(), 'linterm-remote-'))
+  const server = await startTestServer({ root, password: 'pw' })
+  const ud = tempUserData()
+  const file = join(ud, 'team.linterm-sessions.json')
+  await fs.writeFile(join(ud, 'settings.json'), JSON.stringify({ updateCheck: 'off', sharedSources: [{ id: 'team', path: file, name: 'Team' }] }))
+  // The old host is unreachable (documentation range), so connecting to it cannot succeed
+  await fs.writeFile(
+    file,
+    sharedFile([{ id: 's1', kind: 'session', name: 'web-01', config: { ...ssh, host: '192.0.2.10', port: server.port, username: 'tester' } }])
+  )
+
+  const { app, page, errors } = await launch(ud)
+  try {
+    await page.getByTestId('tree-item-Team').getByRole('button').click()
+    await expect(page.getByTestId('tree-item-web-01')).toBeVisible()
+    // Writing to the shared file is slow, as on a network drive
+    await app.evaluate(async (_electron, path) => {
+      const fsp = process.getBuiltinModule('node:fs').promises
+      const open = fsp.open.bind(fsp)
+      fsp.open = async (...args: Parameters<typeof open>) => {
+        if (args[0] === path && args[1] === 'r+') await new Promise((r) => setTimeout(r, 1500))
+        return open(...args)
+      }
+    }, file)
+    await page.getByTestId('tree-item-web-01').click({ button: 'right' })
+    await page.getByRole('menuitem', { name: 'Edit …' }).click()
+    await page.getByTestId('session-host').fill('127.0.0.1')
+    await page.getByTestId('session-save-connect').click()
+
+    // The connection goes to the new host, not to the one stored before the change
+    await expect(page.getByText('Unknown host')).toBeVisible({ timeout: 10_000 })
+    await page.getByTestId('hostkey-accept').click()
+    await page.getByTestId('prompt-password').fill('pw')
+    await page.getByTestId('prompt-submit').click()
+    await expect(page.getByTestId('status-bar')).toContainText('tester@127.0.0.1', { timeout: 10_000 })
+    expect(server.connections()).toBe(1)
+    expect((JSON.parse(await fs.readFile(file, 'utf8')) as { tree: { config: { host: string } }[] }).tree[0]?.config.host).toBe('127.0.0.1')
+
+    expect(errors).toEqual([])
+  } finally {
+    await app.close()
+    await server.close()
   }
 })
