@@ -21,6 +21,14 @@ interface SharedState {
   apply(sourceId: string, op: SharedOp): Promise<boolean>
 }
 
+/** Changes sent to the main process that have not been answered yet */
+const pending = new Set<Promise<unknown>>()
+
+/** Waits until all changes to shared files have been handled by the main process (e.g. before connecting) */
+export function whenSharedApplied(): Promise<void> {
+  return Promise.allSettled([...pending]).then(() => undefined)
+}
+
 export const useShared = create<SharedState>((set, get) => ({
   views: [],
 
@@ -42,13 +50,18 @@ export const useShared = create<SharedState>((set, get) => ({
     // Optimistic update; the main process sends the state of the file afterwards in any case
     const local = applySharedOp(unprefixTree(sourceId, view.tree), op)
     if (local.ok) set({ views: get().views.map((v) => (v.id === sourceId ? { ...v, tree: prefixTree(sourceId, local.tree) } : v)) })
+    // The main process connects with the session as stored there, so connecting waits for this (see whenSaved)
+    const request = api.shared.apply(sourceId, op)
+    pending.add(request)
     try {
-      const r = await api.shared.apply(sourceId, op)
+      const r = await request
       if (!r.ok) toast.error(r.conflict ? t('Change not saved') : t('Shared sessions could not be changed'), r.error)
       return r.ok
     } catch (err) {
       toast.error(t('Shared sessions could not be changed'), String(err))
       return false
+    } finally {
+      pending.delete(request)
     }
   }
 }))
