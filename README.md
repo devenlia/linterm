@@ -69,6 +69,8 @@ LinTerm brings everything you need to manage Linux and Windows servers into one 
 - Terminal with search, copy on select, context menu or right click = paste, middle click = paste
 - Session logs (off by default): the terminal output of all SSH sessions, or of single sessions, written to files – plain text with optional time stamps or raw output, file names with placeholders such as `{session}` and `{date}`, a new file at a size limit; local terminals optionally too. Only output is logged, never keyboard input
 - Status bar with CPU, memory, disk, load, uptime and network of the active server
+- Session actions in the top bar for the active tab: “Send saved password” for SSH (`Ctrl+⇧+S`) and “Send Ctrl+Alt+Del” for RDP
+- Send saved password: when the terminal shows a password prompt such as `[sudo] password for alice:`, the key button is highlighted and answers the prompt with one click. LinTerm uses the password of the file browser's sudo mode, the saved sudo password or the saved login password, in this order. Nothing is sent automatically; the password is sent only when the terminal shows a prompt, only once per prompt, and never to the login prompt of a nested SSH connection
 - Command palette (`Ctrl+⇧+P`), light and dark mode, native window controls
 - Settings on pages by topic with a search field (`Ctrl+F`) that finds a setting on any page; rarely changed options are collapsed under “Advanced”
 - Appearance: terminal font selected from the installed fonts (monospace fonts first), font size also with `Ctrl` + `+`/`-`/`0` or `Ctrl` + mouse wheel, line height, letter spacing, eight terminal color schemes including high contrast, minimum contrast and interface size
@@ -118,7 +120,7 @@ LinTerm brings everything you need to manage Linux and Windows servers into one 
 **RDP (Remote Desktop)**
 - Built in, no extra program: the remote desktop runs right inside the tab
 - Based on [IronRDP](https://github.com/Devolutions/IronRDP) (Rust/WebAssembly) with TLS and network level authentication (NLA/CredSSP)
-- Resolution follows the tab (or fixed), shared clipboard, Ctrl+Alt+Del
+- Resolution follows the tab (or fixed), shared clipboard, Ctrl+Alt+Del from the top bar or with Ctrl+Alt+End
 - System keys such as the Windows key, Alt+Tab and Alt+F4 go to the remote computer while the remote desktop has the focus (Windows and Linux; can be turned off in the settings)
 - Login with a password, or on the logon screen of the server for sign-in methods such as two-factor authentication (the server must allow connections without NLA)
 - Two-factor tokens for solutions that expect the token as part of the username or password: LinTerm asks for the token on every connection and adds it where you configure it (before or after the username or password, with an optional separator). Set globally in the settings and per session; the token is never saved
@@ -222,6 +224,7 @@ tests/
 - The UI has no Node access (`contextIsolation`, `sandbox`); every IPC message is validated with zod.
 - Saved passwords never leave the main process.
 - sudo passwords only go to `sudo` via standard input or the terminal – never onto a command line.
+- “Send saved password” never sends on its own: prompt detection only highlights the button. The main process checks again that the terminal shows a password prompt, writes the password into the terminal itself and does not send it a second time after it was rejected. Any program on the server can print text that looks like a prompt, so use it only when you started the command that asks for the password.
 - Session logs contain only terminal output, not keyboard input, so passwords typed at prompts without echo are not written. Log files are created readable only by the user (on Linux and macOS); by default they are in the `session-logs` folder of the user data folder.
 - Exception RDP: IronRDP performs the login (NLA/CredSSP) in the UI, so the RDP password (and a two-factor token, if used) is passed there for the connection (not stored).
 - Saving passwords requires a master password. A random data key encrypts every saved value with AES-256-GCM; the data key is encrypted with a key derived from the master password (scrypt, about 128 MiB) and, where available, additionally with the system keyring. The master password is requested once after the start and is never stored. Saved passwords can be locked manually or automatically after a set time without use.

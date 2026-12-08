@@ -170,6 +170,13 @@ export interface LinTermApi {
     onStage(cb: (e: ConnStageEvent) => void): Unsubscribe
     onPrompt(cb: (e: PromptEvent) => void): Unsubscribe
     onPromptCancel(cb: (requestId: string) => void): Unsubscribe
+    /**
+     * Answer the password prompt shown in SSH terminal pane `paneId` with the password saved for the
+     * session (sudo mode, saved sudo password or saved login password). The password stays in the main process.
+     */
+    sendPassword(paneId: string): Promise<Result>
+    /** Whether an SSH terminal pane shows a password prompt that can be answered with sendPassword */
+    onPasswordPrompt(cb: (paneId: string, active: boolean) => void): Unsubscribe
   }
 
   rdp: {
@@ -306,6 +313,8 @@ export const IPC = {
   sshStage: 'ssh:stage',
   sshPrompt: 'ssh:prompt',
   sshPromptCancel: 'ssh:promptCancel',
+  sshSendPassword: 'ssh:sendPassword',
+  sshPasswordPrompt: 'ssh:passwordPrompt',
   editorOpen: 'editor:open',
   editorExit: 'editor:exit',
   sessionLogDefaultDir: 'sessionLog:defaultDir',

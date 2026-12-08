@@ -4,6 +4,7 @@ import { api } from './util'
 import { t } from '@shared/i18n'
 import { rdpLogonError } from '@shared/rdpLogonError'
 import { releaseSystemKeysOf, watchSystemKeys } from './rdpKeyboard'
+import { isCtrlAltEnd } from '@shared/rdpShortcut'
 
 /**
  * RDP-Sitzungen (IronRDP, WebAssembly) – leben wie die Terminals außerhalb von React,
@@ -56,6 +57,7 @@ function entry(termId: string): RdpEntry {
     host.className = 'rdp-host'
     host.dataset.testid = 'rdp-host'
     watchSystemKeys(host)
+    watchCtrlAltEnd(host, termId)
     e = { termId, host, viewer: null, ui: null, generation: 0, resizeObserver: null, resizeTimer: 0, dynamic: true }
     entries.set(termId, e)
   }
@@ -224,6 +226,35 @@ export function rdpDispose(termId: string): void {
   window.clearTimeout(e.resizeTimer)
   e.host.remove()
   entries.delete(termId)
+}
+
+/**
+ * Ctrl+Alt+End sends Ctrl+Alt+Del (see isCtrlAltEnd). Listens in the capture phase, before the
+ * remote desktop sees the key, and also drops the matching key release.
+ */
+function watchCtrlAltEnd(host: HTMLElement, termId: string): void {
+  let swallowUp: string | null = null
+  host.addEventListener(
+    'keydown',
+    (e) => {
+      if (!isCtrlAltEnd(e)) return
+      e.preventDefault()
+      e.stopPropagation()
+      swallowUp = e.code
+      if (!e.repeat) rdpCtrlAltDel(termId)
+    },
+    true
+  )
+  host.addEventListener(
+    'keyup',
+    (e) => {
+      if (e.code !== swallowUp) return
+      swallowUp = null
+      e.preventDefault()
+      e.stopPropagation()
+    },
+    true
+  )
 }
 
 /** Strg+Alt+Entf an den entfernten Rechner senden. */

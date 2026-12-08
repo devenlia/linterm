@@ -212,7 +212,7 @@ export const SETTINGS_ITEMS = {
     section: 'rdpKeyboard',
     label: tk('Send system keys to the remote computer'),
     hint: tk(
-      'While a remote desktop has the focus, key combinations such as the Windows key, Alt+Tab and Alt+F4 go to the remote computer and not to the local system. Ctrl+Alt+Del always stays local. On macOS, system shortcuts such as Cmd+Tab cannot be captured.'
+      'While a remote desktop has the focus, key combinations such as the Windows key, Alt+Tab and Alt+F4 go to the remote computer and not to the local system. Ctrl+Alt+Del always stays local; press Ctrl+Alt+End to send it to the remote computer. On macOS, system shortcuts such as Cmd+Tab cannot be captured.'
     ),
     keywords: ['Windows key', 'Super', 'Alt+Tab', 'keyboard grab', 'shortcut', 'Windows-Taste', 'Tastenkombination']
   },

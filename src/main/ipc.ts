@@ -58,6 +58,7 @@ import { readFile, stat, writeFile } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import { homedir, hostname, userInfo } from 'node:os'
 import { sessionLogEnabled } from '@shared/sessionLog'
+import { PasswordPromptTracker } from '@shared/passwordPrompt'
 import { SessionLogger } from './log/SessionLogger'
 import { titleBarOverlay } from './windowStyle'
 import { resolveLocale, setLocale, t } from '@shared/i18n'
@@ -536,6 +537,12 @@ export function registerIpc(deps: Deps): void {
     })
   })
 
+  /* Password prompts shown in SSH terminal panes (heuristic, only decides when "Send saved password" is offered) */
+  const passwordPrompts = new Map<string, PasswordPromptTracker>()
+  const passwordPromptState = (paneId: string, active: boolean | null): void => {
+    if (active !== null) send(IPC.sshPasswordPrompt, paneId, active)
+  }
+
   const ssh = new SshManager({
     getSession: async (id) => findSession(id),
     getSettings: () => deps.settings.current,
@@ -554,9 +561,13 @@ export function registerIpc(deps: Deps): void {
       data: (paneId, data) => {
         logger.write(paneId, data)
         send(IPC.sshData, paneId, data)
+        let tracker = passwordPrompts.get(paneId)
+        if (!tracker) passwordPrompts.set(paneId, (tracker = new PasswordPromptTracker()))
+        passwordPromptState(paneId, tracker.output(data))
       },
       shellClosed: (paneId) => {
         void logger.stop(paneId)
+        passwordPrompts.delete(paneId)
         send(IPC.sshShellClosed, paneId)
       },
       prompt: (connId, request, signal) => promptUser(connId, request, signal)
@@ -718,11 +729,17 @@ export function registerIpc(deps: Deps): void {
 
   on(IPC.sshCloseShell, [Id], (paneId) => {
     void logger.stop(paneId)
+    passwordPrompts.delete(paneId)
     actionRunner.cancel(paneId)
     if (local.has(paneId)) local.close(paneId)
     else ssh.closeShell(paneId)
   })
-  on(IPC.sshWrite, [Id, z.string()], (paneId, data) => (local.has(paneId) ? local.write(paneId, data) : ssh.write(paneId, data)))
+  on(IPC.sshWrite, [Id, z.string()], (paneId, data) => {
+    if (local.has(paneId)) return local.write(paneId, data)
+    const tracker = passwordPrompts.get(paneId)
+    if (tracker) passwordPromptState(paneId, tracker.input())
+    ssh.write(paneId, data)
+  })
   on(IPC.sshResize, [Id, Dim, Dim], (paneId, cols, rows) =>
     local.has(paneId) ? local.resize(paneId, cols, rows) : ssh.resize(paneId, cols, rows)
   )
@@ -935,6 +952,42 @@ export function registerIpc(deps: Deps): void {
   })
   handle(IPC.sftpSudoDisable, [Id], (connId) => {
     sudoPasswords.delete(connId)
+  })
+
+  /* ---------------- Send the saved password to a password prompt in the terminal ---------------- */
+
+  /**
+   * Password for prompts in the terminal of a connection: the (verified) password of the file browser's sudo mode,
+   * else the saved sudo password, else the saved login password. Never for "Connect as …"
+   * (other user than the saved one). `null`: saved, but the master password was not entered.
+   */
+  async function terminalPassword(connId: string): Promise<string | undefined | null> {
+    const active = sudoPasswords.get(connId)
+    if (active !== undefined) return active
+    const sessionId = ssh.sessionIdOf(connId)
+    if (!sessionId) return undefined
+    for (const kind of ['sudo', 'password'] as const) {
+      if (await deps.secrets.isSaved(sessionId, kind)) return (await deps.secrets.get(sessionId, kind)) ?? null
+    }
+    return undefined
+  }
+
+  handle(IPC.sshSendPassword, [Id], async (paneId): Promise<Result> => {
+    const connId = ssh.connIdOfPane(paneId)
+    const tracker = passwordPrompts.get(paneId)
+    if (!connId || !tracker) return { ok: false, error: t('Not connected.') }
+    if (tracker.rejected) return { ok: false, error: t('The saved password was not accepted. Enter the password in the terminal.') }
+    if (!tracker.active) return { ok: false, error: t('The terminal does not show a password prompt.') }
+    const password = await terminalPassword(connId)
+    if (password === null) return { ok: false, error: t('The password was not sent because the master password was not entered.') }
+    if (password === undefined) return { ok: false, error: t('No password is saved for this session.') }
+    // The prompt may have ended while the master password was requested
+    if (passwordPrompts.get(paneId) !== tracker || ssh.connIdOfPane(paneId) !== connId || !tracker.active) {
+      return { ok: false, error: t('The terminal does not show a password prompt.') }
+    }
+    ssh.write(paneId, password + '\r')
+    passwordPromptState(paneId, tracker.markSent())
+    return { ok: true, value: undefined }
   })
 
   /* ---------------- Aufräumen ---------------- */

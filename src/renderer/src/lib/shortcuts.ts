@@ -10,6 +10,7 @@ export type ShortcutAction =
   | 'search'
   | 'toggleSidebar'
   | 'toggleSftp'
+  | 'sendPassword'
   | 'settings'
   | 'nextTab'
   | 'prevTab'
@@ -72,6 +73,8 @@ export function matchShortcut(e: KeyboardEvent): ShortcutAction | null {
       return 'toggleSidebar'
     case 'KeyO':
       return 'toggleSftp'
+    case 'KeyS':
+      return 'sendPassword'
     case 'BracketRight':
       return 'nextPane'
     case 'BracketLeft':
