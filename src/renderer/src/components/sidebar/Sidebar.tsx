@@ -5,6 +5,7 @@ import { Ellipsis, FileInput, FileOutput, FolderPlus, PanelLeftClose, Plus, Sear
 import { useEffect, useRef, useState } from 'react'
 import type { TreeNode } from '@shared/types'
 import { startHorizontalDrag } from '@/lib/hooks'
+import { restoreFocusAfterDialog } from '@/lib/focus'
 import logo from '@/assets/logo.png'
 import { api, shortcutLabel } from '@/lib/util'
 import { useDialogs } from '@/stores/dialogs'
@@ -287,7 +288,7 @@ function LocalTerminalEntry() {
                 </DropdownMenu.Trigger>
               </Tip>
               <DropdownMenu.Portal>
-                <DropdownMenu.Content align="start" sideOffset={4} className={menuContentClass} {...stopBubbling}>
+                <DropdownMenu.Content align="start" sideOffset={4} className={menuContentClass} onCloseAutoFocus={restoreFocusAfterDialog} {...stopBubbling}>
                   <LocalTerminalMenuItems Item={DropdownMenu.Item} Separator={DropdownMenu.Separator} />
                 </DropdownMenu.Content>
               </DropdownMenu.Portal>
@@ -295,7 +296,7 @@ function LocalTerminalEntry() {
           </div>
         </ContextMenu.Trigger>
         <ContextMenu.Portal>
-          <ContextMenu.Content className={menuContentClass} data-testid="sidebar-local-context" {...stopBubbling}>
+          <ContextMenu.Content className={menuContentClass} data-testid="sidebar-local-context" onCloseAutoFocus={restoreFocusAfterDialog} {...stopBubbling}>
             <LocalTerminalMenuItems Item={ContextMenu.Item} Separator={ContextMenu.Separator} />
           </ContextMenu.Content>
         </ContextMenu.Portal>
