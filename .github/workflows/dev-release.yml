@@ -1,6 +1,12 @@
-# Rolling development build of main: once an hour, if main has changed since the last dev build,
-# all platforms are built and the pre-release "dev" (tag `dev`) is replaced with the new packages.
-# Started by hand, it always builds. GitHub may start scheduled runs late (or skip one) under load.
+# Rolling development build of main: after every push to main (and once an hour as a fallback),
+# if main has changed since the last dev build, all platforms are built and the pre-release "dev"
+# (tag `dev`) is replaced with the new packages. Started by hand, it always builds.
+#
+# - Push is the main trigger because GitHub starts scheduled runs late or drops them under load
+#   (on 2026-12-08 only one of the hourly runs started in five hours). The hourly schedule stays
+#   as a fallback and to retry builds that missed a platform.
+# - One run at a time: a running build always finishes and publishes. Pushes during a build wait;
+#   of several waiting runs GitHub keeps only the newest, so the next build is the latest main.
 #
 # - Skipped when the `dev` tag already points at the current main (unless that build misses a
 #   platform), or when only docs changed since.
@@ -14,9 +20,20 @@
 name: Dev release
 
 on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+      - '.github/ISSUE_TEMPLATE/**'
+      - '.github/pull_request_template.md'
   schedule:
     - cron: '23 * * * *'
   workflow_dispatch:
+
+concurrency:
+  group: dev-release
+  cancel-in-progress: false
 
 permissions:
   contents: write
@@ -84,10 +101,6 @@ jobs:
   build:
     needs: prepare
     if: needs.prepare.outputs.build == 'true'
-    # A newer run cancels the build of an older one
-    concurrency:
-      group: dev-release-build
-      cancel-in-progress: true
     uses: ./.github/workflows/build.yml
     with:
       ref: ${{ github.sha }}
@@ -102,10 +115,6 @@ jobs:
     # (e.g. no macOS runner was free) instead of nothing. Versioned releases still need all platforms.
     if: ${{ !cancelled() && needs.prepare.result == 'success' && needs.prepare.outputs.build == 'true' }}
     runs-on: ubuntu-24.04
-    # Never cancel a running publish halfway (old release deleted, new one not created yet)
-    concurrency:
-      group: dev-release-publish
-      cancel-in-progress: false
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       GH_REPO: ${{ github.repository }}
@@ -136,7 +145,7 @@ jobs:
           {
             echo "Automatic development build of \`main\` at ${GITHUB_SHA::7} (version $VERSION)."
             echo
-            echo "This build is replaced once an hour when \`main\` has changed. It is meant for testing and is not a supported release. Use the [latest release](https://github.com/$GH_REPO/releases/latest) for production use."
+            echo "This build is replaced when \`main\` changes. It is meant for testing and is not a supported release. Use the [latest release](https://github.com/$GH_REPO/releases/latest) for production use."
             if [ ${#missing[@]} -gt 0 ]; then
               echo
               echo "Not included in this build: ${missing[*]} (the build for it failed or did not start). The next dev build tries again."

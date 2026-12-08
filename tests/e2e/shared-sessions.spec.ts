@@ -1,9 +1,8 @@
 import { promises as fs } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { expect, test } from '@playwright/test'
 import { startTestServer } from '../support/testServer'
-import { launch, SHOTS, tempUserData } from './helpers'
+import { expect, launch, quitApp, SHOTS, tempUserData, test } from './helpers'
 
 const ssh = { protocol: 'ssh', port: 22, auth: 'password', username: '' }
 
@@ -168,7 +167,8 @@ test('Shared session file: "Save and connect" uses the changed host', async () =
 
     expect(errors).toEqual([])
   } finally {
-    await app.close()
+    // The session is still connected, so quitting asks for confirmation
+    await quitApp(app, page)
     await server.close()
   }
 })

@@ -117,3 +117,17 @@ export async function readJsonFile<T = unknown>(path: string): Promise<T | undef
 export async function expectTerminalFocus(page: Page, pane = 0): Promise<void> {
   await expect(page.locator('[data-testid^="pane-"]').nth(pane).locator('textarea.xterm-helper-textarea')).toBeFocused()
 }
+
+/**
+ * Quits the app like a user closing the window, and confirms the question about open terminals
+ * if it comes. `app.close()` would wait forever for that question when a session is still connected.
+ */
+export async function quitApp(app: ElectronApplication, page: Page): Promise<void> {
+  const closed = app.waitForEvent('close')
+  await page.evaluate(() => (globalThis as unknown as { close(): void }).close())
+  const ok = page.getByTestId('confirm-ok')
+  // No question when no terminal is open: then the window just closes
+  const asked = await Promise.race([ok.waitFor({ timeout: 5000 }).then(() => true, () => false), closed.then(() => false)])
+  if (asked) await ok.click()
+  await closed
+}

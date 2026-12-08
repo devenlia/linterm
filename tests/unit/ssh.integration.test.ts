@@ -289,6 +289,23 @@ describe('SSH-Verbindung', () => {
     h.ssh.disconnect('c1')
   })
 
+  it('does not time out while the known hosts file is read or written', async () => {
+    server = await startTestServer({ root, password: 'pw' })
+    const h = harness(server.port, {}, 300)
+    h.respond.fn = trustAnd('pw')
+    // Slow disk (e.g. Windows runners, network home folders): longer than the time limit
+    const kh = (h.ssh as unknown as { deps: { knownHosts: KnownHosts } }).deps.knownHosts
+    const slow = <A extends unknown[], R>(fn: (...a: A) => Promise<R>) => async (...a: A): Promise<R> => {
+      await new Promise((res) => setTimeout(res, 700))
+      return fn(...a)
+    }
+    kh.get = slow(kh.get.bind(kh))
+    kh.trust = slow(kh.trust.bind(kh))
+    const r = await h.ssh.connect('c1', 'sess-1')
+    expect(r.ok).toBe(true)
+    h.ssh.disconnect('c1')
+  })
+
   it('läuft bei einem stummen Server in ein Zeitlimit', async () => {
     const net = await import('node:net')
     const sockets = new Set<import('node:net').Socket>()
