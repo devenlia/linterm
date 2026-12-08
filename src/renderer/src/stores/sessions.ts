@@ -17,7 +17,7 @@ import { t } from '@shared/i18n'
 import { copyOps, isSharedId, parseSharedId, sharedNodeId } from '@shared/sharedSessions'
 import { cloneWithNewIds } from '@shared/tree'
 import { confirmDialog } from './dialogs'
-import { combinedTree, sharedViewFor, useShared } from './shared'
+import { combinedTree, sharedViewFor, useShared, whenSharedApplied } from './shared'
 
 /** Applies operations to a shared file one after another; stops at the first failure */
 async function applyAll(sourceId: string, ops: Parameters<ReturnType<typeof useShared.getState>['apply']>[1][]): Promise<void> {
@@ -65,9 +65,9 @@ function persist(): void {
   })
 }
 
-/** Wartet, bis alle Änderungen beim Main-Prozess angekommen sind (z. B. vor dem Verbinden). */
+/** Waits until all changes, including those to shared files, have reached the main process (e.g. before connecting). */
 export function whenSaved(): Promise<void> {
-  return saveChain.then(() => undefined)
+  return Promise.all([saveChain, whenSharedApplied()]).then(() => undefined)
 }
 
 function setTree(tree: TreeNode[]): void {
