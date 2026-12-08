@@ -1239,6 +1239,10 @@ function RdpPage() {
           </Item>
         )}
       </Section>
+
+      <Section id="rdpKeyboard">
+        <SettingSwitch id="rdpCaptureSystemKeys" checked={settings.rdpCaptureSystemKeys} onChange={(v) => set('rdpCaptureSystemKeys', v)} />
+      </Section>
     </>
   )
 }

@@ -614,6 +614,10 @@ export const de: Record<string, string> = {
   'Some two-factor solutions for Windows expect the one-time token as part of the username or password. LinTerm can ask for the token on every connection and add it. The token is not saved.':
     'Manche Lösungen zur Zwei-Faktor-Authentifizierung für Windows erwarten das Einmal-Token als Teil des Benutzernamens oder Passworts. LinTerm kann das Token bei jeder Verbindung abfragen und anfügen. Das Token wird nicht gespeichert.',
   'Ask for a two-factor token': 'Zwei-Faktor-Token abfragen',
+  Keyboard: 'Tastatur',
+  'Send system keys to the remote computer': 'Systemtasten an den entfernten Rechner senden',
+  'While a remote desktop has the focus, key combinations such as the Windows key, Alt+Tab and Alt+F4 go to the remote computer and not to the local system. Ctrl+Alt+Del always stays local. On macOS, system shortcuts such as Cmd+Tab cannot be captured.':
+    'Solange ein Remotedesktop den Fokus hat, gehen Tastenkombinationen wie die Windows-Taste, Alt+Tab und Alt+F4 an den entfernten Rechner und nicht an das lokale System. Strg+Alt+Entf bleibt immer lokal. Unter macOS lassen sich Systemkürzel wie Cmd+Tab nicht abfangen.',
   'Applies to RDP sessions with password login. Each session can override this setting.':
     'Gilt für RDP-Sitzungen mit Anmeldung per Passwort. Jede Sitzung kann diese Einstellung überschreiben.',
   'Token format': 'Format des Tokens',
