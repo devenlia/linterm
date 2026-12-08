@@ -1,7 +1,6 @@
-import { promises as fs } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
-import { launch, SHOTS, tempUserData } from './helpers'
+import { launch, readJsonFile, SHOTS, tempUserData } from './helpers'
 
 test('session editor: options are collapsed with a summary and open when a session sets its own values', async () => {
   const ud = tempUserData()
@@ -39,8 +38,8 @@ test('session editor: options are collapsed with a summary and open when a sessi
   await page.getByTestId('session-save').click()
   await expect
     .poll(async () => {
-      const tree = (JSON.parse(await fs.readFile(join(ud, 'sessions.json'), 'utf8')) as { tree: { config: Record<string, unknown> }[] }).tree
-      const c = tree[0]?.config
+      const data = await readJsonFile<{ tree: { config: Record<string, unknown> }[] }>(join(ud, 'sessions.json'))
+      const c = data?.tree[0]?.config
       return c && [c.startCommand, c.keepaliveSec, c.sessionLog]
     })
     .toEqual(['tmux attach || tmux', 60, 'off'])

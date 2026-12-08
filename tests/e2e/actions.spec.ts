@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
 import { startTestServer } from '../support/testServer'
-import { expect, launch, SHOTS, tempUserData, test } from './helpers'
+import { expect, launch, readJsonFile, SHOTS, tempUserData, test } from './helpers'
 
 /** Terminaltext eines Tabs (über seine Bereichs-ID). */
 async function paneText(page: Page, paneId: string): Promise<string> {
@@ -135,7 +135,7 @@ test('Aktion: Skript mit Datei und sudo auf einem Host und auf einem ganzen Ordn
     await expect(page.getByTestId('action-item')).toHaveCount(2)
     await page.screenshot({ path: join(SHOTS, '23-aktionen-verwalten.png') })
     await page.getByTestId('actions-done').click()
-    await expect.poll(async () => JSON.parse(await fs.readFile(join(ud, 'actions.json'), 'utf8')).actions.length).toBe(2)
+    await expect.poll(async () => (await readJsonFile<{ actions: unknown[] }>(join(ud, 'actions.json')))?.actions.length).toBe(2)
 
     expect(errors).toEqual([])
   } catch (err) {

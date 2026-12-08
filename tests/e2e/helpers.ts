@@ -1,9 +1,10 @@
 import { mkdtempSync, writeFileSync } from 'node:fs'
+import { readFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { _electron as electron, test as base, type ElectronApplication, type Page } from '@playwright/test'
+import { _electron as electron, expect, test as base, type ElectronApplication, type Page } from '@playwright/test'
 
-export { expect } from '@playwright/test'
+export { expect }
 
 /** Apps started by the current test that are still running. */
 const running = new Set<ElectronApplication>()
@@ -90,4 +91,29 @@ export async function terminalText(page: Page, index = 0): Promise<string> {
     const pane = lt.panes()[i]
     return pane ? lt.text(pane.paneId) : ''
   }, index)
+}
+
+/**
+ * Reads a JSON file of the app, or returns `undefined` while the app has not written it yet.
+ * For use in `expect.poll`: an error thrown in the callback ends the poll at once instead of
+ * retrying, and on slower systems (Windows runners) the first poll often comes before the write.
+ */
+export async function readJsonFile<T = unknown>(path: string): Promise<T | undefined> {
+  let text: string
+  try {
+    text = await readFile(path, 'utf8')
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === 'ENOENT') return undefined
+    throw e
+  }
+  return JSON.parse(text) as T
+}
+
+/**
+ * Waits until the terminal of a pane has the keyboard focus. The app focuses the terminal a moment
+ * after a connection is ready and dialogs or menus close; keys pressed before that are lost, which
+ * happens regularly on the slower Windows runners.
+ */
+export async function expectTerminalFocus(page: Page, pane = 0): Promise<void> {
+  await expect(page.locator('[data-testid^="pane-"]').nth(pane).locator('textarea.xterm-helper-textarea')).toBeFocused()
 }
