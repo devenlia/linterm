@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import type { ElectronApplication, Page } from '@playwright/test'
 import { keyringName } from '../../src/shared/keyring'
 import { startTestServer, type TestServer } from '../support/testServer'
-import { expect, launch, SHOTS, tempUserData, terminalText, test } from './helpers'
+import { expect, launch, readJsonFile, SHOTS, tempUserData, terminalText, test } from './helpers'
 
 const mod = process.platform === 'darwin' ? 'Meta' : 'Control+Shift'
 const MASTER = 'correct horse battery'
@@ -74,7 +74,7 @@ test('Saving a password requires a master password', async () => {
   await expect(page.getByTestId('master-new')).toHaveCount(0)
   await waitForText(page, 'Welcome to the test server')
 
-  await expect.poll(async () => JSON.parse(await fs.readFile(join(userData, 'secrets.json'), 'utf8')).version).toBe(2)
+  await expect.poll(async () => (await readJsonFile<{ version: number }>(join(userData, 'secrets.json')))?.version).toBe(2)
   const file = JSON.parse(await fs.readFile(join(userData, 'secrets.json'), 'utf8'))
   expect(file.vault.kdf.name).toBe('scrypt')
   expect(Object.keys(file.entries)).toHaveLength(1)

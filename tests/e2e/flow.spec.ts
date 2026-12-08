@@ -175,9 +175,10 @@ test('Nach Neustart ist alles noch da; Befehlspalette und Dunkelmodus', async ()
   // Verbindungsabbruch → Hinweis → Enter verbindet neu
   server.dropAll()
   await waitForText(page, 'Enter: reconnect · Esc: close tab')
-  await page.keyboard.press('Enter')
   // DIAGNOSTIC (temporary)
-  if (!(await page.getByTestId('prompt-password').isVisible({ timeout: 8000 }).catch(() => false))) {
+  console.log('DIAG before Enter, active:', await page.evaluate(() => (globalThis as unknown as { document: { activeElement: { outerHTML: string } | null } }).document.activeElement?.outerHTML.slice(0, 200)))
+  await page.keyboard.press('Enter')
+  if (!(await page.getByTestId('prompt-password').waitFor({ timeout: 8000 }).then(() => true).catch(() => false))) {
     const info = await page.evaluate(() => {
       const d = (globalThis as unknown as { document: { activeElement: { outerHTML: string } | null; body: { innerText: string } } }).document
       return { active: d.activeElement?.outerHTML.slice(0, 300), body: d.body.innerText.slice(0, 3000) }

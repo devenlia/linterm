@@ -1,4 +1,5 @@
 import { mkdtempSync, writeFileSync } from 'node:fs'
+import { readFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { _electron as electron, test as base, type ElectronApplication, type Page } from '@playwright/test'
@@ -90,4 +91,20 @@ export async function terminalText(page: Page, index = 0): Promise<string> {
     const pane = lt.panes()[i]
     return pane ? lt.text(pane.paneId) : ''
   }, index)
+}
+
+/**
+ * Reads a JSON file of the app, or returns `undefined` while the app has not written it yet.
+ * For use in `expect.poll`: an error thrown in the callback ends the poll at once instead of
+ * retrying, and on slower systems (Windows runners) the first poll often comes before the write.
+ */
+export async function readJsonFile<T = unknown>(path: string): Promise<T | undefined> {
+  let text: string
+  try {
+    text = await readFile(path, 'utf8')
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === 'ENOENT') return undefined
+    throw e
+  }
+  return JSON.parse(text) as T
 }
