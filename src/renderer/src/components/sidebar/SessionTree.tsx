@@ -5,6 +5,7 @@ import { TouchBackend } from 'react-dnd-touch-backend'
 import type { BackendFactory } from 'dnd-core'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { allSessions, findNode, isDescendant } from '@shared/tree'
+import { sessionStatuses } from '@shared/connStatus'
 import type { TreeNode } from '@shared/types'
 import { useElementSize } from '@/lib/hooks'
 import { cn, SESSION_COLOR_HEX } from '@/lib/util'
@@ -75,19 +76,10 @@ function matches(node: NodeApi<TreeNode>, term: string): boolean {
   return false
 }
 
-/** Bester Verbindungsstatus pro Session (über alle offenen Verbindungen). */
+/** Best connection status per session (over all open SSH and RDP connections) */
 function useSessionStatus(): Map<string, string> {
   const conns = useTabs((s) => s.conns)
-  return useMemo(() => {
-    const rank: Record<string, number> = { ready: 4, connecting: 3, error: 2, closed: 2, idle: 1 }
-    const map = new Map<string, string>()
-    for (const c of Object.values(conns)) {
-      if (c.kind !== 'ssh') continue
-      const prev = map.get(c.sessionId)
-      if (!prev || (rank[c.status] ?? 0) > (rank[prev] ?? 0)) map.set(c.sessionId, c.status)
-    }
-    return map
-  }, [conns])
+  return useMemo(() => sessionStatuses(Object.values(conns)), [conns])
 }
 
 /** Top-level folder of a shared file (not renamed, moved or deleted in the tree) */
@@ -298,7 +290,11 @@ function Row({
       {d.kind === 'folder' && !node.isEditing && (
         <span className="text-[11px] text-fg-3 tabular-nums">{d.children.length || ''}</span>
       )}
-      {sessionStatus && <StatusDot status={sessionStatus} />}
+      {sessionStatus && (
+        <span className="flex" data-testid="tree-status" data-status={sessionStatus}>
+          <StatusDot status={sessionStatus} />
+        </span>
+      )}
     </div>
   )
 }
