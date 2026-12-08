@@ -6,6 +6,7 @@ import { WebLinksAddon } from '@xterm/addon-web-links'
 import { WebglAddon } from '@xterm/addon-webgl'
 import type { Settings } from '@shared/types'
 import { terminalFontStack, WheelZoom, zoomFontSize } from '@shared/fonts'
+import { RendererRecovery } from '@shared/rendererRecovery'
 import { useSettings } from '@/stores/settings'
 import { resolveTerminalTheme } from './terminalThemes'
 import { api, isMac } from './util'
@@ -29,6 +30,7 @@ export interface TermEntry {
   opened: boolean
   state: PaneState
   webgl: WebglAddon | null
+  recovery: RendererRecovery
   resizeObserver: ResizeObserver | null
   fitFrame: number
 }
@@ -120,6 +122,7 @@ export function createPane(paneId: string, tabId: string): TermEntry {
     opened: false,
     state: 'idle',
     webgl: null,
+    recovery: new RendererRecovery(),
     resizeObserver: null,
     fitFrame: 0
   }
@@ -274,18 +277,44 @@ export function detach(paneId: string, container: HTMLElement): void {
   if (entry.el.parentElement === container) container.removeChild(entry.el)
 }
 
+/** Delay before the GPU renderer is created again after its context was lost */
+const WEBGL_RETRY_MS = 1000
+/** Number of times the glyph textures were rebuilt; read by the end-to-end tests */
+let rendererRefreshes = 0
+
 function loadWebgl(entry: TermEntry): void {
   try {
     const webgl = new WebglAddon()
     webgl.onContextLoss(() => {
-      // Zu viele GPU-Kontexte o. Ä. → auf normalen Renderer zurückfallen.
+      // The GPU context is gone (sleep, GPU process restart, too many contexts). Fall back to
+      // the DOM renderer now and try the GPU renderer again unless it keeps failing.
       webgl.dispose()
-      entry.webgl = null
+      if (entry.webgl === webgl) entry.webgl = null
+      entry.term.refresh(0, entry.term.rows - 1)
+      if (!entry.recovery.lost(Date.now())) return
+      setTimeout(() => {
+        if (entries.get(entry.paneId) === entry && !entry.webgl) loadWebgl(entry)
+      }, WEBGL_RETRY_MS)
     })
     entry.term.loadAddon(webgl)
     entry.webgl = webgl
   } catch {
+    // WebGL not available: xterm keeps using its DOM renderer
     entry.webgl = null
+  }
+}
+
+/**
+ * Rebuilds the glyph textures and redraws all terminals. After sleep or while the window was
+ * hidden, the GPU may have dropped or corrupted the textures without reporting a context loss,
+ * which shows up as wrong characters until the lines are drawn again.
+ */
+function refreshRenderers(): void {
+  rendererRefreshes++
+  for (const entry of entries.values()) {
+    if (!entry.opened) continue
+    entry.webgl?.clearTextureAtlas()
+    entry.term.refresh(0, entry.term.rows - 1)
   }
 }
 
@@ -371,6 +400,11 @@ export function panesOfTab(tabId: string): TermEntry[] {
 /* Testmodus: Terminalinhalt für automatische Tests lesbar machen */
 if (api.testMode) {
   ;(window as unknown as Record<string, unknown>).__linterm = {
+    renderer: (paneId: string) => {
+      const e = entries.get(paneId)
+      return !e?.opened ? 'none' : e.webgl ? 'webgl' : 'dom'
+    },
+    rendererRefreshes: () => rendererRefreshes,
     panes: () => [...entries.values()].map((e) => ({ paneId: e.paneId, tabId: e.tabId, state: e.state })),
     text: (paneId: string) => {
       const e = entries.get(paneId)
@@ -388,6 +422,11 @@ if (api.testMode) {
     }
   }
 }
+
+api.app.onResumed(refreshRenderers)
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') refreshRenderers()
+})
 
 /* Eingehende Daten verteilen */
 api.ssh.onData((paneId, data) => {

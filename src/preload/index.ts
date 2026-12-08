@@ -19,7 +19,8 @@ const api: LinTermApi = {
   app: {
     version: () => invoke(IPC.appVersion),
     openExternal: (url) => invoke(IPC.openExternal, url),
-    checkUpdate: () => invoke(IPC.updateCheck)
+    checkUpdate: () => invoke(IPC.updateCheck),
+    onResumed: (cb) => subscribe(IPC.appResumed, cb)
   },
 
   window: {
