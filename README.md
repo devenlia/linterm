@@ -180,7 +180,7 @@ The project ships its own small SSH server for the tests (`tests/support/testSer
 
 Create a release on GitHub with a new tag like `v1.2.3` and publish it. The workflow [`.github/workflows/release.yml`](.github/workflows/release.yml) then builds the packages for Linux, Windows and macOS on GitHub's runners and attaches them to the release (about 15 minutes). The version is taken from the tag. Every push and pull request runs the checks and the end-to-end tests ([`ci.yml`](.github/workflows/ci.yml)).
 
-After every change to `main`, a workflow builds a development version and publishes it as the pre-release [`dev`](https://github.com/devenlia/linterm/releases/tag/dev), replacing the previous one ([`dev-release.yml`](.github/workflows/dev-release.yml)). Its version names the commit, for example `1.1.3-dev.42.gabc1234`. Development builds are for testing only; the update notice only looks at regular releases and never offers them.
+After every change to `main`, a workflow builds a development version and publishes it as the pre-release [`dev`](https://github.com/devenlia/linterm/releases/tag/dev), replacing the previous one ([`dev-release.yml`](.github/workflows/dev-release.yml)). Its version names the commit, for example `1.1.3-dev.42.gabc1234`. Development builds are for testing only; the update notice only looks at regular releases and never offers them. A development build shows the notice when a regular release is newer than the version it is based on.
 
 Official macOS releases are signed with a Developer ID and notarized. The workflow needs the secrets listed at the top of [`build.yml`](.github/workflows/build.yml) for that; without them (for example in a fork) the Mac app is only ad-hoc signed.
 
