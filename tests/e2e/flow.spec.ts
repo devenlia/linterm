@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { ElectronApplication, Page } from '@playwright/test'
 import { startTestServer, type TestServer } from '../support/testServer'
-import { expect, launch, SHOTS, tempUserData, terminalText, test } from './helpers'
+import { expect, expectTerminalFocus, launch, SHOTS, tempUserData, terminalText, test } from './helpers'
 
 const mod = process.platform === 'darwin' ? 'Meta' : 'Control+Shift'
 
@@ -62,6 +62,7 @@ test('Session anlegen, verbinden, tippen, teilen, Dateien', async () => {
   await expect(page.getByTestId('tree-item-Testserver')).toBeVisible()
 
   // Tippen
+  await expectTerminalFocus(page)
   await page.keyboard.type('echo hello e2e')
   await page.keyboard.press('Enter')
   await waitForText(page, 'hello e2e\n$')
@@ -73,6 +74,7 @@ test('Session anlegen, verbinden, tippen, teilen, Dateien', async () => {
   await waitForText(page, 'Welcome to the test server', 1)
   await expect(page.getByTestId('prompt-password')).toHaveCount(0)
   expect(server.connections()).toBe(1)
+  await expectTerminalFocus(page, 1)
   await page.keyboard.type('echo second pane')
   await page.keyboard.press('Enter')
   await waitForText(page, 'second pane\n$', 1)
@@ -175,24 +177,15 @@ test('Nach Neustart ist alles noch da; Befehlspalette und Dunkelmodus', async ()
   // Verbindungsabbruch → Hinweis → Enter verbindet neu
   server.dropAll()
   await waitForText(page, 'Enter: reconnect · Esc: close tab')
-  // DIAGNOSTIC (temporary)
-  console.log('DIAG before Enter, active:', await page.evaluate(() => (globalThis as unknown as { document: { activeElement: { outerHTML: string } | null } }).document.activeElement?.outerHTML.slice(0, 200)))
+  await expectTerminalFocus(page)
   await page.keyboard.press('Enter')
-  if (!(await page.getByTestId('prompt-password').waitFor({ timeout: 8000 }).then(() => true).catch(() => false))) {
-    const info = await page.evaluate(() => {
-      const d = (globalThis as unknown as { document: { activeElement: { outerHTML: string } | null; body: { innerText: string } } }).document
-      return { active: d.activeElement?.outerHTML.slice(0, 300), body: d.body.innerText.slice(0, 3000) }
-    })
-    console.log('DIAG active:', info.active)
-    console.log('DIAG body:', info.body)
-    console.log('DIAG terminal:', JSON.stringify(await terminalText(page)))
-  }
   await page.getByTestId('prompt-password').fill('pw')
   await page.getByTestId('prompt-submit').click()
   await expect.poll(async () => (await terminalText(page)).split('Welcome to the test server').length - 1, { timeout: 10_000 }).toBe(2)
   await page.screenshot({ path: join(SHOTS, '09-reconnected-dark.png') })
 
   // "exit" → Sitzung beendet → Enter startet neue Shell
+  await expectTerminalFocus(page)
   await page.keyboard.type('exit')
   await page.keyboard.press('Enter')
   await waitForText(page, 'Session ended')
