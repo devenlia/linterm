@@ -177,6 +177,8 @@ const SettingsObjectSchema = z.object({
   /** RDP sessions with password login ask for a two-factor token, unless the session sets otherwise */
   rdpToken: z.boolean().catch(false),
   rdpTokenFormat: RdpTokenFormatSchema.catch(() => ({ ...DEFAULT_RDP_TOKEN_FORMAT })),
+  /** While a remote desktop has the focus, system keys such as the Windows key go to the remote computer */
+  rdpCaptureSystemKeys: z.boolean().catch(true),
   /** System-Agent (z. B. GNOME-Schlüsselbund) verwenden */
   agentUseSystem: z.boolean().catch(true),
   /** Eigener Agent-Socket; leer = automatisch erkennen */

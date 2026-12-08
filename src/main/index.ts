@@ -125,17 +125,24 @@ function createWindow(state: ReturnType<typeof WindowStateSchema.parse>): Browse
       nodeIntegration: false,
       sandbox: true,
       spellcheck: false,
+      // HTML fullscreen only enables the keyboard lock for remote desktops and must not resize the window
+      disableHtmlFullscreenWindowResize: true,
       additionalArguments: process.env.LINTERM_E2E ? ['--linterm-e2e'] : []
     }
   })
   if (state.maximized) win.maximize()
   win.once('ready-to-show', () => win.show())
 
-  // Only for the app's own window: the clipboard for RDP (copy and paste with the remote computer)
-  // and the list of installed fonts for the terminal font selection
+  // Only for the app's own window: the clipboard for RDP (copy and paste with the remote computer),
+  // the keyboard lock that sends system keys to a remote desktop (needs HTML fullscreen, see
+  // rdpKeyboard.ts) and the list of installed fonts for the terminal font selection
   const own = (url: string): boolean => url.startsWith('file://') || (!!process.env.ELECTRON_RENDERER_URL && url.startsWith(process.env.ELECTRON_RENDERER_URL))
   const allowed = (permission: string): boolean =>
-    permission === 'clipboard-read' || permission === 'clipboard-sanitized-write' || permission === 'local-fonts'
+    permission === 'clipboard-read' ||
+    permission === 'clipboard-sanitized-write' ||
+    permission === 'local-fonts' ||
+    permission === 'keyboardLock' ||
+    permission === 'fullscreen'
   win.webContents.session.setPermissionRequestHandler((wc, permission, cb) => {
     cb(wc === win.webContents && own(wc.getURL()) && allowed(permission))
   })

@@ -49,6 +49,7 @@ export const SETTINGS_SECTIONS = {
   fallback: { page: 'ssh', label: tk('Fallback') },
   rdpUsername: { page: 'rdp', label: tk('Username') },
   rdpToken: { page: 'rdp', label: tk('Two-factor authentication') },
+  rdpKeyboard: { page: 'rdp', label: tk('Keyboard') },
   filesLayout: { page: 'files', label: tk('Layout') },
   filesOpen: { page: 'files', label: tk('Opening files') },
   sudo: { page: 'files', label: tk('Sudo mode') },
@@ -206,6 +207,14 @@ export const SETTINGS_ITEMS = {
     label: tk('Ask for a two-factor token'),
     hint: tk('Applies to RDP sessions with password login. Each session can override this setting.'),
     keywords: ['2FA', 'MFA', 'OTP', 'token format', 'Token-Format']
+  },
+  rdpCaptureSystemKeys: {
+    section: 'rdpKeyboard',
+    label: tk('Send system keys to the remote computer'),
+    hint: tk(
+      'While a remote desktop has the focus, key combinations such as the Windows key, Alt+Tab and Alt+F4 go to the remote computer and not to the local system. Ctrl+Alt+Del always stays local. On macOS, system shortcuts such as Cmd+Tab cannot be captured.'
+    ),
+    keywords: ['Windows key', 'Super', 'Alt+Tab', 'keyboard grab', 'shortcut', 'Windows-Taste', 'Tastenkombination']
   },
   sftpPosition: {
     section: 'filesLayout',

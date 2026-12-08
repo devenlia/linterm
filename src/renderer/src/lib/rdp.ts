@@ -3,6 +3,7 @@ import type { ConnStatus, RdpResolution } from '@shared/types'
 import { api } from './util'
 import { t } from '@shared/i18n'
 import { rdpLogonError } from '@shared/rdpLogonError'
+import { releaseSystemKeysOf, watchSystemKeys } from './rdpKeyboard'
 
 /**
  * RDP-Sitzungen (IronRDP, WebAssembly) – leben wie die Terminals außerhalb von React,
@@ -54,6 +55,7 @@ function entry(termId: string): RdpEntry {
     const host = document.createElement('div')
     host.className = 'rdp-host'
     host.dataset.testid = 'rdp-host'
+    watchSystemKeys(host)
     e = { termId, host, viewer: null, ui: null, generation: 0, resizeObserver: null, resizeTimer: 0, dynamic: true }
     entries.set(termId, e)
   }
@@ -199,6 +201,7 @@ function parseResolution(r: RdpResolution): { width: number; height: number } {
 }
 
 function shutdownViewer(e: RdpEntry, removeViewer = true): void {
+  releaseSystemKeysOf(e.host)
   try {
     e.ui?.shutdown()
   } catch {
