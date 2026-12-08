@@ -140,12 +140,36 @@ export async function startTestServer(opts: TestServerOptions): Promise<TestServ
         session.on('shell', (accept) => {
           const stream = accept()
           let line = ''
+          // `sudo <cmd>` asks for a password without echo (the sudo password, else the login password)
+          let sudoCmd: string | null = null
+          let sudoTries = 0
+          const sudoPrompt = '[sudo] password for tester: '
           stream.write('Welcome to the test server\r\n$ ')
           stream.on('data', (chunk: Buffer) => {
             for (const ch of chunk.toString('utf8')) {
-              if (ch === '\r') {
+              if (ch === '\r' && sudoCmd !== null) {
+                const entered = line
+                line = ''
+                if (entered === (opts.sudoPassword ?? opts.password)) {
+                  stream.write(`\r\nsudo ok: ${sudoCmd}\r\n$ `)
+                  sudoCmd = null
+                } else if (++sudoTries >= 3) {
+                  stream.write('\r\nsudo: 3 incorrect password attempts\r\n$ ')
+                  sudoCmd = null
+                } else {
+                  stream.write(`\r\nSorry, try again.\r\n${sudoPrompt}`)
+                }
+              } else if (sudoCmd !== null) {
+                if (ch !== '\x7f') line += ch
+              } else if (ch === '\r') {
                 const cmd = line.trim()
                 line = ''
+                if (cmd.startsWith('sudo ')) {
+                  sudoCmd = cmd.slice(5)
+                  sudoTries = 0
+                  stream.write(`\r\n${sudoPrompt}`)
+                  continue
+                }
                 if (cmd === 'exit') {
                   stream.write('\r\nlogout\r\n')
                   stream.exit(0)

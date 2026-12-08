@@ -2,6 +2,7 @@ import { useShared } from './stores/shared'
 import * as Tooltip from '@radix-ui/react-tooltip'
 import { Fragment, useEffect, useState } from 'react'
 import { matchShortcut, type ShortcutAction } from '@/lib/shortcuts'
+import { sendSavedPassword } from '@/lib/sessionActions'
 import { setShortcutFilter, zoomTerminals } from '@/lib/terminals'
 import { api } from '@/lib/util'
 import { anyModalOpen, confirmDialog, useDialogs } from '@/stores/dialogs'
@@ -78,6 +79,9 @@ function runShortcut(action: ShortcutAction): void {
     }
     case 'toggleSftp':
       if (activeConn()?.kind === 'ssh') tabs.toggleSftp()
+      break
+    case 'sendPassword':
+      void sendSavedPassword()
       break
     case 'settings':
       dialogs.setSettingsOpen(true)

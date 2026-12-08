@@ -1,7 +1,9 @@
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
-import { Columns2, FolderTree, PanelLeftOpen, Plus, Rows2, SquareTerminal } from 'lucide-react'
+import { Columns2, FolderTree, Keyboard, KeyRound, PanelLeftOpen, Plus, Rows2, SquareTerminal } from 'lucide-react'
 import type { SplitDirection } from '@shared/layout'
-import { shortcutLabel } from '@/lib/util'
+import { sendCtrlAltDel, sendSavedPassword } from '@/lib/sessionActions'
+import { cn, shortcutLabel } from '@/lib/util'
+import { usePasswordPrompts } from '@/stores/passwordPrompts'
 import { useDialogs } from '@/stores/dialogs'
 import { useSettings } from '@/stores/settings'
 import { activeConn, termTitle, useTabs, type SplitTarget } from '@/stores/tabs'
@@ -42,6 +44,8 @@ export function Toolbar() {
         )}
       </div>
 
+      <SessionActions />
+
       <div className="flex shrink-0 items-center gap-0.5">
         <IconButton label={t('Local terminal')} shortcut={shortcutLabel('L')} onClick={() => useTabs.getState().openLocal()} data-testid="open-local">
           <SquareTerminal size={16} />
@@ -68,6 +72,44 @@ export function Toolbar() {
         )}
       </div>
       <WindowsControlsSpacer />
+    </div>
+  )
+}
+
+/** Actions for the session of the active tab (SSH: send saved password, RDP: Ctrl+Alt+Del) */
+function SessionActions() {
+  const conn = useTabs((s) => activeConn(s))
+  const termId = useTabs((s) => (s.activeGroupId ? s.groups[s.activeGroupId]?.active : undefined))
+  const prompt = usePasswordPrompts((s) => !!termId && s.panes.has(termId))
+  const ready = conn?.status === 'ready'
+  if (conn?.kind !== 'ssh' && conn?.kind !== 'rdp') return null
+
+  return (
+    <div className="flex shrink-0 items-center gap-0.5" role="group" aria-label={t('Session actions')} data-testid="session-actions">
+      {conn.kind === 'ssh' ? (
+        <IconButton
+          label={prompt ? t('Send saved password to the password prompt') : t('Send saved password')}
+          shortcut={shortcutLabel('S')}
+          disabled={!ready}
+          onClick={() => void sendSavedPassword()}
+          className={cn(prompt && ready && 'bg-accent/15! text-accent!')}
+          data-prompt={prompt && ready ? 'true' : 'false'}
+          data-testid="send-password"
+        >
+          <KeyRound size={16} />
+        </IconButton>
+      ) : (
+        <IconButton
+          label={t('Send Ctrl+Alt+Del')}
+          shortcut={t('Ctrl+Alt+End')}
+          disabled={!ready}
+          onClick={sendCtrlAltDel}
+          data-testid="send-ctrl-alt-del"
+        >
+          <Keyboard size={16} />
+        </IconButton>
+      )}
+      <div className="mx-1 h-4 w-px bg-line" />
     </div>
   )
 }

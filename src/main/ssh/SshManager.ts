@@ -695,6 +695,11 @@ export class SshManager {
   /* Befehle (z. B. für die Auslastungsanzeige)                       */
   /* ---------------------------------------------------------------- */
 
+  /** Connection of an open terminal pane (shell, action or editor) */
+  connIdOfPane(paneId: string): string | undefined {
+    return this.paneConn.get(paneId)
+  }
+
   /** Session einer Verbindung (für gespeicherte Geheimnisse); undefined bei „Verbinden als …“. */
   sessionIdOf(connId: string): string | undefined {
     const conn = this.conns.get(connId)

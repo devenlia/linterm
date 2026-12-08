@@ -104,7 +104,9 @@ const api: LinTermApi = {
     onStatus: (cb) => subscribe(IPC.sshStatus, cb),
     onStage: (cb) => subscribe(IPC.sshStage, cb),
     onPrompt: (cb) => subscribe(IPC.sshPrompt, cb),
-    onPromptCancel: (cb) => subscribe(IPC.sshPromptCancel, cb)
+    onPromptCancel: (cb) => subscribe(IPC.sshPromptCancel, cb),
+    sendPassword: (paneId) => invoke(IPC.sshSendPassword, paneId),
+    onPasswordPrompt: (cb) => subscribe(IPC.sshPasswordPrompt, cb)
   },
 
   sessionLog: {

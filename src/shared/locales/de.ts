@@ -592,10 +592,20 @@ export const de: Record<string, string> = {
   'No active connection': 'Keine aktive Verbindung',
   'Double-click a session in the sidebar or press': 'Doppelklicken Sie auf eine Sitzung in der Seitenleiste oder drücken Sie',
   'Search all sessions …': 'Alle Sitzungen durchsuchen …',
-  'Send Ctrl+Alt+Del to the remote computer': 'Strg+Alt+Entf an den entfernten Rechner senden',
   'the server': 'dem Server',
   'Reconnect': 'Neu verbinden',
-  'Ctrl+Alt+Del': 'Strg+Alt+Entf',
+  'Session actions': 'Sitzungsaktionen',
+  'Send Ctrl+Alt+Del': 'Strg+Alt+Entf senden',
+  'Ctrl+Alt+End': 'Strg+Alt+Ende',
+  'Send saved password': 'Gespeichertes Passwort senden',
+  'Send saved password to the password prompt': 'Gespeichertes Passwort an die Passwortabfrage senden',
+  'The password was not sent.': 'Das Passwort wurde nicht gesendet.',
+  'The saved password was not accepted. Enter the password in the terminal.':
+    'Das gespeicherte Passwort wurde nicht akzeptiert. Geben Sie das Passwort im Terminal ein.',
+  'The terminal does not show a password prompt.': 'Das Terminal zeigt keine Passwortabfrage an.',
+  'The password was not sent because the master password was not entered.':
+    'Das Passwort wurde nicht gesendet, da das Master-Passwort nicht eingegeben wurde.',
+  'No password is saved for this session.': 'Für diese Sitzung ist kein Passwort gespeichert.',
   'Show sidebar': 'Seitenleiste einblenden',
   'New connection': 'Neue Verbindung',
   'Files (SFTP)': 'Dateien (SFTP)',
@@ -616,8 +626,8 @@ export const de: Record<string, string> = {
   'Ask for a two-factor token': 'Zwei-Faktor-Token abfragen',
   Keyboard: 'Tastatur',
   'Send system keys to the remote computer': 'Systemtasten an den entfernten Rechner senden',
-  'While a remote desktop has the focus, key combinations such as the Windows key, Alt+Tab and Alt+F4 go to the remote computer and not to the local system. Ctrl+Alt+Del always stays local. On macOS, system shortcuts such as Cmd+Tab cannot be captured.':
-    'Solange ein Remotedesktop den Fokus hat, gehen Tastenkombinationen wie die Windows-Taste, Alt+Tab und Alt+F4 an den entfernten Rechner und nicht an das lokale System. Strg+Alt+Entf bleibt immer lokal. Unter macOS lassen sich Systemkürzel wie Cmd+Tab nicht abfangen.',
+  'While a remote desktop has the focus, key combinations such as the Windows key, Alt+Tab and Alt+F4 go to the remote computer and not to the local system. Ctrl+Alt+Del always stays local; press Ctrl+Alt+End to send it to the remote computer. On macOS, system shortcuts such as Cmd+Tab cannot be captured.':
+    'Solange ein Remotedesktop den Fokus hat, gehen Tastenkombinationen wie die Windows-Taste, Alt+Tab und Alt+F4 an den entfernten Rechner und nicht an das lokale System. Strg+Alt+Entf bleibt immer lokal; mit Strg+Alt+Ende wird es an den entfernten Rechner gesendet. Unter macOS lassen sich Systemkürzel wie Cmd+Tab nicht abfangen.',
   'Applies to RDP sessions with password login. Each session can override this setting.':
     'Gilt für RDP-Sitzungen mit Anmeldung per Passwort. Jede Sitzung kann diese Einstellung überschreiben.',
   'Token format': 'Format des Tokens',
