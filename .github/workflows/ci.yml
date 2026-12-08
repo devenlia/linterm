@@ -1,8 +1,9 @@
 # Checks on Linux, Windows and macOS:
 # type check, linter, unit/integration tests and end-to-end tests of the real app.
 #
-# Pull requests: unit/integration tests on all three systems, end-to-end tests on Linux only (keeps PRs fast).
-# Push to main, the nightly run and manual runs: end-to-end tests on all three systems.
+# Pull requests, pushes to main, the nightly run and manual runs all run every check on all three
+# systems. Running the Windows and macOS end-to-end tests only on main let pull requests pass that
+# then broke main, so a green pull request now means the same as a green main.
 name: CI
 
 on:
@@ -35,9 +36,6 @@ jobs:
             os: macos-15
     runs-on: ${{ matrix.os }}
     timeout-minutes: 40
-    env:
-      # End-to-end tests on Windows and macOS only outside of pull requests
-      RUN_E2E: ${{ matrix.name == 'Linux' || github.event_name != 'pull_request' }}
     steps:
       # Keep LF line endings on Windows so that lint and file-based tests see the same files everywhere
       - name: Keep line endings
@@ -75,11 +73,10 @@ jobs:
         run: npm run check
 
       - name: End-to-end tests
-        if: env.RUN_E2E == 'true'
         run: npm run test:e2e
 
       - name: Keep traces of failed end-to-end tests
-        if: failure() && env.RUN_E2E == 'true'
+        if: failure()
         uses: actions/upload-artifact@v7
         with:
           name: e2e-results-${{ matrix.name }}
