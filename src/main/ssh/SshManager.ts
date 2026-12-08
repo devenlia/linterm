@@ -439,10 +439,26 @@ export class SshManager {
     return (key: Buffer, verify: (valid: boolean) => void): void => {
       const fp = fingerprint(key)
       const type = keyType(key)
+      const client = conn.client
+      // Reading and writing the known hosts file is local work, not a silent server:
+      // the handshake time limit waits for it like for a dialog
+      const timer = conn.timer
+      timer?.pause()
+      const answer = (valid: boolean): void => {
+        timer?.resume()
+        // The connection may have ended meanwhile (cancelled, time limit, server gone);
+        // ssh2 throws when a verification arrives for a closed connection
+        if (conn.cancelled || conn.client !== client) return
+        try {
+          verify(valid)
+        } catch {
+          // Harmless: the connection closed between the check above and the answer
+        }
+      }
       void (async () => {
         try {
           const known = await this.deps.knownHosts.get(host, port)
-          if (known && known.fingerprint === fp) return verify(true)
+          if (known && known.fingerprint === fp) return answer(true)
           const res = await this.ask(conn, {
             kind: 'hostKey',
             host,
@@ -451,11 +467,11 @@ export class SshManager {
             fingerprint: fp,
             previousFingerprint: known?.fingerprint
           })
-          if (!res.ok) return verify(false)
+          if (!res.ok) return answer(false)
           await this.deps.knownHosts.trust(host, port, type, fp)
-          verify(true)
+          answer(true)
         } catch {
-          verify(false)
+          answer(false)
         }
       })()
     }
