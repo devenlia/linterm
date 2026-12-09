@@ -54,6 +54,7 @@ export const SETTINGS_SECTIONS = {
   filesOpen: { page: 'files', label: tk('Opening files') },
   sudo: { page: 'files', label: tk('Sudo mode') },
   sessionLogs: { page: 'logging', label: tk('Session logs') },
+  appLogs: { page: 'logging', label: tk('Application logs') },
   sharedSources: { page: 'sharing', label: tk('Shared session files') }
 } as const satisfies Record<string, { page: SettingsPageId; label: string }>
 export type SettingsSectionId = keyof typeof SETTINGS_SECTIONS
@@ -255,6 +256,20 @@ export const SETTINGS_ITEMS = {
     hint: tk('When this size is reached, the log continues in a new file.'),
     advanced: true,
     keywords: ['log', 'rotate', 'Protokoll']
+  },
+  appLogLevel: {
+    section: 'appLogs',
+    label: tk('Log level'),
+    keywords: ['log', 'logging', 'debug', 'troubleshooting', 'diagnostics', 'Protokoll', 'Fehlersuche', 'Diagnose']
+  },
+  appLogDir: { section: 'appLogs', label: tk('Folder'), keywords: ['log', 'directory', 'Verzeichnis'] },
+  appLogExport: {
+    section: 'appLogs',
+    label: tk('Redacted export'),
+    hint: tk(
+      'Host names, IP addresses, user names, session names, paths, URLs and key fingerprints are replaced by placeholders such as <host-1>. Review the file before you pass it on.'
+    ),
+    keywords: ['log', 'export', 'support', 'privacy', 'anonymize', 'Protokoll', 'Datenschutz', 'anonymisieren']
   },
   sharedSources: {
     section: 'sharedSources',

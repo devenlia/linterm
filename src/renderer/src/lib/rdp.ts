@@ -5,6 +5,9 @@ import { t } from '@shared/i18n'
 import { rdpLogonError } from '@shared/rdpLogonError'
 import { releaseSystemKeysOf, watchSystemKeys } from './rdpKeyboard'
 import { isCtrlAltEnd } from '@shared/rdpShortcut'
+import { logger } from './log'
+
+const log = logger('rdp')
 
 /**
  * RDP-Sitzungen (IronRDP, WebAssembly) – leben wie die Terminals außerhalb von React,
@@ -130,6 +133,7 @@ export async function rdpConnect(
   try {
     iron = await ensureWasm()
   } catch (err) {
+    log.error('The RDP component could not be loaded', { connId, error: err instanceof Error ? err.message : String(err) })
     return cb.status('error', t('The RDP component could not be loaded: {msg}', { msg: (err as Error).message ?? String(err) }))
   }
   if (gen !== e.generation) return
@@ -182,10 +186,12 @@ export async function rdpConnect(
     scheduleResize(e)
     const end = await info.run()
     if (gen !== e.generation) return
+    log.info('Remote desktop session ended', { connId })
     cb.status('closed', describeEnd(end.reason()))
   } catch (err) {
     if (gen !== e.generation) return
     const { message, auth } = describeError(err, lastProxyError.get(connId))
+    log.warn('Remote desktop session ended with an error', { connId, auth, error: message })
     if (auth) {
       api.rdp.authFailed(connId)
       cb.authFailed()

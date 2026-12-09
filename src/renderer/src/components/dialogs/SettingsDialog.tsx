@@ -31,6 +31,7 @@ import {
 } from '@shared/settingsIndex'
 import { DEFAULT_LOG_FILE_NAME, isValidLogFileName, LOG_FILE_NAME_MAX, LOG_SIZE_LIMITS, type SessionLogFormat } from '@shared/sessionLog'
 import { SHARED_SOURCES_MAX, sharedIdPrefix } from '@shared/sharedSessions'
+import type { LogLevelSetting } from '@shared/appLog'
 import { installedFonts } from '@/lib/localFonts'
 import { TERMINAL_THEME_LABEL } from '@/lib/terminalThemes'
 import { api, cn, isMac } from '@/lib/util'
@@ -1249,8 +1250,80 @@ function RdpPage() {
 
 /* ------------------------------------------------------------------ */
 
-/** Session logs: terminal output written to files. */
+/** Session logs (terminal output written to files) and the application log. */
 function LoggingPage() {
+  return (
+    <>
+      <SessionLogsSection />
+      <AppLogsSection />
+    </>
+  )
+}
+
+/** Application log: what LinTerm does, for troubleshooting, with a redacted export */
+function AppLogsSection() {
+  const level = useSettings((s) => s.settings.appLogLevel)
+  const set = useSet()
+  const [dir, setDir] = useState('')
+  const [exporting, setExporting] = useState(false)
+  useEffect(() => {
+    void api.appLog.dir().then(setDir)
+  }, [])
+  const openDir = async (): Promise<void> => {
+    const r = await api.appLog.openDir()
+    if (!r.ok) toast.error(t('The log folder could not be opened.'), r.error)
+  }
+  const exportLogs = async (): Promise<void> => {
+    setExporting(true)
+    try {
+      const r = await api.appLog.exportRedacted()
+      if (!r) return
+      if (r.ok) toast.info(t('Redacted logs exported.'), r.value.path, { label: t('Show in folder'), run: () => void api.appLog.showExported() })
+      else toast.error(t('The logs could not be exported.'), r.error)
+    } finally {
+      setExporting(false)
+    }
+  }
+  return (
+    <Section
+      id="appLogs"
+      description={t(
+        'Application logs record what LinTerm does, such as connections, failed requests and errors, to help with troubleshooting. They are stored only on this computer and never contain passwords, passphrases or terminal output.'
+      )}
+    >
+      <Row
+        id="appLogLevel"
+        hint={level === 'debug' ? t('Debug also records every request within the app. Use it only while you investigate a problem.') : undefined}
+      >
+        <Select
+          className="w-48"
+          data-testid="app-log-level"
+          value={level}
+          onChange={(e) => set('appLogLevel', e.target.value as LogLevelSetting)}
+        >
+          <option value="off">{t('Off')}</option>
+          <option value="error">{t('Errors')}</option>
+          <option value="warn">{t('Warnings and errors')}</option>
+          <option value="info">{t('Information')}</option>
+          <option value="debug">{t('Debug')}</option>
+        </Select>
+      </Row>
+      <Row id="appLogDir" hint={dir}>
+        <IconButton label={t('Open folder')} onClick={() => void openDir()} data-testid="app-log-open-dir">
+          <FolderOpen size={15} />
+        </IconButton>
+      </Row>
+      <Row id="appLogExport">
+        <Button size="sm" disabled={exporting} onClick={() => void exportLogs()} data-testid="app-log-export">
+          {t('Export …')}
+        </Button>
+      </Row>
+    </Section>
+  )
+}
+
+/** Session logs: terminal output written to files. */
+function SessionLogsSection() {
   const settings = useSettings((s) => s.settings)
   const set = useSet()
   const [defaultDir, setDefaultDir] = useState('')

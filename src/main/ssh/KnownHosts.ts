@@ -45,6 +45,15 @@ export class KnownHosts {
     return (await this.getData()).hosts[hostKeyId(host, port)]
   }
 
+  /** Hosts and fingerprints of all trusted keys (to redact them from exported logs) */
+  async entries(): Promise<{ host: string; fingerprint: string }[]> {
+    return Object.entries((await this.getData()).hosts).map(([id, entry]) => ({
+      // "host:port", RDP: "rdp:host:port"
+      host: id.replace(/^rdp:/, '').replace(/:\d+$/, ''),
+      fingerprint: entry.fingerprint
+    }))
+  }
+
   async trust(host: string, port: number, type: string, fp: string): Promise<void> {
     const data = await this.getData()
     const next: KnownHostsFile = {

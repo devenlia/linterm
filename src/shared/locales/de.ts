@@ -935,4 +935,24 @@ export const de: Record<string, string> = {
   'Use settings': 'Einstellungen verwenden',
   'Enter 0 to turn keepalive off.': 'Geben Sie 0 ein, um Keepalive auszuschalten.',
   'Enter a value from 0 to 3600.': 'Geben Sie einen Wert von 0 bis 3600 ein.',
+  'Application logs': 'Anwendungsprotokolle',
+  'Log level': 'Protokollierungsstufe',
+  'Redacted export': 'Bereinigter Export',
+  'Host names, IP addresses, user names, session names, paths, URLs and key fingerprints are replaced by placeholders such as <host-1>. Review the file before you pass it on.':
+    'Hostnamen, IP-Adressen, Benutzernamen, Sitzungsnamen, Pfade, URLs und Schlüssel-Fingerprints werden durch Platzhalter wie <host-1> ersetzt. Prüfen Sie die Datei, bevor Sie sie weitergeben.',
+  'Errors': 'Fehler',
+  'Warnings and errors': 'Warnungen und Fehler',
+  'Information': 'Informationen',
+  'Debug': 'Debug',
+  'Debug also records every request within the app. Use it only while you investigate a problem.':
+    'Debug zeichnet zusätzlich jede Anfrage innerhalb der App auf. Verwenden Sie diese Stufe nur, während Sie ein Problem untersuchen.',
+  'Export …': 'Exportieren …',
+  'Application logs record what LinTerm does, such as connections, failed requests and errors, to help with troubleshooting. They are stored only on this computer and never contain passwords, passphrases or terminal output.':
+    'Anwendungsprotokolle zeichnen auf, was LinTerm tut, etwa Verbindungen, fehlgeschlagene Anfragen und Fehler, und helfen bei der Fehlersuche. Sie werden nur auf diesem Computer gespeichert und enthalten nie Passwörter, Passphrasen oder Terminalausgaben.',
+  'Redacted logs exported.': 'Bereinigte Protokolle wurden exportiert.',
+  'Show in folder': 'Im Ordner anzeigen',
+  'The logs could not be exported.': 'Die Protokolle konnten nicht exportiert werden.',
+  'The log folder is not available.': 'Der Protokollordner ist nicht verfügbar.',
+  'Export redacted logs': 'Bereinigte Protokolle exportieren',
+  'Log files': 'Protokolldateien',
 }

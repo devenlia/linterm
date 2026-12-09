@@ -1,4 +1,5 @@
 import type { ActionsFile } from './actions'
+import type { LogFields, LogLevel } from './appLog'
 import type { HostStats } from './monitor'
 import type { LocalShell } from './shells'
 import type { UpdateInfo } from './update'
@@ -225,6 +226,18 @@ export interface LinTermApi {
     /** A session log could not be written */
     onError(cb: (paneId: string, message: string) => void): Unsubscribe
   }
+  appLog: {
+    /** Writes an entry to the application log (fixed message, variable values in `data`; never secrets) */
+    write(level: LogLevel, scope: string, msg: string, data?: LogFields): void
+    /** Folder of the application log */
+    dir(): Promise<string>
+    /** Opens the folder of the application log in the file manager */
+    openDir(): Promise<Result>
+    /** Exports the logs with private data replaced to a file selected by the user; null if cancelled */
+    exportRedacted(): Promise<Result<{ path: string }> | null>
+    /** Shows the last exported file in the file manager */
+    showExported(): Promise<void>
+  }
   local: {
     /** Startet eine lokale Shell in diesem Bereich (Ein-/Ausgabe wie bei SSH über ssh.write/onData) */
     spawn(paneId: string, cols: number, rows: number, shellId?: string): Promise<Result>
@@ -321,6 +334,11 @@ export const IPC = {
   sessionLogPickDir: 'sessionLog:pickDir',
   sessionLogOpenDir: 'sessionLog:openDir',
   sessionLogError: 'sessionLog:error',
+  appLogWrite: 'appLog:write',
+  appLogDir: 'appLog:dir',
+  appLogOpenDir: 'appLog:openDir',
+  appLogExport: 'appLog:export',
+  appLogShowExported: 'appLog:showExported',
   localSpawn: 'local:spawn',
   localShells: 'local:shells',
   actionsLoad: 'actions:load',

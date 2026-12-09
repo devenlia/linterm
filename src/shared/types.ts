@@ -3,6 +3,7 @@ import { LANGUAGES } from './i18n'
 import { SHELL_ID_MAX } from './shells'
 import { BUNDLED_FONT, FONT_SIZE_DEFAULT, FONT_SIZE_MAX, FONT_SIZE_MIN, LETTER_SPACING_MAX, LETTER_SPACING_MIN } from './fonts'
 import { DEFAULT_EDITOR, isValidEditorCommand } from './editor'
+import { DEFAULT_LOG_LEVEL, LOG_LEVELS } from './appLog'
 import { DEFAULT_LOG_FILE_NAME, DEFAULT_LOG_SIZE_MB, isValidLogFileName, SESSION_LOG_FORMATS, SESSION_LOG_MODES } from './sessionLog'
 
 /* ------------------------------------------------------------------ */
@@ -167,7 +168,7 @@ export const SharedSourceSchema = z.object({
 })
 export type SharedSource = z.infer<typeof SharedSourceSchema>
 
-const SettingsObjectSchema = z.object({
+export const SettingsObjectSchema = z.object({
   /** Sprache der Oberfläche; 'system' = Sprache des Betriebssystems */
   language: z.enum(LANGUAGES).catch('system'),
   /** Used for SSH sessions without a username. Empty: the username is requested when connecting. */
@@ -247,6 +248,8 @@ const SettingsObjectSchema = z.object({
   sessionLogTimestamps: z.boolean().catch(false),
   /** A log continues in a new file when it reaches this size in MB; 0 = no limit */
   sessionLogMaxSizeMb: z.number().int().min(0).max(100_000).catch(DEFAULT_LOG_SIZE_MB),
+  /** Application log (what LinTerm does, for troubleshooting): most detailed level written, or 'off' */
+  appLogLevel: z.enum(LOG_LEVELS).catch(DEFAULT_LOG_LEVEL),
   /** Lock saved passwords again after this many minutes without use; 0 = only when the app quits */
   masterPasswordAutoLock: z.number().int().min(0).max(1440).catch(0),
   /** Shared session files shown next to the personal sessions; invalid entries are left out */

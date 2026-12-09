@@ -10,6 +10,9 @@ import { RendererRecovery } from '@shared/rendererRecovery'
 import { useSettings } from '@/stores/settings'
 import { resolveTerminalTheme } from './terminalThemes'
 import { api, isMac } from './util'
+import { logger } from './log'
+
+const log = logger('terminal')
 
 const isLinux = api.platform === 'linux'
 
@@ -288,6 +291,7 @@ function loadWebgl(entry: TermEntry): void {
     webgl.onContextLoss(() => {
       // The GPU context is gone (sleep, GPU process restart, too many contexts). Fall back to
       // the DOM renderer now and try the GPU renderer again unless it keeps failing.
+      log.warn('The GPU context of a terminal was lost', { paneId: entry.paneId })
       webgl.dispose()
       if (entry.webgl === webgl) entry.webgl = null
       entry.term.refresh(0, entry.term.rows - 1)
