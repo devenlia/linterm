@@ -190,6 +190,22 @@ export interface LinTermApi {
     close(connId: string): void
     /** Genaue Fehlermeldung des Proxys */
     onError(cb: (connId: string, message: string) => void): Unsubscribe
+    /**
+     * Saving files copied on the remote computer: asks for the target folder and returns the id
+     * of the save, or null if the user cancelled. Names are sanitized in the main process; files
+     * are never overwritten.
+     */
+    saveBegin(): Promise<{ id: string; folder: string } | null>
+    /** Creates a folder or file (path parts inside the copied collection); returns the file id, null for a folder */
+    saveCreate(saveId: string, parts: string[], directory: boolean): Promise<string | null>
+    /** Appends a chunk (at most RDP_SAVE_CHUNK_MAX bytes) to a file */
+    saveWrite(fileId: string, data: Uint8Array): Promise<void>
+    /** Finishes a file; `ok` false removes it */
+    saveClose(fileId: string, ok: boolean): Promise<void>
+    /** Ends a save; incomplete files are removed */
+    saveEnd(saveId: string): Promise<void>
+    /** Shows the folder in the file manager */
+    openFolder(saveId: string): Promise<void>
   }
 
   actions: {
@@ -334,6 +350,12 @@ export const IPC = {
   rdpAuthFailed: 'rdp:authFailed',
   rdpClose: 'rdp:close',
   rdpError: 'rdp:error',
+  rdpSaveBegin: 'rdp:saveBegin',
+  rdpSaveCreate: 'rdp:saveCreate',
+  rdpSaveWrite: 'rdp:saveWrite',
+  rdpSaveClose: 'rdp:saveClose',
+  rdpSaveEnd: 'rdp:saveEnd',
+  rdpOpenFolder: 'rdp:openFolder',
   monitorStart: 'monitor:start',
   monitorStop: 'monitor:stop',
   monitorStats: 'monitor:stats',
