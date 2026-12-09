@@ -47,6 +47,8 @@ import { SshManager } from './ssh/SshManager'
 import { SftpService } from './sftp/SftpService'
 import { SudoFs } from './sftp/SudoFs'
 import { RdpProxy } from './rdp/RdpProxy'
+import { RdpFileSaver } from './rdp/RdpFileSaver'
+import { RDP_NAME_MAX, RDP_SAVE_CHUNK_MAX, RDP_SAVE_DEPTH_MAX } from '@shared/rdpFiles'
 import { LocalTerminals } from './local/LocalTerminals'
 import { detectShells } from './local/shells'
 import { SHELL_ID_MAX } from '@shared/shells'
@@ -860,6 +862,34 @@ export function registerIpc(deps: Deps): void {
     rdpProxy.close(connId)
   })
 
+  /* Files copied on the remote computer, saved into a folder the user selects */
+  const rdpSaver = new RdpFileSaver()
+  handle(IPC.rdpSaveBegin, [], async () => {
+    const res = await dialog.showOpenDialog(win, {
+      title: t('Select destination folder'),
+      defaultPath: app.getPath('downloads'),
+      properties: ['openDirectory', 'createDirectory']
+    })
+    const folder = res.canceled ? undefined : res.filePaths[0]
+    return folder ? { id: rdpSaver.begin(folder), folder } : null
+  })
+  handle(
+    IPC.rdpSaveCreate,
+    [Id, z.array(z.string().min(1).max(RDP_NAME_MAX)).min(1).max(RDP_SAVE_DEPTH_MAX), z.boolean()],
+    (saveId, parts, directory) => rdpSaver.create(saveId, parts, directory)
+  )
+  handle(IPC.rdpSaveWrite, [Id, z.instanceof(Uint8Array).refine((d) => d.byteLength <= RDP_SAVE_CHUNK_MAX)], (fileId, data) =>
+    rdpSaver.write(fileId, data)
+  )
+  handle(IPC.rdpSaveClose, [Id, z.boolean()], (fileId, ok) => rdpSaver.close(fileId, ok))
+  handle(IPC.rdpSaveEnd, [Id], (saveId) => rdpSaver.end(saveId))
+  handle(IPC.rdpOpenFolder, [Id], async (saveId) => {
+    const folder = rdpSaver.folderOf(saveId)
+    if (!folder) return
+    const error = await shell.openPath(folder)
+    if (error) throw new Error(error)
+  })
+
   handle(IPC.sshConnect, [Id, Id, ConnectOverrideSchema.optional()], (connId, sessionId, override) => {
     const session = findSession(sessionId)
     sshLog.info('Connecting', {
@@ -1204,6 +1234,7 @@ export function registerIpc(deps: Deps): void {
   win.on('closed', () => {
     void logger.stopAll()
     rdpProxy.stop()
+    void rdpSaver.endAll()
     stopMonitor()
     local.closeAll()
     for (const resolve of pendingPrompts.values()) resolve({ ok: false })

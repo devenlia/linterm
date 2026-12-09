@@ -955,4 +955,22 @@ export const de: Record<string, string> = {
   'The log folder is not available.': 'Der Protokollordner ist nicht verfügbar.',
   'Export redacted logs': 'Bereinigte Protokolle exportieren',
   'Log files': 'Protokolldateien',
+  '1 item is ready on the remote computer.': '1 Element liegt auf dem entfernten Rechner bereit.',
+  '{count} items are ready on the remote computer.': '{count} Elemente liegen auf dem entfernten Rechner bereit.',
+  'To paste, press Ctrl+V in the target folder on the remote computer.': 'Drücken Sie zum Einfügen Strg+V im Zielordner auf dem entfernten Rechner.',
+  '1 item was copied on the remote computer.': '1 Element wurde auf dem entfernten Rechner kopiert.',
+  '{count} items were copied on the remote computer.': '{count} Elemente wurden auf dem entfernten Rechner kopiert.',
+  'Save to folder …': 'In Ordner speichern …',
+  'Saving file {done} of {total} …': 'Datei {done} von {total} wird gespeichert …',
+  '1 item saved to {folder}.': '1 Element in {folder} gespeichert.',
+  '{count} items saved to {folder}.': '{count} Elemente in {folder} gespeichert.',
+  '{failed} of {total} files could not be saved to {folder}.': '{failed} von {total} Dateien konnten nicht in {folder} gespeichert werden.',
+  '“{name}” could not be saved. The files may no longer be on the clipboard of the remote computer.':
+    '„{name}“ konnte nicht gespeichert werden. Die Dateien befinden sich möglicherweise nicht mehr in der Zwischenablage des entfernten Rechners.',
+  'The files could not be saved.': 'Die Dateien konnten nicht gespeichert werden.',
+  'The folder could not be opened.': 'Der Ordner konnte nicht geöffnet werden.',
+  'The files could not be read.': 'Die Dateien konnten nicht gelesen werden.',
+  'The files could not be copied to the remote computer.': 'Die Dateien konnten nicht auf den entfernten Rechner kopiert werden.',
+  'The remote computer rejected the files. Verify that clipboard redirection is allowed on the remote computer.':
+    'Der entfernte Rechner hat die Dateien abgelehnt. Prüfen Sie, ob die Umleitung der Zwischenablage auf dem entfernten Rechner zugelassen ist.',
 }

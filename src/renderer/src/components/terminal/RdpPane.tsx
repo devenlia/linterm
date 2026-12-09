@@ -1,6 +1,7 @@
-import { Loader2, MonitorX, RotateCw, X } from 'lucide-react'
+import { Files, Loader2, MonitorX, RotateCw, X } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef } from 'react'
-import { rdpAttach, rdpDetach } from '@/lib/rdp'
+import { rdpAttach, rdpDetach, rdpFiles } from '@/lib/rdp'
+import { dismissRemoteFiles, saveRemoteFiles, useRemoteFiles } from '@/lib/rdpFiles'
 import { cn } from '@/lib/util'
 import { getSession } from '@/stores/sessions'
 import { connOfTerm, useTabs } from '@/stores/tabs'
@@ -15,6 +16,7 @@ export function RdpPane({ termId, dimmed }: { termId: string; dimmed: boolean })
   const status = conn?.status
   const host = conn ? getSession(conn.sessionId)?.config.host : undefined
   const ended = status === 'error' || status === 'closed'
+  const remote = useRemoteFiles((s) => s.byTerm[termId])
 
   useLayoutEffect(() => {
     const el = hostRef.current
@@ -39,6 +41,40 @@ export function RdpPane({ termId, dimmed }: { termId: string; dimmed: boolean })
     >
       <div ref={hostRef} className="absolute inset-0" />
       {dimmed && <div className="pointer-events-none absolute inset-0 bg-black/[0.12]" />}
+
+      {remote && (
+        <div
+          data-testid="rdp-remote-files"
+          role="status"
+          className="absolute bottom-3 left-1/2 z-10 flex max-w-[calc(100%-24px)] -translate-x-1/2 items-center gap-2.5 rounded-xl bg-elevated/95 py-2 pr-2 pl-3 text-[13px] shadow-[var(--shadow-pop)] backdrop-blur-xl"
+        >
+          {remote.saving ? <Loader2 size={15} className="shrink-0 animate-spin text-accent" /> : <Files size={15} className="shrink-0 text-accent" />}
+          <span className="min-w-0 truncate">
+            {remote.saving
+              ? t('Saving file {done} of {total} …', { done: Math.min(remote.saving.done + 1, remote.saving.total), total: remote.saving.total })
+              : remote.count === 1
+                ? t('1 item was copied on the remote computer.')
+                : t('{count} items were copied on the remote computer.', { count: remote.count })}
+          </span>
+          {!remote.saving && (
+            <>
+              <Button
+                size="sm"
+                data-testid="rdp-save-files"
+                onClick={() => {
+                  const files = rdpFiles(termId)
+                  if (files) void saveRemoteFiles(termId, files.provider)
+                }}
+              >
+                {t('Save to folder …')}
+              </Button>
+              <button type="button" aria-label={t('Close')} className="shrink-0 rounded p-0.5 text-fg-3 hover:text-fg" onClick={() => dismissRemoteFiles(termId)}>
+                <X size={13} />
+              </button>
+            </>
+          )}
+        </div>
+      )}
 
       {status !== 'ready' && (
         <div

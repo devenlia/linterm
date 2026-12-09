@@ -122,6 +122,7 @@ LinTerm brings everything you need to manage Linux and Windows servers into one 
 - Built in, no extra program: the remote desktop runs right inside the tab
 - Based on [IronRDP](https://github.com/Devolutions/IronRDP) (Rust/WebAssembly) with TLS and network level authentication (NLA/CredSSP)
 - Resolution follows the tab (or fixed), shared clipboard, Ctrl+Alt+Del from the top bar or with Ctrl+Alt+End
+- Files over the shared clipboard: copy files or folders locally and press Ctrl+V in the remote desktop, or drop them onto it and paste them there. Files copied on the remote computer can be saved into a local folder from the bar that appears in the tab
 - System keys such as the Windows key, Alt+Tab and Alt+F4 go to the remote computer while the remote desktop has the focus (Windows and Linux; can be turned off in the settings)
 - Login with a password, or on the logon screen of the server for sign-in methods such as two-factor authentication (the server must allow connections without NLA)
 - Two-factor tokens for solutions that expect the token as part of the username or password: LinTerm asks for the token on every connection and adds it where you configure it (before or after the username or password, with an optional separator). Set globally in the settings and per session; the token is never saved

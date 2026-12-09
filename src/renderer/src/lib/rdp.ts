@@ -1,10 +1,11 @@
-import type { UserInteraction } from '@devolutions/iron-remote-desktop'
+import type { FileTransferProvider, UserInteraction } from '@devolutions/iron-remote-desktop'
 import type { ConnStatus, RdpResolution } from '@shared/types'
 import { api } from './util'
 import { t } from '@shared/i18n'
 import { rdpLogonError } from '@shared/rdpLogonError'
 import { releaseSystemKeysOf, watchSystemKeys } from './rdpKeyboard'
 import { isCtrlAltEnd } from '@shared/rdpShortcut'
+import { watchFileClipboard, watchRemoteFiles, type FileLink } from './rdpFiles'
 import { logger } from './log'
 
 const log = logger('rdp')
@@ -26,6 +27,10 @@ interface RdpEntry {
   resizeObserver: ResizeObserver | null
   resizeTimer: number
   dynamic: boolean
+  /** File transfer over the clipboard, while connected with a shared clipboard */
+  files: FileLink | null
+  /** Stops offering the files copied on the remote computer */
+  stopRemoteFiles: (() => void) | null
 }
 
 const entries = new Map<string, RdpEntry>()
@@ -61,7 +66,8 @@ function entry(termId: string): RdpEntry {
     host.dataset.testid = 'rdp-host'
     watchSystemKeys(host)
     watchCtrlAltEnd(host, termId)
-    e = { termId, host, viewer: null, ui: null, generation: 0, resizeObserver: null, resizeTimer: 0, dynamic: true }
+    watchFileClipboard(host, () => entries.get(termId)?.files ?? null)
+    e = { termId, host, viewer: null, ui: null, generation: 0, resizeObserver: null, resizeTimer: 0, dynamic: true, files: null, stopRemoteFiles: null }
     entries.set(termId, e)
   }
   return e
@@ -164,6 +170,10 @@ export async function rdpConnect(
     e.dynamic = opts.resolution === 'dynamic' || opts.resolution === 'fullscreen'
     ui.setEnableClipboard(opts.clipboard)
     ui.setEnableAutoClipboard(opts.clipboard)
+    // Files over the clipboard; IronRDP disposes the provider when the session ends
+    const provider = opts.clipboard ? new iron.RdpFileTransferProvider() : null
+    // The provider's hooks are private in its type declaration but meant to be set by the viewer
+    if (provider) ui.enableFileTransfer(provider as unknown as FileTransferProvider)
     const size = e.dynamic ? sizeOf(e) : parseResolution(opts.resolution)
     const p = prep.value
     let builder = ui
@@ -181,6 +191,10 @@ export async function rdpConnect(
     const info = await ui.connect(builder.build())
     if (gen !== e.generation) return void ui.shutdown()
     api.rdp.connected(connId)
+    if (provider) {
+      e.files = { provider, ui }
+      e.stopRemoteFiles = watchRemoteFiles(termId, provider)
+    }
     ui.setVisibility(true)
     cb.status('ready')
     scheduleResize(e)
@@ -216,6 +230,9 @@ function shutdownViewer(e: RdpEntry, removeViewer = true): void {
     /* schon beendet */
   }
   e.ui = null
+  e.files = null
+  e.stopRemoteFiles?.()
+  e.stopRemoteFiles = null
   if (removeViewer) {
     e.viewer?.remove()
     e.viewer = null
@@ -268,6 +285,11 @@ export function rdpCtrlAltDel(termId: string): void {
   entries.get(termId)?.ui?.ctrlAltDel()
 }
 
+/** The file transfer of a connected remote desktop that shares the clipboard */
+export function rdpFiles(termId: string): FileLink | null {
+  return entries.get(termId)?.files ?? null
+}
+
 export function rdpFocus(termId: string): void {
   entries.get(termId)?.viewer?.shadowRoot?.querySelector<HTMLElement>('canvas')?.focus()
 }
@@ -305,4 +327,46 @@ function describeError(err: unknown, proxyMessage?: string): { message: string; 
   // Interne Quelltext-Angaben („[… @ /pfad/datei.rs:123]“) entfernen
   const text = raw.replace(/\[[^\]]*@[^\]]*\]\s*/g, '').replace(/^custom error:\s*/i, '').trim()
   return { message: t('RDP error: {msg}', { msg: text || t('unknown') }), auth: false }
+}
+
+/*
+ * Test mode: a stand-in for the file transfer of a connected session. The test servers cannot
+ * complete an RDP connection, so e2e tests drive the clipboard files through this. Reading
+ * dropped and pasted files uses IronRDP's own code.
+ */
+if (api.testMode) {
+  const log: string[] = []
+  ;(window as unknown as Record<string, unknown>).__lintermRdp = {
+    log: () => [...log],
+    fakeFiles: async (termId: string, remote: { name: string; path?: string; isDirectory?: boolean; content?: string }[]) => {
+      const iron = await ensureWasm()
+      const e = entries.get(termId)
+      if (!e) throw new Error(`No remote desktop ${termId}`)
+      const reader = new iron.RdpFileTransferProvider()
+      const handlers = new Map<string, Set<(...args: unknown[]) => void>>()
+      const emit = (event: string, ...args: unknown[]): void => handlers.get(event)?.forEach((h) => h(...args))
+      const provider = {
+        on: (event: string, h: (...args: unknown[]) => void) => void (handlers.get(event) ?? handlers.set(event, new Set()).get(event)!).add(h),
+        off: (event: string, h: (...args: unknown[]) => void) => void handlers.get(event)?.delete(h),
+        handleDrop: (ev: DragEvent) => reader.handleDrop(ev),
+        uploadFiles: (files: { name: string; path?: string }[]) => {
+          log.push(`upload:${files.map((f) => (f.path ? `${f.path}\\${f.name}` : f.name)).join(',')}`)
+          window.setTimeout(() => emit('format-list-response', true), 10)
+          return { transferIds: [], completion: Promise.resolve() }
+        },
+        downloadFile: (_info: unknown, index: number) => ({
+          transferId: index,
+          completion: Promise.resolve(new Blob([remote[index]?.content ?? '']))
+        })
+      } as unknown as import('@devolutions/iron-remote-desktop-rdp').RdpFileTransferProvider
+      const ui = { ctrlV: () => void log.push('ctrlV') } as unknown as UserInteraction
+      e.stopRemoteFiles?.()
+      e.files = { provider, ui }
+      e.stopRemoteFiles = watchRemoteFiles(termId, provider)
+      emit(
+        'files-available',
+        remote.map(({ name, path, isDirectory, content }) => ({ name, path, isDirectory, size: content?.length ?? 0, lastModified: 0 }))
+      )
+    }
+  }
 }
