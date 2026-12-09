@@ -122,7 +122,13 @@ const api: LinTermApi = {
     connected: (connId) => send(IPC.rdpConnected, connId),
     authFailed: (connId) => send(IPC.rdpAuthFailed, connId),
     close: (connId) => send(IPC.rdpClose, connId),
-    onError: (cb) => subscribe(IPC.rdpError, cb)
+    onError: (cb) => subscribe(IPC.rdpError, cb),
+    saveBegin: () => invoke(IPC.rdpSaveBegin),
+    saveCreate: (saveId, parts, directory) => invoke(IPC.rdpSaveCreate, saveId, parts, directory),
+    saveWrite: (fileId, data) => invoke(IPC.rdpSaveWrite, fileId, data),
+    saveClose: (fileId, ok) => invoke(IPC.rdpSaveClose, fileId, ok),
+    saveEnd: (saveId) => invoke(IPC.rdpSaveEnd, saveId),
+    openFolder: (saveId) => invoke(IPC.rdpOpenFolder, saveId)
   },
 
   actions: {

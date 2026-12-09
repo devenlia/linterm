@@ -14,3 +14,11 @@ export interface KeyState {
 export function isCtrlAltEnd(e: KeyState): boolean {
   return e.ctrlKey && e.altKey && !e.metaKey && !e.shiftKey && (e.code === 'End' || e.code === 'Numpad1')
 }
+
+/**
+ * Ctrl+V in a remote desktop: LinTerm reads the local clipboard first, so that files copied on
+ * this computer can be pasted on the remote computer, and then sends Ctrl+V itself.
+ */
+export function isPasteShortcut(e: KeyState & { key: string }): boolean {
+  return e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey && (e.key === 'v' || e.key === 'V')
+}
