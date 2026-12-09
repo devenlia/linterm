@@ -14,6 +14,7 @@
 #   published and the release notes name the missing one. Versioned releases need all platforms.
 # - Marked as pre-release and never as "latest". The in-app update notice only asks for
 #   /releases/latest and ignores versions that are not plain x.y.z, so it never offers this build.
+#   A dev build itself is told about a stable release newer than the version it is based on.
 # - Version: next patch version + "-dev.<run number>.g<commit>", e.g. 1.1.3-dev.42.gabc1234,
 #   so testers can tell builds apart (shown in the app and in the file names).
 # - This is not a versioned release in the sense of CLAUDE.md; it runs automatically by design.

@@ -22,6 +22,8 @@ export interface UpdateInfo {
 }
 
 const VERSION = /^v?(\d{1,6})\.(\d{1,6})\.(\d{1,6})$/
+/** Running version with an optional pre-release suffix, e.g. the dev builds of dev-release.yml (1.2.1-dev.42.gabc1234) */
+const CURRENT_VERSION = /^v?(\d{1,6})\.(\d{1,6})\.(\d{1,6})(?:-([0-9A-Za-z.-]{1,100}))?$/
 
 /** "1.2.3" or "v1.2.3" → [1, 2, 3]; anything else (e.g. pre-releases) → null */
 export function parseVersion(v: string): [number, number, number] | null {
@@ -29,13 +31,20 @@ export function parseVersion(v: string): [number, number, number] | null {
   return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null
 }
 
-/** Is `candidate` newer than `current`? */
+/**
+ * Is `candidate` newer than `current`?
+ * `candidate` must be a plain release (x.y.z): pre-releases and dev builds are never offered.
+ * `current` may be a pre-release such as a dev build: as in semver, 1.2.0-dev.5 is older than 1.2.0,
+ * so dev builds are told about stable releases that are newer than the version they are based on.
+ */
 export function isNewer(candidate: string, current: string): boolean {
   const a = parseVersion(candidate)
-  const b = parseVersion(current)
-  if (!a || !b) return false
+  const m = CURRENT_VERSION.exec(current.trim())
+  if (!a || !m) return false
+  const b = [Number(m[1]), Number(m[2]), Number(m[3])]
   for (let i = 0; i < 3; i++) if (a[i] !== b[i]) return a[i]! > b[i]!
-  return false
+  // Same x.y.z: the release is newer than a pre-release of it
+  return m[4] !== undefined
 }
 
 const LatestReleaseSchema = z.object({ tag_name: z.string().max(100) })

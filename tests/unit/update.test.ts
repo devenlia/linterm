@@ -15,6 +15,20 @@ describe('parseVersion / isNewer', () => {
     // Version format of dev-release.yml: next patch + "-dev.<run>.g<sha>"
     expect(parseVersion('1.1.3-dev.42.gabc1234')).toBeNull()
     expect(isNewer('1.1.3-dev.42.gabc1234', '1.1.2')).toBe(false)
+    expect(isNewer('1.1.3-dev.43.gdef5678', '1.1.3-dev.42.gabc1234')).toBe(false)
+  })
+
+  it('offers a newer stable release to a dev build', () => {
+    // Dev build made before the 1.2.0 release commit
+    expect(isNewer('1.2.0', '1.1.3-dev.15.ga5ba713')).toBe(true)
+    expect(isNewer('v1.2.0', '1.1.3-dev.15.ga5ba713')).toBe(true)
+    // A pre-release of a version is older than the release itself (semver)
+    expect(isNewer('1.2.0', '1.2.0-dev.1.gabc1234')).toBe(true)
+    // Dev build made after the 1.2.0 release commit is already newer
+    expect(isNewer('1.2.0', '1.2.1-dev.16.g58bdd81')).toBe(false)
+    expect(isNewer('1.1.2', '1.1.3-dev.15.ga5ba713')).toBe(false)
+    expect(isNewer('1.2.0', '1.2.0-')).toBe(false)
+    expect(isNewer('1.2.0', '1.2.0-dev/../x')).toBe(false)
   })
 
   it('compares numerically, not as text', () => {
@@ -35,6 +49,11 @@ describe('parseLatestRelease', () => {
       available: true,
       url: 'https://github.com/devenlia/linterm/releases/tag/v1.2.0'
     })
+  })
+
+  it('reports a newer release to a dev build', () => {
+    expect(parseLatestRelease({ tag_name: 'v1.2.0' }, '1.1.3-dev.15.ga5ba713')).toMatchObject({ latest: '1.2.0', available: true })
+    expect(parseLatestRelease({ tag_name: 'v1.2.0' }, '1.2.1-dev.16.g58bdd81').available).toBe(false)
   })
 
   it('reports no update for the same or an older version', () => {
