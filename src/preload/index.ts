@@ -116,6 +116,13 @@ const api: LinTermApi = {
     openDir: () => invoke(IPC.sessionLogOpenDir),
     onError: (cb) => subscribe(IPC.sessionLogError, cb)
   },
+  appLog: {
+    write: (level, scope, msg, data) => send(IPC.appLogWrite, level, scope, msg, data),
+    dir: () => invoke(IPC.appLogDir),
+    openDir: () => invoke(IPC.appLogOpenDir),
+    exportRedacted: () => invoke(IPC.appLogExport),
+    showExported: () => invoke(IPC.appLogShowExported)
+  },
 
   rdp: {
     prepare: (connId, sessionId, retry) => invoke(IPC.rdpPrepare, connId, sessionId, retry),

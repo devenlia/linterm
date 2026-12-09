@@ -23,6 +23,7 @@ import {
   defaultKeySecretId,
   defaultUsernameFor,
   SessionsFileSchema,
+  SettingsObjectSchema,
   SettingsSchema,
   type KeyInfo,
   type RdpPrepared,
@@ -64,6 +65,28 @@ import { PasswordPromptTracker } from '@shared/passwordPrompt'
 import { SessionLogger } from './log/SessionLogger'
 import { titleBarOverlay } from './windowStyle'
 import { resolveLocale, setLocale, t } from '@shared/i18n'
+import {
+  errorFields,
+  exportLogFileName,
+  knownValuesOfTree,
+  levelEnabled,
+  LogFieldsSchema,
+  LogLevelSchema,
+  LogMessageSchema,
+  LogScopeSchema,
+  redactLogText,
+  Redactor,
+  settingsSummary,
+  type KnownValue
+} from '@shared/appLog'
+import { appLog, logger as makeLogger } from './log/AppLog'
+import { release } from 'node:os'
+
+const log = makeLogger('app')
+const ipcLog = makeLogger('ipc')
+const sshLog = makeLogger('ssh')
+const rdpLog = makeLogger('rdp')
+const promptLog = makeLogger('prompt')
 
 interface Deps {
   win: BrowserWindow
@@ -107,6 +130,11 @@ function importErrorText(error: ParseError): string {
   }
 }
 
+/** A Result with ok: false (failures that the renderer shows to the user) */
+function isFailure(value: unknown): value is { ok: false; error: string } {
+  return typeof value === 'object' && value !== null && (value as { ok?: unknown }).ok === false && typeof (value as { error?: unknown }).error === 'string'
+}
+
 function errorText(err: unknown): string {
   return err instanceof Error ? err.message : String(err)
 }
@@ -127,9 +155,21 @@ export function registerIpc(deps: Deps): void {
     fn: (...args: { [K in keyof A]: z.infer<A[K]> }) => unknown
   ): void {
     ipcMain.handle(channel, async (e, ...raw: unknown[]) => {
-      if (!fromOurWindow(e)) throw new Error('Unknown sender')
-      const args = schemas.map((s, i) => s.parse(raw[i])) as { [K in keyof A]: z.infer<A[K]> }
-      return fn(...args)
+      if (!fromOurWindow(e)) {
+        ipcLog.warn('A request from an unknown sender was rejected', { channel })
+        throw new Error('Unknown sender')
+      }
+      const started = Date.now()
+      try {
+        const args = schemas.map((s, i) => s.parse(raw[i])) as { [K in keyof A]: z.infer<A[K]> }
+        const result = await fn(...args)
+        if (isFailure(result)) ipcLog.warn('A request failed', { channel, error: result.error })
+        else ipcLog.debug('Request handled', { channel, durationMs: Date.now() - started })
+        return result
+      } catch (err) {
+        ipcLog.error('A request ended with an error', { channel, ...errorFields(err) })
+        throw err
+      }
     })
   }
 
@@ -141,7 +181,10 @@ export function registerIpc(deps: Deps): void {
     ipcMain.on(channel, (e, ...raw: unknown[]) => {
       if (!fromOurWindow(e)) return
       const parsed = schemas.map((s, i) => s.safeParse(raw[i]))
-      if (parsed.some((r) => !r.success)) return
+      if (parsed.some((r) => !r.success)) {
+        ipcLog.warn('A message with invalid arguments was ignored', { channel })
+        return
+      }
       fn(...(parsed.map((r) => r.data) as { [K in keyof A]: z.infer<A[K]> }))
     })
   }
@@ -154,7 +197,10 @@ export function registerIpc(deps: Deps): void {
     if (/^https?:\/\//i.test(url)) await shell.openExternal(url)
   })
   // GPU resources (e.g. the terminal glyph textures) may be invalid after sleep; let the renderer redraw
-  const resumed = (): void => send(IPC.appResumed)
+  const resumed = (): void => {
+    log.info('The system resumed or the screen was unlocked')
+    send(IPC.appResumed)
+  }
   powerMonitor.on('resume', resumed)
   powerMonitor.on('unlock-screen', resumed)
   win.once('closed', () => {
@@ -334,6 +380,13 @@ export function registerIpc(deps: Deps): void {
   handle(IPC.settingsSave, [z.unknown()], async (raw) => {
     try {
       const parsed = SettingsSchema.parse(raw)
+      if (parsed.appLogLevel !== deps.settings.current.appLogLevel) {
+        // Written with the old level when the new one leaves out info entries, so the change is in the log
+        const after = levelEnabled(parsed.appLogLevel, 'info')
+        if (!after) log.info('Log level changed', { level: parsed.appLogLevel })
+        appLog.setLevel(parsed.appLogLevel)
+        if (after) log.info('Log level changed', { level: parsed.appLogLevel })
+      }
       const autoLockChanged = parsed.masterPasswordAutoLock !== deps.settings.current.masterPasswordAutoLock
       const scaleChanged = parsed.uiScale !== deps.settings.current.uiScale
       deps.settings.current = parsed
@@ -395,7 +448,10 @@ export function registerIpc(deps: Deps): void {
       pendingVaultPrompts.set(requestId, resolve)
       send(IPC.vaultPrompt, { requestId, request })
     })
-  deps.vaultHooks.changed = (state) => send(IPC.vaultChanged, state)
+  deps.vaultHooks.changed = (state) => {
+    log.info('Saved passwords changed state', { state })
+    send(IPC.vaultChanged, state)
+  }
   on(IPC.vaultPromptReply, [Id, MasterPasswordResponseSchema], (requestId, response) => {
     const resolve = pendingVaultPrompts.get(requestId)
     if (!resolve) return
@@ -484,7 +540,16 @@ export function registerIpc(deps: Deps): void {
   const pendingPrompts = new Map<string, (r: PromptResponse) => void>()
 
   /** Rückfrage an die Oberfläche (Host-Schlüssel, Passwort …); `signal` bricht sie ab. */
-  const promptUser = (connId: string, request: PromptRequest, signal: AbortSignal): Promise<PromptResponse> =>
+  const promptUser = (connId: string, request: PromptRequest, signal: AbortSignal): Promise<PromptResponse> => {
+    if (request.kind === 'hostKey') {
+      if (request.previousFingerprint) promptLog.warn('The host key changed; the user is asked', { connId, host: request.host, port: request.port, keyType: request.keyType })
+      else promptLog.info('Unknown host key; the user is asked', { connId, host: request.host, port: request.port, keyType: request.keyType })
+    } else {
+      promptLog.debug('Asking the user', { connId, kind: request.kind, retry: 'retry' in request ? request.retry : null })
+    }
+    return askUser(connId, request, signal)
+  }
+  const askUser = (connId: string, request: PromptRequest, signal: AbortSignal): Promise<PromptResponse> =>
     new Promise<PromptResponse>((resolve) => {
       if (win.isDestroyed() || signal.aborted) return resolve({ ok: false })
       const requestId = crypto.randomUUID()
@@ -506,7 +571,10 @@ export function registerIpc(deps: Deps): void {
   const logger = new SessionLogger({
     getSettings: () => deps.settings.current,
     defaultDir: join(app.getPath('userData'), 'session-logs'),
-    onError: (paneId, message) => send(IPC.sessionLogError, paneId, message)
+    onError: (paneId, message) => {
+      makeLogger('session-log').warn('A session log could not be written', { paneId, error: message })
+      send(IPC.sessionLogError, paneId, message)
+    }
   })
   handle(IPC.sessionLogDefaultDir, [], () => join(app.getPath('userData'), 'session-logs'))
   handle(IPC.sessionLogPickDir, [], async () => {
@@ -539,6 +607,110 @@ export function registerIpc(deps: Deps): void {
     })
   })
 
+  /* ---------------- Application log ---------------- */
+
+  on(IPC.appLogWrite, [LogLevelSchema, LogScopeSchema, LogMessageSchema, LogFieldsSchema.optional()], (level, scope, msg, data) =>
+    appLog.write(level, scope, msg, data)
+  )
+  handle(IPC.appLogDir, [], () => appLog.dir ?? '')
+  handle(IPC.appLogOpenDir, [], async (): Promise<Result> => {
+    const dir = appLog.dir
+    if (!dir) return { ok: false, error: t('The log folder is not available.') }
+    try {
+      await fs.mkdir(dir, { recursive: true, mode: 0o700 })
+      const error = await shell.openPath(dir)
+      return error ? { ok: false, error } : { ok: true, value: undefined }
+    } catch (err) {
+      return { ok: false, error: errorText(err) }
+    }
+  })
+
+  /** Values that are private wherever they appear in the logs: sessions, settings, this computer */
+  const knownPrivateValues = async (): Promise<KnownValue[]> => {
+    const s = deps.settings.current
+    const values: KnownValue[] = knownValuesOfTree(deps.sessions.current.tree)
+    for (const view of shared.views()) {
+      values.push(...knownValuesOfTree(view.tree), { category: 'name', value: view.name }, { category: 'path', value: view.path })
+    }
+    values.push(
+      { category: 'user', value: s.defaultUsername },
+      { category: 'user', value: s.rdpDefaultUsername },
+      { category: 'path', value: s.sessionLogDir },
+      { category: 'path', value: s.agentSocket },
+      ...s.agentKeys.flatMap((k): KnownValue[] => [
+        { category: 'path', value: k.path },
+        { category: 'name', value: k.label },
+        { category: 'fingerprint', value: k.fingerprint }
+      ]),
+      ...s.sharedSources.flatMap((x): KnownValue[] => [
+        { category: 'path', value: x.path },
+        { category: 'name', value: x.name }
+      ]),
+      ...(await deps.knownHosts.entries()).flatMap((h): KnownValue[] => [
+        { category: 'host', value: h.host },
+        { category: 'fingerprint', value: h.fingerprint }
+      ]),
+      { category: 'host', value: hostname() },
+      { category: 'path', value: homedir() },
+      { category: 'path', value: app.getPath('userData') }
+    )
+    try {
+      values.push({ category: 'user', value: userInfo().username })
+    } catch {
+      /* no user name on this system: nothing to redact */
+    }
+    return values
+  }
+
+  /** File of the last export, shown in the file manager on request */
+  let lastExport: string | null = null
+  handle(IPC.appLogExport, [], async (): Promise<Result<{ path: string }> | null> => {
+    const res = await dialog.showSaveDialog(win, {
+      title: t('Export redacted logs'),
+      defaultPath: join(app.getPath('documents'), exportLogFileName(new Date())),
+      filters: [{ name: t('Log files'), extensions: ['log'] }]
+    })
+    if (res.canceled || !res.filePath) return null
+    try {
+      const { lines, dropped } = redactLogText(appLog.readAll(), new Redactor(await knownPrivateValues()))
+      // First line: what the logs come from, without anything private
+      const header = {
+        linterm: pkg.version,
+        electron: process.versions.electron,
+        chrome: process.versions.chrome,
+        platform: process.platform,
+        arch: process.arch,
+        osRelease: release(),
+        exported: new Date().toISOString(),
+        redacted: true,
+        droppedLines: dropped,
+        settings: settingsSummary(deps.settings.current, SettingsObjectSchema.shape)
+      }
+      await writeFile(res.filePath, [JSON.stringify(header), ...lines].join('\n') + '\n', 'utf8')
+      log.info('Redacted logs exported', { count: lines.length })
+      lastExport = res.filePath
+      return { ok: true, value: { path: res.filePath } }
+    } catch (err) {
+      return { ok: false, error: t('The file could not be saved: {msg}', { msg: errorText(err) }) }
+    }
+  })
+  handle(IPC.appLogShowExported, [], () => {
+    if (lastExport) shell.showItemInFolder(lastExport)
+  })
+
+  /* Problems of the window */
+  const uiLog = makeLogger('renderer')
+  win.webContents.on('console-message', (e) => {
+    if (e.level === 'error') uiLog.error('Error in the window', { message: e.message, source: e.sourceId, line: e.lineNumber })
+  })
+  win.webContents.on('render-process-gone', (_e, details) => {
+    uiLog.error('The window process ended unexpectedly', { reason: details.reason, exitCode: details.exitCode })
+  })
+  win.webContents.on('unresponsive', () => uiLog.warn('The window is not responding'))
+  win.webContents.on('responsive', () => uiLog.info('The window is responding again'))
+  win.webContents.on('preload-error', (_e, _path, err) => uiLog.error('The preload script failed', errorFields(err, true)))
+  win.webContents.on('did-fail-load', (_e, code, description) => uiLog.error('The window could not be loaded', { code: String(code), error: description }))
+
   /* Password prompts shown in SSH terminal panes (heuristic, only decides when "Send saved password" is offered) */
   const passwordPrompts = new Map<string, PasswordPromptTracker>()
   const passwordPromptState = (paneId: string, active: boolean | null): void => {
@@ -552,6 +724,10 @@ export function registerIpc(deps: Deps): void {
     knownHosts: deps.knownHosts,
     events: {
       status: (e) => {
+        const target = ssh.targetOf(e.connId)
+        const fields = { connId: e.connId, status: e.status, host: target?.host ?? null, port: target?.port ?? null }
+        if (e.status === 'error') sshLog.warn('Connection failed or was lost', { ...fields, error: e.message ?? null })
+        else sshLog.info('Connection status', fields)
         if (e.status !== 'ready') {
           logger.stopConnection(e.connId)
           sudoPasswords.delete(e.connId)
@@ -559,7 +735,10 @@ export function registerIpc(deps: Deps): void {
         }
         send(IPC.sshStatus, e)
       },
-      stage: (e) => send(IPC.sshStage, e),
+      stage: (e) => {
+        sshLog.debug('Connection stage', { connId: e.connId, stage: e.stage, detail: e.detail ?? null })
+        send(IPC.sshStage, e)
+      },
       data: (paneId, data) => {
         logger.write(paneId, data)
         send(IPC.sshData, paneId, data)
@@ -591,6 +770,7 @@ export function registerIpc(deps: Deps): void {
     const ctrl = new AbortController()
     rdpAborts.set(connId, ctrl)
     const c = session.config
+    rdpLog.info('Preparing a remote desktop connection', { connId, host: c.host, port: c.port, retry: !!retry })
     // Sign-in on the logon screen of the server: the username only pre-fills it, no password is needed
     const serverLogon = c.rdpServerLogon === true
     let username = c.username.trim() || defaultUsernameFor(deps.settings.current, 'rdp')
@@ -642,7 +822,10 @@ export function registerIpc(deps: Deps): void {
         await deps.knownHosts.trust(`rdp:${c.host}`, c.port, 'tls', fp)
         return true
       },
-      onError: (message) => send(IPC.rdpError, connId, message)
+      onError: (message) => {
+        rdpLog.warn('Remote desktop connection error', { connId, error: message })
+        send(IPC.rdpError, connId, message)
+      }
     })
     return {
       ok: true,
@@ -659,17 +842,20 @@ export function registerIpc(deps: Deps): void {
     }
   })
   on(IPC.rdpConnected, [Id], (connId) => {
+    rdpLog.info('Remote desktop connected', { connId })
     const p = rdpPendingSave.get(connId)
     rdpPendingSave.delete(connId)
     if (p?.password && deps.secrets.info().available) void deps.secrets.set(p.sessionId, 'password', p.password).catch(() => undefined)
   })
   on(IPC.rdpAuthFailed, [Id], (connId) => {
+    rdpLog.warn('Remote desktop sign-in failed', { connId })
     const p = rdpPendingSave.get(connId)
     rdpPendingSave.delete(connId)
     // Gespeichertes Passwort war falsch → vergessen, beim nächsten Mal fragen
     if (p?.fromStore) void deps.secrets.remove(p.sessionId, 'password').catch(() => undefined)
   })
   on(IPC.rdpClose, [Id], (connId) => {
+    rdpLog.info('Remote desktop closed', { connId })
     rdpAborts.get(connId)?.abort()
     rdpAborts.delete(connId)
     rdpPendingSave.delete(connId)
@@ -704,9 +890,17 @@ export function registerIpc(deps: Deps): void {
     if (error) throw new Error(error)
   })
 
-  handle(IPC.sshConnect, [Id, Id, ConnectOverrideSchema.optional()], (connId, sessionId, override) =>
-    ssh.connect(connId, sessionId, override)
-  )
+  handle(IPC.sshConnect, [Id, Id, ConnectOverrideSchema.optional()], (connId, sessionId, override) => {
+    const session = findSession(sessionId)
+    sshLog.info('Connecting', {
+      connId,
+      session: session?.name ?? null,
+      host: session?.config.host ?? null,
+      port: session?.config.port ?? null,
+      method: override?.auth ?? session?.config.auth ?? null
+    })
+    return ssh.connect(connId, sessionId, override)
+  })
   handle(IPC.sshDisconnect, [Id], (connId) => {
     sudoPasswords.delete(connId)
     actionSudo.delete(connId)
@@ -799,7 +993,10 @@ export function registerIpc(deps: Deps): void {
       set: (connId, password) => actionSudo.set(connId, password),
       delete: (connId) => actionSudo.delete(connId)
     },
-    onExit: (paneId, code, signal) => send(IPC.actionsExit, paneId, code, signal)
+    onExit: (paneId, code, signal) => {
+      makeLogger('actions').info('Action ended', { paneId, exitCode: code, signal: signal ?? null })
+      send(IPC.actionsExit, paneId, code, signal)
+    }
   })
   const findAction = (id: string) => deps.actions.current.actions.find((a) => a.id === id)
 

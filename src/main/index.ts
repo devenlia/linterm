@@ -11,9 +11,23 @@ import type { VaultState } from '@shared/types'
 import { KnownHosts } from './ssh/KnownHosts'
 import { registerIpc } from './ipc'
 import { titleBarOverlay } from './windowStyle'
+import { appLog, logger } from './log/AppLog'
+import { errorFields } from '@shared/appLog'
+import { release } from 'node:os'
+import pkg from '../../package.json'
 
 // Für Tests: eigenes Datenverzeichnis über Umgebungsvariable.
 if (process.env.LINTERM_USER_DATA) app.setPath('userData', process.env.LINTERM_USER_DATA)
+
+const log = logger('app')
+// Observe crashes without changing how they are handled
+process.on('uncaughtExceptionMonitor', (err) => {
+  log.error('Uncaught exception in the main process', errorFields(err, true))
+})
+process.on('unhandledRejection', (reason) => {
+  log.error('Unhandled promise rejection in the main process', errorFields(reason, true))
+  console.error('Unhandled promise rejection:', reason)
+})
 
 if (!app.requestSingleInstanceLock()) {
   app.quit()
@@ -35,6 +49,18 @@ async function main(): Promise<void> {
     changed: () => undefined
   }
   const settings = { current: await settingsFile.load() }
+  appLog.init(join(dir, 'logs'), settings.current.appLogLevel)
+  log.info('LinTerm started', {
+    version: pkg.version,
+    electron: process.versions.electron,
+    chrome: process.versions.chrome,
+    node: process.versions.node,
+    platform: process.platform,
+    arch: process.arch,
+    osRelease: release(),
+    locale: app.getLocale(),
+    level: settings.current.appLogLevel
+  })
   const secrets = new Secrets(
     join(dir, 'secrets.json'),
     {
@@ -87,6 +113,11 @@ async function main(): Promise<void> {
     win.focus()
   })
   app.on('window-all-closed', () => app.quit())
+  app.on('child-process-gone', (_e, details) => {
+    log.warn('A helper process ended unexpectedly', { kind: details.type, reason: details.reason, exitCode: details.exitCode })
+  })
+  app.on('will-quit', () => log.info('LinTerm is quitting'))
+  app.on('quit', () => appLog.close())
 }
 
 function createWindow(state: ReturnType<typeof WindowStateSchema.parse>): BrowserWindow {

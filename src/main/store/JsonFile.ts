@@ -1,5 +1,8 @@
 import { promises as fs } from 'node:fs'
-import { dirname } from 'node:path'
+import { basename, dirname } from 'node:path'
+import { logger } from '../log/AppLog'
+
+const log = logger('store')
 import type { z } from 'zod'
 
 /**
@@ -26,14 +29,17 @@ export class JsonFile<T> {
       return bak.kind === 'ok' ? bak.value : this.fallback()
     }
     // Datei existiert, ist aber kaputt → beiseitelegen, Backup versuchen.
+    log.warn('A data file is damaged or invalid and was set aside', { store: basename(this.path) })
     await fs
       .rename(this.path, `${this.path}.corrupt-${Date.now()}`)
       .catch(() => undefined)
     const bak = await this.tryRead(this.path + '.bak')
     if (bak.kind === 'ok') {
+      log.warn('The backup of a data file was restored', { store: basename(this.path) })
       await this.save(bak.value)
       return bak.value
     }
+    log.warn('No usable backup of a data file exists; defaults are used', { store: basename(this.path) })
     return this.fallback()
   }
 
