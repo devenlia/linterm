@@ -271,6 +271,10 @@ export const de: Record<string, string> = {
   'Context menu': 'Kontextmenü',
   'Paste': 'Einfügen',
   'Middle click pastes': 'Mittlere Maustaste fügt ein',
+  'Programs that use the mouse, for example vim or tmux, receive left clicks. Hold Option while dragging to select text in them.':
+    'Programme, die die Maus selbst nutzen, z. B. vim oder tmux, erhalten Klicks mit der linken Maustaste. Halten Sie beim Ziehen die Wahltaste gedrückt, um darin Text zu markieren.',
+  'Programs that use the mouse, for example vim or tmux, receive left clicks. Hold Shift while dragging to select text in them.':
+    'Programme, die die Maus selbst nutzen, z. B. vim oder tmux, erhalten Klicks mit der linken Maustaste. Halten Sie beim Ziehen die Umschalttaste gedrückt, um darin Text zu markieren.',
   'Pastes the most recently selected text, as is standard in Linux terminals': 'Fügt den zuletzt markierten Text ein, wie in Linux-Terminals üblich',
   'Pastes the clipboard content': 'Fügt den Inhalt der Zwischenablage ein',
   'Scrollback lines': 'Zeilen im Scrollback-Puffer',

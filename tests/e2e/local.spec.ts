@@ -157,6 +157,68 @@ test('Rechtsklick-Menü, mittlere Maustaste und umstellbares Rechtsklick-Verhalt
   await closed
 })
 
+test('programs that use the mouse do not receive right and middle clicks', async () => {
+  // Needs a POSIX shell with printf and cat -v in the local terminal
+  test.skip(process.platform === 'win32', 'The local terminal runs PowerShell on Windows')
+  const { app, page, errors } = await launch(tempUserData())
+  const saved = await app.evaluate(async ({ clipboard }) => ({
+    c: await clipboard.readText(),
+    s: clipboard.selection ? await clipboard.selection.readText() : ''
+  }))
+  const pane = page.locator('[data-testid^="pane-"]').first()
+  // The tty echoes every mouse report the program receives as ^[[M…
+  const reports = async (): Promise<number> => (await terminalText(page)).split('^[[M').length - 1
+  let failed = true
+  try {
+    await page.getByTestId('empty-local').click()
+    await waitForPrompt(page)
+    // Turn on mouse reporting like vim with mouse=a, then let cat show what arrives
+    await page.keyboard.type("printf '\\033[?1000h'; echo MOUSE-$((1+1)); cat -v")
+    await page.keyboard.press('Enter')
+    await expect.poll(() => terminalText(page), { timeout: 10_000 }).toContain('MOUSE-2')
+    const box = (await pane.boundingBox())!
+    const at = { x: box.x + 200, y: box.y + 200 }
+
+    // Left click: the program gets press and release
+    await page.mouse.click(at.x, at.y)
+    await expect.poll(reports).toBe(2)
+
+    // Right click opens LinTerm's menu and is not reported
+    await page.mouse.click(at.x, at.y, { button: 'right' })
+    await expect(page.getByTestId('terminal-menu')).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(page.getByTestId('terminal-menu')).toHaveCount(0)
+
+    // Middle click pastes the selection (macOS, Windows: the clipboard) and is not reported
+    await app.evaluate(async ({ clipboard }, linux) => {
+      await (linux && clipboard.selection ? clipboard.selection : clipboard).writeText('MIDDLE-PASTE')
+    }, process.platform === 'linux')
+    await page.mouse.click(at.x, at.y, { button: 'middle' })
+    await expect.poll(() => terminalText(page)).toContain('MIDDLE-PASTE')
+
+    // Reports arrive in order, so the next left click shows that nothing else was reported
+    await page.mouse.click(at.x, at.y)
+    await expect.poll(reports).toBe(4)
+
+    await page.keyboard.press('Control+C')
+    await page.keyboard.type("printf '\\033[?1000l'")
+    await page.keyboard.press('Enter')
+    expect(errors).toEqual([])
+    failed = false
+  } finally {
+    await app.evaluate(async ({ clipboard }, s) => {
+      await clipboard.writeText(s.c)
+      if (clipboard.selection) await clipboard.selection.writeText(s.s)
+    }, saved)
+    if (failed) app.process().kill()
+  }
+  const closed = app.waitForEvent('close')
+  await page.evaluate(() => (globalThis as unknown as { close(): void }).close())
+  const ok = page.getByTestId('confirm-ok')
+  if (await ok.isVisible({ timeout: 3000 }).catch(() => false)) await ok.click()
+  await closed
+})
+
 test('Tabs per Ziehen auf Gruppen verteilen , Tab-Darstellung umschaltbar', async () => {
   const { app, page, errors } = await launch(tempUserData())
   await page.getByTestId('empty-local').click()
