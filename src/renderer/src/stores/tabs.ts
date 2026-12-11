@@ -604,6 +604,17 @@ export function isLive(termId: string): boolean {
 function markDead(termId: string, text: string, hint: string, kind: 'info' | 'error' | 'ok' = 'error'): void {
   setPaneState(termId, 'dead')
   writeStatus(termId, kind, text, hint)
+  // Enter/Esc only reach the hint when the terminal has keyboard focus. Focus may be elsewhere
+  // (sidebar, file browser, tab bar or nowhere), so move it to the ended terminal if it is the
+  // active tab, but never out of a field the user is typing in.
+  if (activeTermId() === termId && !isTypingElsewhere()) focusSoon(termId)
+}
+
+/** Is the keyboard focus in a text field outside the terminals (e.g. a filter or rename field)? */
+function isTypingElsewhere(): boolean {
+  const el = document.activeElement
+  if (!(el instanceof HTMLElement) || el.classList.contains('xterm-helper-textarea')) return false
+  return el.isContentEditable || el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement
 }
 
 /* ------------------------------------------------------------------ */
