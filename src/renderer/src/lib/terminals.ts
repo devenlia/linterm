@@ -7,6 +7,7 @@ import { WebglAddon } from '@xterm/addon-webgl'
 import type { Settings } from '@shared/types'
 import { terminalFontStack, WheelZoom, zoomFontSize } from '@shared/fonts'
 import { RendererRecovery } from '@shared/rendererRecovery'
+import { terminalMouseAction, type TerminalMouseAction } from '@shared/terminalMouse'
 import { useSettings } from '@/stores/settings'
 import { resolveTerminalTheme } from './terminalThemes'
 import { api, isMac } from './util'
@@ -93,6 +94,8 @@ export function createPane(paneId: string, tabId: string): TermEntry {
     allowProposedApi: true,
     lineHeight: 1.15,
     macOptionIsMeta: isMac,
+    // Option+drag selects text in programs that use the mouse (Shift on Linux and Windows)
+    macOptionClickForcesSelection: true,
     rightClickSelectsWord: false,
     drawBoldTextInBrightColors: true,
     minimumContrastRatio: 1,
@@ -200,23 +203,34 @@ export function createPane(paneId: string, tabId: string): TermEntry {
     }
   })
 
-  // Mittlere Maustaste: einfügen – außer ein Programm (vim, tmux, htop …) nutzt die Maus selbst
-  const appUsesMouse = (): boolean => term.modes.mouseTrackingMode !== 'none'
+  // Middle and right button: LinTerm pastes or opens its menu instead of reporting the click
+  // to a program that uses the mouse (vim, tmux, htop …). Capture phase, so xterm.js does not
+  // see the click; the action decided on mousedown also applies to the matching mouseup.
+  const intercepted = new Map<number, TerminalMouseAction>()
   el.addEventListener(
     'mousedown',
     (e) => {
-      if (e.button === 1 && !appUsesMouse()) e.preventDefault() // kein Autoscroll
+      const action = terminalMouseAction(e.button, {
+        programUsesMouse: term.modes.mouseTrackingMode !== 'none',
+        middleClickPaste: useSettings.getState().settings.middleClickPaste
+      })
+      if (action !== 'paste' && action !== 'menu') return
+      intercepted.set(e.button, action)
+      e.preventDefault() // no autoscroll, focus stays in the terminal
+      e.stopPropagation()
+      term.focus()
     },
     true
   )
   el.addEventListener(
     'mouseup',
     (e) => {
-      if (e.button !== 1 || appUsesMouse()) return
+      const action = intercepted.get(e.button)
+      if (!action) return
+      intercepted.delete(e.button)
       e.preventDefault()
-      if (!useSettings.getState().settings.middleClickPaste) return
-      term.focus()
-      void paste(entry, 'selection')
+      e.stopPropagation()
+      if (action === 'paste') void paste(entry, 'selection')
     },
     true
   )
