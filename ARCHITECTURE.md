@@ -1,0 +1,40 @@
+# How LinTerm works
+
+Notes for contributors on the parts of LinTerm that are not obvious from the code. For setup and checks see [CONTRIBUTING.md](CONTRIBUTING.md), for the security rules see [CLAUDE.md](CLAUDE.md) and [SECURITY.md](SECURITY.md).
+
+## Actions
+
+Everything runs over the existing SSH connection (`src/main/actions/`, `src/shared/actions.ts`):
+
+1. `mktemp -d` creates a working folder that only the user can read.
+2. Script, files and parameter values each travel over the standard input of their own exec channel (`cat > …`); the size is checked with `wc -c`.
+3. A small launcher runs in a terminal (PTY), with `sudo` if requested. It reads the variables and starts the script with the interpreter from its shebang line (this works even with a `noexec` `/tmp`). Afterwards it deletes the folder, also when aborted.
+
+User content never appears on a command line. The commands themselves contain no `'`, `\` or line breaks, so sh, bash, zsh, fish and tcsh as login shell all read them the same way. LinTerm detects the sudo prompt by a random marker in the output; the password only goes into the terminal, never onto a command line or into a file.
+
+Secret parameters travel like other parameter values, in the variables file of the working folder (readable only by the user and deleted after the run), so they never appear on a command line. Their values stay in the main process: saved values are read from the encrypted secrets store (`action:<action ID>:<name>`) when the action starts, and entered values are kept in memory only as long as a tab can run the action again. Before output reaches the terminal, the main process replaces each value (and each line of a multi-line value, from three characters) with `***`. A script that transforms a value (e.g. base64) can still print it in another form.
+
+## Windows actions
+
+Windows actions (`src/main/actions/RemotingRunner.ts`, `src/shared/remoting.ts`) do not use the RDP connection. LinTerm does not implement WinRM itself: on Windows it starts the Windows PowerShell of the local computer with a fixed launcher (`-EncodedCommand`) and sends the request as JSON over its standard input, so passwords, scripts and parameter values never appear on a command line or in a local file. The launcher opens a PSSession to the host, creates a temporary working folder there, copies the attached files with `Copy-Item -ToSession`, runs the script in a separate Windows PowerShell process (`-ExecutionPolicy Bypass`, UTF-8 output) with the variables in its environment, and removes the folder afterwards. The copy to the remote desktop puts a folder with the script, the attached files, `run.ps1` (variables) and `run.cmd` on the clipboard of the remote computer.
+
+## Terminal editor
+
+The editor runs on a new channel with a terminal (PTY) of the existing SSH connection (`src/main/ssh/TerminalEditor.ts`, `src/shared/editor.ts`). File names come from the server and are untrusted, and the login shell can be any shell, so the small script that starts the editor is sent hex encoded and decoded by `sh` with `awk`; the command line itself again contains no `'`, `\` or line breaks. In sudo mode, the password of the file browser's sudo mode answers the sudo prompt (detected by a random marker) through the terminal.
+
+## Remote desktop (RDP)
+
+IronRDP runs as WebAssembly in the UI and cannot open TCP connections there. That is why the main process contains a small proxy for the *RDCleanPath* protocol (`src/main/rdp/`): it only listens on `127.0.0.1`, only accepts one-time tickets for the approved destination, passes the X.224 negotiation through, performs the TLS handshake (including certificate verification) and then tunnels the data.
+
+## Structure
+
+```
+src/
+  main/        main process: SSH (ssh2), SFTP, sudo, actions, RDP proxy, local shells (node-pty), storage
+  preload/     narrow, typed bridge to the UI (contextIsolation, sandbox)
+  renderer/    UI: React, Tailwind, Radix UI, xterm.js, IronRDP
+  shared/      shared types, schemas (zod), pure logic (tree, layout, load, actions), translations
+tests/
+  unit/        Vitest: logic and integration against the test SSH server
+  e2e/         Playwright: the real Electron app
+```
