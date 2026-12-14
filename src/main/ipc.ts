@@ -5,7 +5,7 @@ import { MONITOR_COMMAND, parseStats, type MonitorCounters } from '@shared/monit
 import { IPC, type SessionImportData } from '@shared/api'
 import { fetchLatestRelease, RELEASES_API_URL, type UpdateInfo } from '@shared/update'
 import { ActionsFileSchema, type ActionsFile } from '@shared/actions'
-import { allSessions } from '@shared/tree'
+import { allSessions, folderPath } from '@shared/tree'
 import {
   buildExport,
   exportFileName,
@@ -339,6 +339,15 @@ export function registerIpc(deps: Deps): void {
     if (!ref.node) return undefined
     const node = allSessions(shared.findTree(ref.sourceId) ?? []).find((s) => s.id === ref.node)
     return node ? { ...node, id } : undefined
+  }
+
+  /** Folder names of a session in the session list; shared sessions start with the name of their file */
+  const sessionFolder = (id: string): string[] => {
+    const ref = parseSharedId(id)
+    if (!ref) return folderPath(deps.sessions.current.tree, id)
+    if (!ref.node) return []
+    const source = shared.views().find((v) => v.id === ref.sourceId)
+    return [source?.name ?? '', ...folderPath(shared.findTree(ref.sourceId) ?? [], ref.node)]
   }
 
   handle(IPC.sharedList, [], () => shared.views())
@@ -1027,7 +1036,8 @@ export function registerIpc(deps: Deps): void {
       if (!action) return { ok: false, error: t('The action no longer exists.') }
       // Only interactive shells are logged
       void logger.stop(paneId)
-      return actionRunner.run({ connId, paneId, cols, rows, action, params })
+      const sessionId = ssh.targetOf(connId)?.sessionId
+      return actionRunner.run({ connId, paneId, cols, rows, action, params, folder: sessionId ? sessionFolder(sessionId) : [] })
     }
   )
   handle(IPC.actionsPickFiles, [], async () => {

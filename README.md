@@ -107,6 +107,7 @@ LinTerm brings everything you need to manage Linux and Windows servers into one 
 - Run your own scripts plus files (e.g. install scripts, configs, packages) on one host or on every host in a folder: right click → “Run action”
 - LinTerm transfers everything over the existing SSH connection – the host downloads nothing, no scp, no firewall rules for a file server
 - Parameters (e.g. a target version) are asked for before each run; optionally with sudo (password prompt, can be saved)
+- Session details are available to every script as variables: `$LINTERM_SESSION`, `$LINTERM_FOLDER`, `$LINTERM_HOST`, `$LINTERM_PORT`, `$LINTERM_USER` and more; variables that a script uses but does not define are offered as parameters in the editor
 - Live output in the tab, ✓/✗ with exit code, Enter runs it again; template “Install system updates” included
 
 <details>

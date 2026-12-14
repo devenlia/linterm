@@ -85,6 +85,7 @@ async function setup(opts: Partial<TestServerOptions> = {}) {
       cols: 100,
       rows: 30,
       params,
+      folder: ['Customers', 'Web'],
       action: { id: 'a1', name: 'Test', description: '', script: 'echo hi', files: [], params: [], sudo: false, ...action }
     })
   const waitExit = async (paneId = 'p1', ms = 8000): Promise<number | null> => {
@@ -114,6 +115,8 @@ describe.skipIf(!canEmulateHost)('Aktionen über SSH', () => {
           '#!/bin/sh',
           'set -e',
           'echo "host=$LINTERM_HOST port=$LINTERM_PORT user=$LINTERM_USER session=$LINTERM_SESSION"',
+          'echo "id=$LINTERM_SESSION_ID folder=$LINTERM_FOLDER protocol=$LINTERM_PROTOCOL action=$LINTERM_ACTION"',
+          'case "$LINTERM_WORKDIR" in */linterm-action.*) [ "$LINTERM_WORKDIR" = "$(pwd)" ] && echo workdir=ok ;; esac',
           'echo "master=$MASTER"',
           'cat conf.txt',
           'wc -c < paket.bin',
@@ -130,6 +133,8 @@ describe.skipIf(!canEmulateHost)('Aktionen über SSH', () => {
     const out = t.data.get('p1') ?? ''
     expect(out).toContain(`host=127.0.0.1 port=${server!.port} user=`)
     expect(out).toContain('session=web-01')
+    expect(out).toContain('id=sess-1 folder=Customers/Web protocol=ssh action=Test')
+    expect(out).toContain('workdir=ok')
     expect(out).toContain("master=salt'master $x")
     expect(out).toContain("mit 'quote' und \\backslash")
     expect(out).toContain(String(big.length))

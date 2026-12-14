@@ -1,7 +1,16 @@
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
-import { ArrowDown, ArrowUp, Copy, FilePlus2, FileText, Minus, Plus, Sparkles, Trash2, Zap } from 'lucide-react'
+import { ArrowDown, ArrowUp, Copy, FilePlus2, FileText, ListPlus, Minus, Plus, Sparkles, Trash2, Zap } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import { baseName, BUILTIN_VARS, validateAction, type ActionDef } from '@shared/actions'
+import {
+  baseName,
+  BUILTIN_VARS,
+  builtinVarDescription,
+  labelFromName,
+  undefinedScriptVars,
+  validateAction,
+  type ActionDef,
+  type ScriptVar
+} from '@shared/actions'
 import { api, cn } from '@/lib/util'
 import { useActions } from '@/stores/actions'
 import { confirmDialog, useDialogs } from '@/stores/dialogs'
@@ -126,6 +135,28 @@ function ActionEditor({ action }: { action: ActionDef }) {
   }
 
   const error = validateAction(draft)
+  const missing = undefinedScriptVars(draft)
+  const script = useRef<HTMLTextAreaElement>(null)
+
+  /** Adds variables that the script uses as parameters (at most 30 parameters in total) */
+  const addParams = (vars: readonly ScriptVar[]): void => {
+    const room = Math.max(0, 30 - draft.params.length)
+    const added = vars.slice(0, room).map((v) => ({ name: v.name, label: labelFromName(v.name), default: v.default ?? '' }))
+    if (added.length) update({ params: [...draft.params, ...added] })
+  }
+
+  /** Inserts a variable reference at the cursor of the script */
+  const insertVar = (name: string): void => {
+    const el = script.current
+    if (!el) return
+    const { selectionStart: a, selectionEnd: b } = el
+    const text = `\${${name}}`
+    update({ script: el.value.slice(0, a) + text + el.value.slice(b) })
+    requestAnimationFrame(() => {
+      el.focus()
+      el.setSelectionRange(a + text.length, a + text.length)
+    })
+  }
   const list = useActions((s) => s.actions)
   const index = list.findIndex((a) => a.id === action.id)
 
@@ -187,18 +218,12 @@ function ActionEditor({ action }: { action: ActionDef }) {
       </Field>
       <Field
         label={t('Script')}
-        hint={
-          <>
-            {t('Runs in the working folder alongside the attached files. The interpreter is taken from the first line (e.g. #!/bin/bash); the default is sh. Variables:')}{' '}
-            {[...BUILTIN_VARS, ...draft.params.map((p) => p.name)].map((v, i) => (
-              <code key={v}>
-                {i > 0 ? ', ' : ''}${v}
-              </code>
-            ))}
-          </>
-        }
+        group
+        hint={t('Runs in the working folder alongside the attached files. The interpreter is taken from the first line (e.g. #!/bin/bash); the default is sh.')}
       >
         <textarea
+          ref={script}
+          aria-label={t('Script')}
           value={draft.script}
           spellCheck={false}
           onChange={(e) => update({ script: e.target.value })}
@@ -217,6 +242,17 @@ function ActionEditor({ action }: { action: ActionDef }) {
           data-testid="action-script"
           className="w-full resize-y rounded-md border border-line-strong bg-input px-2 py-1.5 font-mono text-xs leading-relaxed text-fg transition-shadow focus:border-accent focus:shadow-[var(--focus-ring)]"
         />
+        <div className="flex flex-wrap items-center gap-1" role="group" aria-label={t('Variables')} data-testid="action-vars">
+          <span className="mr-1 text-xs text-fg-3">{t('Insert variable:')}</span>
+          {BUILTIN_VARS.map((v) => (
+            <VarChip key={v} name={v} title={builtinVarDescription(v)} onClick={() => insertVar(v)} />
+          ))}
+          {draft.params
+            .filter((p) => p.name)
+            .map((p) => (
+              <VarChip key={`p:${p.name}`} name={p.name} title={p.label || t('Parameter')} param onClick={() => insertVar(p.name)} />
+            ))}
+        </div>
       </Field>
 
       <Field label={t('Attached files')} group hint={t('Read from this computer on every run and placed next to the script on the host under their original name (e.g. ./install.sh).')}>
@@ -274,6 +310,30 @@ function ActionEditor({ action }: { action: ActionDef }) {
               </div>
             )
           })}
+          {missing.length > 0 && (
+            <div className="flex flex-col gap-1.5 rounded-md bg-accent/10 px-3 py-2 text-xs" data-testid="action-detected">
+              <span>{t('The script uses variables that are not parameters. Add them so that their values are requested before each run.')}</span>
+              <div className="flex flex-wrap items-center gap-1">
+                {missing.map((v) => (
+                  <button
+                    key={v.name}
+                    type="button"
+                    onClick={() => addParams([v])}
+                    title={t('Add {name} as a parameter', { name: v.name })}
+                    data-testid={`action-detected-${v.name}`}
+                    className="flex h-5 items-center gap-1 rounded bg-window px-1.5 font-mono text-[11px] hover:bg-hover"
+                  >
+                    <Plus size={10} /> {v.name}
+                  </button>
+                ))}
+                {missing.length > 1 && (
+                  <Button size="sm" variant="ghost" onClick={() => addParams(missing)} data-testid="action-detected-add-all">
+                    <ListPlus size={12} /> {t('Add all')}
+                  </Button>
+                )}
+              </div>
+            </div>
+          )}
           <div>
             <Button size="sm" onClick={() => update({ params: [...draft.params, { name: '', label: '', default: '' }] })} data-testid="action-add-param">
               <Plus size={12} /> {t('Add parameter')}
@@ -297,5 +357,23 @@ function ActionEditor({ action }: { action: ActionDef }) {
         </div>
       )}
     </div>
+  )
+}
+
+/** Variable that is inserted into the script when selected */
+function VarChip({ name, title, param = false, onClick }: { name: string; title: string; param?: boolean; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      title={title}
+      aria-label={t('Insert {name}: {description}', { name, description: title })}
+      className={cn(
+        'flex h-5 items-center rounded px-1.5 font-mono text-[11px] hover:bg-hover hover:text-fg',
+        param ? 'bg-accent/10 text-fg-2' : 'bg-window text-fg-3'
+      )}
+    >
+      ${name}
+    </button>
   )
 }

@@ -58,7 +58,7 @@ test('Aktion: Skript mit Datei und sudo auf einem Host und auf einem ganzen Ordn
           id: 'a1',
           name: 'Minion',
           description: 'Testaktion',
-          script: '#!/bin/sh\nset -e\nsh ./install.sh "$MASTER"\necho "root=$FAKE_SUDO_ACTIVE"\n',
+          script: '#!/bin/sh\nset -e\nsh ./install.sh "$MASTER"\necho "root=$FAKE_SUDO_ACTIVE"\necho "folder=[$LINTERM_FOLDER] session=$LINTERM_SESSION"\n',
           files: [join(local, 'install.sh')],
           params: [{ name: 'MASTER', label: 'Master', default: 'salt' }],
           sudo: true
@@ -87,6 +87,7 @@ test('Aktion: Skript mit Datei und sudo auf einem Host und auf einem ganzen Ordn
     const text = await paneText(page, pane)
     expect(text).toContain('installiere fuer master salt.example')
     expect(text).toContain('root=1')
+    expect(text).toContain('folder=[] session=web-01')
     expect(text).toContain('“Minion” completed successfully.')
     expect(text).not.toContain('linterm-')
     await expect(page.getByTestId('tab-0')).toHaveAttribute('data-title', 'Minion · web-01')
@@ -123,6 +124,11 @@ test('Aktion: Skript mit Datei und sudo auf einem Host und auf einem ganzen Ordn
       }
     }
     await expect(page.getByTestId('action-state-failed')).toHaveCount(0)
+    const folderTexts = await page.evaluate(() => {
+      const lt = (globalThis as unknown as { __linterm: { panes(): { paneId: string }[]; text(id: string): string } }).__linterm
+      return lt.panes().map((p) => lt.text(p.paneId))
+    })
+    expect(folderTexts.filter((t) => t.includes('folder=[Neue Hosts] session=neu-0'))).toHaveLength(2)
     await page.screenshot({ path: join(SHOTS, '22-aktion-ordner.png') })
 
     // 3. Verwalten: Vorlage anlegen
@@ -133,9 +139,30 @@ test('Aktion: Skript mit Datei und sudo auf einem Host und auf einem ganzen Ordn
     await page.getByTestId('action-new-updates').click()
     await expect(page.getByTestId('action-name')).toHaveValue('Install system updates')
     await expect(page.getByTestId('action-item')).toHaveCount(2)
+    // The template defines its only variable as a parameter
+    await expect(page.getByTestId('action-detected')).toHaveCount(0)
     await page.screenshot({ path: join(SHOTS, '23-aktionen-verwalten.png') })
+
+    // 4. Variables of the script are offered as parameters
+    await page.getByTestId('action-new').click()
+    await page.getByTestId('action-new-empty').click()
+    await page.getByTestId('action-script').fill('#!/bin/sh\necho "$LINTERM_HOST $TARGET_VERSION ${PORT:-8080}"\nOUT=x\necho "$OUT"\n')
+    await expect(page.getByTestId('action-detected-TARGET_VERSION')).toBeVisible()
+    await expect(page.getByTestId('action-detected-PORT')).toBeVisible()
+    await expect(page.getByTestId('action-detected').getByRole('button')).toHaveCount(3)
+    await page.screenshot({ path: join(SHOTS, '24-aktion-variablen-erkannt.png') })
+    await page.getByTestId('action-detected-add-all').click()
+    await expect(page.getByTestId('action-detected')).toHaveCount(0)
+    await expect(page.getByTestId('action-param-name-0')).toHaveValue('TARGET_VERSION')
+    await expect(page.getByTestId('action-param-name-1')).toHaveValue('PORT')
+    await expect(page.getByTestId('action-param-default-1')).toHaveValue('8080')
     await page.getByTestId('actions-done').click()
-    await expect.poll(async () => (await readJsonFile<{ actions: unknown[] }>(join(ud, 'actions.json')))?.actions.length).toBe(2)
+    await expect
+      .poll(async () => (await readJsonFile<{ actions: { params: { name: string; label: string }[] }[] }>(join(ud, 'actions.json')))?.actions[2]?.params)
+      .toEqual([
+        { name: 'TARGET_VERSION', label: 'Target version', default: '' },
+        { name: 'PORT', label: 'Port', default: '8080' }
+      ])
 
     expect(errors).toEqual([])
   } catch (err) {

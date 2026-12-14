@@ -6,7 +6,13 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   ActionsFileSchema,
   baseName,
+  BUILTIN_VARS,
+  builtinVars,
   cleanupCommand,
+  detectScriptVars,
+  isShellScript,
+  labelFromName,
+  undefinedScriptVars,
   envFile,
   interpreterOf,
   launcherScript,
@@ -158,5 +164,107 @@ describe('MarkerFilter', () => {
     f.flush()
     expect(hits).toEqual(['A', 'B', 'A'])
     expect(out.join('')).toBe('xyz')
+  })
+})
+
+describe('Actions: built-in variables', () => {
+  it('builds every built-in variable from the run context', () => {
+    const vars = builtinVars({
+      session: 'web-01',
+      sessionId: 's1',
+      folder: ['Customers', 'Web'],
+      protocol: 'ssh',
+      host: '192.0.2.10',
+      port: 2222,
+      user: 'alice',
+      action: 'Deploy',
+      workdir: '/tmp/linterm-action.abc'
+    })
+    expect(Object.keys(vars).sort()).toEqual([...BUILTIN_VARS].sort())
+    expect(vars).toMatchObject({ LINTERM_FOLDER: 'Customers/Web', LINTERM_PORT: '2222', LINTERM_USER: 'alice', LINTERM_ACTION: 'Deploy' })
+    expect(builtinVars({ ...base(), folder: [] }).LINTERM_FOLDER).toBe('')
+    // every name is a valid and reserved variable name
+    for (const n of BUILTIN_VARS) expect(validateAction({ name: 'A', script: 'x', files: [], params: [{ name: n, label: '', default: '' }] })).toMatch(/reserved/)
+  })
+
+  const base = () => ({ session: '', sessionId: '', folder: [], protocol: 'ssh', host: '', port: 22, user: '', action: '', workdir: '' })
+})
+
+describe('Actions: detecting script variables', () => {
+  const names = (script: string): string[] => detectScriptVars(script).map((v) => v.name)
+
+  it('finds $NAME and ${NAME} in the order of first use', () => {
+    expect(names('#!/bin/sh\necho "$TARGET to ${VERSION}"\ncp $TARGET /opt')).toEqual(['TARGET', 'VERSION'])
+  })
+
+  it('takes literal defaults from ${NAME:-value} and ${NAME-value}', () => {
+    expect(detectScriptVars('echo ${PORT:-8080} ${MODE-fast} ${OTHER:-$HOME} ${X:-"q"}')).toEqual([
+      { name: 'PORT', default: '8080' },
+      { name: 'MODE', default: 'fast' },
+      { name: 'OTHER' },
+      { name: 'X' }
+    ])
+    expect(detectScriptVars('echo ${#LIST} ${COUNT:?required}')).toEqual([{ name: 'LIST' }, { name: 'COUNT' }])
+  })
+
+  it('leaves out variables that the script assigns', () => {
+    const script = [
+      'set -e',
+      'OUT=/tmp/x',
+      'export MODE=prod',
+      'LIST+=(a)',
+      'read -r ANSWER OTHER',
+      'for HOST in a b; do echo "$HOST"; done',
+      'local LOCALVAR',
+      'while getopts "ab" OPT; do :; done',
+      'echo "$OUT $MODE ${LIST[0]} $ANSWER $OTHER $LOCALVAR $OPT $KEEP"'
+    ].join('\n')
+    expect(names(script)).toEqual(['KEEP'])
+  })
+
+  it('leaves out built-ins, system variables, special parameters and lower-case names', () => {
+    expect(names('echo $LINTERM_HOST $HOME $PATH $USER $LC_ALL $SSH_CLIENT $1 $@ $? $$ $# $name $Mixed')).toEqual([])
+  })
+
+  it('ignores single quotes, comments, escapes and quoted here-documents', () => {
+    const script = [
+      "awk '{ print $1, $NOT_A }'",
+      '# uses $IN_COMMENT',
+      'echo "price: \\$NOT_B" \\$NOT_C',
+      "printf $'tab\\t$NOT_D'",
+      "cat <<'EOF'",
+      'literal $NOT_E',
+      'EOF',
+      'cat <<-END',
+      '\tit\'s $IN_HEREDOC',
+      '\tEND',
+      'echo "#$REAL"'
+    ].join('\n')
+    expect(names(script)).toEqual(['IN_HEREDOC', 'REAL'])
+  })
+
+  it('handles CRLF line endings', () => {
+    expect(names('echo $ONE\r\n# $TWO\r\necho $THREE\r\n')).toEqual(['ONE', 'THREE'])
+  })
+
+  it('only looks at shell scripts', () => {
+    expect(isShellScript('echo')).toBe(true)
+    expect(isShellScript('#!/usr/bin/env bash\n')).toBe(true)
+    expect(isShellScript('#!/usr/bin/env -S bash -e\n')).toBe(true)
+    expect(isShellScript('#!/bin/zsh\n')).toBe(true)
+    expect(names('#!/usr/bin/env python3\nprint("$NOT")')).toEqual([])
+    expect(names('#!/usr/bin/perl\nprint $NOT;')).toEqual([])
+  })
+
+  it('reports only variables that are not parameters yet, with a readable label', () => {
+    expect(undefinedScriptVars({ script: 'echo $A_B $TARGET_VERSION', params: [{ name: 'A_B', label: '', default: '' }] }).map((v) => v.name)).toEqual([
+      'TARGET_VERSION'
+    ])
+    expect(labelFromName('TARGET_VERSION')).toBe('Target version')
+    expect(labelFromName('_X')).toBe('X')
+  })
+
+  it('finds the parameter of the system updates template', () => {
+    expect(names(systemUpdatesTemplate('x').script)).toEqual(['REBOOT'])
   })
 })

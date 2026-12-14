@@ -48,8 +48,262 @@ export const ActionsFileSchema = z.object({
 export type ActionsFile = z.infer<typeof ActionsFileSchema>
 export const DEFAULT_ACTIONS_FILE: ActionsFile = { version: 1, actions: [] }
 
-/** Immer gesetzte Variablen */
-export const BUILTIN_VARS = ['LINTERM_HOST', 'LINTERM_PORT', 'LINTERM_USER', 'LINTERM_SESSION'] as const
+/** Variables that LinTerm sets in every run (names starting with LINTERM_ are reserved) */
+export const BUILTIN_VARS = [
+  'LINTERM_SESSION',
+  'LINTERM_SESSION_ID',
+  'LINTERM_FOLDER',
+  'LINTERM_PROTOCOL',
+  'LINTERM_HOST',
+  'LINTERM_PORT',
+  'LINTERM_USER',
+  'LINTERM_ACTION',
+  'LINTERM_WORKDIR'
+] as const
+export type BuiltinVar = (typeof BUILTIN_VARS)[number]
+
+/** Description of a built-in variable for the action editor */
+export function builtinVarDescription(name: BuiltinVar): string {
+  switch (name) {
+    case 'LINTERM_SESSION':
+      return t('Name of the session')
+    case 'LINTERM_SESSION_ID':
+      return t('Internal ID of the session; it does not change when the session is renamed or moved')
+    case 'LINTERM_FOLDER':
+      return t('Folder of the session in the session list, e.g. Customers/Web; empty for sessions at the top level')
+    case 'LINTERM_PROTOCOL':
+      return t('Protocol of the connection, e.g. ssh')
+    case 'LINTERM_HOST':
+      return t('Host name or IP address from the session')
+    case 'LINTERM_PORT':
+      return t('Port from the session')
+    case 'LINTERM_USER':
+      return t('Username that is logged in on the host')
+    case 'LINTERM_ACTION':
+      return t('Name of the action')
+    case 'LINTERM_WORKDIR':
+      return t('Temporary working folder with the script and the attached files')
+  }
+}
+
+/** Context of a run from which the built-in variables are built */
+export interface RunContext {
+  session: string
+  sessionId: string
+  /** Folder names from the top level down to the session */
+  folder: readonly string[]
+  protocol: string
+  host: string
+  port: number
+  user: string
+  action: string
+  workdir: string
+}
+
+/** Values of the built-in variables; passwords and other secrets are never part of them */
+export function builtinVars(c: RunContext): Record<BuiltinVar, string> {
+  return {
+    LINTERM_SESSION: c.session,
+    LINTERM_SESSION_ID: c.sessionId,
+    LINTERM_FOLDER: c.folder.join('/'),
+    LINTERM_PROTOCOL: c.protocol,
+    LINTERM_HOST: c.host,
+    LINTERM_PORT: String(c.port),
+    LINTERM_USER: c.user,
+    LINTERM_ACTION: c.action,
+    LINTERM_WORKDIR: c.workdir
+  }
+}
+
+/** Shells whose variable syntax `detectScriptVars` understands */
+const SHELLS = new Set(['sh', 'bash', 'dash', 'ash', 'ksh', 'mksh', 'zsh', 'yash', 'busybox'])
+
+/** Is the script run by a POSIX-like shell (shebang, or sh without one)? */
+export function isShellScript(script: string): boolean {
+  const parts = interpreterOf(script)
+  let cmd = baseName(parts[0] ?? '')
+  if (cmd === 'env') cmd = baseName(parts.slice(1).find((p) => !p.startsWith('-') && !p.includes('=')) ?? '')
+  return SHELLS.has(cmd)
+}
+
+/**
+ * Environment variables that are usually set by the system, the shell or sudo; scripts use them without
+ * them being parameters.
+ */
+const ENVIRONMENT_VARS = new Set([
+  'HOME', 'PATH', 'PWD', 'OLDPWD', 'USER', 'LOGNAME', 'SHELL', 'HOSTNAME', 'HOSTTYPE', 'OSTYPE', 'MACHTYPE',
+  'UID', 'EUID', 'GROUPS', 'PPID', 'RANDOM', 'SRANDOM', 'SECONDS', 'LINENO', 'IFS', 'PS1', 'PS2', 'PS3', 'PS4',
+  'TERM', 'LANG', 'LANGUAGE', 'TMPDIR', 'TZ', 'EDITOR', 'VISUAL', 'PAGER', 'MAIL', 'OPTARG', 'OPTIND', 'OPTERR',
+  'REPLY', 'COLUMNS', 'LINES', 'DISPLAY', 'HISTFILE', 'HISTSIZE', 'FUNCNAME', 'PIPESTATUS', 'EPOCHSECONDS',
+  'EPOCHREALTIME', 'SUDO_USER', 'SUDO_UID', 'SUDO_GID', 'SUDO_COMMAND', 'DEBIAN_FRONTEND', 'CDPATH', 'ENV',
+  'POSIXLY_CORRECT', 'NO_COLOR', 'HTTP_PROXY', 'HTTPS_PROXY', 'NO_PROXY', 'FTP_PROXY', 'ALL_PROXY'
+])
+const ENVIRONMENT_PREFIXES = ['LINTERM_', 'LC_', 'BASH_', 'BASH', 'XDG_', 'SSH_', 'ZSH_']
+
+/** A variable that the script uses but does not set */
+export interface ScriptVar {
+  name: string
+  /** Literal default from ${NAME:-value} or ${NAME-value}, if there is one */
+  default?: string
+}
+
+const NAME_AT = /^[A-Za-z_][A-Za-z0-9_]*/
+/** Parameters are environment variables; by convention they are upper case */
+const PARAM_CANDIDATE = /^[A-Z_][A-Z0-9_]*$/
+
+/**
+ * Finds variables that a shell script reads ($NAME, ${NAME}, ${NAME:-default}) but never assigns, so the
+ * editor can offer them as parameters. This is a heuristic, not a shell parser: text in single quotes,
+ * comments and quoted here-documents is ignored, and names that the script assigns (NAME=…, read NAME,
+ * for NAME in, local NAME …) or that the system usually sets (HOME, PATH …) are left out. Only upper-case
+ * names are reported. Scripts for other interpreters (e.g. Python) return an empty list.
+ */
+export function detectScriptVars(script: string): ScriptVar[] {
+  if (!isShellScript(script)) return []
+  const src = script.replace(/\r\n/g, '\n')
+  const used = new Map<string, ScriptVar>()
+  /** Code outside of quotes, comments and here-documents, for finding assignments */
+  let code = ''
+  /** Here-documents that start on the next line */
+  let heredocs: { delim: string; strip: boolean; quoted: boolean }[] = []
+  let i = 0
+  let quote: '"' | null = null
+
+  const note = (name: string, def?: string): void => {
+    if (!used.has(name)) used.set(name, { name, ...(def !== undefined ? { default: def } : {}) })
+    else if (def !== undefined && used.get(name)!.default === undefined) used.get(name)!.default = def
+  }
+
+  /** Reads a variable reference at src[i] === '$'; returns the index after it */
+  const readRef = (at: number): number => {
+    const next = src[at + 1]
+    if (next === '{') {
+      let j = at + 2
+      if (src[j] === '#' || src[j] === '!') j++
+      const m = NAME_AT.exec(src.slice(j, j + 64))
+      if (!m) return at + 2
+      const name = m[0]
+      j += name.length
+      const op = /^(:?[-=])/.exec(src.slice(j, j + 2))
+      let def: string | undefined
+      if (op) {
+        const end = src.indexOf('}', j)
+        const raw = end === -1 ? '' : src.slice(j + op[1]!.length, end)
+        // Only plain literals; anything with expansions or quotes is left to the user
+        if (end !== -1 && !/[$`{"'\\\n]/.test(raw)) def = raw
+      }
+      note(name, def)
+      return j
+    }
+    const m = NAME_AT.exec(src.slice(at + 1, at + 65))
+    if (!m) return at + 1
+    note(m[0])
+    return at + 1 + m[0].length
+  }
+
+  /** Skips the body of a here-document that starts at `at` (beginning of a line) */
+  const readHeredoc = (at: number, h: { delim: string; strip: boolean; quoted: boolean }): number => {
+    let j = at
+    while (j < src.length) {
+      const eol = src.indexOf('\n', j)
+      const lineEnd = eol === -1 ? src.length : eol
+      const line = src.slice(j, lineEnd)
+      if ((h.strip ? line.replace(/^\t+/, '') : line) === h.delim) return eol === -1 ? src.length : eol + 1
+      if (!h.quoted) {
+        for (let k = j; k < lineEnd; k++) {
+          if (src[k] === '\\') k++
+          else if (src[k] === '$') k = readRef(k) - 1
+        }
+      }
+      j = eol === -1 ? src.length : eol + 1
+    }
+    return j
+  }
+
+  while (i < src.length) {
+    const c = src[i]!
+    if (quote) {
+      if (c === '\\') i += 2
+      else if (c === '"') {
+        quote = null
+        code += ' '
+        i++
+      } else if (c === '$') i = readRef(i)
+      else i++
+      continue
+    }
+    if (c === '\\') {
+      i += 2
+      code += '  '
+    } else if (c === "'") {
+      const end = src.indexOf("'", i + 1)
+      i = end === -1 ? src.length : end + 1
+      code += ' '
+    } else if (c === '"') {
+      quote = '"'
+      code += ' '
+      i++
+    } else if (c === '#' && (i === 0 || /[\s;&|()]/.test(src[i - 1]!))) {
+      const eol = src.indexOf('\n', i)
+      i = eol === -1 ? src.length : eol
+    } else if (c === '$') {
+      if (src[i + 1] === "'") {
+        // $'…' (ANSI-C quoting): no expansions inside
+        let j = i + 2
+        while (j < src.length && src[j] !== "'") j += src[j] === '\\' ? 2 : 1
+        i = j + 1
+      } else i = readRef(i)
+      code += ' '
+    } else if (c === '<' && src[i + 1] === '<' && src[i + 2] !== '<') {
+      const m = /^<<(-?)[ \t]*(?:'([^'\n]+)'|"([^"\n]+)"|\\?([A-Za-z0-9_.-]+))/.exec(src.slice(i, i + 200))
+      if (m) {
+        heredocs.push({ delim: m[2] ?? m[3] ?? m[4]!, strip: m[1] === '-', quoted: m[4] === undefined || m[0].includes('\\') })
+        i += m[0].length
+        code += ' '
+      } else {
+        code += '<<'
+        i += 2
+      }
+    } else if (c === '\n') {
+      code += '\n'
+      i++
+      for (const h of heredocs) i = readHeredoc(i, h)
+      heredocs = []
+    } else {
+      code += c
+      i++
+    }
+  }
+
+  // Names that the script sets itself
+  const assigned = new Set<string>()
+  for (const m of code.matchAll(/(?:^|[\s;&|(])([A-Za-z_][A-Za-z0-9_]*)(?:\[[^\]]*\])?\+?=/g)) assigned.add(m[1]!)
+  for (const m of code.matchAll(/\b(?:for|select)\s+([A-Za-z_][A-Za-z0-9_]*)/g)) assigned.add(m[1]!)
+  for (const m of code.matchAll(/\b(?:read|local|declare|typeset|readonly|getopts|unset|mapfile|readarray)\b([^;&|\n]*)/g)) {
+    for (const w of m[1]!.split(/\s+/)) if (/^[A-Za-z_][A-Za-z0-9_]*$/.test(w)) assigned.add(w)
+  }
+
+  return [...used.values()].filter(
+    (v) =>
+      PARAM_CANDIDATE.test(v.name) &&
+      /[A-Z]/.test(v.name) &&
+      !assigned.has(v.name) &&
+      !ENVIRONMENT_VARS.has(v.name) &&
+      !ENVIRONMENT_PREFIXES.some((p) => v.name.startsWith(p))
+  )
+}
+
+/** Readable label for a parameter name, e.g. TARGET_VERSION → "Target version" */
+export function labelFromName(name: string): string {
+  const words = name.toLowerCase().split('_').filter(Boolean).join(' ')
+  return words ? words[0]!.toUpperCase() + words.slice(1) : ''
+}
+
+/** Variables of the script that are neither built in nor parameters of the action */
+export function undefinedScriptVars(a: Pick<ActionDef, 'script' | 'params'>): ScriptVar[] {
+  const params = new Set(a.params.map((p) => p.name))
+  return detectScriptVars(a.script).filter((v) => !params.has(v.name)).slice(0, 30)
+}
 
 /** Dateiname (ohne Ordner), plattformunabhängig */
 export function baseName(path: string): string {

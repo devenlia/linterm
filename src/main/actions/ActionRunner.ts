@@ -1,6 +1,7 @@
 import { promises as fs } from 'node:fs'
 import {
   baseName,
+  builtinVars,
   cleanupCommand,
   ENV_FILE,
   envFile,
@@ -27,7 +28,7 @@ export interface ActionSsh {
   execStream(connId: string, command: string): Promise<ExecChannel>
   execInTerminal(connId: string, paneId: string, cols: number, rows: number, command: string, opts: ExecInTerminalOptions): Promise<Result>
   write(paneId: string, data: string): void
-  targetOf(connId: string): { host: string; port: number; name: string } | undefined
+  targetOf(connId: string): { host: string; port: number; name: string; sessionId: string; protocol: string } | undefined
   sessionIdOf(connId: string): string | undefined
 }
 
@@ -55,6 +56,8 @@ export interface RunRequest {
   rows: number
   action: ActionDef
   params: Record<string, string>
+  /** Folder names of the session in the session list (for LINTERM_FOLDER) */
+  folder?: readonly string[]
 }
 
 interface LocalFile {
@@ -170,12 +173,17 @@ export class ActionRunner {
     // 2. Dateien übertragen
     const startedMarker = `[[linterm-started:${randomTag()}]]`
     const sudoMarker = `[[linterm-sudo:${randomTag()}]]`
-    const vars: Record<string, string> = {
-      LINTERM_HOST: target.host,
-      LINTERM_PORT: String(target.port),
-      LINTERM_USER: user,
-      LINTERM_SESSION: target.name
-    }
+    const vars: Record<string, string> = builtinVars({
+      session: target.name,
+      sessionId: target.sessionId,
+      folder: req.folder ?? [],
+      protocol: target.protocol,
+      host: target.host,
+      port: target.port,
+      user,
+      action: action.name,
+      workdir: dir
+    })
     for (const p of action.params) vars[p.name] = req.params[p.name] ?? p.default
     const uploads: LocalFile[] = [
       ...files.value,
