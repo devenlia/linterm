@@ -491,8 +491,18 @@ export const de: Record<string, string> = {
   'No actions': 'Keine Aktionen',
   'Manage actions …': 'Aktionen verwalten …',
   'Actions': 'Aktionen',
-  'Scripts that LinTerm transfers to the host over the existing SSH connection and runs there. No scp or downloads on the host are required.':
-    'Skripte, die LinTerm über die bestehende SSH-Verbindung auf den Host überträgt und dort ausführt. scp oder Downloads auf dem Host sind nicht erforderlich.',
+  'Scripts that LinTerm transfers to the host over the existing SSH connection and runs there. No scp or downloads on the host are required. To run an action, right-click a session or folder in the sidebar and select “Run action”.':
+    'Skripte, die LinTerm über die bestehende SSH-Verbindung auf den Host überträgt und dort ausführt. scp oder Downloads auf dem Host sind nicht erforderlich. Um eine Aktion auszuführen, klicken Sie in der Seitenleiste mit der rechten Maustaste auf eine Sitzung oder einen Ordner und wählen Sie „Aktion ausführen“.',
+  'Saved actions': 'Gespeicherte Aktionen',
+  'Running actions': 'Aktionen ausführen',
+  'Scripts that LinTerm transfers to a host over the existing SSH connection and runs there, on one host or on all hosts of a folder.':
+    'Skripte, die LinTerm über die bestehende SSH-Verbindung auf einen Host überträgt und dort ausführt, auf einem Host oder auf allen Hosts eines Ordners.',
+  'Right-click a session or folder in the sidebar and select “Run action”. For a folder, the action runs on all SSH sessions in it.':
+    'Klicken Sie in der Seitenleiste mit der rechten Maustaste auf eine Sitzung oder einen Ordner und wählen Sie „Aktion ausführen“. Bei einem Ordner läuft die Aktion auf allen SSH-Sitzungen darin.',
+  'Select “Actions” in the toolbar to run an action on the session of the active tab.':
+    'Wählen Sie „Aktionen“ in der Symbolleiste, um eine Aktion auf der Sitzung des aktiven Tabs auszuführen.',
+  'With an SSH tab active, search for the action in the command palette ({shortcut}).':
+    'Suchen Sie bei aktivem SSH-Tab die Aktion in der Befehlspalette ({shortcut}).',
   'No actions have been created.': 'Es wurden noch keine Aktionen angelegt.',
   'Empty action': 'Leere Aktion',
   'Template: install system updates': 'Vorlage: Systemupdates installieren',

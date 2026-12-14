@@ -1,4 +1,4 @@
-import { CheckCircle2, ChevronRight, FilePlus, FolderOpen, Info, KeyRound, Lock, Minus, Plus, RefreshCw, Search, ShieldAlert, ShieldCheck, Trash2, Users, X, XCircle } from 'lucide-react'
+import { CheckCircle2, ChevronRight, FilePlus, FolderOpen, Info, KeyRound, Lock, Minus, Plus, RefreshCw, Search, Settings2, ShieldAlert, ShieldCheck, Trash2, Users, X, XCircle, Zap } from 'lucide-react'
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { newId } from '@shared/tree'
 import { agentKeySecretId, TERMINAL_THEMES, TREE_SORTS, type AgentKey, type AgentStatus, type Protocol, type Settings, type TerminalThemeName } from '@shared/types'
@@ -34,8 +34,9 @@ import { SHARED_SOURCES_MAX, sharedIdPrefix } from '@shared/sharedSessions'
 import type { LogLevelSetting } from '@shared/appLog'
 import { installedFonts } from '@/lib/localFonts'
 import { TERMINAL_THEME_LABEL } from '@/lib/terminalThemes'
-import { api, cn, isMac } from '@/lib/util'
+import { api, cn, isMac, shortcutLabel } from '@/lib/util'
 import { confirmDialog, textDialog, useDialogs } from '@/stores/dialogs'
+import { useActions } from '@/stores/actions'
 import { useLocalShells } from '@/stores/localShells'
 import { useSessions } from '@/stores/sessions'
 import { useShared } from '@/stores/shared'
@@ -171,6 +172,7 @@ const PAGES: Record<SettingsPageId, () => ReactNode> = {
   ssh: SshPage,
   rdp: RdpPage,
   files: FilesPage,
+  actions: ActionsPage,
   logging: LoggingPage,
   sharing: SharingPage
 }
@@ -1463,6 +1465,63 @@ function SessionLogsSection() {
 /* ------------------------------------------------------------------ */
 
 /** Shared session files on a network drive */
+/** Opens the actions manager; the settings dialog closes first because it would stay on top */
+function openActionsManager(selectId?: string): void {
+  useDialogs.getState().setSettingsOpen(false)
+  useDialogs.getState().openActionsManager(selectId)
+}
+
+function ActionsPage() {
+  const actions = useActions((s) => s.actions)
+  return (
+    <>
+      <Section
+        id="actionsLibrary"
+        description={t('Scripts that LinTerm transfers to a host over the existing SSH connection and runs there, on one host or on all hosts of a folder.')}
+      >
+        <Item id="actions">
+          {actions.length === 0 && <p className="py-2 text-[13px] text-fg-3">{t('No actions have been created.')}</p>}
+          {actions.map((a) => (
+            <button
+              key={a.id}
+              type="button"
+              onClick={() => openActionsManager(a.id)}
+              data-testid="settings-action"
+              className="-mx-1.5 flex w-[calc(100%+0.75rem)] items-center gap-2.5 rounded-md px-1.5 py-1.5 text-left hover:bg-hover"
+            >
+              <Zap size={14} className="shrink-0 text-accent" />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-[13px]">{a.name || t('Untitled')}</span>
+                {a.description && <span className="block truncate text-xs text-fg-3">{a.description}</span>}
+              </span>
+              {a.sudo && (
+                <span className="flex shrink-0 items-center gap-1 text-xs text-fg-3">
+                  <ShieldCheck size={12} /> {t('with sudo')}
+                </span>
+              )}
+              <ChevronRight size={14} className="shrink-0 text-fg-3" />
+            </button>
+          ))}
+          <div className="py-2">
+            <Button size="sm" onClick={() => openActionsManager()} data-testid="settings-manage-actions">
+              <Settings2 size={12} /> {t('Manage actions …')}
+            </Button>
+          </div>
+        </Item>
+      </Section>
+      <Section id="actionsRun">
+        <Item id="actionsRun">
+          <ul className="list-disc py-1.5 pl-4 text-[13px] text-fg-2" data-testid="settings-actions-run">
+            <li>{t('Right-click a session or folder in the sidebar and select “Run action”. For a folder, the action runs on all SSH sessions in it.')}</li>
+            <li>{t('Select “Actions” in the toolbar to run an action on the session of the active tab.')}</li>
+            <li>{t('With an SSH tab active, search for the action in the command palette ({shortcut}).', { shortcut: shortcutLabel('K') })}</li>
+          </ul>
+        </Item>
+      </Section>
+    </>
+  )
+}
+
 function SharingPage() {
   const sources = useSettings((s) => s.settings.sharedSources)
   const views = useShared((s) => s.views)
