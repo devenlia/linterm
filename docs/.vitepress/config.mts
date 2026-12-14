@@ -38,6 +38,7 @@ export default defineConfig({
         {
           text: 'Connections',
           items: [
+            { text: 'Saved credentials', link: '/guide/credentials' },
             { text: 'SSH and terminal', link: '/guide/ssh' },
             { text: 'File browser (SFTP)', link: '/guide/files' },
             { text: 'Remote desktop (RDP)', link: '/guide/rdp' },

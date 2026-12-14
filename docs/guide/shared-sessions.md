@@ -19,7 +19,7 @@ Each file appears as a top-level folder in the **Shared** section of the tree. T
 
 ## Passwords and usernames
 
-Shared files contain **no passwords**. Each user saves their own password for a shared session; it is stored encrypted on the user's computer like any other [saved password](./security). Leave the username empty in shared sessions to let each user connect with their own default username.
+Shared files contain **no passwords**. Each user saves their own password for a shared session; it is stored encrypted on the user's computer like any other [saved password](./security). Leave the username empty in shared sessions to let each user connect with their own [default credentials](./credentials#default-credentials). Sessions in shared files cannot select saved credentials.
 
 ## Changes and offline use
 

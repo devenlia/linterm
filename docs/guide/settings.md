@@ -10,9 +10,11 @@ Open the settings with the gear in the sidebar or `Ctrl+,` (`⌘,` on macOS). Th
 | **Appearance** | Theme (system, light, dark), interface size, tab style, [sort order of the session list](./sessions#sort-order). |
 | **Security** | [Master password](./security#master-password) and automatic lock. |
 | **Terminal** | Font and colors, cursor, [mouse and clipboard](./ssh#terminal), scrollback, [shell of the local terminal](./local-terminal). |
-| **SSH** | Default username, [SSH agent](./ssh#ssh-agent), [keys in LinTerm](./ssh#keys-in-linterm), default keys from `~/.ssh`. |
-| **RDP** | Default username, [two-factor token](./rdp#two-factor-tokens), [system keys](./rdp#keyboard). |
+| **Credentials** | [Saved credentials](./credentials) with username, password and domain. |
+| **SSH** | [Default credentials](./credentials#default-credentials), [SSH agent](./ssh#ssh-agent), [keys in LinTerm](./ssh#keys-in-linterm), default keys from `~/.ssh`. |
+| **RDP** | [Default credentials](./credentials#default-credentials), [two-factor token](./rdp#two-factor-tokens), [system keys](./rdp#keyboard). |
 | **File browser** | [Position](./files#position), double-click action and [terminal editor](./files#terminal-editor), [sudo mode](./files#sudo-mode) notice. |
+| **Actions** | Saved [actions](./actions), how to run them and **Manage actions …**. |
 | **Logging** | [Session logs](./logs#session-logs) and [application logs](./logs#application-logs). |
 | **Shared sessions** | [Shared session files](./shared-sessions). |
 

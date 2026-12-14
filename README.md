@@ -44,6 +44,7 @@ LinTerm brings everything you need to manage Linux and Windows servers into one 
 The [documentation](https://devenlia.github.io/linterm/) describes every feature in detail.
 
 - **[Session tree](https://devenlia.github.io/linterm/guide/sessions):** folders, search, colors, drag and drop; [import and export](https://devenlia.github.io/linterm/guide/import-export) including SSH config, PuTTY, MobaXterm, Remmina and `.rdp` files; [shared session files](https://devenlia.github.io/linterm/guide/shared-sessions) on a network drive for teams
+- **[Saved credentials](https://devenlia.github.io/linterm/guide/credentials):** username, password and Windows domain shared by many sessions, with a default for SSH and one for RDP
 - **[SSH and terminal](https://devenlia.github.io/linterm/guide/ssh):** password, key, agent and two-factor login, host key verification, tabs and split panes, search, send a saved password to `sudo` prompts, server load in the status bar
 - **[File browser (SFTP)](https://devenlia.github.io/linterm/guide/files):** next to the terminal or in the sidebar, drag and drop, keyboard navigation, sudo mode and a terminal editor for remote files
 - **[Remote desktop (RDP)](https://devenlia.github.io/linterm/guide/rdp):** built in, with NLA, dynamic resolution, shared clipboard, file copy and paste, system keys and two-factor tokens

@@ -7,7 +7,7 @@
 **+ › Export all sessions …** saves the whole tree to a file. Right-click a folder and select **Export folder …** to export only that folder. Use this to pass sessions on to colleagues or to move them to another computer.
 
 - Exports contain **no passwords**.
-- Usernames equal to your default username are left out, so the sessions use the default username of the person who imports them.
+- Usernames equal to your default username and references to your [saved credentials](./credentials) are left out, so the sessions use the default credentials of the person who imports them.
 - The file is JSON (`*.linterm-sessions.json`). It is the same format as a [shared session file](./shared-sessions).
 
 ## Import

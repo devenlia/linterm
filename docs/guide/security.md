@@ -2,7 +2,7 @@
 
 ## Master password
 
-Passwords, key passphrases, sudo passwords and secret action values can only be saved after a master password is set (**Settings › Security › Saved passwords**).
+Passwords, key passphrases, sudo passwords, the passwords of [saved credentials](./credentials) and secret action values can only be saved after a master password is set (**Settings › Security › Saved passwords**).
 
 ![Setting the master password](../screenshots/master-password-setup.png)
 

@@ -15,7 +15,8 @@ The session tree in the sidebar holds all saved connections. Sessions can be org
 | Display name | Name in the tree and on the tab. |
 | Connection type | SSH (terminal) or RDP (Remote Desktop). |
 | Host, port | Entries in the form `user@host:port` are split automatically. |
-| Username | Leave empty to use the default username from the settings (**Settings › SSH** or **Settings › RDP**). |
+| Credentials | The default credentials, other [saved credentials](./credentials) or the username of this session. Shown when saved credentials exist. |
+| Username | Leave empty to use the default credentials from the settings, or to be asked when connecting. |
 | Login | SSH: password, SSH key or SSH agent. Two-factor prompts of the server are shown when connecting. See [SSH](./ssh#authentication). |
 | Password | Optional. Saved encrypted with the [master password](./security). Leave empty to be asked when connecting. |
 | Color | Marks the session in the tree and on its tab, for example red for production. |

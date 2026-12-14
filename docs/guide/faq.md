@@ -20,6 +20,10 @@ LinTerm looks for the agent also without `SSH_AUTH_SOCK`. If it is not found, en
 
 The server presents a different key than at the last connection. This happens when a server is reinstalled, but it can also mean that the connection is intercepted. Confirm the new fingerprint with the administrator of the server before you accept it.
 
+## How do I change a password that many sessions use?
+
+Use [saved credentials](./credentials) for these sessions. A changed password is then entered once under **Settings › Credentials**.
+
 ## How do I pass sessions on to colleagues?
 
 [Export](./import-export) the sessions or a folder and send the file, or keep the sessions in a [shared session file](./shared-sessions) on a network drive. Passwords are never part of the file.

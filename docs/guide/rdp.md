@@ -10,7 +10,7 @@ RDP is built in. The remote desktop runs inside the tab; no other program is nee
 
 | Option | Description |
 |---|---|
-| Username, domain | The domain is optional, for example `COMPANY`. Sessions without a username use the default username from **Settings › RDP**. |
+| Username, domain | The domain is optional, for example `COMPANY`. Sessions without a username use the default credentials from **Settings › RDP**, see [Saved credentials](./credentials). |
 | Password | Optional. Saved encrypted with the [master password](./security). |
 | Resolution | **Fit to tab** follows the size of the tab, or a fixed resolution. |
 | Share clipboard | Text and files over the clipboard, see below. |

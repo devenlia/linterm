@@ -7,7 +7,7 @@ LinTerm transfers everything over the existing SSH connection. The host download
 ## Run an action
 
 - Right-click a session or folder in the tree and select **Run action**. On a folder, the action runs on every SSH session in it.
-- To run it in an open SSH session, right-click in the terminal and select **Run action**.
+- To run it in an open SSH session, use the actions button in the top bar, or right-click in the terminal and select **Run action**.
 
 ![Run an action on a folder of hosts](../screenshots/actions-menu.png)
 
@@ -19,7 +19,7 @@ Each host gets its own tab with the live output. When several hosts are selected
 
 ## Create and edit actions
 
-Open **+ › Manage actions …**. **New action** starts from scratch or from a template, for example **Install system updates**, which installs all available updates with apt, dnf, yum, zypper, pacman or apk and optionally restarts the host.
+Open **Manage actions …** from the **+** menu of the sidebar, the actions button in the top bar or **Settings › Actions**, which also lists all saved actions. **New action** starts from scratch or from a template, for example **Install system updates**, which installs all available updates with apt, dnf, yum, zypper, pacman or apk and optionally restarts the host.
 
 ![Managing actions](../screenshots/actions-manager.png)
 

@@ -22,9 +22,9 @@ Under **Settings › SSH › SSH agent**, **Use system agent** uses the agent of
 
 As in OpenSSH, `id_ed25519`, `id_ecdsa` and `id_rsa` from `~/.ssh` are tried if the agent provides no suitable key (**Settings › SSH › Fallback**).
 
-### Default username
+### Default credentials
 
-Sessions without a username use the default username from **Settings › SSH**. **Connect as …** in the context menu of a session connects once with another username or login method.
+Sessions without a username use the default credentials from **Settings › SSH**, see [Saved credentials](./credentials). **Connect as …** in the context menu of a session connects once with another username or login method.
 
 ## Host keys
 
