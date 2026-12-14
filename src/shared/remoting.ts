@@ -13,7 +13,7 @@ import { baseName, REMOTE_NAME } from './actions'
  * 1. opens a PSSession to the host (Negotiate: Kerberos in a domain, otherwise NTLM),
  * 2. creates a temporary working folder there and copies the attached files into it (Copy-Item -ToSession),
  * 3. writes the script into it and runs it in a separate Windows PowerShell process
- *    (-ExecutionPolicy Bypass -File), with the variables in its environment,
+ *    (-ExecutionPolicy Bypass, UTF-8 output), with the variables in its environment,
  * 4. passes the output on as it arrives, removes the folder and exits with the exit code of the script.
  *
  * Once the session is open, the launcher prints a marker with a random tag (like the markers of the SSH runner).
@@ -94,10 +94,23 @@ $run = {
   } else {
     $exe = Join-Path $PSHOME 'powershell.exe'
   }
-  $ErrorActionPreference = 'Continue'
-  $global:LASTEXITCODE = 1
-  & $exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $file 2>&1
-  [string]$global:LASTEXITCODE
+  # The script runs in its own process that writes UTF-8 (read back as UTF-8, whatever the code page of
+  # the host). All its streams go to the standard output, formatted as in a console.
+  $inner = 'try { [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false) } catch { }; ' +
+    '$global:LASTEXITCODE = 0; try { & ''' + $file.Replace("'", "''") + ''' 2>&1 | Out-String -Stream -Width 300 } ' +
+    'catch { $_ | Out-String -Stream -Width 300; exit 1 }; exit $LASTEXITCODE'
+  $psi = New-Object System.Diagnostics.ProcessStartInfo
+  $psi.FileName = $exe
+  $psi.Arguments = '-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand ' + [Convert]::ToBase64String([System.Text.Encoding]::Unicode.GetBytes($inner))
+  $psi.WorkingDirectory = $dir
+  $psi.UseShellExecute = $false
+  $psi.CreateNoWindow = $true
+  $psi.RedirectStandardOutput = $true
+  $psi.StandardOutputEncoding = New-Object System.Text.UTF8Encoding($false)
+  $proc = [System.Diagnostics.Process]::Start($psi)
+  while ($null -ne ($line = $proc.StandardOutput.ReadLine())) { $line }
+  $proc.WaitForExit()
+  [string]$proc.ExitCode
 }
 
 $cleanup = {
