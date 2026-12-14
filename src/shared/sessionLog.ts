@@ -66,7 +66,12 @@ export function isValidLogFileName(pattern: string): boolean {
   return parts.every((p) => p.trim() !== '' && p.trim() !== '.' && p.trim() !== '..')
 }
 
-const WINDOWS_RESERVED = /^(con|prn|aux|nul|com[0-9¹²³]|lpt[0-9¹²³])(\..*)?$/i
+const WINDOWS_RESERVED = /^(con|prn|aux|nul|conin\$|conout\$|com[0-9¹²³]|lpt[0-9¹²³]) *(\..*)?$/i
+
+/** Names that Windows maps to devices, also with an extension (e.g. "CON", "nul.txt", "COM1.log") */
+export function isWindowsReservedName(name: string): boolean {
+  return WINDOWS_RESERVED.test(name.replace(/[. ]+$/, ''))
+}
 const PART_MAX = 120
 
 /**
