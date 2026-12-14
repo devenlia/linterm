@@ -4,7 +4,7 @@ import pkg from '../../package.json'
 import { MONITOR_COMMAND, parseStats, type MonitorCounters } from '@shared/monitor'
 import { IPC, type SessionImportData } from '@shared/api'
 import { fetchLatestRelease, RELEASES_API_URL, type UpdateInfo } from '@shared/update'
-import { ActionsFileSchema, type ActionsFile } from '@shared/actions'
+import { ACTION_SECRET_PREFIX, actionSecretIds, ActionsFileSchema, MAX_PARAM_VALUE, PARAM_NAME, withoutSecretDefaults, type ActionsFile } from '@shared/actions'
 import { allSessions } from '@shared/tree'
 import {
   buildExport,
@@ -20,8 +20,10 @@ import { applyRdpToken, normalizeRdpToken, rdpTokenFormatFor } from '@shared/rdp
 import {
   agentKeySecretId,
   ConnectOverrideSchema,
+  credentialSecretId,
   defaultKeySecretId,
   defaultUsernameFor,
+  resolveLogin,
   SessionsFileSchema,
   SettingsObjectSchema,
   SettingsSchema,
@@ -53,6 +55,7 @@ import { LocalTerminals } from './local/LocalTerminals'
 import { detectShells } from './local/shells'
 import { SHELL_ID_MAX } from '@shared/shells'
 import { ActionRunner, readActionFiles } from './actions/ActionRunner'
+import { ActionSecrets } from './actions/ActionSecrets'
 import { TerminalEditor } from './ssh/TerminalEditor'
 import { EDITOR_PATH_MAX } from '@shared/editor'
 import { exec as execChild } from 'node:child_process'
@@ -104,6 +107,8 @@ interface Deps {
 
 const Str = z.string().max(100_000)
 const Id = z.string().min(1).max(200)
+const ParamName = z.string().regex(PARAM_NAME)
+const ParamValues = z.record(ParamName, z.string().max(MAX_PARAM_VALUE)).refine((r) => Object.keys(r).length <= 30)
 const Dim = z.number().int().min(1).max(10_000)
 const PromptResponseSchema: z.ZodType<PromptResponse> = z.union([
   z.object({ ok: z.literal(false) }),
@@ -248,11 +253,11 @@ export function registerIpc(deps: Deps): void {
   })
 
   handle(IPC.sessionsExport, [z.string().min(1).max(200).nullable()], async (folderId) => {
-    const { defaultUsername, rdpDefaultUsername } = deps.settings.current
+    const defaults = { ssh: defaultUsernameFor(deps.settings.current, 'ssh'), rdp: defaultUsernameFor(deps.settings.current, 'rdp') }
     // Folders of shared files (prefixed IDs) are exported from that file; its top-level folder exports the whole file
     const ref = folderId ? parseSharedId(folderId) : null
     const source = ref ? (shared.findTree(ref.sourceId) ?? []) : deps.sessions.current.tree
-    const file = buildExport(source, ref ? ref.node : folderId, { ssh: defaultUsername, rdp: rdpDefaultUsername })
+    const file = buildExport(source, ref ? ref.node : folderId, defaults)
     if (!file) return { ok: false, error: t('The folder no longer exists.') }
     const folder = ref && !ref.node ? (shared.views().find((v) => v.id === ref.sourceId)?.name ?? null) : folderId === null ? null : (file.tree[0]?.name ?? null)
     const res = await dialog.showSaveDialog(win, {
@@ -387,6 +392,9 @@ export function registerIpc(deps: Deps): void {
         appLog.setLevel(parsed.appLogLevel)
         if (after) log.info('Log level changed', { level: parsed.appLogLevel })
       }
+      // Passwords of deleted credential profiles are removed with them
+      const removedProfiles = deps.settings.current.credentials.filter((c) => !parsed.credentials.some((n) => n.id === c.id))
+      for (const c of removedProfiles) await deps.secrets.remove(credentialSecretId(c.id))
       const autoLockChanged = parsed.masterPasswordAutoLock !== deps.settings.current.masterPasswordAutoLock
       const scaleChanged = parsed.uiScale !== deps.settings.current.uiScale
       deps.settings.current = parsed
@@ -480,7 +488,9 @@ export function registerIpc(deps: Deps): void {
       new Set([
         ...allSessions(deps.sessions.current.tree).map((s) => s.id),
         ...deps.settings.current.agentKeys.map((k) => agentKeySecretId(k.id)),
-        ...defaultKeyPaths().map(defaultKeySecretId)
+        ...defaultKeyPaths().map(defaultKeySecretId),
+        ...deps.settings.current.credentials.map((c) => credentialSecretId(c.id)),
+        ...actionSecretIds(deps.actions.current.actions)
       ]),
       // Shared files may not be loaded yet; passwords of their sessions are kept while the file is configured
       deps.settings.current.sharedSources.map((s) => sharedIdPrefix(s.id))
@@ -633,8 +643,11 @@ export function registerIpc(deps: Deps): void {
       values.push(...knownValuesOfTree(view.tree), { category: 'name', value: view.name }, { category: 'path', value: view.path })
     }
     values.push(
-      { category: 'user', value: s.defaultUsername },
-      { category: 'user', value: s.rdpDefaultUsername },
+      ...s.credentials.flatMap((c): KnownValue[] => [
+        { category: 'user', value: c.username },
+        { category: 'name', value: c.name },
+        { category: 'host', value: c.domain }
+      ]),
       { category: 'path', value: s.sessionLogDir },
       { category: 'path', value: s.agentSocket },
       ...s.agentKeys.flatMap((k): KnownValue[] => [
@@ -773,7 +786,8 @@ export function registerIpc(deps: Deps): void {
     rdpLog.info('Preparing a remote desktop connection', { connId, host: c.host, port: c.port, retry: !!retry })
     // Sign-in on the logon screen of the server: the username only pre-fills it, no password is needed
     const serverLogon = c.rdpServerLogon === true
-    let username = c.username.trim() || defaultUsernameFor(deps.settings.current, 'rdp')
+    const login = resolveLogin(deps.settings.current, c)
+    let username = login.username
     if (!username && !serverLogon) {
       const r = await promptUser(connId, { kind: 'username', host: c.host }, ctrl.signal)
       if (!r.ok || !r.value?.trim()) return { ok: false, error: t('Cancelled') }
@@ -782,9 +796,14 @@ export function registerIpc(deps: Deps): void {
     // Two-factor token: asked on every connection, added to the username or password, never stored
     const tokenFormat = rdpTokenFormatFor(c, deps.settings.current)
     let twoFactorToken = ''
-    let password = serverLogon ? '' : retry ? undefined : await deps.secrets.get(session.id, 'password')
-    // With a token, a failed login does not prove that the stored password is wrong: keep it
-    const fromStore = password !== undefined && !serverLogon && !tokenFormat
+    // Saved password of the session, else of the credential profile (only if the username comes from that profile)
+    const ownPassword = serverLogon || retry ? undefined : await deps.secrets.get(session.id, 'password')
+    const profileSecret = login.profile && username === login.profile.username ? credentialSecretId(login.profile.id) : null
+    let password =
+      serverLogon ? '' : (ownPassword ?? (retry || !profileSecret ? undefined : await deps.secrets.get(profileSecret, 'password')))
+    // With a token, a failed login does not prove that the stored password is wrong: keep it.
+    // A profile password is kept too, other hosts may still accept it.
+    const fromStore = ownPassword !== undefined && !serverLogon && !tokenFormat
     let save = false
     if (password === undefined) {
       const r = await promptUser(
@@ -835,7 +854,7 @@ export function registerIpc(deps: Deps): void {
         destination: `${c.host.includes(':') ? `[${c.host}]` : c.host}:${c.port}`,
         username: credentials.username,
         password: credentials.password,
-        domain: c.domain?.trim() ?? '',
+        domain: login.domain,
         serverLogon,
         twoFactor: tokenFormat !== null
       }
@@ -999,14 +1018,24 @@ export function registerIpc(deps: Deps): void {
     }
   })
   const findAction = (id: string) => deps.actions.current.actions.find((a) => a.id === id)
+  const actionSecrets = new ActionSecrets({
+    isSaved: (id) => deps.secrets.isSaved(id, 'password'),
+    get: (id) => deps.secrets.get(id, 'password'),
+    set: (id, value) => deps.secrets.set(id, 'password', value),
+    remove: (id) => deps.secrets.remove(id, 'password')
+  })
 
   handle(IPC.actionsLoad, [], () => deps.actions.current)
   handle(IPC.actionsSave, [z.unknown()], async (raw): Promise<Result> => {
     const parsed = ActionsFileSchema.safeParse(raw)
     if (!parsed.success) return { ok: false, error: t('Invalid actions') }
-    deps.actions.current = parsed.data
+    // Values of secret parameters never go into the actions file
+    const data = withoutSecretDefaults(parsed.data)
+    deps.actions.current = data
     try {
-      await deps.actionsFile.save(parsed.data)
+      await deps.actionsFile.save(data)
+      // Saved values of removed actions or parameters (or parameters that are no longer secret)
+      await deps.secrets.pruneByPrefix(ACTION_SECRET_PREFIX, new Set(actionSecretIds(data.actions)))
       return { ok: true, value: undefined }
     } catch (err) {
       return { ok: false, error: t('Saving failed: {msg}', { msg: errorText(err) }) }
@@ -1021,15 +1050,39 @@ export function registerIpc(deps: Deps): void {
   })
   handle(
     IPC.actionsRun,
-    [Id, Id, Id, z.record(z.string().max(64), z.string().max(10_000)), Dim, Dim],
-    async (connId, paneId, actionId, params, cols, rows): Promise<Result> => {
+    [Id, Id, Id, ParamValues, Id.nullable(), Dim, Dim],
+    async (connId, paneId, actionId, params, secretsToken, cols, rows): Promise<Result> => {
       const action = findAction(actionId)
       if (!action) return { ok: false, error: t('The action no longer exists.') }
+      const secrets = await actionSecrets.resolve(action, secretsToken)
+      if (!secrets.ok) return secrets
       // Only interactive shells are logged
       void logger.stop(paneId)
-      return actionRunner.run({ connId, paneId, cols, rows, action, params })
+      return actionRunner.run({ connId, paneId, cols, rows, action, params, secrets: secrets.value })
     }
   )
+  handle(IPC.actionsSavedSecrets, [Id], async (actionId): Promise<string[]> => {
+    const action = findAction(actionId)
+    return action ? actionSecrets.saved(action) : []
+  })
+  handle(
+    IPC.actionsPrepareSecrets,
+    [Id, ParamValues, z.array(ParamName).max(30)],
+    async (actionId, values, save): Promise<Result<string | null>> => {
+      const action = findAction(actionId)
+      if (!action) return { ok: false, error: t('The action no longer exists.') }
+      return actionSecrets.stage(action, values, save)
+    }
+  )
+  on(IPC.actionsReleaseSecrets, [Id], (token) => actionSecrets.release(token))
+  handle(IPC.actionsForgetSecret, [Id, ParamName], async (actionId, name): Promise<Result> => {
+    try {
+      await actionSecrets.forget(actionId, name)
+      return { ok: true, value: undefined }
+    } catch (err) {
+      return { ok: false, error: errorText(err) }
+    }
+  })
   handle(IPC.actionsPickFiles, [], async () => {
     const res = await dialog.showOpenDialog(win, {
       title: t('Select files to attach'),
@@ -1195,6 +1248,12 @@ export function registerIpc(deps: Deps): void {
     if (!sessionId) return undefined
     for (const kind of ['sudo', 'password'] as const) {
       if (await deps.secrets.isSaved(sessionId, kind)) return (await deps.secrets.get(sessionId, kind)) ?? null
+    }
+    // Password of the credential profile the session signs in with
+    const session = findSession(sessionId)
+    const profile = session ? resolveLogin(deps.settings.current, session.config).profile : null
+    if (profile && (await deps.secrets.isSaved(credentialSecretId(profile.id), 'password'))) {
+      return (await deps.secrets.get(credentialSecretId(profile.id), 'password')) ?? null
     }
     return undefined
   }

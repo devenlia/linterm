@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import { DEFAULT_SETTINGS, defaultUsernameFor, type Protocol, type Settings } from '@shared/types'
+import { DEFAULT_SETTINGS, resolveLogin, type Protocol, type Settings } from '@shared/types'
 import { resolveLocale, setLocale, type LanguagePref, type Locale } from '@shared/i18n'
 import { api } from '@/lib/util'
 import { toast } from './toasts'
@@ -97,22 +97,23 @@ export const useSettings = create<SettingsState>((set, get) => ({
 }))
 
 /** Username used for a session; '' if it is requested when connecting. */
-export function effectiveUser(username: string, protocol: Protocol): string {
-  return username.trim() || defaultUsernameFor(useSettings.getState().settings, protocol)
+export function effectiveUser(username: string, protocol: Protocol, credential?: string): string {
+  return resolveLogin(useSettings.getState().settings, { protocol, username, credential }).username
 }
 
-/** "user@host", or only "host" while the user is not known yet. */
-export function userAtHost(username: string, host: string, protocol: Protocol): string {
-  const user = effectiveUser(username, protocol)
+/** "user@host", or only "host" while the user is not known yet. `credential`: credential profile of the session */
+export function userAtHost(username: string, host: string, protocol: Protocol, credential?: string): string {
+  const user = effectiveUser(username, protocol, credential)
   return user ? `${user}@${host}` : host
 }
 
-/** Hook variant: updates when a default username changes. */
-export function useUserAtHost(): (username: string, host: string, protocol: Protocol) => string {
-  const ssh = useSettings((s) => s.settings.defaultUsername)
-  const rdp = useSettings((s) => s.settings.rdpDefaultUsername)
-  return (username, host, protocol) => {
-    const user = username.trim() || defaultUsernameFor({ defaultUsername: ssh, rdpDefaultUsername: rdp }, protocol)
+/** Hook variant: updates when the credential profiles or defaults change. */
+export function useUserAtHost(): (username: string, host: string, protocol: Protocol, credential?: string) => string {
+  const credentials = useSettings((s) => s.settings.credentials)
+  const sshCredential = useSettings((s) => s.settings.sshCredential)
+  const rdpCredential = useSettings((s) => s.settings.rdpCredential)
+  return (username, host, protocol, credential) => {
+    const user = resolveLogin({ credentials, sshCredential, rdpCredential }, { protocol, username, credential }).username
     return user ? `${user}@${host}` : host
   }
 }

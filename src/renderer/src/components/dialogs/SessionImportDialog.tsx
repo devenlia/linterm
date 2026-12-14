@@ -2,6 +2,7 @@ import { FileInput, TriangleAlert } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { prepareImport } from '@shared/sessionTransfer'
 import { findNode } from '@shared/tree'
+import { defaultUsernameFor } from '@shared/types'
 import { api } from '@/lib/util'
 import { useDialogs, type SessionImportRequest } from '@/stores/dialogs'
 import { useCombinedTree } from '@/stores/shared'
@@ -56,8 +57,8 @@ function folderNameFor(fileName: string): string {
 function ImportForm({ req }: { req: SessionImportRequest }) {
   const close = (): void => useDialogs.getState().setSessionImport(null)
   const tree = useCombinedTree(useSessions((s) => s.tree))
-  const defaultUsername = useSettings((s) => s.settings.defaultUsername)
-  const rdpDefaultUsername = useSettings((s) => s.settings.rdpDefaultUsername)
+  const defaultUsername = useSettings((s) => defaultUsernameFor(s.settings, 'ssh'))
+  const rdpDefaultUsername = useSettings((s) => defaultUsernameFor(s.settings, 'rdp'))
   const [skipExisting, setSkipExisting] = useState(true)
   const [ownFolder, setOwnFolder] = useState(true)
 

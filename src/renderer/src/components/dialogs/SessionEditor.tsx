@@ -4,7 +4,9 @@ import type { AgentStatus } from '@shared/types'
 import type { SessionLogMode } from '@shared/sessionLog'
 import { findNode, folderPath, newId } from '@shared/tree'
 import {
-  defaultUsernameFor,
+  credentialById,
+  credentialLabel,
+  defaultCredentialFor,
   RDP_RESOLUTIONS,
   SESSION_COLORS,
   type AuthMethod,
@@ -55,7 +57,12 @@ interface FormState {
   password: string
   /** gespeichertes Passwort/Passphrase entfernen */
   clearSecret: boolean
+  /** '' default credentials of the protocol, OWN_LOGIN the username of the session, else the ID of a credential profile */
+  login: string
 }
+
+/** Login mode of a session with its own username */
+const OWN_LOGIN = '\u0000own'
 
 const EMPTY: FormState = {
   protocol: 'ssh',
@@ -80,7 +87,8 @@ const EMPTY: FormState = {
   notes: '',
   sessionLog: 'default',
   password: '',
-  clearSecret: false
+  clearSecret: false,
+  login: ''
 }
 
 /** Erkennt Eingaben wie "user@host:2222" im Host-Feld. */
@@ -88,6 +96,44 @@ function parseHostInput(v: string): { host: string; username?: string; port?: st
   const m = /^(?:([^@\s]+)@)?(\[[^\]]+\]|[^:\s]+)(?::(\d{1,5}))?$/.exec(v.trim())
   if (!m) return { host: v }
   return { username: m[1], host: m[2]!.replace(/^\[|\]$/g, ''), port: m[3] }
+}
+
+/** Username of the session itself; `defaultUser`: shown while empty (no credential selection in the editor) */
+function UsernameField({
+  form,
+  set,
+  defaultUser,
+  isRdp,
+  error,
+  askWhenEmpty
+}: {
+  form: FormState
+  set: <K extends keyof FormState>(key: K, value: FormState[K]) => void
+  defaultUser: string
+  isRdp: boolean
+  error: string | null
+  /** An empty username is requested when connecting */
+  askWhenEmpty: boolean
+}) {
+  return (
+    <Field label={t('Username')} error={error} hint={form.username.trim() ? undefined : defaultUser ? t('Leave empty to use the default from the settings') : undefined}>
+      <Input
+        value={form.username}
+        invalid={!!error}
+        placeholder={
+          defaultUser
+            ? t('Default ({user})', { user: defaultUser })
+            : isRdp && form.rdpServerLogon
+              ? t('Optional')
+              : askWhenEmpty
+                ? t('Leave empty to be asked when connecting')
+                : ''
+        }
+        data-testid="session-username"
+        onChange={(e) => set('username', e.target.value)}
+      />
+    </Field>
+  )
 }
 
 export function SessionEditor() {
@@ -125,11 +171,12 @@ function EditorForm({ target, onClose }: { target: SessionEditorTarget; onClose:
         startDir: c.startDir ?? '',
         startCommand: c.startCommand ?? '',
         notes: c.notes ?? '',
-        sessionLog: c.sessionLog ?? 'default'
+        sessionLog: c.sessionLog ?? 'default',
+        login: c.credential && credentialById(useSettings.getState().settings, c.credential) ? c.credential : c.username.trim() ? OWN_LOGIN : ''
       }
     }
     const pre = target.mode === 'create' ? target.prefill : undefined
-    return { ...EMPTY, host: pre?.host ?? '', port: String(pre?.port ?? 22), username: pre?.username ?? '' }
+    return { ...EMPTY, host: pre?.host ?? '', port: String(pre?.port ?? 22), username: pre?.username ?? '', login: pre?.username ? OWN_LOGIN : '' }
   })
   const globalLog = useSettings((s) => s.settings.sessionLog)
   const [touched, setTouched] = useState(false)
@@ -142,7 +189,17 @@ function EditorForm({ target, onClose }: { target: SessionEditorTarget; onClose:
   const set = <K extends keyof FormState>(key: K, value: FormState[K]): void => setForm((f) => ({ ...f, [key]: value }))
 
   const isRdp = form.protocol === 'rdp'
-  const defaultUser = useSettings((s) => defaultUsernameFor(s.settings, form.protocol))
+  const profiles = useSettings((s) => s.settings.credentials)
+  const defaultProfile = useSettings((s) => defaultCredentialFor(s.settings, form.protocol))
+  // Sessions in shared files are used by other people too: they cannot refer to personal credential profiles
+  const sharedId = session?.id ?? (target.mode === 'create' ? target.parentId : null) ?? ''
+  const isShared = sharedId.startsWith('shared:')
+  const selectable = isShared ? [] : profiles
+  // Without any credentials the editor shows only the username, as in earlier versions (empty: default or ask)
+  const showLoginSelect = profiles.length > 0
+  const loginMode = !showLoginSelect ? OWN_LOGIN : form.login !== OWN_LOGIN && form.login && !selectable.some((p) => p.id === form.login) ? '' : form.login
+  const loginProfile = loginMode === OWN_LOGIN ? null : loginMode ? (profiles.find((p) => p.id === loginMode) ?? null) : defaultProfile
+  const resolvedUser = loginMode === OWN_LOGIN ? form.username.trim() || (showLoginSelect ? '' : (defaultProfile?.username ?? '')) : (loginProfile?.username ?? '')
   const globalToken = useSettings((s) => s.settings.rdpToken)
   const globalTokenFormat = useSettings((s) => s.settings.rdpTokenFormat)
   const tokenAvailable = isRdp && !form.rdpServerLogon
@@ -153,7 +210,9 @@ function EditorForm({ target, onClose }: { target: SessionEditorTarget; onClose:
     host: !form.host.trim() ? t('Enter a host.') : /\s/.test(form.host.trim()) ? t('The host must not contain spaces.') : null,
     port: !Number.isInteger(port) || port < 1 || port > 65535 ? t('The port must be between 1 and 65535.') : null,
     keyPath: !isRdp && form.auth === 'key' && !form.keyPath.trim() ? t('Select a key file.') : null,
-    keepalive: !Number.isInteger(keepalive) || keepalive < 0 || keepalive > 3600 ? t('Enter a value from 0 to 3600.') : null
+    keepalive: !Number.isInteger(keepalive) || keepalive < 0 || keepalive > 3600 ? t('Enter a value from 0 to 3600.') : null,
+    username:
+      showLoginSelect && loginMode === OWN_LOGIN && !form.username.trim() && !(isRdp && form.rdpServerLogon) ? t('Enter a username.') : null
   }
   const valid = !Object.values(errors).some(Boolean)
 
@@ -168,7 +227,8 @@ function EditorForm({ target, onClose }: { target: SessionEditorTarget; onClose:
       protocol: form.protocol,
       host: form.host.trim(),
       port,
-      username: form.username.trim(),
+      username: loginMode === OWN_LOGIN ? form.username.trim() : '',
+      credential: loginMode && loginMode !== OWN_LOGIN ? loginMode : undefined,
       auth: isRdp ? 'password' : form.auth,
       keyPath: !isRdp && form.auth === 'key' ? form.keyPath.trim() : undefined,
       domain: isRdp && form.domain.trim() ? form.domain.trim() : undefined,
@@ -278,6 +338,7 @@ function EditorForm({ target, onClose }: { target: SessionEditorTarget; onClose:
                     ...f,
                     host: parsed.host,
                     username: parsed.username ?? f.username,
+                    login: parsed.username ? OWN_LOGIN : f.login,
                     port: parsed.port ?? f.port
                   }))
                 }
@@ -290,30 +351,43 @@ function EditorForm({ target, onClose }: { target: SessionEditorTarget; onClose:
         </div>
 
         <div className="grid grid-cols-2 gap-3">
-          <Field label={t('Username')} hint={form.username.trim() ? undefined : defaultUser ? t('Leave empty to use the default from the settings') : undefined}>
-            <Input
-              value={form.username}
-              placeholder={
-                defaultUser
-                  ? t('Default ({user})', { user: defaultUser })
-                  : isRdp && form.rdpServerLogon
-                    ? t('Optional')
-                    : t('Leave empty to be asked when connecting')
-              }
-              data-testid="session-username"
-              onChange={(e) => set('username', e.target.value)}
-            />
-          </Field>
+          {showLoginSelect ? (
+            <Field label={t('Credentials')}>
+              <Select value={loginMode} onChange={(e) => set('login', e.target.value)} data-testid="session-login">
+                <option value="">
+                  {defaultProfile ? t('Default ({name})', { name: credentialLabel(defaultProfile) }) : t('Default (not set)')}
+                </option>
+                {selectable.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {credentialLabel(p)}
+                  </option>
+                ))}
+                <option value={OWN_LOGIN}>{t('Username of this session')}</option>
+              </Select>
+            </Field>
+          ) : (
+            <UsernameField form={form} set={set} defaultUser={defaultProfile?.username ?? ''} isRdp={isRdp} error={null} askWhenEmpty />
+          )}
           <Field label={t('Display name')}>
             <Input value={form.name} placeholder={form.host || t('Optional')} data-testid="session-name" onChange={(e) => set('name', e.target.value)} />
           </Field>
         </div>
 
-        {isRdp && (
+        {(isRdp || (showLoginSelect && loginMode === OWN_LOGIN)) && (
           <div className="grid grid-cols-2 gap-3">
-            <Field label={t('Domain')} hint={t('Optional, e.g. COMPANY')}>
-              <Input value={form.domain} onChange={(e) => set('domain', e.target.value)} data-testid="session-domain" />
-            </Field>
+            {showLoginSelect && loginMode === OWN_LOGIN && (
+              <UsernameField form={form} set={set} defaultUser="" isRdp={isRdp} error={touched ? errors.username : null} askWhenEmpty={false} />
+            )}
+            {isRdp && (
+              <Field label={t('Domain')} hint={loginProfile?.domain ? undefined : t('Optional, e.g. COMPANY')}>
+                <Input
+                  value={form.domain}
+                  placeholder={loginProfile?.domain ? t('From the credentials ({domain})', { domain: loginProfile.domain }) : ''}
+                  onChange={(e) => set('domain', e.target.value)}
+                  data-testid="session-domain"
+                />
+              </Field>
+            )}
           </div>
         )}
 
@@ -376,7 +450,9 @@ function EditorForm({ target, onClose }: { target: SessionEditorTarget; onClose:
             hint={
               hasSavedSecret
                 ? t('Saved encrypted with the master password. Enter a new value to replace it.')
-                : t('Optional. Saved encrypted with the master password. Leave empty to be asked when connecting.')
+                : secretKind === 'password' && loginMode !== OWN_LOGIN && loginProfile
+                  ? t('Optional. Leave empty to use the password of the credentials.')
+                  : t('Optional. Saved encrypted with the master password. Leave empty to be asked when connecting.')
             }
           >
             <div className="flex items-center gap-2">
@@ -507,7 +583,7 @@ function EditorForm({ target, onClose }: { target: SessionEditorTarget; onClose:
                     <RdpTokenFormatEditor
                       value={form.rdpTokenFormat ?? globalTokenFormat}
                       onChange={(v) => set('rdpTokenFormat', v)}
-                      exampleUser={form.username.trim() || defaultUser}
+                      exampleUser={resolvedUser}
                       testId="session-rdp-token-format"
                     />
                   </div>

@@ -78,13 +78,14 @@ async function setup(opts: Partial<TestServerOptions> = {}) {
   })
   const r = await ssh.connect('c1', 'sess-1')
   expect(r).toEqual({ ok: true, value: undefined })
-  const run = async (action: Partial<ActionDef>, paneId = 'p1', params: Record<string, string> = {}) =>
+  const run = async (action: Partial<ActionDef>, paneId = 'p1', params: Record<string, string> = {}, secretValues?: Record<string, string>) =>
     runner.run({
       connId: 'c1',
       paneId,
       cols: 100,
       rows: 30,
       params,
+      secrets: secretValues,
       action: { id: 'a1', name: 'Test', description: '', script: 'echo hi', files: [], params: [], sudo: false, ...action }
     })
   const waitExit = async (paneId = 'p1', ms = 8000): Promise<number | null> => {
@@ -140,6 +141,39 @@ describe.skipIf(!canEmulateHost)('Aktionen über SSH', () => {
     expect(out).not.toContain('linterm-started')
     expect(t.leftovers()).toEqual([])
   }, 30_000)
+
+  it('passes secret parameters to the script and masks them in the output', async () => {
+    const t = await setup()
+    const out = join(dir, 'secret-out.txt')
+    const r = await t.run(
+      {
+        script: ['#!/bin/sh', 'set -e', 'printf %s "$TOKEN" > "$OUT"', 'echo "token is $TOKEN"', 'echo "plain is $PLAIN"'].join('\n'),
+        params: [
+          { name: 'TOKEN', label: '', default: '', secret: true },
+          { name: 'PLAIN', label: '', default: '' },
+          { name: 'OUT', label: '', default: '' }
+        ]
+      },
+      'p1',
+      { PLAIN: 'visible', OUT: out },
+      { TOKEN: "s3cr'et $value" }
+    )
+    expect(r).toEqual({ ok: true, value: undefined })
+    expect(await t.waitExit()).toBe(0)
+    expect(await fs.readFile(out, 'utf8')).toBe("s3cr'et $value")
+    const text = t.data.get('p1') ?? ''
+    expect(text).toContain('token is ***')
+    expect(text).toContain('plain is visible')
+    expect(text).not.toContain('s3cr')
+    expect(t.leftovers()).toEqual([])
+  })
+
+  it('refuses to run without a value for a secret parameter', async () => {
+    const t = await setup()
+    const r = await t.run({ params: [{ name: 'TOKEN', label: '', default: 'x', secret: true }] }, 'p1', { TOKEN: 'from-renderer' })
+    expect(r.ok).toBe(false)
+    expect(t.leftovers()).toEqual([])
+  })
 
   it('meldet einen Fehler-Exit-Code und räumt trotzdem auf', async () => {
     const t = await setup()

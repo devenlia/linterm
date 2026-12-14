@@ -55,8 +55,14 @@ describe('searchSettings()', () => {
   it('matches section and page names', () => {
     expect(search('mouse')).toEqual(expect.arrayContaining(['rightClickAction', 'copyOnSelect', 'middleClickPaste']))
     const rdp = search('rdp')
-    expect(rdp).toEqual(expect.arrayContaining(['rdpDefaultUsername', 'rdpToken']))
-    expect(rdp).not.toContain('defaultUsername')
+    expect(rdp).toEqual(expect.arrayContaining(['rdpCredential', 'rdpToken']))
+    expect(rdp).not.toContain('sshCredential')
+  })
+
+  it('finds the credentials by username, password and domain', () => {
+    expect(search('domain')).toEqual(expect.arrayContaining(['credentials', 'rdpCredential']))
+    expect(search('domain')).not.toContain('sshCredential')
+    expect(search('password ssh')).toContain('sshCredential')
   })
 
   it('searches the displayed language and English, without accents', () => {

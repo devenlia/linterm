@@ -195,6 +195,16 @@ export class Secrets {
     await this.write({ ...data, entries })
   }
 
+  /** Removes the entries whose ID starts with the prefix, except the IDs in `keep`. */
+  async pruneByPrefix(prefix: string, keep: ReadonlySet<string>): Promise<void> {
+    const data = await this.getData()
+    const stale = Object.keys(data.entries).filter((id) => id.startsWith(prefix) && !keep.has(id))
+    if (stale.length === 0) return
+    const entries = { ...data.entries }
+    for (const id of stale) delete entries[id]
+    await this.write({ ...data, entries })
+  }
+
   /** Removes entries of sessions that no longer exist; IDs starting with one of keepPrefixes are kept. */
   async prune(existingIds: ReadonlySet<string>, keepPrefixes: readonly string[] = []): Promise<void> {
     const data = await this.getData()

@@ -42,13 +42,13 @@ LinTerm brings everything you need to manage Linux and Windows servers into one 
 
 **Sessions**
 - Session tree with folders, drag & drop, search, colors and “Move to …”. Sorted by name with sessions before folders; folders first or your own drag & drop order can be set under Settings › Appearance
-- Export the whole tree or a folder to a file and import it again, e.g. to pass sessions on to colleagues. Exports contain no passwords, and usernames equal to your default username are left out, so the sessions use the default username of whoever imports them. Sessions that already exist are skipped when importing.
+- Export the whole tree or a folder to a file and import it again, e.g. to pass sessions on to colleagues. Exports contain no passwords, and usernames equal to your default username and references to your saved credentials are left out, so the sessions use the default credentials of whoever imports them. Sessions that already exist are skipped when importing.
 - Import sessions from `~/.ssh/config`, PuTTY (registry export `.reg`), MobaXterm (`.mxtsessions`), Remmina (`.remmina`) and Remote Desktop files (`.rdp`). SSH, SFTP and RDP connections are imported; other connection types such as Telnet or VNC are skipped.
 - Shared session files on a network drive (SMB, NFS …), shown in their own “Shared” section below your private sessions, one folder per file. Several people can use and edit the same file: each change is applied to the current content of the file, so changes of others are kept, and a change to a session that someone else changed in the meantime is refused. Editing is offered only to users with write permission on the file, so access can be controlled with file permissions. The files contain no passwords; each user saves their own. If the file is not reachable, the last copy is shown read only.
 - SSH (password, SSH key, SSH agent, 2FA/keyboard-interactive) and RDP
 - Saved passwords, passphrases and sudo passwords encrypted with a master password, additionally protected by the system keyring where available (GNOME Keyring, KWallet, macOS Keychain, Windows DPAPI)
 - Host key check on first contact, clear warning when it changes
-- Separate default usernames for SSH and RDP sessions; “Connect as …” for one-off exceptions
+- Saved credentials (username, password and, for RDP, a Windows domain) that several sessions share, with a default for SSH and one for RDP; sessions without their own username use the default, or select other credentials. The password of saved credentials is only used for sessions that take the username from them. “Connect as …” for one-off exceptions
 - Finds the SSH agent automatically (even without `SSH_AUTH_SOCK`); default keys from `~/.ssh` like OpenSSH
 
 <details>
@@ -108,6 +108,7 @@ LinTerm brings everything you need to manage Linux and Windows servers into one 
 - Managed under Settings → Actions, which also lists all saved actions
 - LinTerm transfers everything over the existing SSH connection – the host downloads nothing, no scp, no firewall rules for a file server
 - Parameters (e.g. a target version) are asked for before each run; optionally with sudo (password prompt, can be saved)
+- Secret parameters for passwords and tokens: entered in a hidden field, never stored in the action, optionally saved encrypted with the master password, and masked as `***` in the output
 - Live output in the tab, ✓/✗ with exit code, Enter runs it again; template “Install system updates” included
 
 <details>
@@ -200,6 +201,8 @@ Everything runs over the existing SSH connection (`src/main/actions/`, `src/shar
 3. A small launcher runs in a terminal (PTY), with `sudo` if requested. It reads the variables and starts the script with the interpreter from its shebang line (this works even with a `noexec` `/tmp`). Afterwards it deletes the folder, also when aborted.
 
 User content never appears on a command line. The commands themselves contain no `'`, `\` or line breaks, so sh, bash, zsh, fish and tcsh as login shell all read them the same way. LinTerm detects the sudo prompt by a random marker in the output; the password only goes into the terminal, never onto a command line or into a file.
+
+Secret parameters travel like other parameter values, in the variables file of the working folder (readable only by the user and deleted after the run), so they never appear on a command line. Their values stay in the main process: saved values are read from the encrypted secrets store (`action:<action ID>:<name>`) when the action starts, and entered values are kept in memory only as long as a tab can run the action again. Before output reaches the terminal, the main process replaces each value (and each line of a multi-line value, from three characters) with `***`. A script that transforms a value (e.g. base64) can still print it in another form.
 
 ### How the terminal editor works
 

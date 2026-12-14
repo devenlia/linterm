@@ -4,7 +4,7 @@ import type { AuthMethod } from '@shared/types'
 import { api } from '@/lib/util'
 import { useDialogs } from '@/stores/dialogs'
 import { getSession } from '@/stores/sessions'
-import { useSettings } from '@/stores/settings'
+import { effectiveUser } from '@/stores/settings'
 import { useTabs } from '@/stores/tabs'
 import { Button, Field, Input, Modal, Segmented } from '../ui'
 import { t } from '@shared/i18n'
@@ -19,8 +19,9 @@ export function ConnectAsDialog() {
 function ConnectAsForm({ sessionId }: { sessionId: string }) {
   const close = (): void => useDialogs.getState().setConnectAs(null)
   const session = getSession(sessionId)
-  const defaultUser = useSettings((s) => s.settings.defaultUsername)
-  const [username, setUsername] = useState(session?.config.username || defaultUser || '')
+  const [username, setUsername] = useState(() =>
+    session ? effectiveUser(session.config.username, session.config.protocol, session.config.credential) : ''
+  )
   const [auth, setAuth] = useState<AuthMethod>(session?.config.auth ?? 'password')
   const [keyPath, setKeyPath] = useState(session?.config.keyPath ?? '')
   const [touched, setTouched] = useState(false)

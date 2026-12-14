@@ -124,7 +124,7 @@ function EmptyState() {
                   <span className="min-w-0">
                     <span className="block truncate text-[13px] font-medium">{s.name}</span>
                     <span className="block truncate text-xs text-fg-3">
-                      {userAt(s.config.username, s.config.host, s.config.protocol)}
+                      {userAt(s.config.username, s.config.host, s.config.protocol, s.config.credential)}
                     </span>
                   </span>
                 </button>

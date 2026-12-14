@@ -30,16 +30,26 @@ export type SessionExportFile = z.infer<typeof SessionExportFileSchema>
 /** Usernames from the settings that are not written to an export */
 export type DefaultUsernames = Partial<Record<SessionConfig['protocol'], string>>
 
+/** Session settings without the reference to a credential profile: profiles exist only in the settings of one user */
+function withoutCredential(config: SessionConfig): SessionConfig {
+  if (config.credential === undefined) return config
+  const rest = { ...config }
+  delete rest.credential
+  return rest
+}
+
 /**
  * Removes usernames that equal the default username of the protocol, so that the sessions use the
  * default username of whoever imports them and the exporting user's name is not passed on.
+ * References to credential profiles are removed too; those sessions use the default credentials of the importer.
  */
 export function stripDefaultUsernames(nodes: readonly TreeNode[], defaults: DefaultUsernames): TreeNode[] {
   return nodes.map((n) => {
     if (n.kind === 'folder') return { ...n, children: stripDefaultUsernames(n.children, defaults) }
-    const def = defaults[n.config.protocol]?.trim()
-    if (!def || n.config.username.trim() !== def) return n
-    return { ...n, config: { ...n.config, username: '' } }
+    const config = withoutCredential(n.config)
+    const def = defaults[config.protocol]?.trim()
+    if (!def || config.username.trim() !== def) return config === n.config ? n : { ...n, config }
+    return { ...n, config: { ...config, username: '' } }
   })
 }
 
@@ -157,7 +167,7 @@ export function prepareImport(nodes: readonly TreeNode[], existing: readonly Tre
         known.add(key)
         result.sessions++
         if (node.config.startCommand?.trim()) result.withStartCommand++
-        out.push({ id: newId(), kind: 'session', name: cleanName(node.name, node.config.host), config: node.config })
+        out.push({ id: newId(), kind: 'session', name: cleanName(node.name, node.config.host), config: withoutCredential(node.config) })
       } else {
         const sessionsBefore = result.sessions
         const children = convert(node.children)
