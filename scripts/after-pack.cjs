@@ -2,6 +2,7 @@
 const { execFileSync } = require('node:child_process')
 const fs = require('node:fs')
 const path = require('node:path')
+const { fusesFor } = require('./fuses.cjs')
 
 /** Programm im PATH suchen */
 function which(name) {
@@ -23,6 +24,8 @@ function findAll(dir, name, out = []) {
 }
 
 exports.default = async function afterPack(context) {
+  // Fuses first: changing the binary invalidates a signature, and the app is signed below or by electron-builder
+  await flipFuses(context)
   if (context.electronPlatformName !== 'darwin') return
   const app = path.join(context.appOutDir, `${context.packager.appInfo.productFilename}.app`)
 
@@ -44,4 +47,14 @@ exports.default = async function afterPack(context) {
   }
   console.log(`  • ad-hoc-Signatur mit ${rcodesign}`)
   execFileSync(rcodesign, ['sign', app], { stdio: 'inherit' })
+}
+
+/** Electron fuses for the platform (scripts/fuses.cjs); LINTERM_NO_FUSES=1 leaves them as they are, for e2e tests of the packaged app */
+async function flipFuses(context) {
+  if (process.env.LINTERM_NO_FUSES === '1') {
+    console.warn('  • Electron fuses left unchanged (LINTERM_NO_FUSES=1); do not ship this build')
+    return
+  }
+  const config = await context.packager.generateFuseConfig(fusesFor(context.electronPlatformName))
+  await context.packager.addElectronFuses(context, config)
 }
