@@ -14,6 +14,7 @@ import {
   type ActionDef
 } from '@shared/actions'
 import {
+  ClixmlFilter,
   desktopFiles,
   desktopFolderName,
   encodePowerShell,
@@ -67,6 +68,18 @@ describe('Windows actions: definition', () => {
 })
 
 describe('Windows actions: launcher and desktop copy', () => {
+  it('drops progress records that Windows PowerShell writes as CLIXML, also when split', () => {
+    const progress = '#< CLIXML\r\n<Objs Version="1.1.0.1"><Obj S="progress"><AV>Preparing modules for first use.</AV></Obj></Objs>'
+    const text = `before\r\n${progress}error: access denied\r\n<Obje is no block`
+    for (const size of [1, 3, 7, 1000]) {
+      let out = ''
+      const f = new ClixmlFilter((t) => (out += t))
+      for (let i = 0; i < text.length; i += size) f.push(text.slice(i, i + size))
+      f.flush()
+      expect(out).toBe('before\r\nerror: access denied\r\n<Obje is no block')
+    }
+  })
+
   it('encodes PowerShell for -EncodedCommand as Base64 of UTF-16LE', () => {
     const src = "Write-Output 'ä €'"
     expect(Buffer.from(encodePowerShell(src), 'base64').toString('utf16le')).toBe(src)

@@ -1,7 +1,7 @@
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
 import { StringDecoder } from 'node:string_decoder'
 import { builtinVars, MarkerFilter, randomTag, SecretMasker, type ActionDef } from '@shared/actions'
-import { remotingLauncherArgs, remotingMarkers, remotingRequest } from '@shared/remoting'
+import { ClixmlFilter, remotingLauncherArgs, remotingMarkers, remotingRequest } from '@shared/remoting'
 import type { Result } from '@shared/types'
 import { t } from '@shared/i18n'
 import { expandHome } from '../ssh/SshManager'
@@ -137,7 +137,9 @@ export class RemotingRunner {
     const out = new StringDecoder('utf8')
     const err = new StringDecoder('utf8')
     proc.stdout.on('data', (d: Buffer) => filter.push(toTerminal(out.write(d))))
-    proc.stderr.on('data', (d: Buffer) => filter.push(toTerminal(err.write(d))))
+    // Progress records of PowerShell itself are no output of the action
+    const clixml = new ClixmlFilter((text) => filter.push(toTerminal(text)))
+    proc.stderr.on('data', (d: Buffer) => clixml.push(err.write(d)))
 
     return new Promise<Result>((resolve) => {
       let started = false
@@ -154,7 +156,9 @@ export class RemotingRunner {
         resolve({ ok: true, value: undefined })
       })
       proc.on('close', (code, signal) => {
-        filter.push(toTerminal(out.end() + err.end()))
+        filter.push(toTerminal(out.end()))
+        clixml.push(err.end())
+        clixml.flush()
         filter.flush()
         masker.flush()
         if (this.runs.get(paneId) === run) this.runs.delete(paneId)

@@ -64,7 +64,11 @@ export const REMOTING_LAUNCHER = String.raw`
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 try { [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false) } catch { }
-$req = [Console]::In.ReadToEnd() | ConvertFrom-Json
+# Read the request as UTF-8 bytes (the console input encoding of Windows PowerShell is the OEM code page)
+$stdin = [Console]::OpenStandardInput()
+$buffer = New-Object System.IO.MemoryStream
+$stdin.CopyTo($buffer)
+$req = [System.Text.Encoding]::UTF8.GetString($buffer.ToArray()) | ConvertFrom-Json
 $tag = [string]$req.tag
 $vars = @{}
 foreach ($p in $req.vars.PSObject.Properties) { $vars[$p.Name] = [string]$p.Value }
@@ -107,7 +111,11 @@ $run = {
   $psi.CreateNoWindow = $true
   $psi.RedirectStandardOutput = $true
   $psi.StandardOutputEncoding = New-Object System.Text.UTF8Encoding($false)
+  # Everything the script writes is in the standard output; the error output only carries progress
+  # records of PowerShell itself, which are read and dropped
+  $psi.RedirectStandardError = $true
   $proc = [System.Diagnostics.Process]::Start($psi)
+  $null = $proc.StandardError.ReadToEndAsync()
   while ($null -ne ($line = $proc.StandardOutput.ReadLine())) { $line }
   $proc.WaitForExit()
   [string]$proc.ExitCode
@@ -241,4 +249,65 @@ export function desktopFiles(script: string, vars: Record<string, string>): { na
     { name: DESKTOP_RUN_FILE, text: '﻿' + run },
     { name: REMOTING_SCRIPT_FILE, text: '﻿' + script.replace(/\r?\n/g, '\r\n') }
   ]
+}
+
+/**
+ * Removes serialized progress records from the error output of Windows PowerShell. With redirected output,
+ * powershell.exe writes them as "#< CLIXML" followed by an <Objs …>…</Objs> block (e.g. "Preparing
+ * modules for first use"). Text can arrive in pieces, so a possible start of such a block is held back.
+ */
+export class ClixmlFilter {
+  private pending = ''
+
+  constructor(private readonly emit: (text: string) => void) {}
+
+  push(data: string): void {
+    let s = this.pending + data
+    this.pending = ''
+    let out = ''
+    for (;;) {
+      const header = s.indexOf('#< CLIXML')
+      const objs = s.indexOf('<Objs')
+      const start = [header, objs].filter((i) => i !== -1).sort((a, b) => a - b)[0]
+      if (start === undefined) break
+      out += s.slice(0, start)
+      s = s.slice(start)
+      if (s.startsWith('#< CLIXML')) {
+        const nl = s.indexOf('\n')
+        if (nl === -1) {
+          this.pending = s
+          s = ''
+          break
+        }
+        s = s.slice(nl + 1)
+        continue
+      }
+      const end = s.indexOf('</Objs>')
+      if (end === -1) {
+        this.pending = s
+        s = ''
+        break
+      }
+      s = s.slice(end + '</Objs>'.length)
+    }
+    // A possible start of a marker at the end
+    for (const m of ['#< CLIXML', '<Objs']) {
+      for (let n = Math.min(m.length - 1, s.length); n > 0; n--) {
+        if (s.endsWith(m.slice(0, n))) {
+          this.pending = s.slice(s.length - n) + this.pending
+          s = s.slice(0, s.length - n)
+          break
+        }
+      }
+    }
+    out += s
+    if (out) this.emit(out)
+  }
+
+  /** Emits what was held back (an unfinished block is dropped) */
+  flush(): void {
+    const p = this.pending
+    this.pending = ''
+    if (p && !p.startsWith('#< CLIXML') && !p.startsWith('<Objs')) this.emit(p)
+  }
 }
