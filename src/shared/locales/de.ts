@@ -97,6 +97,7 @@ export const de: Record<string, string> = {
   '“{name}” already exists locally. Overwrite?': '„{name}“ existiert lokal bereits. Überschreiben?',
   '{count} items already exist locally. Overwrite?': '{count} Elemente existieren lokal bereits. Überschreiben?',
   'Incorrect sudo password.': 'Falsches sudo-Passwort.',
+  'The command failed with exit code {code}.': 'Der Befehl ist mit Exit-Code {code} fehlgeschlagen.',
   'This user is not permitted to use sudo.': 'Dieser Benutzer ist nicht berechtigt, sudo zu verwenden.',
   'sudo is not installed on the server.': 'sudo ist auf dem Server nicht installiert.',
   'The agent is not responding.': 'Der Agent antwortet nicht.',
