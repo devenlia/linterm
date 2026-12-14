@@ -293,32 +293,50 @@ export class MarkerFilter {
   }
 }
 
-/** Vorlage: Salt-Minion installieren */
-export function saltMinionTemplate(id: string): ActionDef {
+/** Template: install all available system updates with the host's package manager */
+export function systemUpdatesTemplate(id: string): ActionDef {
   return {
     id,
-    name: t('Install Salt minion'),
-    description: t('Installs the Salt minion using the official bootstrap script and configures the master.'),
+    name: t('Install system updates'),
+    description: t('Installs all available updates with the package manager of the host (apt, dnf, yum, zypper, pacman or apk).'),
     script: [
       '#!/bin/sh',
-      '# ' + t('Installs the Salt minion using the official bootstrap script.'),
-      '# ' + t('Prerequisite: download bootstrap-salt.sh (https://github.com/saltstack/salt-bootstrap/releases)'),
-      '# ' + t('and add it below under “Attached files”. The host does not need internet access for this.'),
+      '# ' + t('Installs all available updates with the package manager of the host.'),
+      '# ' + t('Supported: apt (Debian, Ubuntu), dnf and yum (RHEL, Fedora), zypper (SUSE), pacman (Arch), apk (Alpine).'),
       'set -e',
-      'if [ ! -f ./bootstrap-salt.sh ]; then',
-      `  echo "${t('bootstrap-salt.sh is missing. Add it to the action under “Attached files”.')}" >&2`,
+      'if command -v apt-get >/dev/null 2>&1; then',
+      '  export DEBIAN_FRONTEND=noninteractive',
+      '  apt-get update',
+      '  apt-get -y -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold upgrade',
+      'elif command -v dnf >/dev/null 2>&1; then',
+      '  dnf -y upgrade',
+      'elif command -v yum >/dev/null 2>&1; then',
+      '  yum -y update',
+      'elif command -v zypper >/dev/null 2>&1; then',
+      '  zypper --non-interactive refresh',
+      '  zypper --non-interactive update',
+      'elif command -v pacman >/dev/null 2>&1; then',
+      '  pacman -Syu --noconfirm',
+      'elif command -v apk >/dev/null 2>&1; then',
+      '  apk update',
+      '  apk upgrade',
+      'else',
+      `  echo "${t('No supported package manager was found on this host.')}" >&2`,
       '  exit 1',
       'fi',
-      'set -- -A "$SALT_MASTER"',
-      'if [ -n "$MINION_ID" ]; then set -- "$@" -i "$MINION_ID"; fi',
-      'sh ./bootstrap-salt.sh "$@" stable',
+      '',
+      'if [ "$REBOOT" = "yes" ]; then',
+      '  if [ -f /var/run/reboot-required ] || { command -v needs-restarting >/dev/null 2>&1 && ! needs-restarting -r >/dev/null 2>&1; }; then',
+      `    echo "${t('A restart is required. The host restarts in one minute.')}"`,
+      '    shutdown -r +1',
+      '  else',
+      `    echo "${t('No restart is required.')}"`,
+      '  fi',
+      'fi',
       ''
     ].join('\n'),
     files: [],
-    params: [
-      { name: 'SALT_MASTER', label: t('Salt master (address)'), default: 'salt' },
-      { name: 'MINION_ID', label: t('Minion ID (default: hostname)'), default: '' }
-    ],
+    params: [{ name: 'REBOOT', label: t('Restart if required (yes or no)'), default: 'no' }],
     sudo: true
   }
 }

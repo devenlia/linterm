@@ -1,7 +1,7 @@
 import { CheckCircle2, ChevronRight, FilePlus, FolderOpen, Info, KeyRound, Lock, Minus, Plus, RefreshCw, Search, ShieldAlert, ShieldCheck, Trash2, Users, X, XCircle } from 'lucide-react'
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { newId } from '@shared/tree'
-import { agentKeySecretId, TERMINAL_THEMES, type AgentKey, type AgentStatus, type Protocol, type Settings, type TerminalThemeName } from '@shared/types'
+import { agentKeySecretId, TERMINAL_THEMES, TREE_SORTS, type AgentKey, type AgentStatus, type Protocol, type Settings, type TerminalThemeName } from '@shared/types'
 import { allSessions } from '@shared/tree'
 import { EDITOR_COMMAND_MAX, EDITOR_PRESETS, isValidEditorCommand, SYSTEM_EDITOR } from '@shared/editor'
 import {
@@ -410,6 +410,20 @@ function AppearancePage() {
           />
         </Row>
       </Section>
+      <Section id="sessionList">
+        <Row id="sessionTreeSort">
+          <Select
+            className="w-56"
+            data-testid="session-tree-sort"
+            value={settings.sessionTreeSort}
+            onChange={(e) => set('sessionTreeSort', TREE_SORTS.find((v) => v === e.target.value) ?? 'name-sessions-first')}
+          >
+            <option value="name-sessions-first">{t('By name, sessions first')}</option>
+            <option value="name-folders-first">{t('By name, folders first')}</option>
+            <option value="manual">{t('Manual order')}</option>
+          </Select>
+        </Row>
+      </Section>
     </>
   )
 }
@@ -645,7 +659,14 @@ function TerminalPage() {
         </Row>
         <SettingSwitch id="cursorBlink" checked={settings.cursorBlink} onChange={(v) => set('cursorBlink', v)} />
       </Section>
-      <Section id="mouse">
+      <Section
+        id="mouse"
+        description={
+          isMac
+            ? t('Programs that use the mouse, for example vim or tmux, receive left clicks. Hold Option while dragging to select text in them.')
+            : t('Programs that use the mouse, for example vim or tmux, receive left clicks. Hold Shift while dragging to select text in them.')
+        }
+      >
         <Row id="rightClickAction" hint={settings.rightClickAction === 'paste' ? t('Right click pastes directly') : t('Copy, paste, search, split …')}>
           <Segmented
             value={settings.rightClickAction}

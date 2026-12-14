@@ -25,7 +25,7 @@ function ActionsManager({ initial }: { initial: string | null }) {
     if (selected && !actions.some((a) => a.id === selected)) setSelected(actions[0]?.id ?? null)
   }, [actions, selected])
 
-  const create = (template: 'empty' | 'salt'): void => setSelected(useActions.getState().create(template))
+  const create = (template: 'empty' | 'updates'): void => setSelected(useActions.getState().create(template))
 
   return (
     <Modal
@@ -75,8 +75,8 @@ function ActionsManager({ initial }: { initial: string | null }) {
                 <DropdownMenu.Item className={menuItemClass} onSelect={() => create('empty')} data-testid="action-new-empty">
                   <FileText size={14} /> {t('Empty action')}
                 </DropdownMenu.Item>
-                <DropdownMenu.Item className={menuItemClass} onSelect={() => create('salt')} data-testid="action-new-salt">
-                  <Sparkles size={14} /> {t('Template: install Salt minion')}
+                <DropdownMenu.Item className={menuItemClass} onSelect={() => create('updates')} data-testid="action-new-updates">
+                  <Sparkles size={14} /> {t('Template: install system updates')}
                 </DropdownMenu.Item>
               </DropdownMenu.Content>
             </DropdownMenu.Portal>
@@ -88,7 +88,7 @@ function ActionsManager({ initial }: { initial: string | null }) {
           ) : (
             <div className="flex h-full flex-col items-center justify-center gap-2 text-center text-[13px] text-fg-3">
               <Zap size={28} />
-              {t('Create an action from scratch or from a template such as “Install Salt minion”.')}
+              {t('Create an action from scratch or from a template such as “Install system updates”.')}
             </div>
           )}
         </div>
@@ -219,7 +219,7 @@ function ActionEditor({ action }: { action: ActionDef }) {
         />
       </Field>
 
-      <Field label={t('Attached files')} group hint={t('Read from this computer on every run and placed next to the script on the host under their original name (e.g. ./bootstrap-salt.sh).')}>
+      <Field label={t('Attached files')} group hint={t('Read from this computer on every run and placed next to the script on the host under their original name (e.g. ./install.sh).')}>
         <div className="flex flex-col gap-1">
           {draft.files.map((f) => (
             <div key={f} className="flex items-center gap-2 rounded-md bg-window px-2 py-1 text-xs">
@@ -262,7 +262,7 @@ function ActionEditor({ action }: { action: ActionDef }) {
             return (
               <div key={i} className="grid grid-cols-[1fr_1.3fr_1.3fr_auto_auto] items-center gap-1.5">
                 <Input className="font-mono" value={p.name} placeholder="NAME" onChange={(e) => set({ name: e.target.value.toUpperCase().replace(/[^A-Z0-9_]/g, '_') })} data-testid={`action-param-name-${i}`} />
-                <Input value={p.label} placeholder={t('e.g. Salt master')} onChange={(e) => set({ label: e.target.value })} />
+                <Input value={p.label} placeholder={t('e.g. Target version')} onChange={(e) => set({ label: e.target.value })} />
                 <Input
                   value={p.secret ? '' : p.default}
                   disabled={!!p.secret}
