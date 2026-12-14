@@ -21,7 +21,7 @@ Passwords saved by version 1.1 and earlier, which were protected by the keyring 
 
 ## Where passwords are used
 
-Saved passwords never leave the main process of LinTerm, which handles connections. The user interface runs sandboxed and without access to the file system.
+Saved passwords never leave the main process of LinTerm, which handles connections. The user interface runs sandboxed and without access to the file system. Release builds turn off the Electron options that would let other programs run their own code as LinTerm (for example `ELECTRON_RUN_AS_NODE` on Linux and macOS, `NODE_OPTIONS` and the debugger).
 
 The exception is RDP: IronRDP performs the login in the user interface, so the RDP password and a two-factor token are passed there for the connection. They are not stored there.
 

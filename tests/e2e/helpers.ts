@@ -43,7 +43,8 @@ export async function launch(userData: string, extraEnv: Record<string, string> 
   // VS Code setzt ELECTRON_RUN_AS_NODE – damit würde Electron als reines Node starten.
   const env: Record<string, string> = {}
   for (const [k, v] of Object.entries(process.env)) if (v !== undefined && k !== 'ELECTRON_RUN_AS_NODE') env[k] = v
-  // LINTERM_E2E_EXE: gegen die fertig gepackte App testen statt gegen den Build-Ordner
+  // LINTERM_E2E_EXE: test the packaged app instead of the build folder. Package it with LINTERM_NO_FUSES=1:
+  // the fuses of release builds turn off the inspector that Playwright needs (see scripts/fuses.cjs)
   const exe = process.env.LINTERM_E2E_EXE
   const app = await electron.launch({
     ...(exe ? { executablePath: exe } : {}),

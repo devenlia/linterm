@@ -24,7 +24,7 @@ npm run logo         # regenerate icons from build/logo.svg
 
 No real SSH or RDP server is needed. The project brings its own test servers in `tests/support/`: a small SSH server (`testServer.ts`, with SFTP, sudo emulation and real command execution) and an emulated RDP server (`fakeRdp.ts`) that speaks X.224 and TLS and checks that IronRDP starts the login.
 
-The end-to-end tests run without a visible window (`--ozone-platform=headless`) and always in English. `LINTERM_E2E_VISIBLE=1` shows the windows; `LINTERM_E2E_EXE=release/linux-unpacked/linterm` tests the packaged app.
+The end-to-end tests run without a visible window (`--ozone-platform=headless`) and always in English. `LINTERM_E2E_VISIBLE=1` shows the windows; `LINTERM_E2E_EXE=release/linux-unpacked/linterm` tests the packaged app; build it with `LINTERM_NO_FUSES=1` for that, because the Electron fuses of release builds turn off the inspector that Playwright uses.
 
 ## Pull requests
 
