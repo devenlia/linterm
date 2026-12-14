@@ -13,6 +13,19 @@ import type { z } from 'zod'
  * - Schreibvorgänge laufen strikt nacheinander.
  */
 export class JsonFile<T> {
+  /** Writes of all files that have not finished yet */
+  private static pending = new Set<Promise<unknown>>()
+
+  /** Whether any file is being written right now */
+  static writing(): boolean {
+    return JsonFile.pending.size > 0
+  }
+
+  /** Resolves once all writes started so far have finished (successfully or not), e.g. before the app quits */
+  static async whenIdle(): Promise<void> {
+    while (JsonFile.pending.size > 0) await Promise.allSettled([...JsonFile.pending])
+  }
+
   private queue: Promise<unknown> = Promise.resolve()
 
   constructor(
@@ -45,8 +58,11 @@ export class JsonFile<T> {
 
   save(value: T): Promise<void> {
     const run = this.queue.then(() => this.write(value))
-    // Fehler dürfen die Warteschlange nicht blockieren.
+    // Errors must not block the queue
     this.queue = run.catch(() => undefined)
+    JsonFile.pending.add(run)
+    const done = (): void => void JsonFile.pending.delete(run)
+    run.then(done, done)
     return run
   }
 

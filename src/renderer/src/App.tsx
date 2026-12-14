@@ -9,7 +9,7 @@ import { anyModalOpen, confirmDialog, useDialogs } from '@/stores/dialogs'
 import { useActions } from '@/stores/actions'
 import { useSessions } from '@/stores/sessions'
 import { useLocalShells } from '@/stores/localShells'
-import { useLocale, useSettings } from '@/stores/settings'
+import { flushSettings, useLocale, useSettings } from '@/stores/settings'
 import { useUpdateCheck } from '@/lib/updates'
 import { activeConn, activeGroup, activeTermId, allTermIds, isLive, useTabs } from '@/stores/tabs'
 import { ActionsDialog } from './components/dialogs/ActionsDialog'
@@ -138,6 +138,8 @@ function useCloseGuard(): void {
     let allowClose = false
     let asking = false
     const onBeforeUnload = (e: BeforeUnloadEvent): void => {
+      // A setting changed right before closing is sent now instead of after the short delay
+      void flushSettings()
       if (allowClose || !useSettings.getState().settings.confirmQuit) return
       const live = allTermIds().filter((id) => isLive(id)).length
       if (live === 0) return

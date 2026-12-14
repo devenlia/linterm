@@ -413,7 +413,14 @@ export function registerIpc(deps: Deps): void {
   })
 
   handle(IPC.settingsLoad, [], () => deps.settings.current)
-  handle(IPC.settingsSave, [z.unknown()], async (raw) => {
+  // Saves run one after another: a save waits for secrets to be removed, and a newer one must not be overtaken by it
+  let settingsQueue: Promise<unknown> = Promise.resolve()
+  handle(IPC.settingsSave, [z.unknown()], (raw) => {
+    const run = settingsQueue.then(() => saveSettings(raw))
+    settingsQueue = run.catch(() => undefined) // the caller gets the result; the queue must go on
+    return run
+  })
+  const saveSettings = async (raw: unknown): Promise<Result> => {
     try {
       const parsed = SettingsSchema.parse(raw)
       if (parsed.appLogLevel !== deps.settings.current.appLogLevel) {
@@ -434,11 +441,11 @@ export function registerIpc(deps: Deps): void {
       setLocale(resolveLocale(parsed.language, app.getLocale()))
       await deps.settingsFile.save(parsed)
       void shared.setSources(parsed.sharedSources)
-      return { ok: true }
+      return { ok: true, value: undefined }
     } catch (err) {
       return { ok: false, error: errorText(err) }
     }
-  })
+  }
 
   /* ---------------- Passwörter ---------------- */
 

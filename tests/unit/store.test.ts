@@ -59,6 +59,19 @@ describe('JsonFile', () => {
     expect(await f.load()).toEqual({ n: 19 })
   })
 
+  it('reports writes that are still running and waits for them before quitting', async () => {
+    const a = new JsonFile(join(dir, 'a.json'), Schema, () => ({ n: 0 }))
+    const b = new JsonFile(join(dir, 'b.json'), Schema, () => ({ n: 0 }))
+    expect(JsonFile.writing()).toBe(false)
+    void a.save({ n: 1 })
+    void a.save({ n: 2 })
+    b.save({ n: 'x' } as never).catch(() => undefined) // a failed write must not keep the app from quitting
+    expect(JsonFile.writing()).toBe(true)
+    await JsonFile.whenIdle()
+    expect(JsonFile.writing()).toBe(false)
+    expect(JSON.parse(await fs.readFile(join(dir, 'a.json'), 'utf8'))).toEqual({ n: 2 })
+  })
+
   it('lehnt ungültige Daten beim Speichern ab, ohne die Warteschlange zu blockieren', async () => {
     const f = new JsonFile(join(dir, 'a.json'), Schema, () => ({ n: 0 }))
     await expect(f.save({ n: 'x' } as never)).rejects.toThrow()
