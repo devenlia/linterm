@@ -39,4 +39,4 @@ If the server rejects the password of the credentials, LinTerm asks for the pass
 
 ## Export and shared session files
 
-Exports and [shared session files](./shared-sessions) never contain references to your credentials, because they only exist on your computer. Sessions without their own username use the default credentials of the person who imports or opens them. Sessions in shared files cannot select saved credentials.
+Exports and [shared session files](./shared-sessions) never contain references to your credentials, because they only exist on your computer. Sessions without their own username use the default credentials of the person who imports or opens them. Sessions in shared files cannot select saved credentials. The saved password of the default credentials is not used for sessions in shared files; LinTerm asks for the password there.

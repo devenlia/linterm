@@ -9,7 +9,7 @@ import {
   serializeExport
 } from '@shared/sessionTransfer'
 import { allSessions } from '@shared/tree'
-import { SessionConfigSchema, type FolderNode, type SessionNode, type TreeNode } from '@shared/types'
+import { isNetworkPath, SessionConfigSchema, type FolderNode, type SessionNode, type TreeNode } from '@shared/types'
 
 function session(id: string, host: string, extra: Record<string, unknown> = {}): SessionNode {
   return {
@@ -162,5 +162,27 @@ describe('prepareImport', () => {
     expect(f.name).toBe('New folder')
     expect(f.children[0]!.name).toBe('a b')
     expect(r.withStartCommand).toBe(1)
+  })
+})
+
+describe('key paths of imported sessions', () => {
+  it('recognizes paths on another computer', () => {
+    expect(isNetworkPath('\\\\192.0.2.10\\share\\id_ed25519')).toBe(true)
+    expect(isNetworkPath('//192.0.2.10/share/id_ed25519')).toBe(true)
+    expect(isNetworkPath('\\\\?\\C:\\keys\\id_ed25519')).toBe(true)
+    expect(isNetworkPath('C:\\Users\\alice\\.ssh\\id_ed25519')).toBe(false)
+    expect(isNetworkPath('~/.ssh/id_ed25519')).toBe(false)
+    expect(isNetworkPath('/home/alice/.ssh/id_ed25519')).toBe(false)
+  })
+
+  it('drops key paths on another computer and keeps local ones', () => {
+    const imported = [
+      session('a', '192.0.2.10', { auth: 'key', keyPath: '\\\\192.0.2.20\\share\\id_ed25519' }),
+      session('b', '192.0.2.11', { auth: 'key', keyPath: '~/.ssh/id_ed25519' })
+    ]
+    const [a, b] = prepareImport(imported, [], { skipExisting: false }).nodes as SessionNode[]
+    expect(a!.config.keyPath).toBeUndefined()
+    expect(a!.config.auth).toBe('key')
+    expect(b!.config.keyPath).toBe('~/.ssh/id_ed25519')
   })
 })

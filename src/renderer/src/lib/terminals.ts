@@ -356,11 +356,6 @@ function fitNow(entry: TermEntry): void {
   }
 }
 
-export function refit(paneId: string): void {
-  const entry = entries.get(paneId)
-  if (entry) scheduleFit(entry)
-}
-
 export function focusPane(paneId: string): void {
   const entry = entries.get(paneId)
   if (entry?.opened) entry.term.focus()
@@ -409,10 +404,6 @@ export function disposePane(paneId: string): void {
   } catch {
     /* egal */
   }
-}
-
-export function panesOfTab(tabId: string): TermEntry[] {
-  return [...entries.values()].filter((e) => e.tabId === tabId)
 }
 
 /* Testmodus: Terminalinhalt für automatische Tests lesbar machen */

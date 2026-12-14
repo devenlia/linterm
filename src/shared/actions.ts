@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { t } from './i18n'
+import { posixQuote } from './shellQuote'
 
 /**
  * Aktionen: Skripte (plus mitgeschickte Dateien) per Knopfdruck auf einem Host ausführen.
@@ -430,11 +431,6 @@ export function validateAction(a: Pick<ActionDef, 'name' | 'script' | 'files' | 
     params.add(p.name)
   }
   return null
-}
-
-/** Sicheres Quoting für POSIX-sh (nur für Dateiinhalte, nie für Befehlszeilen). */
-export function posixQuote(s: string): string {
-  return `'${s.replace(/'/g, `'\\''`)}'`
 }
 
 /** Interpreter aus der Shebang-Zeile; ohne Shebang `sh`. */

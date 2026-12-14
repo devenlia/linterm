@@ -1,5 +1,6 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
+import ts from 'typescript'
 import { afterEach, describe, expect, it } from 'vitest'
 import { de } from '@shared/locales/de'
 import { resolveLocale, setLocale, t } from '@shared/i18n'
@@ -49,6 +50,17 @@ function collectKeys(): { keys: Map<string, string>; dynamic: string[] } {
   return { keys, dynamic }
 }
 
+/** String literals and template literal parts of a source file (comments are not part of them) */
+function literals(file: string): string[] {
+  const out: string[] = []
+  const visit = (node: ts.Node): void => {
+    if (ts.isStringLiteralLike(node) || ts.isTemplateLiteralToken(node)) out.push(node.text)
+    ts.forEachChild(node, visit)
+  }
+  visit(ts.createSourceFile(file, readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, true, file.endsWith('x') ? ts.ScriptKind.TSX : ts.ScriptKind.TS))
+  return out
+}
+
 const placeholders = (s: string): string[] => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]!).sort()
 
 describe('Translations', () => {
@@ -70,6 +82,16 @@ describe('Translations', () => {
   it('keeps the same placeholders in both languages', () => {
     const wrong = Object.entries(de).filter(([en, tr]) => placeholders(en).join() !== placeholders(tr).join())
     expect(wrong).toEqual([])
+  })
+
+  it('has no German text outside the translation table', () => {
+    // Search keywords and password prompts of other languages are German on purpose
+    const allowed = /settingsIndex\.ts$|passwordPrompt\.ts$/
+    const german = /[äöüÄÖÜß]|\b(nicht|ohne|falsche?|fehlgeschlagen|unbekannt|ungültig|Anfrage|Befehl|Verbindung|Fehler)\b/
+    const found = files(join(__dirname, '../../src'))
+      .filter((f) => !allowed.test(f))
+      .flatMap((f) => literals(f).filter((l) => german.test(l)).map((l) => `${f}: ${l.slice(0, 80)}`))
+    expect(found).toEqual([])
   })
 
   it('calls t() with a variable only for known tables (marked with tk)', () => {
