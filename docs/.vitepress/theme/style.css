@@ -1,0 +1,16 @@
+/* LinTerm palette: teal accent as in the app (src/renderer/src/styles.css) */
+:root {
+  --vp-c-brand-1: #0f766e;
+  --vp-c-brand-2: #0d645d;
+  --vp-c-brand-3: #0f766e;
+  --vp-c-brand-soft: rgba(15, 118, 110, 0.14);
+  --vp-home-hero-name-color: #0f766e;
+}
+
+.dark {
+  --vp-c-brand-1: #2dd4bf;
+  --vp-c-brand-2: #5eead4;
+  --vp-c-brand-3: #0f766e;
+  --vp-c-brand-soft: rgba(45, 212, 191, 0.16);
+  --vp-home-hero-name-color: #2dd4bf;
+}

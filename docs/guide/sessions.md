@@ -1,0 +1,47 @@
+# Session tree
+
+The session tree in the sidebar holds all saved connections. Sessions can be organized in folders, searched, colored and moved by drag and drop.
+
+![Session tree with private sessions and shared session files](../screenshots/session-sections.png)
+
+## Create and edit sessions
+
+**+ › New session …** (`Ctrl+⇧+N`) opens the session editor. Right-click a session or folder for **Edit …**, **Duplicate**, **Rename**, **Move to**, **Delete** and **Connect as …**.
+
+![Session editor for an SSH session](../screenshots/ssh-editor.png)
+
+| Field | Description |
+|---|---|
+| Display name | Name in the tree and on the tab. |
+| Connection type | SSH (terminal) or RDP (Remote Desktop). |
+| Host, port | Entries in the form `user@host:port` are split automatically. |
+| Username | Leave empty to use the default username from the settings (**Settings › SSH** or **Settings › RDP**). |
+| Login | SSH: password, SSH key or SSH agent. Two-factor prompts of the server are shown when connecting. See [SSH](./ssh#authentication). |
+| Password | Optional. Saved encrypted with the [master password](./security). Leave empty to be asked when connecting. |
+| Color | Marks the session in the tree and on its tab, for example red for production. |
+| Start directory, start command | SSH only. The command runs after login, for example `tmux attach \|\| tmux`. |
+| Keepalive | Seconds between keepalive messages. Enter 0 to turn keepalive off. |
+| Session log | Follows the settings, or logs or does not log this session. See [Logs](./logs). |
+| Notes | Free text for your own notes. |
+
+RDP sessions have further options, see [Remote desktop](./rdp#session-options).
+
+## Connect
+
+- Double-click a session, or press Enter when it is selected.
+- **Connect as …** connects once with another username or login method without changing the session.
+- Right-click a folder and select **Run action** to run a script on all its hosts, see [Actions](./actions).
+
+## Search
+
+The search field above the tree filters sessions by name, host and username. `Ctrl+⇧+P` searches all sessions from anywhere in the app.
+
+## Sort order
+
+By default the tree is sorted by name with sessions before folders. Under **Settings › Appearance › Session list**, the sort order can be set to folders first or to a manual order that keeps the order set by drag and drop. Sorting only changes the display; the saved order stays as it is.
+
+## Private and shared sessions
+
+When [shared session files](./shared-sessions) are added, the tree shows two sections: **Private** for your own sessions and **Shared** for the shared files, with one top-level folder per file. Without shared files, the tree shows your sessions without sections.
+
+Dragging a session between the two sections, or using **Copy to**, copies it. Sessions are never moved out of a shared file by accident.

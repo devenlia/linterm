@@ -92,5 +92,6 @@ LinTerm handles SSH keys, passwords and remote sessions. Treat every change as s
 
 ## Docs
 
-- When a change affects users (new feature, changed behavior, new setting), update [README.md](README.md) if it describes that area, and describe the change for users in the PR so it can go into the release notes.
+- When a change affects users (new feature, changed behavior, new setting), update the user documentation in [docs/guide/](docs/guide/) in the same PR (and [README.md](README.md) if its short feature list or a screenshot no longer fits), and describe the change for users in the PR so it can go into the release notes.
+- The docs are a VitePress site (`docs/`, own `package.json`), published on GitHub Pages by [docs.yml](.github/workflows/docs.yml). `cd docs && npm ci && npm run build` must pass when you change them; it fails on dead links. Write them like the UI texts: neutral, factual, imperative, with the same terms and the exact labels the app shows. Screenshots go into `docs/screenshots/` and use only example data (see above).
 - Keep [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md) and the issue/PR templates in sync when workflows or checks change.

@@ -1,0 +1,29 @@
+# Settings
+
+Open the settings with the gear in the sidebar or `Ctrl+,` (`⌘,` on macOS). The search field (`Ctrl+F`) finds a setting on any page. Rarely changed options are collapsed under **Advanced**.
+
+![Settings search](../screenshots/settings-search.png)
+
+| Page | Contents |
+|---|---|
+| **General** | Language, confirmations before closing tabs and quitting, server load in the status bar, [update check](./installation#updates). |
+| **Appearance** | Theme (system, light, dark), interface size, tab style, [sort order of the session list](./sessions#sort-order). |
+| **Security** | [Master password](./security#master-password) and automatic lock. |
+| **Terminal** | Font and colors, cursor, [mouse and clipboard](./ssh#terminal), scrollback, [shell of the local terminal](./local-terminal). |
+| **SSH** | Default username, [SSH agent](./ssh#ssh-agent), [keys in LinTerm](./ssh#keys-in-linterm), default keys from `~/.ssh`. |
+| **RDP** | Default username, [two-factor token](./rdp#two-factor-tokens), [system keys](./rdp#keyboard). |
+| **File browser** | [Position](./files#position), double-click action and [terminal editor](./files#terminal-editor), [sudo mode](./files#sudo-mode) notice. |
+| **Logging** | [Session logs](./logs#session-logs) and [application logs](./logs#application-logs). |
+| **Shared sessions** | [Shared session files](./shared-sessions). |
+
+## Appearance
+
+- The terminal font is selected from the installed fonts, monospace fonts first. A font that is not installed can be entered as a custom font.
+- Eight terminal color schemes are available, including two high contrast schemes. **Minimum contrast** lightens or darkens text that is hard to read on its background.
+- **Interface size** scales the whole window.
+
+![Dark mode with a connected session](../screenshots/dark.png)
+
+## Settings file
+
+Settings are stored in `settings.json` in the [user data folder](./installation#where-linterm-stores-its-data). Values that are invalid or missing are replaced with defaults when LinTerm starts.
