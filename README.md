@@ -66,7 +66,8 @@ LinTerm brings everything you need to manage Linux and Windows servers into one 
 - Tabs in groups: drag a tab to an edge → new group side by side or stacked
 - Every tab has its own connection – SSH, RDP and local terminals mixed freely
 - Local terminal, always at the top of the sidebar, with a selectable shell: the installed shells from `/etc/shells` on Linux and macOS; Windows PowerShell, PowerShell 7, Command Prompt and installed WSL distributions on Windows
-- Terminal with search, copy on select, context menu or right click = paste, middle click = paste
+- Terminal with search, copy on select, context menu or right click = paste, middle click = paste. In programs that use the mouse, such as vim or tmux, right clicks stay with LinTerm, middle click still pastes (if turned on) and left clicks go to the program; hold Shift (Option on macOS) while dragging to select text there
+- When a session ends or the connection is lost, Enter reconnects (or starts a new shell) and Esc closes the tab right away, without clicking into the terminal first
 - Session logs (off by default): the terminal output of all SSH sessions, or of single sessions, written to files – plain text with optional time stamps or raw output, file names with placeholders such as `{session}` and `{date}`, a new file at a size limit; local terminals optionally too. Only output is logged, never keyboard input
 - Application logs for troubleshooting (Settings › Logging): what LinTerm does, such as connections, failed requests and errors, with a selectable level from off to debug. The redacted export replaces host names, IP addresses, user names, session names, paths, URLs and key fingerprints with placeholders such as `<host-1>`, so the file can be passed on for analysis
 - Status bar with CPU, memory, disk, load, uptime and network of the active server
