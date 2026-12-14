@@ -32,6 +32,6 @@ Before importing, the dialog shows how many sessions and folders the file contai
 - **Skip sessions that already exist**: a session already exists if protocol, host, port and username match.
 - **Place the imported sessions in a new folder**: keeps the imported sessions apart from your own.
 
-Imported sessions get new IDs, so importing the same file twice does not change existing sessions. If imported sessions have a start command, the dialog points this out, because the command runs on every connection.
+Imported sessions get new IDs, so importing the same file twice does not change existing sessions. If imported sessions have a start command, the dialog points this out, because the command runs on every connection. Key file paths that point to another computer (for example `\\server\share\key`) are not imported; select a key file on your computer in the session instead.
 
 Passwords are requested when connecting and can be saved again.

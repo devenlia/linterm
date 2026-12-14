@@ -18,7 +18,17 @@ const S_IFDIR = 0o040000
 const S_IFREG = 0o100000
 const S_IFLNK = 0o120000
 
-export class SudoError extends Error {}
+export class SudoError extends Error {
+  /** true when sudo rejected the password (not for other failures such as a lost connection) */
+  constructor(
+    message: string,
+    readonly passwordRejected = false
+  ) {
+    super(message)
+  }
+}
+
+const PASSWORD_REJECTED = /incorrect password|Sorry, try again/i
 
 /**
  * Only absolute paths (or paths in the home folder) are passed to commands that run as root.
@@ -31,7 +41,7 @@ export function sudoPath(path: string): string {
 }
 
 function sudoMessage(stderr: string, code: number | null): string {
-  if (/incorrect password|Sorry, try again/i.test(stderr)) return t('Incorrect sudo password.')
+  if (PASSWORD_REJECTED.test(stderr)) return t('Incorrect sudo password.')
   if (/not in the sudoers|is not allowed to/i.test(stderr)) return t('This user is not permitted to use sudo.')
   if (/command not found|sudo: not found/i.test(stderr) && /sudo/.test(stderr)) return t('sudo is not installed on the server.')
   // sudo-eigene Hinweise ("We trust you have received …") ausblenden
@@ -39,7 +49,7 @@ function sudoMessage(stderr: string, code: number | null): string {
     .split('\n')
     .map((l) => l.trim())
     .filter((l) => l && !/lecture|trust you have|Respect the privacy|Think before|great power|^#\d/i.test(l))
-  return lines.at(-1) ?? `Befehl fehlgeschlagen (Code ${code ?? '?'})`
+  return lines.at(-1) ?? t('The command failed with exit code {code}.', { code: String(code ?? '?') })
 }
 
 export class SudoFs {
@@ -60,7 +70,7 @@ export class SudoFs {
     })
     const done = new Promise<void>((resolve, reject) => {
       // Exit-Code schreibt execStream sofort mit (er kann vor diesem Listener eintreffen)
-      stream.on('close', () => (stream.exitCode === 0 ? resolve() : reject(new SudoError(sudoMessage(stderr, stream.exitCode)))))
+      stream.on('close', () => (stream.exitCode === 0 ? resolve() : reject(new SudoError(sudoMessage(stderr, stream.exitCode), PASSWORD_REJECTED.test(stderr)))))
       stream.on('error', (e: Error) => reject(e))
     })
     stream.end(password + '\n')

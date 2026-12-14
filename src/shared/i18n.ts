@@ -13,7 +13,6 @@ export type Locale = 'en' | 'de'
 const tables: Record<Exclude<Locale, 'en'>, Record<string, string>> = { de }
 
 let current: Locale = 'en'
-const listeners = new Set<(l: Locale) => void>()
 
 /** Resolve the preference ("system" = language of the operating system) */
 export function resolveLocale(pref: LanguagePref, systemLanguage: string | undefined): Locale {
@@ -22,18 +21,7 @@ export function resolveLocale(pref: LanguagePref, systemLanguage: string | undef
 }
 
 export function setLocale(locale: Locale): void {
-  if (locale === current) return
   current = locale
-  for (const fn of listeners) fn(locale)
-}
-
-export function getLocale(): Locale {
-  return current
-}
-
-export function onLocaleChange(fn: (l: Locale) => void): () => void {
-  listeners.add(fn)
-  return () => listeners.delete(fn)
 }
 
 /**

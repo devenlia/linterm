@@ -330,7 +330,7 @@ function describeError(err: unknown, proxyMessage?: string): { message: string; 
     case 5:
       return { message: proxyMessage ?? t('Connection to the server failed.'), auth: false }
     case 6:
-      return { message: proxyMessage ?? 'Sicherheitsaushandlung fehlgeschlagen (TLS/NLA).', auth: false }
+      return { message: proxyMessage ?? t('Security negotiation failed (TLS/NLA).'), auth: false }
   }
   if (proxyMessage) return { message: proxyMessage, auth: false }
   if (/not enough bytes|unexpected eof|connection (reset|closed)|websocket.*clos|broken pipe/i.test(raw)) {

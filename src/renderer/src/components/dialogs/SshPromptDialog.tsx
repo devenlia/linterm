@@ -237,6 +237,37 @@ function PromptView({ prompt }: { prompt: PromptEvent }) {
     )
   }
 
+  if (req.kind === 'startCommand') {
+    return (
+      <Modal
+        open
+        onClose={cancel}
+        width={500}
+        icon={<ShieldAlert size={28} className={req.changed ? 'text-danger' : 'text-accent'} />}
+        title={req.changed ? t('The start command has changed') : t('Run start command?')}
+        description={
+          req.changed
+            ? t('The start command of this shared session changed since you last allowed it. It runs on {host} with your login. Run it only if you have verified the change.', { host: req.host })
+            : t('This session comes from a shared session file, which other people can change. Its start command runs on {host} with your login. Run it only if you trust it.', { host: req.host })
+        }
+        footer={
+          <>
+            <Button variant="ghost" onClick={cancel} data-testid="start-command-skip">
+              {t('Do not run')}
+            </Button>
+            <Button variant={req.changed ? 'danger' : 'primary'} onClick={() => answer({ ok: true })} data-testid="start-command-run">
+              {t('Run')}
+            </Button>
+          </>
+        }
+      >
+        <div className="max-h-48 overflow-auto rounded-lg bg-window p-3 font-mono text-xs break-all whitespace-pre-wrap select-text" data-testid="start-command-text">
+          {req.command}
+        </div>
+      </Modal>
+    )
+  }
+
   // keyboard-interactive (z. B. 2FA-Codes)
   return (
     <Modal

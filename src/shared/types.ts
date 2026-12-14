@@ -167,6 +167,17 @@ export const agentKeySecretId = (keyId: string): string => `agentkey:${keyId}`
 /** ID für die Passphrase eines Standardschlüssels aus ~/.ssh */
 export const defaultKeySecretId = (path: string): string => `defaultkey:${path}`
 
+/** Largest private key file that is read */
+export const KEY_FILE_MAX_BYTES = 1024 * 1024
+
+/**
+ * A path on another computer, e.g. "\\host\share\key" or "//host/share/key". Opening one on Windows signs in to
+ * that host with the Windows account, so key paths from shared or imported sessions must not point there.
+ */
+export function isNetworkPath(path: string): boolean {
+  return /^[\\/]{2}/.test(path.trim())
+}
+
 export const SHARED_SOURCES_MAX = 20
 
 /** A shared session file on a network drive (see sharedSessions.ts) */
@@ -476,6 +487,8 @@ export type PromptRequest =
       instructions: string
       prompts: { prompt: string; echo: boolean }[]
     }
+  /** Start command of a shared session that the user has not allowed yet, or that changed since */
+  | { kind: 'startCommand'; host: string; command: string; changed: boolean }
 
 export type PromptResponse =
   | { ok: false }

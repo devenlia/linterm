@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { z } from 'zod'
 import { JsonFile } from '../store/JsonFile'
+import { t } from '@shared/i18n'
 
 /** Fingerprint im OpenSSH-Format, z. B. "SHA256:abc…" */
 export function fingerprint(key: Buffer): string {
@@ -9,9 +10,9 @@ export function fingerprint(key: Buffer): string {
 
 /** Liest den Schlüsseltyp (z. B. "ssh-ed25519") aus dem SSH-Wire-Format. */
 export function keyType(key: Buffer): string {
-  if (key.length < 4) return 'unbekannt'
+  if (key.length < 4) return t('unknown')
   const len = key.readUInt32BE(0)
-  if (len <= 0 || len > 64 || 4 + len > key.length) return 'unbekannt'
+  if (len <= 0 || len > 64 || 4 + len > key.length) return t('unknown')
   return key.subarray(4, 4 + len).toString('ascii')
 }
 
