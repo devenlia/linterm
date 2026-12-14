@@ -44,11 +44,25 @@ describe('searchSettings()', () => {
     expect(search('socket rdp')).toEqual([])
   })
 
+  it('finds the actions page by its topic and by how actions are run', () => {
+    expect(search('actions')).toEqual(expect.arrayContaining(['actions', 'actionsRun']))
+    expect(search('script')).toContain('actions')
+    expect(search('right-click')).toContain('actionsRun')
+    setLocale('de')
+    expect(search('aktionen')).toEqual(expect.arrayContaining(['actions', 'actionsRun']))
+  })
+
   it('matches section and page names', () => {
     expect(search('mouse')).toEqual(expect.arrayContaining(['rightClickAction', 'copyOnSelect', 'middleClickPaste']))
     const rdp = search('rdp')
-    expect(rdp).toEqual(expect.arrayContaining(['rdpDefaultUsername', 'rdpToken']))
-    expect(rdp).not.toContain('defaultUsername')
+    expect(rdp).toEqual(expect.arrayContaining(['rdpCredential', 'rdpToken']))
+    expect(rdp).not.toContain('sshCredential')
+  })
+
+  it('finds the credentials by username, password and domain', () => {
+    expect(search('domain')).toEqual(expect.arrayContaining(['credentials', 'rdpCredential']))
+    expect(search('domain')).not.toContain('sshCredential')
+    expect(search('password ssh')).toContain('sshCredential')
   })
 
   it('searches the displayed language and English, without accents', () => {

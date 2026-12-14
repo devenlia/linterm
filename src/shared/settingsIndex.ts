@@ -18,9 +18,11 @@ export const SETTINGS_PAGES = [
   { id: 'appearance', group: 'app', label: tk('Appearance') },
   { id: 'security', group: 'app', label: tk('Security') },
   { id: 'terminal', group: 'connections', label: tk('Terminal') },
+  { id: 'credentials', group: 'connections', label: tk('Credentials') },
   { id: 'ssh', group: 'connections', label: tk('SSH') },
   { id: 'rdp', group: 'connections', label: tk('RDP') },
   { id: 'files', group: 'connections', label: tk('File browser') },
+  { id: 'actions', group: 'connections', label: tk('Actions') },
   { id: 'logging', group: 'data', label: tk('Logging') },
   { id: 'sharing', group: 'data', label: tk('Shared sessions') }
 ] as const satisfies readonly {
@@ -44,16 +46,19 @@ export const SETTINGS_SECTIONS = {
   mouse: { page: 'terminal', label: tk('Mouse and clipboard') },
   scrollback: { page: 'terminal', label: tk('Scrollback') },
   localShell: { page: 'terminal', label: tk('Local terminal') },
-  sshUsername: { page: 'ssh', label: tk('Username') },
+  credentialProfiles: { page: 'credentials', label: tk('Saved credentials') },
+  sshUsername: { page: 'ssh', label: tk('Default credentials') },
   agent: { page: 'ssh', label: tk('SSH agent') },
   keys: { page: 'ssh', label: tk('Keys in LinTerm') },
   fallback: { page: 'ssh', label: tk('Fallback') },
-  rdpUsername: { page: 'rdp', label: tk('Username') },
+  rdpUsername: { page: 'rdp', label: tk('Default credentials') },
   rdpToken: { page: 'rdp', label: tk('Two-factor authentication') },
   rdpKeyboard: { page: 'rdp', label: tk('Keyboard') },
   filesLayout: { page: 'files', label: tk('Layout') },
   filesOpen: { page: 'files', label: tk('Opening files') },
   sudo: { page: 'files', label: tk('Sudo mode') },
+  actionsLibrary: { page: 'actions', label: tk('Saved actions') },
+  actionsRun: { page: 'actions', label: tk('Running actions') },
   sessionLogs: { page: 'logging', label: tk('Session logs') },
   appLogs: { page: 'logging', label: tk('Application logs') },
   sharedSources: { page: 'sharing', label: tk('Shared session files') }
@@ -177,10 +182,15 @@ export const SETTINGS_ITEMS = {
     label: tk('Shell'),
     keywords: ['bash', 'zsh', 'PowerShell', 'WSL', 'cmd']
   },
-  defaultUsername: {
+  credentials: {
+    section: 'credentialProfiles',
+    label: tk('Credentials'),
+    keywords: ['username', 'password', 'domain', 'login', 'account', 'Benutzername', 'Passwort', 'Kennwort', 'Domäne', 'Anmeldung', 'Konto']
+  },
+  sshCredential: {
     section: 'sshUsername',
-    label: tk('Default username'),
-    keywords: ['user', 'Benutzer']
+    label: tk('Default credentials'),
+    keywords: ['username', 'password', 'login', 'Benutzername', 'Passwort', 'Anmeldung']
   },
   agentUseSystem: {
     section: 'agent',
@@ -205,10 +215,10 @@ export const SETTINGS_ITEMS = {
     label: tk('Try default keys from ~/.ssh'),
     hint: tk('As in OpenSSH, id_ed25519, id_ecdsa and id_rsa are tried if the agent provides no suitable key. Passphrases are requested once.')
   },
-  rdpDefaultUsername: {
+  rdpCredential: {
     section: 'rdpUsername',
-    label: tk('Default username'),
-    keywords: ['user', 'Benutzer']
+    label: tk('Default credentials'),
+    keywords: ['username', 'password', 'domain', 'login', 'Benutzername', 'Passwort', 'Domäne', 'Anmeldung']
   },
   rdpToken: {
     section: 'rdpToken',
@@ -277,6 +287,16 @@ export const SETTINGS_ITEMS = {
       'Host names, IP addresses, user names, session names, paths, URLs and key fingerprints are replaced by placeholders such as <host-1>. Review the file before you pass it on.'
     ),
     keywords: ['log', 'export', 'support', 'privacy', 'anonymize', 'Protokoll', 'Datenschutz', 'anonymisieren']
+  },
+  actions: {
+    section: 'actionsLibrary',
+    label: tk('Actions'),
+    keywords: ['script', 'automation', 'template', 'parameter', 'Skript', 'Automatisierung', 'Vorlage']
+  },
+  actionsRun: {
+    section: 'actionsRun',
+    label: tk('Running actions'),
+    keywords: ['run', 'right-click', 'context menu', 'toolbar', 'ausführen', 'Rechtsklick', 'Kontextmenü', 'Symbolleiste']
   },
   sharedSources: {
     section: 'sharedSources',

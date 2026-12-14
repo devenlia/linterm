@@ -8,7 +8,7 @@ import { Secrets, type Encryptor } from '../../src/main/store/Secrets'
 import { autoUnlock, TEST_MASTER_PASSWORD } from '../support/vault'
 import { fingerprint, keyType, KnownHosts } from '../../src/main/ssh/KnownHosts'
 import { describeError, shellQuote } from '../../src/main/ssh/SshManager'
-import { DEFAULT_SETTINGS, defaultUsernameFor, SessionConfigSchema, SessionsFileSchema, SettingsSchema } from '@shared/types'
+import { credentialLabel, DEFAULT_SETTINGS, defaultUsernameFor, resolveLogin, SessionConfigSchema, SessionsFileSchema, SettingsSchema } from '@shared/types'
 
 let dir: string
 beforeEach(() => {
@@ -372,26 +372,81 @@ describe('Schemas', () => {
     expect(SessionConfigSchema.parse({ ...rdp, rdpServerLogon: 'yes' }).rdpServerLogon).toBeUndefined()
   })
 
-  it('keeps the old default username for RDP sessions until an own RDP default is set', () => {
-    // Settings from before the separate RDP default: one name for all sessions
+  it('turns the default usernames of older versions into credential profiles', () => {
+    // Settings from before the separate RDP default: one name for all sessions, one profile for both protocols
     const old = SettingsSchema.parse({ defaultUsername: 'alice' })
-    expect(old.defaultUsername).toBe('alice')
-    expect(old.rdpDefaultUsername).toBe('alice')
-    // Once saved, an empty RDP default stays empty (the username is then requested when connecting)
-    const saved = SettingsSchema.parse({ defaultUsername: 'alice', rdpDefaultUsername: '' })
-    expect(saved.rdpDefaultUsername).toBe('')
-    expect(SettingsSchema.parse({ defaultUsername: 'alice', rdpDefaultUsername: ' CORP\\bob ' }).rdpDefaultUsername).toBe('CORP\\bob')
-    // Invalid values fall back to empty without discarding the other settings
+    expect(old.credentials).toEqual([{ id: 'default', name: '', username: 'alice', domain: '' }])
+    expect([old.sshCredential, old.rdpCredential]).toEqual(['default', 'default'])
+    expect(old).not.toHaveProperty('defaultUsername')
+    // An empty RDP default stays empty (the username is then requested when connecting)
+    const sshOnly = SettingsSchema.parse({ defaultUsername: 'alice', rdpDefaultUsername: '' })
+    expect(sshOnly.credentials.map((c) => c.username)).toEqual(['alice'])
+    expect([sshOnly.sshCredential, sshOnly.rdpCredential]).toEqual(['default-ssh', ''])
+    // Different names: one profile per protocol
+    const both = SettingsSchema.parse({ defaultUsername: 'alice', rdpDefaultUsername: ' CORP\\bob ' })
+    expect(both.credentials.map((c) => `${c.id}=${c.username}`)).toEqual(['default-ssh=alice', 'default-rdp=CORP\\bob'])
+    expect(defaultUsernameFor(both, 'ssh')).toBe('alice')
+    expect(defaultUsernameFor(both, 'rdp')).toBe('CORP\\bob')
+    // Invalid values are left out without discarding the other settings
     const bad = SettingsSchema.parse({ defaultUsername: 42, theme: 'dark' })
-    expect(bad.rdpDefaultUsername).toBe('')
+    expect(bad.credentials).toEqual([])
     expect(bad.theme).toBe('dark')
-    expect(DEFAULT_SETTINGS.rdpDefaultUsername).toBe('')
+    // Files with profiles are not migrated again, even if they still contain an old field
+    const current = SettingsSchema.parse({ credentials: [], sshCredential: '', defaultUsername: 'alice' })
+    expect(current.credentials).toEqual([])
+    expect(DEFAULT_SETTINGS.credentials).toEqual([])
+    expect(defaultUsernameFor(DEFAULT_SETTINGS, 'ssh')).toBe('')
   })
 
-  it('picks the default username of the protocol', () => {
-    const s = { defaultUsername: ' alice ', rdpDefaultUsername: 'CORP\\bob' }
-    expect(defaultUsernameFor(s, 'ssh')).toBe('alice')
-    expect(defaultUsernameFor(s, 'rdp')).toBe('CORP\\bob')
-    expect(defaultUsernameFor({ defaultUsername: 'alice', rdpDefaultUsername: '' }, 'rdp')).toBe('')
+  it('keeps valid credential profiles and drops invalid or duplicate ones', () => {
+    const s = SettingsSchema.parse({
+      credentials: [
+        { id: 'a', name: ' Admin ', username: ' alice ', domain: 'CORP' },
+        { id: 'a', username: 'duplicate' },
+        { id: 'bad id', username: 'x' },
+        { id: 'b', username: '' },
+        { id: 'c', username: 'carol' },
+        'nonsense'
+      ],
+      sshCredential: 'c',
+      rdpCredential: 'missing'
+    })
+    expect(s.credentials).toEqual([
+      { id: 'a', name: 'Admin', username: 'alice', domain: 'CORP' },
+      { id: 'c', name: '', username: 'carol', domain: '' }
+    ])
+    expect(defaultUsernameFor(s, 'ssh')).toBe('carol')
+    // An unknown default counts as none
+    expect(defaultUsernameFor(s, 'rdp')).toBe('')
+    expect(credentialLabel(s.credentials[0]!)).toBe('Admin')
+    expect(credentialLabel(s.credentials[1]!)).toBe('carol')
+    expect(credentialLabel({ id: 'd', name: '', username: 'dave', domain: 'CORP' })).toBe('CORP\\dave')
+  })
+
+  it('resolves the login of a session from its username or a credential profile', () => {
+    const settings = SettingsSchema.parse({
+      credentials: [
+        { id: 'lin', username: 'alice' },
+        { id: 'win', username: 'admin', domain: 'CORP' }
+      ],
+      sshCredential: 'lin',
+      rdpCredential: 'win'
+    })
+    const ssh = { protocol: 'ssh' as const, username: '' }
+    const rdp = { protocol: 'rdp' as const, username: '' }
+    // No username: the default profile of the protocol, as a whole
+    expect(resolveLogin(settings, ssh)).toEqual({ username: 'alice', domain: '', profile: settings.credentials[0] })
+    expect(resolveLogin(settings, rdp)).toEqual({ username: 'admin', domain: 'CORP', profile: settings.credentials[1] })
+    // Own username: never a profile (and so never its password); the domain of the session
+    expect(resolveLogin(settings, { ...rdp, username: 'bob', domain: 'LAB' })).toEqual({ username: 'bob', domain: 'LAB', profile: null })
+    expect(resolveLogin(settings, { ...rdp, username: 'bob' })).toEqual({ username: 'bob', domain: '', profile: null })
+    // A selected profile wins; the domain of the session overrides the one of the profile
+    expect(resolveLogin(settings, { ...ssh, credential: 'win' })).toEqual({ username: 'admin', domain: '', profile: settings.credentials[1] })
+    expect(resolveLogin(settings, { ...rdp, credential: 'win', domain: '.' }).domain).toBe('.')
+    // Unknown profile (deleted, or from another user's shared session): as if none was selected
+    expect(resolveLogin(settings, { ...rdp, credential: 'gone' }).username).toBe('admin')
+    expect(resolveLogin(settings, { ...rdp, username: 'bob', credential: 'gone' }).profile).toBeNull()
+    // No default: nothing, the username is requested
+    expect(resolveLogin(DEFAULT_SETTINGS, ssh)).toEqual({ username: '', domain: '', profile: null })
   })
 })

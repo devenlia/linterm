@@ -1,13 +1,14 @@
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
-import { Columns2, FolderTree, Keyboard, KeyRound, PanelLeftOpen, Plus, Rows2, SquareTerminal } from 'lucide-react'
+import { Columns2, FolderTree, Keyboard, KeyRound, PanelLeftOpen, Plus, Rows2, Settings2, SquareTerminal, Zap } from 'lucide-react'
 import type { SplitDirection } from '@shared/layout'
 import { sendCtrlAltDel, sendSavedPassword } from '@/lib/sessionActions'
 import { cn, shortcutLabel } from '@/lib/util'
 import { usePasswordPrompts } from '@/stores/passwordPrompts'
+import { useActions } from '@/stores/actions'
 import { useDialogs } from '@/stores/dialogs'
 import { useSettings } from '@/stores/settings'
 import { activeConn, termTitle, useTabs, type SplitTarget } from '@/stores/tabs'
-import { IconButton, menuContentClass, StatusDot } from '../ui'
+import { IconButton, menuContentClass, menuItemClass, menuSeparatorClass, StatusDot } from '../ui'
 import { SplitTargetItems } from '../terminal/SplitTargetItems'
 import { WindowControls, WindowsControlsSpacer } from '../WindowControls'
 import { t } from '@shared/i18n'
@@ -86,6 +87,7 @@ function SessionActions() {
 
   return (
     <div className="flex shrink-0 items-center gap-0.5" role="group" aria-label={t('Session actions')} data-testid="session-actions">
+      {conn.kind === 'ssh' && termId && <ActionsButton termId={termId} />}
       {conn.kind === 'ssh' ? (
         <IconButton
           label={prompt ? t('Send saved password to the password prompt') : t('Send saved password')}
@@ -111,6 +113,44 @@ function SessionActions() {
       )}
       <div className="mx-1 h-4 w-px bg-line" />
     </div>
+  )
+}
+
+/** Lists the actions and runs the selected one on the session of the active tab */
+function ActionsButton({ termId }: { termId: string }) {
+  const actions = useActions((s) => s.actions)
+  return (
+    <DropdownMenu.Root>
+      <DropdownMenu.Trigger asChild>
+        <IconButton label={t('Actions')} data-testid="toolbar-actions">
+          <Zap size={16} />
+        </IconButton>
+      </DropdownMenu.Trigger>
+      <DropdownMenu.Portal>
+        <DropdownMenu.Content align="end" sideOffset={4} className={cn(menuContentClass, 'max-h-[60vh] min-w-56 overflow-y-auto')}>
+          <DropdownMenu.Label className="px-2 pt-1 pb-0.5 text-[11px] text-fg-3">{t('Run action')}</DropdownMenu.Label>
+          {actions.map((a) => (
+            <DropdownMenu.Item
+              key={a.id}
+              className={menuItemClass}
+              onSelect={() => useDialogs.getState().setRunAction({ actionId: a.id, target: { kind: 'term', termId } })}
+              data-testid={`toolbar-run-action-${a.name}`}
+            >
+              <Zap size={14} /> <span className="truncate">{a.name || t('Untitled')}</span>
+            </DropdownMenu.Item>
+          ))}
+          {actions.length === 0 && (
+            <DropdownMenu.Item className={menuItemClass} disabled>
+              {t('No actions')}
+            </DropdownMenu.Item>
+          )}
+          <DropdownMenu.Separator className={menuSeparatorClass} />
+          <DropdownMenu.Item className={menuItemClass} onSelect={() => useDialogs.getState().openActionsManager()} data-testid="toolbar-manage-actions">
+            <Settings2 size={14} /> {t('Manage actions …')}
+          </DropdownMenu.Item>
+        </DropdownMenu.Content>
+      </DropdownMenu.Portal>
+    </DropdownMenu.Root>
   )
 }
 

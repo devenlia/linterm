@@ -176,10 +176,10 @@ describe('knownValuesOfTree()', () => {
 
 describe('settingsSummary()', () => {
   it('includes switches, numbers and choices, but no free text', () => {
-    const settings = { ...DEFAULT_SETTINGS, defaultUsername: 'alice', sessionLogDir: '/home/alice/logs', fontFamily: 'Secret Font' }
+    const settings = { ...DEFAULT_SETTINGS, credentials: [{ id: 'p1', name: 'Admin', username: 'alice', domain: 'CORP' }], sshCredential: 'p1', sessionLogDir: '/home/alice/logs', fontFamily: 'Secret Font' }
     const summary = settingsSummary(settings, SettingsObjectSchema.shape)
     expect(summary).toMatchObject({ theme: 'system', appLogLevel: 'info', fontSize: DEFAULT_SETTINGS.fontSize, sessionLog: false })
-    expect(JSON.stringify(summary)).not.toMatch(/alice|Secret Font/)
+    expect(JSON.stringify(summary)).not.toMatch(/alice|CORP|p1|Secret Font/)
     expect(summary).not.toHaveProperty('agentKeys')
   })
 })

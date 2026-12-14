@@ -43,7 +43,7 @@ function ActionsManager({ initial }: { initial: string | null }) {
       width={900}
       icon={<Zap size={24} className="text-accent" />}
       title={t('Actions')}
-      description={t('Scripts that LinTerm transfers to the host over the existing SSH connection and runs there. No scp or downloads on the host are required.')}
+      description={t('Scripts that LinTerm transfers to the host over the existing SSH connection and runs there. No scp or downloads on the host are required. To run an action, right-click a session or folder in the sidebar and select “Run action”.')}
       footer={
         <Button variant="primary" onClick={close} data-testid="actions-done">
           {t('Done')}

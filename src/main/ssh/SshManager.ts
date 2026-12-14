@@ -24,7 +24,7 @@ import type {
   SessionNode,
   Settings
 } from '@shared/types'
-import { agentKeySecretId, defaultKeySecretId } from '@shared/types'
+import { agentKeySecretId, credentialSecretId, defaultKeySecretId, resolveLogin } from '@shared/types'
 import type { Secrets } from '../store/Secrets'
 import { defaultKeyPaths, resolveAgentSocket } from './agent'
 import { fingerprint, keyType, type KnownHosts } from './KnownHosts'
@@ -249,8 +249,10 @@ export class SshManager {
     conn.session = effective
     const cfg = effective.config
     const settings = this.deps.getSettings()
-    // Kein stiller Rückgriff auf den lokalen Benutzernamen – fehlt er, wird gefragt.
-    const username = cfg.username.trim() || settings.defaultUsername.trim()
+    // No silent fallback to the local username: if none is known, it is requested.
+    // "Connect as …" with its own username never uses a credential profile.
+    const login = resolveLogin(settings, ov?.username !== undefined ? { ...cfg, credential: undefined } : cfg)
+    const username = login.username
     let agentPlan: AgentPlan = { socket: null, keys: [] }
     if (cfg.auth === 'agent') {
       const socket = settings.agentUseSystem ? (await resolveAgentSocket(settings)).socket : null
@@ -263,7 +265,7 @@ export class SshManager {
       }
       agentPlan = { socket, keys }
     }
-    const auth = new AuthFlow(this, conn, effective, username, agentPlan, ephemeral)
+    const auth = new AuthFlow(this, conn, effective, username, agentPlan, ephemeral, login.profile ? credentialSecretId(login.profile.id) : null)
 
     try {
       if (cfg.auth === 'agent' && !agentPlan.socket && agentPlan.keys.length === 0) {
@@ -836,6 +838,8 @@ class AuthFlow {
   private kbdAttempts = 0
   private lastPassword: string | undefined
   private lastFromStore = false
+  /** Number of saved password sources (session, profile) already tried */
+  private storedTried = 0
   private kbdUsedPassword = false
   private agentKeyIndex = 0
   private agentKeyErrors: string[] = []
@@ -848,7 +852,9 @@ class AuthFlow {
     private username: string,
     private readonly agent: AgentPlan,
     /** „Verbinden als …“: keine gespeicherten Passwörter der Session verwenden oder speichern */
-    private readonly ephemeral = false
+    private readonly ephemeral = false,
+    /** Saved password of the credential profile the login comes from; tried after the session's own one */
+    private readonly profileSecretId: string | null = null
   ) {}
 
   /** Username used for the login (may have been asked for) */
@@ -949,17 +955,21 @@ class AuthFlow {
   /** Gespeichertes Passwort (beim ersten Versuch) oder Benutzer fragen. */
   private async obtainPassword(retry: boolean): Promise<string | undefined> {
     const { secrets } = this.mgr
-    if (!retry && this.lastPassword === undefined && !this.ephemeral) {
-      const saved = await secrets.get(this.session.id, 'password')
-      if (saved !== undefined) {
-        this.lastFromStore = true
+    if (retry && this.lastFromStore) {
+      // A rejected password of the session itself is forgotten; one of a profile stays (other hosts may accept it)
+      await secrets.remove(this.session.id, 'password')
+      this.lastFromStore = false
+    }
+    if (!this.ephemeral) {
+      const sources = [this.session.id, this.profileSecretId].filter((id): id is string => !!id)
+      while (this.storedTried < sources.length) {
+        const id = sources[this.storedTried++]!
+        const saved = await secrets.get(id, 'password')
+        if (saved === undefined || saved === this.lastPassword) continue
+        this.lastFromStore = id === this.session.id
         this.lastPassword = saved
         return saved
       }
-    }
-    if (retry && this.lastFromStore) {
-      await secrets.remove(this.session.id, 'password')
-      this.lastFromStore = false
     }
     const res = await this.mgr.ask(this.conn, {
       kind: 'password',
