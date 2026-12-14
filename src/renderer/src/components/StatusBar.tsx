@@ -21,10 +21,11 @@ export function StatusBar() {
   const ready = status === 'ready'
   const isLocal = conn?.kind === 'local'
   const isRdp = conn?.kind === 'rdp'
+  const isRemoting = conn?.kind === 'remoting'
   useEffect(() => {
     setData(null)
     // Auslastung nur für SSH und lokale Terminals (RDP läuft in eigenem Fenster)
-    if (!enabled || !ready || !connId || isRdp) return
+    if (!enabled || !ready || !connId || isRdp || isRemoting) return
     const id = connId
     const off = api.monitor.onStats((e) => {
       if (e.connId === id) setData(e)
@@ -34,7 +35,7 @@ export function StatusBar() {
       off()
       api.monitor.stop(id)
     }
-  }, [enabled, ready, connId, isLocal, isRdp])
+  }, [enabled, ready, connId, isLocal, isRdp, isRemoting])
 
   if (!enabled || !conn) return null
   const session = isLocal ? undefined : getSession(conn.sessionId)
@@ -52,7 +53,9 @@ export function StatusBar() {
         <StatusDot status={status} />
         <span className="truncate font-medium text-fg">{target}</span>
       </span>
-      {isRdp ? (
+      {isRemoting ? (
+        <span className="text-fg-3">{t('PowerShell Remoting')}</span>
+      ) : isRdp ? (
         <span className="text-fg-3">{ready ? t('Remote desktop connected') : status === 'connecting' ? t('Connecting …') : t('Not connected')}</span>
       ) : !ready ? (
         <span className="text-fg-3">{status === 'connecting' ? t('Connecting …') : t('Not connected')}</span>
