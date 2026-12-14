@@ -7,7 +7,7 @@ export { SHARED_SOURCES_MAX, SharedSourceSchema, type SharedSource } from './typ
 /**
  * Shared session files: session files on a network drive (SMB, NFS …) that several people use.
  *
- * Each source appears as its own top-level folder next to the personal sessions. The file has the
+ * Each source appears as its own folder in the "Shared" section of the session list (see treeSections.ts). The file has the
  * export format (see sessionTransfer.ts) and contains no secrets; passwords are saved per user under
  * the prefixed session ID. Changes are not written as a whole tree but as single operations that are
  * applied to the current content of the file, so that people who change different sessions at the

@@ -263,6 +263,8 @@ export const de: Record<string, string> = {
   'Copy selected text automatically': 'Markierten Text automatisch kopieren',
   'Tab style': 'Tab-Darstellung',
   'Session list': 'Sitzungsliste',
+  'Private': 'Privat',
+  'Shared': 'Gemeinsam',
   'Sort order': 'Sortierung',
   'Manual order keeps the order set by drag and drop. Sorting does not change the saved order.':
     'Die manuelle Reihenfolge behält die per Drag & Drop festgelegte Reihenfolge bei. Das Sortieren ändert die gespeicherte Reihenfolge nicht.',
