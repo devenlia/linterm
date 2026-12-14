@@ -307,8 +307,8 @@ describe('KnownHosts', () => {
     const key = Buffer.concat([len, type, Buffer.alloc(36, 1)])
     expect(keyType(key)).toBe('ssh-ed25519')
     expect(fingerprint(key)).toMatch(/^SHA256:[A-Za-z0-9+/]+$/)
-    expect(keyType(Buffer.from([0, 0]))).toBe('unbekannt')
-    expect(keyType(Buffer.from([0xff, 0xff, 0xff, 0xff, 1]))).toBe('unbekannt')
+    expect(keyType(Buffer.from([0, 0]))).toBe('unknown')
+    expect(keyType(Buffer.from([0xff, 0xff, 0xff, 0xff, 1]))).toBe('unknown')
   })
 
   it('merkt sich vertrauenswürdige Hosts', async () => {
