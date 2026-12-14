@@ -42,9 +42,22 @@ export const ActionDefSchema = z.object({
   /** Lokale Pfade; auf dem Host liegen sie unter ihrem Dateinamen im Arbeitsordner */
   files: z.array(z.string().min(1).max(4096)).max(50).catch([]),
   params: z.array(ActionParamSchema).max(30).catch([]),
-  sudo: z.boolean().catch(false)
+  sudo: z.boolean().catch(false),
+  /** Where the action runs; missing in files from before Windows actions (= 'unix') */
+  platform: z.enum(['unix', 'windows']).optional().catch(undefined)
 })
 export type ActionDef = z.infer<typeof ActionDefSchema>
+export type ActionPlatform = 'unix' | 'windows'
+
+/** 'unix': shell script over SSH; 'windows': PowerShell script over PowerShell Remoting (RDP sessions) */
+export function actionPlatform(a: Pick<ActionDef, 'platform'>): ActionPlatform {
+  return a.platform ?? 'unix'
+}
+
+/** Protocol of the sessions an action runs on */
+export function protocolForPlatform(platform: ActionPlatform): 'ssh' | 'rdp' {
+  return platform === 'windows' ? 'rdp' : 'ssh'
+}
 
 export const ActionsFileSchema = z.object({
   version: z.literal(1),
@@ -347,9 +360,40 @@ export function labelFromName(name: string): string {
 }
 
 /** Variables of the script that are neither built in nor parameters of the action */
-export function undefinedScriptVars(a: Pick<ActionDef, 'script' | 'params'>): ScriptVar[] {
+export function undefinedScriptVars(a: Pick<ActionDef, 'script' | 'params' | 'platform'>): ScriptVar[] {
   const params = new Set(a.params.map((p) => p.name))
-  return detectScriptVars(a.script).filter((v) => !params.has(v.name)).slice(0, 30)
+  const found = actionPlatform(a) === 'windows' ? detectPowerShellVars(a.script) : detectScriptVars(a.script)
+  return found.filter((v) => !params.has(v.name)).slice(0, 30)
+}
+
+/** Environment variables that Windows usually sets; PowerShell scripts use them without them being parameters */
+const WINDOWS_ENVIRONMENT_VARS = new Set([
+  'ALLUSERSPROFILE', 'APPDATA', 'COMMONPROGRAMFILES', 'COMPUTERNAME', 'COMSPEC', 'HOMEDRIVE', 'HOMEPATH',
+  'LOCALAPPDATA', 'LOGONSERVER', 'NUMBER_OF_PROCESSORS', 'OS', 'PATH', 'PATHEXT', 'PROCESSOR_ARCHITECTURE',
+  'PROGRAMDATA', 'PROGRAMFILES', 'PSMODULEPATH', 'PUBLIC', 'SYSTEMDRIVE', 'SYSTEMROOT', 'TEMP', 'TMP',
+  'USERDNSDOMAIN', 'USERDOMAIN', 'USERNAME', 'USERPROFILE', 'WINDIR'
+])
+
+/**
+ * Environment variables that a PowerShell script reads ($env:NAME, ${env:NAME}) and never assigns.
+ * A heuristic like `detectScriptVars`: comments are ignored, only upper-case names are reported.
+ */
+export function detectPowerShellVars(script: string): ScriptVar[] {
+  const code = script
+    .replace(/<#[\s\S]*?#>/g, '')
+    .split(/\r?\n/)
+    .map((line) => line.replace(/(^|\s)#.*$/, '$1'))
+    .join('\n')
+  const assigned = new Set<string>()
+  for (const m of code.matchAll(/\$\{?env:([A-Za-z_][A-Za-z0-9_]*)\}?\s*=(?!=)/gi)) assigned.add(m[1]!.toUpperCase())
+  const used = new Map<string, ScriptVar>()
+  for (const m of code.matchAll(/\$\{?env:([A-Za-z_][A-Za-z0-9_]*)/gi)) {
+    const name = m[1]!
+    const upper = name.toUpperCase()
+    if (!PARAM_CANDIDATE.test(name) || name.length > 64 || assigned.has(upper) || WINDOWS_ENVIRONMENT_VARS.has(upper) || upper.startsWith('LINTERM_')) continue
+    if (!used.has(name)) used.set(name, { name })
+  }
+  return [...used.values()]
 }
 
 /** Dateiname (ohne Ordner), plattformunabhängig */
@@ -358,7 +402,10 @@ export function baseName(path: string): string {
 }
 
 /** Prüft eine Aktion; liefert die erste Fehlermeldung oder null. */
-export function validateAction(a: Pick<ActionDef, 'name' | 'script' | 'files' | 'params'>): string | null {
+/** Names of the files that LinTerm adds to Windows actions (see shared/remoting.ts) */
+export const WINDOWS_RESERVED_NAMES = ['linterm-action.ps1', 'run.ps1', 'run.cmd'] as const
+
+export function validateAction(a: Pick<ActionDef, 'name' | 'script' | 'files' | 'params'> & Partial<Pick<ActionDef, 'platform'>>): string | null {
   if (!a.name.trim()) return t('Enter a name.')
   if (!a.script.trim()) return t('The script is empty.')
   const names = new Set<string>()
@@ -367,8 +414,13 @@ export function validateAction(a: Pick<ActionDef, 'name' | 'script' | 'files' | 
     if (!REMOTE_NAME.test(n)) {
       return t('The file name “{name}” is not possible. Use only letters, digits, periods, hyphens, plus signs and underscores, starting with a letter or digit.', { name: n || f })
     }
-    if (names.has(n)) return t('Two files are named “{name}”.', { name: n })
-    names.add(n)
+    // Windows file names are case-insensitive
+    const key = actionPlatform(a) === 'windows' ? n.toLowerCase() : n
+    if (names.has(key)) return t('Two files are named “{name}”.', { name: n })
+    if (actionPlatform(a) === 'windows' && (WINDOWS_RESERVED_NAMES as readonly string[]).includes(key)) {
+      return t('The file name “{name}” is reserved for files that LinTerm adds. Rename the file.', { name: n })
+    }
+    names.add(key)
   }
   const params = new Set<string>()
   for (const p of a.params) {
@@ -592,6 +644,45 @@ export function systemUpdatesTemplate(id: string): ActionDef {
     files: [],
     params: [{ name: 'REBOOT', label: t('Restart if required (yes or no)'), default: 'no' }],
     sudo: true
+  }
+}
+
+/** Template: system information of a Windows host */
+export function windowsSystemInfoTemplate(id: string): ActionDef {
+  return {
+    id,
+    name: t('Show Windows system information'),
+    description: t('Shows the operating system, uptime, pending restart and free disk space of a Windows host.'),
+    script: [
+      '# ' + t('Shows the operating system, uptime, pending restart and free disk space.'),
+      '$os = Get-CimInstance Win32_OperatingSystem',
+      '"{0} ({1}, build {2})" -f $os.Caption, $os.OSArchitecture, $os.BuildNumber',
+      `"${t('Uptime')}: {0:%d}d {0:hh}h {0:mm}m" -f ((Get-Date) - $os.LastBootUpTime)`,
+      "$pending = (Test-Path 'HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Component Based Servicing\\RebootPending') -or (Test-Path 'HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\WindowsUpdate\\Auto Update\\RebootRequired')",
+      `"${t('Restart pending')}: {0}" -f $pending`,
+      "Get-CimInstance Win32_LogicalDisk -Filter 'DriveType=3' |",
+      "  Format-Table DeviceID, @{ n = 'Size (GB)'; e = { [math]::Round($_.Size / 1GB, 1) } }, @{ n = 'Free (GB)'; e = { [math]::Round($_.FreeSpace / 1GB, 1) } } -AutoSize |",
+      '  Out-String',
+      ''
+    ].join('\n'),
+    files: [],
+    params: [],
+    sudo: false,
+    platform: 'windows'
+  }
+}
+
+/** New empty action for Windows hosts */
+export function emptyWindowsAction(id: string): ActionDef {
+  return {
+    id,
+    name: t('New Windows action'),
+    description: '',
+    script: `"${t('Hello from')} $env:COMPUTERNAME"\n`,
+    files: [],
+    params: [],
+    sudo: false,
+    platform: 'windows'
   }
 }
 

@@ -522,8 +522,8 @@ export const de: Record<string, string> = {
   'No actions': 'Keine Aktionen',
   'Manage actions …': 'Aktionen verwalten …',
   'Actions': 'Aktionen',
-  'Scripts that LinTerm transfers to the host over the existing SSH connection and runs there. No scp or downloads on the host are required. To run an action, right-click a session or folder in the sidebar and select “Run action”.':
-    'Skripte, die LinTerm über die bestehende SSH-Verbindung auf den Host überträgt und dort ausführt. scp oder Downloads auf dem Host sind nicht erforderlich. Um eine Aktion auszuführen, klicken Sie in der Seitenleiste mit der rechten Maustaste auf eine Sitzung oder einen Ordner und wählen Sie „Aktion ausführen“.',
+  'Scripts that LinTerm transfers to the host and runs there: shell scripts over the existing SSH connection, PowerShell scripts on the Windows hosts of remote desktop sessions. No downloads on the host are required. To run an action, right-click a session or folder in the sidebar and select “Run action”.':
+    'Skripte, die LinTerm auf den Host überträgt und dort ausführt: Shell-Skripte über die bestehende SSH-Verbindung, PowerShell-Skripte auf den Windows-Hosts von Remotedesktop-Sitzungen. Downloads auf dem Host sind nicht erforderlich. Um eine Aktion auszuführen, klicken Sie in der Seitenleiste mit der rechten Maustaste auf eine Sitzung oder einen Ordner und wählen Sie „Aktion ausführen“.',
   'Saved actions': 'Gespeicherte Aktionen',
   'Running actions': 'Aktionen ausführen',
   'Scripts that LinTerm transfers to a host over the existing SSH connection and runs there, on one host or on all hosts of a folder.':
@@ -1057,4 +1057,48 @@ export const de: Record<string, string> = {
   'The files could not be copied to the remote computer.': 'Die Dateien konnten nicht auf den entfernten Rechner kopiert werden.',
   'The remote computer rejected the files. Verify that clipboard redirection is allowed on the remote computer.':
     'Der entfernte Rechner hat die Dateien abgelehnt. Prüfen Sie, ob die Umleitung der Zwischenablage auf dem entfernten Rechner zugelassen ist.',
+  'Windows actions run over PowerShell Remoting, which LinTerm can only use on Windows. Copy the action to the remote desktop instead.':
+    'Windows-Aktionen werden über PowerShell Remoting ausgeführt, das LinTerm nur unter Windows nutzen kann. Kopieren Sie die Aktion stattdessen auf den Remotedesktop.',
+  'The PowerShell Remoting connection to {host} could not be opened. Verify that remoting is enabled on the host (Enable-PSRemoting) and that port 5985 is reachable. Outside a domain, the host must also be listed in TrustedHosts on this computer.':
+    'Die PowerShell-Remoting-Verbindung zu {host} konnte nicht hergestellt werden. Prüfen Sie, ob Remoting auf dem Host aktiviert ist (Enable-PSRemoting) und Port 5985 erreichbar ist. Außerhalb einer Domäne muss der Host zusätzlich auf diesem Computer in TrustedHosts eingetragen sein.',
+  'PowerShell could not be started: {msg}': 'PowerShell konnte nicht gestartet werden: {msg}',
+  'This action is not a Windows action.': 'Diese Aktion ist keine Windows-Aktion.',
+  'Windows actions run on remote desktop sessions only.': 'Windows-Aktionen werden nur auf Remotedesktop-Sitzungen ausgeführt.',
+  'Actions with secret parameters cannot be copied to the remote desktop, because the values would be stored there as plain text. Run the action over PowerShell Remoting instead.':
+    'Aktionen mit geheimen Parametern können nicht auf den Remotedesktop kopiert werden, da die Werte dort im Klartext gespeichert würden. Führen Sie die Aktion stattdessen über PowerShell Remoting aus.',
+  'PowerShell Remoting': 'PowerShell Remoting',
+  'Empty Windows action': 'Leere Windows-Aktion',
+  'Template: show Windows system information': 'Vorlage: Windows-Systeminformationen anzeigen',
+  'Runs on': 'Ausführung auf',
+  'Windows hosts of remote desktop sessions, over PowerShell Remoting (LinTerm on Windows) or as a copy on the remote desktop.':
+    'Windows-Hosts von Remotedesktop-Sitzungen, über PowerShell Remoting (LinTerm unter Windows) oder als Kopie auf dem Remotedesktop.',
+  'Linux, macOS and other Unix hosts of SSH sessions.': 'Linux-, macOS- und andere Unix-Hosts von SSH-Sitzungen.',
+  'Linux and Unix (shell script)': 'Linux und Unix (Shell-Skript)',
+  'Windows (PowerShell)': 'Windows (PowerShell)',
+  'Runs with Windows PowerShell in a temporary working folder alongside the attached files. Parameters and variables are environment variables, e.g. $env:LINTERM_HOST.':
+    'Wird mit Windows PowerShell in einem temporären Arbeitsordner neben den angehängten Dateien ausgeführt. Parameter und Variablen sind Umgebungsvariablen, z. B. $env:LINTERM_HOST.',
+  'The action could not be copied to the remote desktop.': 'Die Aktion konnte nicht auf den Remotedesktop kopiert werden.',
+  'The remote desktop is no longer connected.': 'Der Remotedesktop ist nicht mehr verbunden.',
+  'The folder “{folder}” is on the clipboard of the remote computer.': 'Der Ordner „{folder}“ liegt in der Zwischenablage des entfernten Rechners.',
+  'Paste it on the remote desktop with Ctrl+V, open it and double-click {file}.': 'Fügen Sie ihn mit Strg+V auf dem Remotedesktop ein, öffnen Sie ihn und doppelklicken Sie auf {file}.',
+  'The action can be copied to one remote desktop at a time. Select a single session.': 'Die Aktion kann jeweils nur auf einen Remotedesktop kopiert werden. Wählen Sie eine einzelne Sitzung aus.',
+  'Connect to the remote desktop of the session first. Clipboard sharing must be enabled for the session.':
+    'Verbinden Sie sich zuerst mit dem Remotedesktop der Sitzung. Die gemeinsame Zwischenablage muss für die Sitzung aktiviert sein.',
+  'Copy to remote desktop': 'Auf Remotedesktop kopieren',
+  'No remote desktop session selected.': 'Keine Remotedesktop-Sitzung ausgewählt.',
+  'PowerShell Remoting is only available when LinTerm runs on Windows. The action is copied to the remote desktop, where it can be started by double-clicking.':
+    'PowerShell Remoting ist nur verfügbar, wenn LinTerm unter Windows läuft. Die Aktion wird auf den Remotedesktop kopiert und kann dort per Doppelklick gestartet werden.',
+  'The action is placed on the clipboard of the remote desktop as a folder, to be pasted there and started by double-clicking. The output is shown on the remote desktop.':
+    'Die Aktion wird als Ordner in die Zwischenablage des Remotedesktops gelegt, um dort eingefügt und per Doppelklick gestartet zu werden. Die Ausgabe erscheint auf dem Remotedesktop.',
+  'LinTerm signs in over PowerShell Remoting (port 5985) with the login of the session and shows the output here.':
+    'LinTerm meldet sich über PowerShell Remoting (Port 5985) mit der Anmeldung der Sitzung an und zeigt die Ausgabe hier an.',
+  'Over PowerShell Remoting': 'Über PowerShell Remoting',
+  'Connecting over PowerShell Remoting and transferring script and files': 'Verbindung über PowerShell Remoting wird hergestellt, Skript und Dateien werden übertragen',
+  'The file name “{name}” is reserved for files that LinTerm adds. Rename the file.': 'Der Dateiname „{name}“ ist für Dateien reserviert, die LinTerm hinzufügt. Benennen Sie die Datei um.',
+  'Show Windows system information': 'Windows-Systeminformationen anzeigen',
+  'Shows the operating system, uptime, pending restart and free disk space of a Windows host.':
+    'Zeigt Betriebssystem, Laufzeit, ausstehenden Neustart und freien Speicherplatz eines Windows-Hosts an.',
+  'Shows the operating system, uptime, pending restart and free disk space.': 'Zeigt Betriebssystem, Laufzeit, ausstehenden Neustart und freien Speicherplatz an.',
+  'Restart pending': 'Neustart ausstehend',
+  'New Windows action': 'Neue Windows-Aktion',
 }

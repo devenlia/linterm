@@ -1,6 +1,6 @@
 # Actions
 
-Actions are your own scripts, plus files such as install scripts, configuration files or packages, that LinTerm transfers to a host and runs there. An action can run on one host or on every host in a folder.
+Actions are your own scripts, plus files such as install scripts, configuration files or packages, that LinTerm transfers to a host and runs there. An action can run on one host or on every host in a folder. Shell script actions run on SSH sessions; [Windows actions](#windows-actions) run PowerShell scripts on the Windows hosts of RDP sessions.
 
 LinTerm transfers everything over the existing SSH connection. The host downloads nothing, and no `scp`, file server or firewall rule is needed.
 
@@ -71,5 +71,18 @@ Mark a parameter as **Secret** for passwords and tokens:
 4. The working folder is deleted afterwards, also when the run is aborted.
 
 Your content never appears on a command line, and the commands work with sh, bash, zsh, fish and tcsh as the login shell. The sudo password only goes into the terminal, never onto a command line or into a file.
+
+## Windows actions
+
+An action for **Windows (PowerShell)** runs a PowerShell script on the Windows host of an RDP session. Select the target under **Runs on** in the action editor; **New action** also offers **Empty Windows action** and the template **Show Windows system information**. Windows actions appear in **Run action** for RDP sessions, shell script actions for SSH sessions. Parameters and session variables are environment variables, for example `$env:LINTERM_HOST`, and variables that the script reads with `$env:NAME` are offered as parameters. **Run with sudo** does not apply.
+
+A Windows action runs in one of two ways:
+
+| Way | Description |
+|---|---|
+| Over PowerShell Remoting | Only when LinTerm runs on Windows. LinTerm signs in to the host over WinRM (port 5985) with the login of the session, transfers the script and the attached files into a temporary working folder, runs the script with Windows PowerShell and shows the output and the exit code in a tab, like other actions. Without a username in the session, the Windows account that runs LinTerm signs in. |
+| Copy to remote desktop | On every platform, for a single session whose remote desktop is connected with clipboard sharing. LinTerm places a folder named `LinTerm-<action>` on the clipboard of the remote computer, with the script, the attached files, `run.ps1` and `run.cmd`. Paste it with Ctrl+V, open it and double-click `run.cmd`. The output is shown on the remote desktop. Actions with secret parameters cannot be copied, because the values would be stored there as plain text. |
+
+PowerShell Remoting must be enabled on the host (`Enable-PSRemoting`). Outside a domain, the host must also be listed in `TrustedHosts` on the computer that runs LinTerm. The attached file names `run.cmd`, `run.ps1` and `linterm-action.ps1` are reserved for the files that LinTerm adds.
 
 Actions are stored in `actions.json` in the [user data folder](./installation#where-linterm-stores-its-data).

@@ -146,6 +146,36 @@ async function offerFiles(l: FileLink, data: DataTransfer, paste: boolean): Prom
   }
 }
 
+/**
+ * Offers generated files (e.g. a Windows action) in a new folder to the remote computer, to be pasted there
+ * with Ctrl+V. Resolves with false and shows an error if the remote computer does not accept them.
+ */
+export async function offerGeneratedFiles(l: FileLink, folder: string, files: readonly { name: string; data: Uint8Array }[]): Promise<boolean> {
+  const now = Date.now()
+  const entries: DroppedFile[] = [
+    { file: null, name: folder, size: 0, lastModified: now, isDirectory: true },
+    ...files.map((f) => ({ file: new File([f.data.slice()], f.name, { lastModified: now }), name: f.name, size: f.data.length, lastModified: now, path: folder }))
+  ]
+  const accepted = new Promise<boolean>((resolve) => {
+    const timer = window.setTimeout(() => done(false), ACCEPT_WAIT_MS)
+    function done(ok: boolean): void {
+      window.clearTimeout(timer)
+      l.provider.off('format-list-response', done)
+      resolve(ok)
+    }
+    l.provider.on('format-list-response', done)
+  })
+  try {
+    await l.provider.uploadFiles(entries).completion
+  } catch (err) {
+    toast.error(t('The files could not be copied to the remote computer.'), errorText(err))
+    return false
+  }
+  if (await accepted) return true
+  toast.error(t('The remote computer rejected the files. Verify that clipboard redirection is allowed on the remote computer.'))
+  return false
+}
+
 function errorText(err: unknown): string {
   return err instanceof Error ? err.message : String(err)
 }

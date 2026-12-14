@@ -2,6 +2,7 @@ import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
 import { ArrowDown, ArrowUp, Copy, FilePlus2, FileText, ListPlus, Minus, Plus, Sparkles, Trash2, Zap } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import {
+  actionPlatform,
   baseName,
   BUILTIN_VARS,
   builtinVarDescription,
@@ -12,9 +13,9 @@ import {
   type ScriptVar
 } from '@shared/actions'
 import { api, cn } from '@/lib/util'
-import { useActions } from '@/stores/actions'
+import { useActions, type ActionTemplate } from '@/stores/actions'
 import { confirmDialog, useDialogs } from '@/stores/dialogs'
-import { Button, Field, IconButton, Input, menuContentClass, menuItemClass, Modal, Switch } from '../ui'
+import { Button, Field, IconButton, Input, menuContentClass, menuItemClass, Modal, Segmented, Switch } from '../ui'
 import { t } from '@shared/i18n'
 
 /** Aktionen anlegen und bearbeiten. Änderungen werden automatisch gespeichert. */
@@ -34,7 +35,7 @@ function ActionsManager({ initial }: { initial: string | null }) {
     if (selected && !actions.some((a) => a.id === selected)) setSelected(actions[0]?.id ?? null)
   }, [actions, selected])
 
-  const create = (template: 'empty' | 'updates'): void => setSelected(useActions.getState().create(template))
+  const create = (template: ActionTemplate): void => setSelected(useActions.getState().create(template))
 
   return (
     <Modal
@@ -43,7 +44,7 @@ function ActionsManager({ initial }: { initial: string | null }) {
       width={900}
       icon={<Zap size={24} className="text-accent" />}
       title={t('Actions')}
-      description={t('Scripts that LinTerm transfers to the host over the existing SSH connection and runs there. No scp or downloads on the host are required. To run an action, right-click a session or folder in the sidebar and select “Run action”.')}
+      description={t('Scripts that LinTerm transfers to the host and runs there: shell scripts over the existing SSH connection, PowerShell scripts on the Windows hosts of remote desktop sessions. No downloads on the host are required. To run an action, right-click a session or folder in the sidebar and select “Run action”.')}
       footer={
         <Button variant="primary" onClick={close} data-testid="actions-done">
           {t('Done')}
@@ -84,8 +85,14 @@ function ActionsManager({ initial }: { initial: string | null }) {
                 <DropdownMenu.Item className={menuItemClass} onSelect={() => create('empty')} data-testid="action-new-empty">
                   <FileText size={14} /> {t('Empty action')}
                 </DropdownMenu.Item>
+                <DropdownMenu.Item className={menuItemClass} onSelect={() => create('emptyWindows')} data-testid="action-new-empty-windows">
+                  <FileText size={14} /> {t('Empty Windows action')}
+                </DropdownMenu.Item>
                 <DropdownMenu.Item className={menuItemClass} onSelect={() => create('updates')} data-testid="action-new-updates">
                   <Sparkles size={14} /> {t('Template: install system updates')}
+                </DropdownMenu.Item>
+                <DropdownMenu.Item className={menuItemClass} onSelect={() => create('windowsInfo')} data-testid="action-new-windows-info">
+                  <Sparkles size={14} /> {t('Template: show Windows system information')}
                 </DropdownMenu.Item>
               </DropdownMenu.Content>
             </DropdownMenu.Portal>
@@ -134,6 +141,7 @@ function ActionEditor({ action }: { action: ActionDef }) {
     if (latest.current !== action) useActions.getState().save(latest.current)
   }
 
+  const windows = actionPlatform(draft) === 'windows'
   const error = validateAction(draft)
   const missing = undefinedScriptVars(draft)
   const script = useRef<HTMLTextAreaElement>(null)
@@ -150,7 +158,7 @@ function ActionEditor({ action }: { action: ActionDef }) {
     const el = script.current
     if (!el) return
     const { selectionStart: a, selectionEnd: b } = el
-    const text = `\${${name}}`
+    const text = windows ? `$env:${name}` : `\${${name}}`
     update({ script: el.value.slice(0, a) + text + el.value.slice(b) })
     requestAnimationFrame(() => {
       el.focus()
@@ -217,9 +225,32 @@ function ActionEditor({ action }: { action: ActionDef }) {
         <Input value={draft.description} onChange={(e) => update({ description: e.target.value })} />
       </Field>
       <Field
+        label={t('Runs on')}
+        hint={
+          windows
+            ? t('Windows hosts of remote desktop sessions, over PowerShell Remoting (LinTerm on Windows) or as a copy on the remote desktop.')
+            : t('Linux, macOS and other Unix hosts of SSH sessions.')
+        }
+      >
+        <div data-testid="action-platform">
+          <Segmented
+            value={actionPlatform(draft)}
+            onChange={(v) => update({ platform: v })}
+            options={[
+              { value: 'unix', label: <span className="whitespace-nowrap">{t('Linux and Unix (shell script)')}</span> },
+              { value: 'windows', label: <span className="whitespace-nowrap">{t('Windows (PowerShell)')}</span> }
+            ]}
+          />
+        </div>
+      </Field>
+      <Field
         label={t('Script')}
         group
-        hint={t('Runs in the working folder alongside the attached files. The interpreter is taken from the first line (e.g. #!/bin/bash); the default is sh.')}
+        hint={
+          windows
+            ? t('Runs with Windows PowerShell in a temporary working folder alongside the attached files. Parameters and variables are environment variables, e.g. $env:LINTERM_HOST.')
+            : t('Runs in the working folder alongside the attached files. The interpreter is taken from the first line (e.g. #!/bin/bash); the default is sh.')
+        }
       >
         <textarea
           ref={script}
@@ -358,6 +389,7 @@ function ActionEditor({ action }: { action: ActionDef }) {
         </div>
       </Field>
 
+      {!windows && (
       <div className="rounded-lg bg-window px-3 py-1">
         <Switch
           label={t('Run with sudo')}
@@ -366,6 +398,7 @@ function ActionEditor({ action }: { action: ActionDef }) {
           onChange={(v) => update({ sudo: v })}
         />
       </div>
+      )}
 
       {error && (
         <div className="rounded-md bg-warning/10 px-3 py-2 text-xs text-warning" data-testid="action-error">
