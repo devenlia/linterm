@@ -1,6 +1,6 @@
 import * as ContextMenu from '@radix-ui/react-context-menu'
 import { Tree, type NodeApi, type NodeRendererProps, type TreeApi } from 'react-arborist'
-import { ChevronRight, Columns2, Monitor, Folder, FolderInput, FolderOpen, FolderPlus, Pencil, Play, Plus, Copy, Trash2, TextCursorInput, PlugZap, UserRoundCog, FileInput, FileOutput, Users, Lock, CloudOff, RefreshCw, Settings2 } from 'lucide-react'
+import { ChevronRight, Columns2, Monitor, Folder, FolderInput, FolderOpen, FolderPlus, Pencil, Play, Plus, Copy, Trash2, TextCursorInput, PlugZap, UserRoundCog, FileInput, FileOutput, Users, Lock, CloudOff, RefreshCw, Settings2, Network } from 'lucide-react'
 import { TouchBackend } from 'react-dnd-touch-backend'
 import type { BackendFactory } from 'dnd-core'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -18,6 +18,7 @@ import { ActionSubmenu } from '../ActionSubmenu'
 import { exportSessions, importSessions } from '../dialogs/SessionImportDialog'
 import { isReadOnlyShared, sharedRoots, sharedViewFor, useShared } from '@/stores/shared'
 import { isSharedId, parseSharedId } from '@shared/sharedSessions'
+import { isSectionId, SECTION_PRIVATE, SECTION_SHARED, sectionCollapsedKey, storedParentId, withoutSections, withSections } from '@shared/treeSections'
 import { api } from '@/lib/util'
 import { t } from '@shared/i18n'
 
@@ -68,6 +69,8 @@ function childrenOf(d: TreeNode): readonly TreeNode[] | null {
 function matches(node: NodeApi<TreeNode>, term: string): boolean {
   const q = term.toLowerCase()
   const d = node.data
+  // Section headers are shown for their matching contents only
+  if (isSectionId(d.id)) return false
   if (d.name.toLowerCase().includes(q)) return true
   if (d.kind === 'session') {
     const { host, username, protocol, credential } = d.config
@@ -84,6 +87,7 @@ function useSessionStatus(): Map<string, string> {
 
 /**
  * Tree as shown: personal sessions followed by the shared files, each sorted as set in the settings.
+ * With shared files, both are put into the sections "Private" and "Shared" (see shared/treeSections.ts).
  * Only the display is sorted; the saved order stays as it is.
  */
 function useDisplayTree(): TreeNode[] {
@@ -92,10 +96,12 @@ function useDisplayTree(): TreeNode[] {
   const mode = useSettings((s) => s.settings.sessionTreeSort)
   const locale = useLocale()
   return useMemo(
-    () => [
-      ...sortTree(personal, mode, locale),
-      ...sharedRoots(views).map((root) => (root.kind === 'folder' ? { ...root, children: sortTree(root.children, mode, locale) } : root))
-    ],
+    () =>
+      withSections(
+        sortTree(personal, mode, locale),
+        sharedRoots(views).map((root) => (root.kind === 'folder' ? { ...root, children: sortTree(root.children, mode, locale) } : root)),
+        { private: t('Private'), shared: t('Shared') }
+      ),
     [personal, views, mode, locale]
   )
 }
@@ -118,7 +124,12 @@ export function SessionTree({ search, treeRef }: { search: string; treeRef: Reac
 
   // Anfangszustand der Ordner nur einmal setzen (danach verwaltet der Baum selbst).
   const initialOpenState = useMemo(
-    () => Object.fromEntries(openFolders.map((id) => [id, true])),
+    () => ({
+      ...Object.fromEntries(openFolders.map((id) => [id, true])),
+      // Sections are open unless the user collapsed them
+      [SECTION_PRIVATE]: !openFolders.includes(sectionCollapsedKey(SECTION_PRIVATE)),
+      [SECTION_SHARED]: !openFolders.includes(sectionCollapsedKey(SECTION_SHARED))
+    }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     []
   )
@@ -158,11 +169,12 @@ export function SessionTree({ search, treeRef }: { search: string; treeRef: Reac
     } else if (e.key === 'Delete') {
       e.preventDefault()
       const ids = api.selectedIds.size ? [...api.selectedIds] : focused ? [focused.id] : []
-      useSessions.getState().remove(ids.filter((id) => !isReadOnlyShared(id)))
+      useSessions.getState().remove(ids.filter((id) => !isReadOnlyShared(id) && !isSectionId(id)))
     }
   }
 
   const empty = tree.length === 0
+  const sectioned = tree.some((n) => isSectionId(n.id))
 
   return (
     <ContextMenu.Root onOpenChange={(open) => !open && setMenuTarget(null)}>
@@ -201,25 +213,31 @@ export function SessionTree({ search, treeRef }: { search: string; treeRef: Reac
                 searchMatch={matches}
                 disableDrop={({ parentNode, dragNodes }) =>
                   parentNode?.data?.kind === 'session' ||
+                  // With sections, the top level holds only the sections, and "Shared" only the shared files
+                  (sectioned && (parentNode?.isRoot || parentNode?.id === SECTION_SHARED)) ||
                   isReadOnlyShared(parentNode?.id) ||
                   // Sorted list: moving within the same folder would not change what is shown
                   (sorted && dragNodes.every((n) => n.parent?.id === parentNode?.id))
                 }
-                disableDrag={(d) => isSharedRoot(d.id)}
-                disableEdit={(d) => isSharedRoot(d.id) || isReadOnlyShared(d.id)}
-                onMove={({ dragIds, parentId, index }) => useSessions.getState().move(dragIds, parentId, index)}
+                disableDrag={(d) => isSharedRoot(d.id) || isSectionId(d.id)}
+                disableEdit={(d) => isSharedRoot(d.id) || isSectionId(d.id) || isReadOnlyShared(d.id)}
+                onMove={({ dragIds, parentId, index }) =>
+                  useSessions.getState().move(dragIds.filter((id) => !isSectionId(id)), storedParentId(parentId), index)
+                }
                 onRename={({ id, name }) => useSessions.getState().rename(id, name)}
-                onDelete={({ ids }) => useSessions.getState().remove(ids)}
+                onDelete={({ ids }) => useSessions.getState().remove(ids.filter((id) => !isSectionId(id)))}
                 onToggle={(id) => {
                   const n = treeRef.current?.get(id)
-                  if (n) useSessions.getState().setFolderOpen(id, n.isOpen)
+                  if (!n) return
+                  if (isSectionId(id)) useSessions.getState().setFolderOpen(sectionCollapsedKey(id), !n.isOpen)
+                  else useSessions.getState().setFolderOpen(id, n.isOpen)
                 }}
                 rowClassName="outline-none"
                 className="outline-none"
                 aria-label="Sessions"
               >
                 {(props) => (
-                  <Row {...props} status={status} onConnect={connect} onMenu={setMenuTarget} />
+                  <Row {...props} sectioned={sectioned} status={status} onConnect={connect} onMenu={setMenuTarget} />
                 )}
               </Tree>
             )
@@ -233,19 +251,78 @@ export function SessionTree({ search, treeRef }: { search: string; treeRef: Reac
   )
 }
 
-function Row({
+/** Header of the "Private" or "Shared" section: folds the section, with a button for its main command */
+function SectionHeader({
   node,
   style,
+  onMenu
+}: {
+  node: NodeApi<TreeNode>
+  style: React.CSSProperties
+  onMenu: (id: string | null) => void
+}) {
+  const d = node.data
+  const shared = d.id === SECTION_SHARED
+  const children = d.kind === 'folder' ? d.children : []
+  // Private: number of sessions; Shared: number of shared files
+  const count = shared ? children.length : allSessions(children).length
+  return (
+    <div
+      style={style}
+      data-testid={shared ? 'section-shared' : 'section-private'}
+      aria-label={d.name}
+      className={cn(
+        'mx-2 flex h-full items-center gap-1.5 rounded-md pr-1 pl-0.5 text-[11px] font-semibold tracking-wide text-fg-3 uppercase select-none',
+        node.isFocused ? 'bg-hover' : 'hover:bg-hover',
+        node.willReceiveDrop && 'bg-accent/15 ring-1 ring-accent ring-inset'
+      )}
+      onClick={(e) => {
+        if ((e.target as HTMLElement).closest('button')) return
+        node.toggle()
+      }}
+      onContextMenu={() => onMenu(shared ? SECTION_SHARED : null)}
+    >
+      <ChevronRight size={13} className={cn('shrink-0 transition-transform duration-150', node.isOpen && 'rotate-90')} />
+      {shared ? <Users size={13} className="shrink-0" /> : <Lock size={13} className="shrink-0" />}
+      <span className="min-w-0 flex-1 truncate">{d.name}</span>
+      <span className="font-normal tracking-normal tabular-nums">{count || ''}</span>
+      <button
+        type="button"
+        tabIndex={-1}
+        aria-label={shared ? t('Refresh') : t('New session …')}
+        title={shared ? t('Refresh') : t('New session …')}
+        data-testid={shared ? 'section-shared-refresh' : 'section-private-new'}
+        className="flex h-5 w-5 shrink-0 items-center justify-center rounded text-fg-3 hover:bg-active hover:text-fg"
+        onClick={(e) => {
+          e.stopPropagation()
+          if (shared) void api.shared.refresh()
+          else useDialogs.getState().openSessionEditor({ mode: 'create', parentId: null })
+        }}
+      >
+        {shared ? <RefreshCw size={12} /> : <Plus size={13} />}
+      </button>
+    </div>
+  )
+}
+
+function Row({
+  node,
+  style: arboristStyle,
   dragHandle,
+  sectioned,
   status,
   onConnect,
   onMenu
 }: NodeRendererProps<TreeNode> & {
+  sectioned: boolean
   status: Map<string, string>
   onConnect: (id: string) => void
-  onMenu: (id: string) => void
+  onMenu: (id: string | null) => void
 }) {
   const d = node.data
+  if (isSectionId(d.id)) return <SectionHeader node={node} style={arboristStyle} onMenu={onMenu} />
+  // The contents of a section start at the left edge, as without sections
+  const style = sectioned ? { ...arboristStyle, paddingLeft: Math.max(0, node.level - 1) * node.tree.indent } : arboristStyle
   const isFolder = d.kind === 'folder'
   const color = d.kind === 'session' ? SESSION_COLOR_HEX[d.config.color] : null
   const sessionStatus = d.kind === 'session' ? status.get(d.id) : undefined
@@ -287,7 +364,7 @@ function Row({
         <span className="w-4 shrink-0" />
       )}
       {isFolder && isSharedRoot(d.id) ? (
-        <Users size={15} className="shrink-0 text-accent" />
+        <Network size={15} className="shrink-0 text-accent" />
       ) : isFolder ? (
         node.isOpen ? (
           <FolderOpen size={15} className="shrink-0 text-accent" />
@@ -396,7 +473,31 @@ function EmptyTree() {
 }
 
 function TreeMenu({ targetId, treeRef }: { targetId: string | null; treeRef: React.RefObject<TreeApi<TreeNode> | null> }) {
-  const tree = useDisplayTree()
+  const tree = withoutSections(useDisplayTree())
+  if (targetId === SECTION_SHARED) {
+    return (
+      <ContextMenu.Content className={menuContentClass} data-testid="tree-menu" onCloseAutoFocus={(e) => e.preventDefault()}>
+        <ContextMenu.Item className={menuItemClass} onSelect={() => void api.shared.refresh()} data-testid="shared-refresh-all">
+          <RefreshCw size={14} /> {t('Refresh')}
+        </ContextMenu.Item>
+        <ContextMenu.Item className={menuItemClass} onSelect={() => useDialogs.getState().setSettingsOpen(true, 'sharing')}>
+          <Settings2 size={14} /> {t('Shared session files …')}
+        </ContextMenu.Item>
+      </ContextMenu.Content>
+    )
+  }
+  return <ItemMenu tree={tree} targetId={targetId} treeRef={treeRef} />
+}
+
+function ItemMenu({
+  tree,
+  targetId,
+  treeRef
+}: {
+  tree: TreeNode[]
+  targetId: string | null
+  treeRef: React.RefObject<TreeApi<TreeNode> | null>
+}) {
   const hasTerms = useTabs((s) => s.layout !== null)
   const node = targetId ? findNode(tree, targetId) : undefined
   const folderId = targetFolderFor(targetId)

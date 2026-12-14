@@ -4,7 +4,7 @@ import pkg from '../../package.json'
 import { MONITOR_COMMAND, parseStats, type MonitorCounters } from '@shared/monitor'
 import { IPC, type SessionImportData } from '@shared/api'
 import { fetchLatestRelease, RELEASES_API_URL, type UpdateInfo } from '@shared/update'
-import { ActionsFileSchema, type ActionsFile } from '@shared/actions'
+import { ACTION_SECRET_PREFIX, actionSecretIds, ActionsFileSchema, MAX_PARAM_VALUE, PARAM_NAME, withoutSecretDefaults, type ActionsFile } from '@shared/actions'
 import { allSessions } from '@shared/tree'
 import {
   buildExport,
@@ -55,6 +55,7 @@ import { LocalTerminals } from './local/LocalTerminals'
 import { detectShells } from './local/shells'
 import { SHELL_ID_MAX } from '@shared/shells'
 import { ActionRunner, readActionFiles } from './actions/ActionRunner'
+import { ActionSecrets } from './actions/ActionSecrets'
 import { TerminalEditor } from './ssh/TerminalEditor'
 import { EDITOR_PATH_MAX } from '@shared/editor'
 import { exec as execChild } from 'node:child_process'
@@ -106,6 +107,8 @@ interface Deps {
 
 const Str = z.string().max(100_000)
 const Id = z.string().min(1).max(200)
+const ParamName = z.string().regex(PARAM_NAME)
+const ParamValues = z.record(ParamName, z.string().max(MAX_PARAM_VALUE)).refine((r) => Object.keys(r).length <= 30)
 const Dim = z.number().int().min(1).max(10_000)
 const PromptResponseSchema: z.ZodType<PromptResponse> = z.union([
   z.object({ ok: z.literal(false) }),
@@ -486,7 +489,8 @@ export function registerIpc(deps: Deps): void {
         ...allSessions(deps.sessions.current.tree).map((s) => s.id),
         ...deps.settings.current.agentKeys.map((k) => agentKeySecretId(k.id)),
         ...defaultKeyPaths().map(defaultKeySecretId),
-        ...deps.settings.current.credentials.map((c) => credentialSecretId(c.id))
+        ...deps.settings.current.credentials.map((c) => credentialSecretId(c.id)),
+        ...actionSecretIds(deps.actions.current.actions)
       ]),
       // Shared files may not be loaded yet; passwords of their sessions are kept while the file is configured
       deps.settings.current.sharedSources.map((s) => sharedIdPrefix(s.id))
@@ -1014,14 +1018,24 @@ export function registerIpc(deps: Deps): void {
     }
   })
   const findAction = (id: string) => deps.actions.current.actions.find((a) => a.id === id)
+  const actionSecrets = new ActionSecrets({
+    isSaved: (id) => deps.secrets.isSaved(id, 'password'),
+    get: (id) => deps.secrets.get(id, 'password'),
+    set: (id, value) => deps.secrets.set(id, 'password', value),
+    remove: (id) => deps.secrets.remove(id, 'password')
+  })
 
   handle(IPC.actionsLoad, [], () => deps.actions.current)
   handle(IPC.actionsSave, [z.unknown()], async (raw): Promise<Result> => {
     const parsed = ActionsFileSchema.safeParse(raw)
     if (!parsed.success) return { ok: false, error: t('Invalid actions') }
-    deps.actions.current = parsed.data
+    // Values of secret parameters never go into the actions file
+    const data = withoutSecretDefaults(parsed.data)
+    deps.actions.current = data
     try {
-      await deps.actionsFile.save(parsed.data)
+      await deps.actionsFile.save(data)
+      // Saved values of removed actions or parameters (or parameters that are no longer secret)
+      await deps.secrets.pruneByPrefix(ACTION_SECRET_PREFIX, new Set(actionSecretIds(data.actions)))
       return { ok: true, value: undefined }
     } catch (err) {
       return { ok: false, error: t('Saving failed: {msg}', { msg: errorText(err) }) }
@@ -1036,15 +1050,39 @@ export function registerIpc(deps: Deps): void {
   })
   handle(
     IPC.actionsRun,
-    [Id, Id, Id, z.record(z.string().max(64), z.string().max(10_000)), Dim, Dim],
-    async (connId, paneId, actionId, params, cols, rows): Promise<Result> => {
+    [Id, Id, Id, ParamValues, Id.nullable(), Dim, Dim],
+    async (connId, paneId, actionId, params, secretsToken, cols, rows): Promise<Result> => {
       const action = findAction(actionId)
       if (!action) return { ok: false, error: t('The action no longer exists.') }
+      const secrets = await actionSecrets.resolve(action, secretsToken)
+      if (!secrets.ok) return secrets
       // Only interactive shells are logged
       void logger.stop(paneId)
-      return actionRunner.run({ connId, paneId, cols, rows, action, params })
+      return actionRunner.run({ connId, paneId, cols, rows, action, params, secrets: secrets.value })
     }
   )
+  handle(IPC.actionsSavedSecrets, [Id], async (actionId): Promise<string[]> => {
+    const action = findAction(actionId)
+    return action ? actionSecrets.saved(action) : []
+  })
+  handle(
+    IPC.actionsPrepareSecrets,
+    [Id, ParamValues, z.array(ParamName).max(30)],
+    async (actionId, values, save): Promise<Result<string | null>> => {
+      const action = findAction(actionId)
+      if (!action) return { ok: false, error: t('The action no longer exists.') }
+      return actionSecrets.stage(action, values, save)
+    }
+  )
+  on(IPC.actionsReleaseSecrets, [Id], (token) => actionSecrets.release(token))
+  handle(IPC.actionsForgetSecret, [Id, ParamName], async (actionId, name): Promise<Result> => {
+    try {
+      await actionSecrets.forget(actionId, name)
+      return { ok: true, value: undefined }
+    } catch (err) {
+      return { ok: false, error: errorText(err) }
+    }
+  })
   handle(IPC.actionsPickFiles, [], async () => {
     const res = await dialog.showOpenDialog(win, {
       title: t('Select files to attach'),
