@@ -2,7 +2,7 @@ import { existsSync, mkdtempSync, promises as fs, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { DEFAULT_SETTINGS, agentKeySecretId, type ConnStatusEvent, type PromptRequest, type PromptResponse, type SessionConfig, type SessionNode, type Settings, type TransferEvent } from '@shared/types'
+import { DEFAULT_SETTINGS, agentKeySecretId, credentialSecretId, type ConnStatusEvent, type PromptRequest, type PromptResponse, type SessionConfig, type SessionNode, type Settings, type TransferEvent } from '@shared/types'
 import { SftpService } from '../../src/main/sftp/SftpService'
 import { KnownHosts } from '../../src/main/ssh/KnownHosts'
 import { SshManager } from '../../src/main/ssh/SshManager'
@@ -113,6 +113,12 @@ function harness(
     }
   }
 }
+
+/** Settings with credential profiles; the first one is the SSH default */
+const profiles = (...list: { id: string; username: string }[]): Partial<Settings> => ({
+  credentials: list.map((p) => ({ name: '', domain: '', ...p })),
+  sshCredential: list[0]?.id ?? ''
+})
 
 /** Standard-Antworten: Host vertrauen, Passwort "pw" liefern. */
 const trustAnd =
@@ -537,7 +543,7 @@ describe('SFTP', () => {
 describe('Standard-Benutzername und SSH-Agent', () => {
   it('verwendet den Standard-Benutzernamen, wenn die Session keinen hat', async () => {
     server = await startTestServer({ root, password: 'pw' })
-    const h = harness(server.port, { username: '' }, undefined, { defaultUsername: 'tester' })
+    const h = harness(server.port, { username: '' }, undefined, profiles({ id: 'p1', username: 'tester' }))
     h.respond.fn = trustAnd('pw')
     expect((await h.ssh.connect('c1', 'sess-1')).ok).toBe(true)
     const pw = h.prompts.find((p) => p.kind === 'password')
@@ -547,10 +553,73 @@ describe('Standard-Benutzername und SSH-Agent', () => {
 
   it('ein fest eingetragener Benutzername hat Vorrang', async () => {
     server = await startTestServer({ root, password: 'pw' })
-    const h = harness(server.port, { username: 'tester' }, undefined, { defaultUsername: 'jemand-anders' })
+    const h = harness(server.port, { username: 'tester' }, undefined, profiles({ id: 'p1', username: 'jemand-anders' }))
     h.respond.fn = trustAnd('pw')
     expect((await h.ssh.connect('c1', 'sess-1')).ok).toBe(true)
     h.ssh.disconnect('c1')
+  })
+
+  it('uses the saved password of the default credentials', async () => {
+    server = await startTestServer({ root, password: 'pw' })
+    const h = harness(server.port, { username: '' }, undefined, profiles({ id: 'p1', username: 'tester' }))
+    await h.secrets.set(credentialSecretId('p1'), 'password', 'pw')
+    h.respond.fn = trustAnd('x')
+    expect((await h.ssh.connect('c1', 'sess-1')).ok).toBe(true)
+    expect(h.prompts.map((p) => p.kind)).toEqual(['hostKey'])
+    h.ssh.disconnect('c1')
+  })
+
+  it('tries the password of the session before the one of the credentials', async () => {
+    server = await startTestServer({ root, password: 'pw' })
+    const h = harness(server.port, { username: '' }, undefined, profiles({ id: 'p1', username: 'tester' }))
+    await h.secrets.set(credentialSecretId('p1'), 'password', 'falsch')
+    await h.secrets.set('sess-1', 'password', 'pw')
+    h.respond.fn = trustAnd('x')
+    expect((await h.ssh.connect('c1', 'sess-1')).ok).toBe(true)
+    expect(h.prompts.map((p) => p.kind)).toEqual(['hostKey'])
+    h.ssh.disconnect('c1')
+  })
+
+  it('keeps a rejected password of the credentials and asks for this host', async () => {
+    server = await startTestServer({ root, password: 'pw' })
+    const h = harness(server.port, { username: '' }, undefined, profiles({ id: 'p1', username: 'tester' }))
+    await h.secrets.set(credentialSecretId('p1'), 'password', 'anderer-host')
+    h.respond.fn = trustAnd('pw', true)
+    expect((await h.ssh.connect('c1', 'sess-1')).ok).toBe(true)
+    const pw = h.prompts.find((p) => p.kind === 'password')
+    expect(pw?.kind === 'password' && pw.retry).toBe(true)
+    // Other hosts may still accept it; the entered password is saved for this session
+    expect(await h.secrets.get(credentialSecretId('p1'), 'password')).toBe('anderer-host')
+    expect(await h.secrets.get('sess-1', 'password')).toBe('pw')
+    h.ssh.disconnect('c1')
+  })
+
+  it('never sends the password of the credentials for a session with its own username', async () => {
+    server = await startTestServer({ root, password: 'pw' })
+    const h = harness(server.port, { username: 'tester' }, undefined, profiles({ id: 'p1', username: 'jemand-anders' }))
+    await h.secrets.set(credentialSecretId('p1'), 'password', 'pw')
+    h.respond.fn = trustAnd('pw')
+    expect((await h.ssh.connect('c1', 'sess-1')).ok).toBe(true)
+    expect(h.prompts.map((p) => p.kind)).toEqual(['hostKey', 'password'])
+    h.ssh.disconnect('c1')
+  })
+
+  it('signs in with the credentials selected in the session', async () => {
+    server = await startTestServer({ root, password: 'pw' })
+    const h = harness(server.port, { username: '', credential: 'p2' }, undefined, profiles({ id: 'p1', username: 'jemand-anders' }, { id: 'p2', username: 'tester' }))
+    await h.secrets.set(credentialSecretId('p1'), 'password', 'falsch')
+    await h.secrets.set(credentialSecretId('p2'), 'password', 'pw')
+    h.respond.fn = trustAnd('x')
+    expect((await h.ssh.connect('c1', 'sess-1')).ok).toBe(true)
+    expect(h.prompts.map((p) => p.kind)).toEqual(['hostKey'])
+    h.ssh.disconnect('c1')
+
+    // "Connect as …" never uses the credentials
+    h.prompts.length = 0
+    h.respond.fn = trustAnd('pw')
+    expect((await h.ssh.connect('c2', 'sess-1', { username: 'tester', auth: 'password' })).ok).toBe(true)
+    expect(h.prompts.map((p) => p.kind)).toEqual(['password'])
+    h.ssh.disconnect('c2')
   })
 
   it('meldet verständlich, wenn weder Agent noch Schlüssel vorhanden sind', async () => {
@@ -704,7 +773,7 @@ describe('Agent verweigert, Benutzername abfragen, Verbinden als, Wiederverbinde
 
   it('fragt nach dem Benutzernamen, wenn keiner gesetzt ist (kein lokaler Name als Ersatz)', async () => {
     server = await startTestServer({ root, password: 'pw' })
-    const h = harness(server.port, { username: '' }, undefined, { defaultUsername: '' })
+    const h = harness(server.port, { username: '' }, undefined, { credentials: [], sshCredential: '' })
     h.respond.fn = (req) => (req.kind === 'username' ? { ok: true, value: 'tester' } : trustAnd('pw')(req))
     expect((await h.ssh.connect('c1', 'sess-1')).ok).toBe(true)
     expect(h.prompts.map((p) => p.kind)).toEqual(['hostKey', 'username', 'password'])

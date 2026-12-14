@@ -259,7 +259,7 @@ export const useSessions = create<SessionsState>((set, get) => ({
     const walk = (nodes: readonly TreeNode[]): TreeNode[] =>
       nodes.map((n) => {
         if (n.kind === 'folder') return { ...n, children: walk(n.children) }
-        if (n.config.protocol !== protocol || !names.has(n.config.username.trim())) return n
+        if (n.config.protocol !== protocol || n.config.credential || !names.has(n.config.username.trim())) return n
         count++
         return { ...n, config: { ...n.config, username: '' } }
       })

@@ -42,13 +42,13 @@ LinTerm brings everything you need to manage Linux and Windows servers into one 
 
 **Sessions**
 - Session tree with folders, drag & drop, search, colors and “Move to …”. Sorted by name with sessions before folders; folders first or your own drag & drop order can be set under Settings › Appearance
-- Export the whole tree or a folder to a file and import it again, e.g. to pass sessions on to colleagues. Exports contain no passwords, and usernames equal to your default username are left out, so the sessions use the default username of whoever imports them. Sessions that already exist are skipped when importing.
+- Export the whole tree or a folder to a file and import it again, e.g. to pass sessions on to colleagues. Exports contain no passwords, and usernames equal to your default username and references to your saved credentials are left out, so the sessions use the default credentials of whoever imports them. Sessions that already exist are skipped when importing.
 - Import sessions from `~/.ssh/config`, PuTTY (registry export `.reg`), MobaXterm (`.mxtsessions`), Remmina (`.remmina`) and Remote Desktop files (`.rdp`). SSH, SFTP and RDP connections are imported; other connection types such as Telnet or VNC are skipped.
 - Shared session files on a network drive (SMB, NFS …), shown in their own “Shared” section below your private sessions, one folder per file. Several people can use and edit the same file: each change is applied to the current content of the file, so changes of others are kept, and a change to a session that someone else changed in the meantime is refused. Editing is offered only to users with write permission on the file, so access can be controlled with file permissions. The files contain no passwords; each user saves their own. If the file is not reachable, the last copy is shown read only.
 - SSH (password, SSH key, SSH agent, 2FA/keyboard-interactive) and RDP
 - Saved passwords, passphrases and sudo passwords encrypted with a master password, additionally protected by the system keyring where available (GNOME Keyring, KWallet, macOS Keychain, Windows DPAPI)
 - Host key check on first contact, clear warning when it changes
-- Separate default usernames for SSH and RDP sessions; “Connect as …” for one-off exceptions
+- Saved credentials (username, password and, for RDP, a Windows domain) that several sessions share, with a default for SSH and one for RDP; sessions without their own username use the default, or select other credentials. The password of saved credentials is only used for sessions that take the username from them. “Connect as …” for one-off exceptions
 - Finds the SSH agent automatically (even without `SSH_AUTH_SOCK`); default keys from `~/.ssh` like OpenSSH
 
 <details>

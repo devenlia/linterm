@@ -1,7 +1,21 @@
-import { CheckCircle2, ChevronRight, FilePlus, FolderOpen, Info, KeyRound, Lock, Minus, Plus, RefreshCw, Search, ShieldAlert, ShieldCheck, Trash2, Users, X, XCircle } from 'lucide-react'
+import { CheckCircle2, ChevronRight, FilePlus, FolderOpen, Info, KeyRound, Lock, Minus, Plus, RefreshCw, Search, ShieldAlert, ShieldCheck, Trash2, UserRoundKey, Users, X, XCircle } from 'lucide-react'
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { newId } from '@shared/tree'
-import { agentKeySecretId, TERMINAL_THEMES, TREE_SORTS, type AgentKey, type AgentStatus, type Protocol, type Settings, type TerminalThemeName } from '@shared/types'
+import {
+  agentKeySecretId,
+  CREDENTIAL_PROFILES_MAX,
+  credentialLabel,
+  credentialSecretId,
+  defaultUsernameFor,
+  TERMINAL_THEMES,
+  TREE_SORTS,
+  type AgentKey,
+  type AgentStatus,
+  type CredentialProfile,
+  type Protocol,
+  type Settings,
+  type TerminalThemeName
+} from '@shared/types'
 import { allSessions } from '@shared/tree'
 import { EDITOR_COMMAND_MAX, EDITOR_PRESETS, isValidEditorCommand, SYSTEM_EDITOR } from '@shared/editor'
 import {
@@ -43,6 +57,7 @@ import { useSettings } from '@/stores/settings'
 import { useVault } from '@/stores/vault'
 import { toast } from '@/stores/toasts'
 import { checkForUpdates } from '@/lib/updates'
+import { CredentialProfileDialog } from './CredentialProfileDialog'
 import { RdpTokenFormatEditor } from './RdpTokenFormatEditor'
 import { Button, IconButton, Input, Modal, Segmented, Select, Switch } from '../ui'
 import { formatNumber, t, type LanguagePref } from '@shared/i18n'
@@ -168,6 +183,7 @@ const PAGES: Record<SettingsPageId, () => ReactNode> = {
   appearance: AppearancePage,
   security: SecurityPage,
   terminal: TerminalPage,
+  credentials: CredentialsPage,
   ssh: SshPage,
   rdp: RdpPage,
   files: FilesPage,
@@ -955,64 +971,179 @@ function LocalShellSection() {
 
 /* ------------------------------------------------------------------ */
 
-/** Default username of one protocol; offers to switch sessions that set the old or new name explicitly. */
-function DefaultUsernameRow({ protocol }: { protocol: Protocol }) {
-  const key = protocol === 'rdp' ? 'rdpDefaultUsername' : 'defaultUsername'
-  const value = useSettings((s) => s.settings[key])
-  const set = useSet()
-  const [draft, setDraft] = useState(value)
-
-  const commit = async (): Promise<void> => {
-    const next = draft.trim()
-    const prev = value.trim()
-    if (next === prev) return
-    set(key, next)
-    const candidates = [prev, next].filter(Boolean)
-    const affected = allSessions(useSessions.getState().tree).filter(
-      (s) => s.config.protocol === protocol && candidates.includes(s.config.username.trim())
-    )
-    if (affected.length === 0) return
-    const names = [...new Set(affected.map((s) => `“${s.config.username.trim()}”`))].join(t(' or '))
-    const ok = await confirmDialog({
-      title:
-        affected.length === 1
-          ? t('1 session has {names} set explicitly', { names })
-          : t('{count} sessions have {names} set explicitly', { count: affected.length, names }),
-      message: t('Switch them to the default username? Future changes to the default will then apply to them automatically.'),
-      confirmLabel: t('Use default'),
-      cancelLabel: t('Keep as is')
-    })
-    if (ok) {
-      const n = useSessions.getState().useDefaultUsernameFor(candidates, protocol)
-      toast.success(n === 1 ? t('1 session now uses the default username') : t('{count} sessions now use the default username', { count: n }))
-    }
+/** Offers to let sessions of a protocol that set one of the usernames explicitly use the default credentials. */
+async function offerDefaultSwitch(protocol: Protocol, usernames: string[]): Promise<void> {
+  const candidates = [...new Set(usernames.map((u) => u.trim()).filter(Boolean))]
+  if (candidates.length === 0) return
+  const affected = allSessions(useSessions.getState().tree).filter(
+    (s) => s.config.protocol === protocol && !s.config.credential && candidates.includes(s.config.username.trim())
+  )
+  if (affected.length === 0) return
+  const names = [...new Set(affected.map((s) => `“${s.config.username.trim()}”`))].join(t(' or '))
+  const ok = await confirmDialog({
+    title:
+      affected.length === 1
+        ? t('1 session has {names} set explicitly', { names })
+        : t('{count} sessions have {names} set explicitly', { count: affected.length, names }),
+    message: t('Switch them to the default credentials? Future changes to the default will then apply to them automatically.'),
+    confirmLabel: t('Use default'),
+    cancelLabel: t('Keep as is')
+  })
+  if (ok) {
+    const n = useSessions.getState().useDefaultUsernameFor(candidates, protocol)
+    toast.success(n === 1 ? t('1 session now uses the default credentials') : t('{count} sessions now use the default credentials', { count: n }))
   }
+}
+
+/** Default credential profile of one protocol */
+function DefaultCredentialRow({ protocol }: { protocol: Protocol }) {
+  const key = protocol === 'rdp' ? 'rdpCredential' : 'sshCredential'
+  const value = useSettings((s) => s.settings[key])
+  const profiles = useSettings((s) => s.settings.credentials)
+  const set = useSet()
+  const current = profiles.some((p) => p.id === value) ? value : ''
 
   return (
     <Row
-      id={protocol === 'rdp' ? 'rdpDefaultUsername' : 'defaultUsername'}
+      id={key}
       hint={
         protocol === 'rdp'
-          ? t('Applies to all RDP sessions without a specific username. If empty, the username is requested when connecting.')
-          : t('Applies to all SSH sessions without a specific username. If empty, the username is requested when connecting.')
+          ? t('Used by all RDP sessions without a specific username. If none is selected, the username is requested when connecting.')
+          : t('Used by all SSH sessions without a specific username. If none is selected, the username is requested when connecting.')
       }
     >
-      <Input
-        className="w-56"
-        value={draft}
-        placeholder={t('Not set')}
-        data-testid={protocol === 'rdp' ? 'rdp-default-username' : 'default-username'}
-        onChange={(e) => setDraft(e.target.value)}
-        onBlur={() => void commit()}
-        onKeyDown={(e) => {
-          if (e.key !== 'Enter') return
-          // Swallow Enter completely: otherwise the rest of the key press triggers
-          // the preselected button of the following confirmation.
-          e.preventDefault()
-          e.currentTarget.blur()
-        }}
-      />
+      <div className="flex items-center gap-2">
+        <Select
+          className="w-56"
+          value={current}
+          data-testid={protocol === 'rdp' ? 'rdp-default-credential' : 'ssh-default-credential'}
+          onChange={(e) => {
+            const id = e.target.value
+            set(key, id)
+            const profile = profiles.find((p) => p.id === id)
+            const previous = profiles.find((p) => p.id === current)
+            if (profile) void offerDefaultSwitch(protocol, [profile.username, previous?.username ?? ''])
+          }}
+        >
+          <option value="">{t('None')}</option>
+          {profiles.map((p) => (
+            <option key={p.id} value={p.id}>
+              {credentialLabel(p)}
+            </option>
+          ))}
+        </Select>
+        <Button size="sm" variant="ghost" onClick={() => useDialogs.getState().setSettingsOpen(true, 'credentials')}>
+          {t('Manage …')}
+        </Button>
+      </div>
     </Row>
+  )
+}
+
+function CredentialsPage() {
+  const settings = useSettings((s) => s.settings)
+  const update = useSettings((s) => s.update)
+  const [editing, setEditing] = useState<CredentialProfile | 'new' | null>(null)
+  const [withPassword, setWithPassword] = useState<Set<string>>(new Set())
+
+  const refreshPasswords = useCallback(async () => {
+    const ids = useSettings.getState().settings.credentials.map((c) => c.id)
+    const has = await Promise.all(ids.map(async (id) => [id, (await api.secrets.has(credentialSecretId(id))).password] as const))
+    setWithPassword(new Set(has.filter(([, h]) => h).map(([id]) => id)))
+  }, [])
+  useEffect(() => {
+    void refreshPasswords()
+  }, [refreshPasswords, settings.credentials])
+
+  const defaultsOf = (id: string): Protocol[] => [
+    ...(settings.sshCredential === id ? (['ssh'] as const) : []),
+    ...(settings.rdpCredential === id ? (['rdp'] as const) : [])
+  ]
+
+  const remove = async (profile: CredentialProfile): Promise<void> => {
+    const users = allSessions(useSessions.getState().tree).filter((s) => s.config.credential === profile.id).length
+    const ok = await confirmDialog({
+      title: t('Delete credentials “{name}”?', { name: credentialLabel(profile) }),
+      message:
+        (users === 1
+          ? t('1 session uses these credentials and will use the default credentials instead.')
+          : users > 1
+            ? t('{count} sessions use these credentials and will use the default credentials instead.', { count: users })
+            : '') + (users > 0 ? ' ' : '') + t('The saved password is deleted.'),
+      confirmLabel: t('Delete'),
+      danger: true
+    })
+    if (!ok) return
+    const { settings: current } = useSettings.getState()
+    // The main process deletes the saved password when it receives the settings without the profile
+    update({
+      credentials: current.credentials.filter((c) => c.id !== profile.id),
+      sshCredential: current.sshCredential === profile.id ? '' : current.sshCredential,
+      rdpCredential: current.rdpCredential === profile.id ? '' : current.rdpCredential
+    })
+  }
+
+  const saved = (profile: CredentialProfile, previous: CredentialProfile | null): void => {
+    void refreshPasswords()
+    if (!previous || previous.username === profile.username) return
+    const s = useSettings.getState().settings
+    void (async () => {
+      for (const protocol of ['ssh', 'rdp'] as const) {
+        if ((protocol === 'rdp' ? s.rdpCredential : s.sshCredential) === profile.id) await offerDefaultSwitch(protocol, [previous.username, profile.username])
+      }
+    })()
+  }
+
+  return (
+    <>
+      <Section
+        id="credentialProfiles"
+        description={t(
+          'Credentials that several sessions use, for example a domain account. Passwords are saved encrypted with the master password and are never part of exported or shared session files.'
+        )}
+      >
+        <Item id="credentials">
+          {settings.credentials.length === 0 && <p className="py-2 text-[13px] text-fg-3">{t('No credentials have been added.')}</p>}
+          {settings.credentials.map((profile) => {
+            const defaults = defaultsOf(profile.id)
+            return (
+              <div key={profile.id} className="flex items-center gap-2.5 border-b border-line py-2 last:border-b-0" data-testid="credential-profile">
+                <UserRoundKey size={15} className="shrink-0 text-accent" />
+                <div className="min-w-0 flex-1">
+                  <div className="truncate text-[13px]">{credentialLabel(profile)}</div>
+                  <div className="truncate text-xs text-fg-3">
+                    {[
+                      profile.domain ? `${profile.domain}\\${profile.username}` : profile.username,
+                      withPassword.has(profile.id) ? t('Password saved') : t('No password saved'),
+                      defaults.length > 0 ? t('Default for {protocols}', { protocols: defaults.map((p) => p.toUpperCase()).join(t(' and ')) }) : ''
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </div>
+                </div>
+                <Button size="sm" variant="ghost" onClick={() => setEditing(profile)} data-testid="credential-edit">
+                  {t('Edit …')}
+                </Button>
+                <button
+                  type="button"
+                  aria-label={t('Delete')}
+                  onClick={() => void remove(profile)}
+                  className="flex h-6 w-6 shrink-0 items-center justify-center rounded text-fg-3 hover:bg-hover hover:text-danger"
+                >
+                  <Trash2 size={14} />
+                </button>
+              </div>
+            )
+          })}
+          <div className="flex flex-wrap items-center gap-2 py-2">
+            <Button size="sm" disabled={settings.credentials.length >= CREDENTIAL_PROFILES_MAX} onClick={() => setEditing('new')} data-testid="credential-add">
+              <Plus size={12} /> {t('Add credentials …')}
+            </Button>
+          </div>
+        </Item>
+      </Section>
+      {editing && <CredentialProfileDialog profile={editing === 'new' ? null : editing} onClose={() => setEditing(null)} onSaved={saved} />}
+    </>
   )
 }
 
@@ -1088,7 +1219,7 @@ function SshPage() {
   return (
     <>
       <Section id="sshUsername">
-        <DefaultUsernameRow protocol="ssh" />
+        <DefaultCredentialRow protocol="ssh" />
       </Section>
 
       <Section
@@ -1236,7 +1367,7 @@ function RdpPage() {
   return (
     <>
       <Section id="rdpUsername">
-        <DefaultUsernameRow protocol="rdp" />
+        <DefaultCredentialRow protocol="rdp" />
       </Section>
 
       <Section
@@ -1254,7 +1385,7 @@ function RdpPage() {
               <RdpTokenFormatEditor
                 value={settings.rdpTokenFormat}
                 onChange={(v) => set('rdpTokenFormat', v)}
-                exampleUser={settings.rdpDefaultUsername}
+                exampleUser={defaultUsernameFor(settings, 'rdp')}
                 testId="rdp-token-format"
               />
             </div>
