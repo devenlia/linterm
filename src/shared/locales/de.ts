@@ -1101,4 +1101,13 @@ export const de: Record<string, string> = {
   'Shows the operating system, uptime, pending restart and free disk space.': 'Zeigt Betriebssystem, Laufzeit, ausstehenden Neustart und freien Speicherplatz an.',
   'Restart pending': 'Neustart ausstehend',
   'New Windows action': 'Neue Windows-Aktion',
+  'Run start command?': 'Startbefehl ausführen?',
+  'The start command has changed': 'Der Startbefehl wurde geändert',
+  'The start command of this shared session changed since you last allowed it. It runs on {host} with your login. Run it only if you have verified the change.':
+    'Der Startbefehl dieser gemeinsamen Sitzung wurde geändert, seit Sie ihn zuletzt erlaubt haben. Er wird auf {host} mit Ihrer Anmeldung ausgeführt. Führen Sie ihn nur aus, wenn Sie die Änderung geprüft haben.',
+  'This session comes from a shared session file, which other people can change. Its start command runs on {host} with your login. Run it only if you trust it.':
+    'Diese Sitzung stammt aus einer gemeinsamen Sitzungsdatei, die auch andere Personen ändern können. Ihr Startbefehl wird auf {host} mit Ihrer Anmeldung ausgeführt. Führen Sie ihn nur aus, wenn Sie ihm vertrauen.',
+  'Do not run': 'Nicht ausführen',
+  'The key file of this shared session is on another computer. Copy the key to this computer and connect with “Connect as …”.':
+    'Die Schlüsseldatei dieser gemeinsamen Sitzung liegt auf einem anderen Computer. Kopieren Sie den Schlüssel auf diesen Computer und verbinden Sie sich mit „Verbinden als …“.',
 }

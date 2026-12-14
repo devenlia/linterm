@@ -8,6 +8,7 @@ import { Secrets, type Encryptor } from '../../src/main/store/Secrets'
 import { autoUnlock, TEST_MASTER_PASSWORD } from '../support/vault'
 import { fingerprint, keyType, KnownHosts } from '../../src/main/ssh/KnownHosts'
 import { describeError, shellQuote } from '../../src/main/ssh/SshManager'
+import { StartCommandTrust } from '../../src/main/store/StartCommandTrust'
 import { credentialLabel, DEFAULT_SETTINGS, defaultUsernameFor, resolveLogin, SessionConfigSchema, SessionsFileSchema, SettingsSchema } from '@shared/types'
 
 let dir: string
@@ -448,5 +449,28 @@ describe('Schemas', () => {
     expect(resolveLogin(settings, { ...rdp, username: 'bob', credential: 'gone' }).profile).toBeNull()
     // No default: nothing, the username is requested
     expect(resolveLogin(DEFAULT_SETTINGS, ssh)).toEqual({ username: '', domain: '', profile: null })
+  })
+})
+
+describe('StartCommandTrust', () => {
+  it('remembers allowed start commands per session and detects changes', async () => {
+    const trust = new StartCommandTrust(join(dir, 'trusted_commands.json'))
+    expect(await trust.check('shared:a:s1', 'uptime')).toBe('unknown')
+    await trust.trust('shared:a:s1', 'uptime')
+    expect(await trust.check('shared:a:s1', 'uptime')).toBe('trusted')
+    expect(await trust.check('shared:a:s1', 'uptime; id')).toBe('changed')
+    // Only a hash is stored, not the command
+    expect(await fs.readFile(join(dir, 'trusted_commands.json'), 'utf8')).not.toContain('uptime')
+    // Read again from disk
+    expect(await new StartCommandTrust(join(dir, 'trusted_commands.json')).check('shared:a:s1', 'uptime')).toBe('trusted')
+  })
+
+  it('forgets the commands of a removed shared file', async () => {
+    const trust = new StartCommandTrust(join(dir, 'trusted_commands.json'))
+    await trust.trust('shared:a:s1', 'uptime')
+    await trust.trust('shared:b:s1', 'uptime')
+    await trust.forgetPrefix('shared:a:')
+    expect(await trust.check('shared:a:s1', 'uptime')).toBe('unknown')
+    expect(await trust.check('shared:b:s1', 'uptime')).toBe('trusted')
   })
 })

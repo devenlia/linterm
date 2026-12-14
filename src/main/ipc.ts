@@ -26,7 +26,7 @@ import {
   type ParseError
 } from '@shared/sessionTransfer'
 import { decodeText, detectFormat, parseForeign } from '@shared/sessionImporters'
-import { parseSharedId, sharedIdPrefix, SharedOpSchema } from '@shared/sharedSessions'
+import { isSharedId, parseSharedId, sharedIdPrefix, SharedOpSchema } from '@shared/sharedSessions'
 import { applyRdpToken, normalizeRdpToken, rdpTokenFormatFor } from '@shared/rdpToken'
 import {
   agentKeySecretId,
@@ -52,6 +52,7 @@ import {
 import type { JsonFile } from './store/JsonFile'
 import { WrongMasterPassword } from './store/vault'
 import { SharedSessions } from './store/SharedSessions'
+import { StartCommandTrust } from './store/StartCommandTrust'
 import type { MasterPasswordPrompt, Secrets } from './store/Secrets'
 import type { VaultState } from '@shared/types'
 import type { KnownHosts } from './ssh/KnownHosts'
@@ -356,6 +357,8 @@ export function registerIpc(deps: Deps): void {
 
   const shared = new SharedSessions(join(app.getPath('userData'), 'shared-cache'), (views) => send(IPC.sharedChanged, views))
   void shared.setSources(deps.settings.current.sharedSources)
+  /** Start commands of shared sessions that the user allowed */
+  const startCommands = new StartCommandTrust(join(app.getPath('userData'), 'trusted_commands.json'))
   win.on('focus', () => void shared.refresh())
   win.on('closed', () => shared.stop())
 
@@ -426,6 +429,9 @@ export function registerIpc(deps: Deps): void {
       // Passwords of deleted credential profiles are removed with them
       const removedProfiles = deps.settings.current.credentials.filter((c) => !parsed.credentials.some((n) => n.id === c.id))
       for (const c of removedProfiles) await deps.secrets.remove(credentialSecretId(c.id))
+      // Allowed start commands of removed shared files are forgotten; a file added again asks again
+      const removedSources = deps.settings.current.sharedSources.filter((x) => !parsed.sharedSources.some((n) => n.id === x.id))
+      for (const x of removedSources) await startCommands.forgetPrefix(sharedIdPrefix(x.id))
       const autoLockChanged = parsed.masterPasswordAutoLock !== deps.settings.current.masterPasswordAutoLock
       const scaleChanged = parsed.uiScale !== deps.settings.current.uiScale
       deps.settings.current = parsed
@@ -763,6 +769,7 @@ export function registerIpc(deps: Deps): void {
 
   const ssh = new SshManager({
     getSession: async (id) => findSession(id),
+    startCommands,
     getSettings: () => deps.settings.current,
     secrets: deps.secrets,
     knownHosts: deps.knownHosts,
@@ -829,7 +836,8 @@ export function registerIpc(deps: Deps): void {
     let twoFactorToken = ''
     // Saved password of the session, else of the credential profile (only if the username comes from that profile)
     const ownPassword = serverLogon || retry ? undefined : await deps.secrets.get(session.id, 'password')
-    const profileSecret = login.profile && username === login.profile.username ? credentialSecretId(login.profile.id) : null
+    // Never for shared sessions: everyone who can write the shared file decides their host (see SshManager)
+    const profileSecret = login.profile && username === login.profile.username && !isSharedId(session.id) ? credentialSecretId(login.profile.id) : null
     let password =
       serverLogon ? '' : (ownPassword ?? (retry || !profileSecret ? undefined : await deps.secrets.get(profileSecret, 'password')))
     // With a token, a failed login does not prove that the stored password is wrong: keep it.
@@ -1116,7 +1124,7 @@ export function registerIpc(deps: Deps): void {
     if (!login.username) return { ok: true, value: { username: '', password: '' } }
     const username = login.domain ? `${login.domain}\\${login.username}` : login.username
     const own = await deps.secrets.get(session.id, 'password').catch(() => undefined)
-    const fromProfile = own === undefined && login.profile ? await deps.secrets.get(credentialSecretId(login.profile.id), 'password').catch(() => undefined) : undefined
+    const fromProfile = own === undefined && login.profile && !isSharedId(session.id) ? await deps.secrets.get(credentialSecretId(login.profile.id), 'password').catch(() => undefined) : undefined
     const stored = own ?? fromProfile
     if (stored !== undefined) return { ok: true, value: { username, password: stored } }
     const r = await promptUser(connId, { kind: 'password', host: c.host, username, canSave: deps.secrets.info().available, retry: false }, signal)
@@ -1383,7 +1391,7 @@ export function registerIpc(deps: Deps): void {
     }
     // Password of the credential profile the session signs in with
     const session = findSession(sessionId)
-    const profile = session ? resolveLogin(deps.settings.current, session.config).profile : null
+    const profile = session && !isSharedId(sessionId) ? resolveLogin(deps.settings.current, session.config).profile : null
     if (profile && (await deps.secrets.isSaved(credentialSecretId(profile.id), 'password'))) {
       return (await deps.secrets.get(credentialSecretId(profile.id), 'password')) ?? null
     }

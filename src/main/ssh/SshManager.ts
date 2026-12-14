@@ -24,8 +24,10 @@ import type {
   SessionNode,
   Settings
 } from '@shared/types'
-import { agentKeySecretId, credentialSecretId, defaultKeySecretId, resolveLogin } from '@shared/types'
+import { agentKeySecretId, credentialSecretId, defaultKeySecretId, isNetworkPath, KEY_FILE_MAX_BYTES, resolveLogin } from '@shared/types'
 import type { Secrets } from '../store/Secrets'
+import type { StartCommandTrust } from '../store/StartCommandTrust'
+import { isSharedId } from '@shared/sharedSessions'
 import { defaultKeyPaths, resolveAgentSocket } from './agent'
 import { fingerprint, keyType, type KnownHosts } from './KnownHosts'
 import { t } from '@shared/i18n'
@@ -182,6 +184,8 @@ export class SshManager {
       events: SshEvents
       /** Zeitlimit für den Verbindungsaufbau (ohne Zeit in Dialogen). */
       handshakeTimeoutMs?: number
+      /** Start commands of shared sessions that the user allowed; without it, the user is asked every time */
+      startCommands?: Pick<StartCommandTrust, 'check' | 'trust'>
     }
   ) {}
 
@@ -265,7 +269,10 @@ export class SshManager {
       }
       agentPlan = { socket, keys }
     }
-    const auth = new AuthFlow(this, conn, effective, username, agentPlan, ephemeral, login.profile ? credentialSecretId(login.profile.id) : null)
+    // The saved password of a credential profile goes only to the user's own sessions: the host of a shared session
+    // is set by everyone who can write its file, so the password is asked for there (and can be saved for that session)
+    const profileSecret = login.profile && !isSharedId(session.id) ? credentialSecretId(login.profile.id) : null
+    const auth = new AuthFlow(this, conn, effective, username, agentPlan, ephemeral, profileSecret)
 
     try {
       if (cfg.auth === 'agent' && !agentPlan.socket && agentPlan.keys.length === 0) {
@@ -335,7 +342,10 @@ export class SshManager {
     if (!keyPath) throw new Error(t('No key file is set for this session.'))
     let key: Buffer
     try {
-      key = await fs.readFile(expandHome(keyPath))
+      const path = expandHome(keyPath)
+      const st = await fs.stat(path)
+      if (!st.isFile() || st.size > KEY_FILE_MAX_BYTES) throw new Error('not a key file')
+      key = await fs.readFile(path)
     } catch {
       throw new Error(t('The key file “{path}” could not be read.', { path: keyPath }))
     }
@@ -557,16 +567,36 @@ export class SshManager {
   /* Shells                                                           */
   /* ---------------------------------------------------------------- */
 
-  openShell(connId: string, paneId: string, cols: number, rows: number, runStartup: boolean): Promise<Result> {
+  async openShell(connId: string, paneId: string, cols: number, rows: number, runStartup: boolean): Promise<Result> {
+    const before = this.conns.get(connId)
+    const runCommand = runStartup && before?.status === 'ready' && !before.shells.has(paneId) ? await this.startCommandAllowed(before) : false
     return this.openTerminal(connId, paneId, cols, rows, null, {}, (stream, conn) => {
       if (runStartup && conn.session) {
         const { startDir, startCommand } = conn.session.config
         const lines: string[] = []
         if (startDir?.trim()) lines.push(`cd -- ${shellQuote(startDir.trim())}`)
-        if (startCommand?.trim()) lines.push(startCommand.trim())
+        if (runCommand && startCommand?.trim()) lines.push(startCommand.trim())
         if (lines.length) stream.write(lines.join(' && ') + '\r')
       }
     })
+  }
+
+  /**
+   * Whether the start command of the session may run. Everyone who can write a shared session file can change
+   * the start command of its sessions, so for shared sessions the user confirms it before the first run and after
+   * every change. Commands of the user's own sessions run as configured.
+   */
+  private async startCommandAllowed(conn: Connection): Promise<boolean> {
+    const command = conn.session?.config.startCommand?.trim()
+    if (!conn.session || !command) return true
+    if (!isSharedId(conn.sessionId)) return true
+    const trust = this.deps.startCommands
+    const state = trust ? await trust.check(conn.sessionId, command).catch(() => 'unknown' as const) : 'unknown'
+    if (state === 'trusted') return true
+    const res = await this.ask(conn, { kind: 'startCommand', host: conn.session.config.host, command, changed: state === 'changed' })
+    if (!res.ok) return false
+    await trust?.trust(conn.sessionId, command).catch(() => undefined)
+    return true
   }
 
   /** Befehl in einem Terminal (PTY) ausführen – Ein-/Ausgabe wie bei einer Shell. */
@@ -893,6 +923,11 @@ class AuthFlow {
       if (!this.primaryTried && (left === null || left.includes('publickey'))) {
         this.primaryTried = true
         const keyPath = this.session.config.keyPath?.trim() ?? ''
+        // A shared file must not make LinTerm open a file on another computer (Windows would sign in there)
+        if (isSharedId(this.session.id) && isNetworkPath(keyPath)) {
+          this.failure = t('The key file of this shared session is on another computer. Copy the key to this computer and connect with “Connect as …”.')
+          return false
+        }
         const loaded = await this.mgr.loadPrivateKey(
           this.conn,
           keyPath,
