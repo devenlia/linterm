@@ -1,0 +1,15 @@
+{
+  "name": "linterm-docs",
+  "private": true,
+  "description": "User documentation for LinTerm, built with VitePress",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "dev": "vitepress dev",
+    "build": "vitepress build",
+    "preview": "vitepress preview"
+  },
+  "devDependencies": {
+    "vitepress": "^1.6.4"
+  }
+}
