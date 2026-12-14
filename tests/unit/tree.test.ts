@@ -10,6 +10,7 @@ import {
   isDescendant,
   moveNodes,
   removeNodes,
+  sortTree,
   updateNode
 } from '@shared/tree'
 import type { SessionConfig, TreeNode } from '@shared/types'
@@ -97,5 +98,51 @@ describe('tree', () => {
     const t = ensureUniqueIds([s('x'), f('F', [s('x')])])
     const ids = allIds(t)
     expect(new Set(ids).size).toBe(3)
+  })
+})
+
+describe('sortTree', () => {
+  const named = (id: string, name: string, children?: TreeNode[]): TreeNode =>
+    children ? { id, kind: 'folder', name, children } : { id, kind: 'session', name, config: { ...cfg } }
+  const tree = (): TreeNode[] => [
+    named('f2', 'zeta', [named('x', 'web-10'), named('y', 'Web-2'), named('z', 'db', [])]),
+    named('s1', 'beta'),
+    named('f1', 'Alpha', []),
+    named('s2', 'Gamma'),
+    named('s3', 'alpha')
+  ]
+  const names = (t: readonly TreeNode[]): unknown => t.map((n) => (n.kind === 'folder' ? { [n.name]: names(n.children) } : n.name))
+
+  it('sorts by name with sessions before folders on every level', () => {
+    expect(names(sortTree(tree(), 'name-sessions-first', 'en'))).toEqual([
+      'alpha',
+      'beta',
+      'Gamma',
+      { Alpha: [] },
+      { zeta: ['Web-2', 'web-10', { db: [] }] }
+    ])
+  })
+
+  it('can put folders first', () => {
+    expect(names(sortTree(tree(), 'name-folders-first', 'en'))).toEqual([
+      { Alpha: [] },
+      { zeta: [{ db: [] }, 'Web-2', 'web-10'] },
+      'alpha',
+      'beta',
+      'Gamma'
+    ])
+  })
+
+  it('keeps the manual order and never changes the input', () => {
+    const input = tree()
+    const before = JSON.stringify(input)
+    expect(sortTree(input, 'manual').map((n) => n.id)).toEqual(['f2', 's1', 'f1', 's2', 's3'])
+    sortTree(input, 'name-sessions-first')
+    expect(JSON.stringify(input)).toBe(before)
+  })
+
+  it('keeps the saved order for equal names', () => {
+    const t = [named('b', 'Same'), named('a', 'same')]
+    expect(sortTree(t, 'name-sessions-first', 'en').map((n) => n.id)).toEqual(['b', 'a'])
   })
 })
