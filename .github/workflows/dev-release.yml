@@ -17,6 +17,8 @@
 #   A dev build itself is told about a stable release newer than the version it is based on.
 # - Version: next patch version + "-dev.<run number>.g<commit>", e.g. 1.1.3-dev.42.gabc1234,
 #   so testers can tell builds apart (shown in the app and in the file names).
+# - Release notes list the commits on main since the latest release (one per squash-merged pull
+#   request, linked by GitHub), newest first, and mark those added since the previous dev build.
 # - This is not a versioned release in the sense of CLAUDE.md; it runs automatically by design.
 name: Dev release
 
@@ -151,10 +153,42 @@ jobs:
               echo
               echo "Not included in this build: ${missing[*]} (the build for it failed or did not start). The next dev build tries again."
             fi
+            # List the commits (one per merged pull request, as PRs are squash merged) since the
+            # latest release, newest first. Those added since the previous dev build are marked.
             latest=$(gh release view --json tagName --jq .tagName 2>/dev/null || true)
             if [ -n "$latest" ]; then
+              previous=$(gh api "repos/$GH_REPO/commits/dev" --jq .sha 2>/dev/null || true)
+              new_shas=""
+              if [ -n "$previous" ] && [ "$previous" != "$GITHUB_SHA" ]; then
+                new_shas=$(gh api "repos/$GH_REPO/compare/$previous...$GITHUB_SHA" --jq '.commits[].sha' 2>/dev/null || true)
+              fi
+              compare=$(gh api "repos/$GH_REPO/compare/$latest...$GITHUB_SHA")
+              total=$(jq -r '.total_commits' <<< "$compare")
               echo
-              echo "Changes since the latest release: https://github.com/$GH_REPO/compare/$latest...$GITHUB_SHA"
+              echo "## Changes since $latest"
+              echo
+              if [ "$total" -eq 0 ]; then
+                echo "No changes since $latest."
+              else
+                if [ -n "$new_shas" ]; then
+                  echo "Entries marked **New** were added since the previous dev build (${previous::7})."
+                  echo
+                fi
+                while IFS=$'\t' read -r sha subject; do
+                  if grep -qx "$sha" <<< "$new_shas"; then
+                    echo "- **New** $subject (${sha::7})"
+                  else
+                    echo "- $subject (${sha::7})"
+                  fi
+                done < <(jq -r '.commits | reverse | .[] | [.sha, (.commit.message | split("\n")[0])] | @tsv' <<< "$compare")
+                # The compare API returns at most 250 commits
+                listed=$(jq -r '.commits | length' <<< "$compare")
+                if [ "$listed" -lt "$total" ]; then
+                  echo "- … and $((total - listed)) more"
+                fi
+              fi
+              echo
+              echo "Full comparison: https://github.com/$GH_REPO/compare/$latest...$GITHUB_SHA"
             fi
           } > notes.md
           # Delete the old dev release and its tag, then create it again at the new commit
