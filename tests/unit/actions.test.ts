@@ -12,7 +12,7 @@ import {
   launcherScript,
   MarkerFilter,
   runCommand,
-  saltMinionTemplate,
+  systemUpdatesTemplate,
   uploadCommand,
   validateAction,
   WORKDIR_COMMAND,
@@ -44,7 +44,18 @@ describe('Aktionen: Bausteine', () => {
     expect(validateAction({ ...base, params: [{ name: '1X', label: '', default: '' }] })).toMatch(/invalid/)
     expect(validateAction({ ...base, params: [{ name: 'LINTERM_HOST', label: '', default: '' }] })).toMatch(/reserved/)
     expect(validateAction({ ...base, params: [{ name: 'A', label: '', default: '' }, { name: 'A', label: '', default: '' }] })).toMatch(/twice/)
-    expect(validateAction(saltMinionTemplate('x'))).toBeNull()
+    expect(validateAction(systemUpdatesTemplate('x'))).toBeNull()
+  })
+
+  it('the system updates template is valid sh syntax', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'linterm-tpl-'))
+    try {
+      const file = join(dir, 'script.sh')
+      writeFileSync(file, systemUpdatesTemplate('x').script)
+      expect(() => execFileSync('sh', ['-n', file])).not.toThrow()
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
   })
 
   it('Befehlszeilen enthalten nie Zeichen, die eine Login-Shell anders verstehen könnte', () => {
