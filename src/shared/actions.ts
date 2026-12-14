@@ -25,7 +25,12 @@ export const MAX_ACTION_BYTES = 100 * 1024 * 1024
 export const ActionParamSchema = z.object({
   name: z.string(),
   label: z.string().max(200).catch(''),
-  default: z.string().max(10_000).catch('')
+  default: z.string().max(10_000).catch(''),
+  /**
+   * Secret value (password, token): entered when running, never saved in the actions file,
+   * optionally saved in the encrypted vault and masked in the output.
+   */
+  secret: z.boolean().optional().catch(undefined)
 })
 export type ActionParam = z.infer<typeof ActionParamSchema>
 
@@ -47,6 +52,48 @@ export const ActionsFileSchema = z.object({
 })
 export type ActionsFile = z.infer<typeof ActionsFileSchema>
 export const DEFAULT_ACTIONS_FILE: ActionsFile = { version: 1, actions: [] }
+
+/** Upper limit for one parameter value */
+export const MAX_PARAM_VALUE = 10_000
+
+/** Prefix of vault entries that hold saved values of secret parameters */
+export const ACTION_SECRET_PREFIX = 'action:'
+
+/** Vault entry ID of the saved value of a secret parameter */
+export function actionSecretId(actionId: string, param: string): string {
+  return `${ACTION_SECRET_PREFIX}${actionId}:${param}`
+}
+
+/** Vault entry IDs of all secret parameters of the actions */
+export function actionSecretIds(actions: readonly ActionDef[]): string[] {
+  return actions.flatMap((a) => a.params.filter((p) => p.secret).map((p) => actionSecretId(a.id, p.name)))
+}
+
+/** Secret parameters never keep a default value in the actions file. */
+export function withoutSecretDefaults(file: ActionsFile): ActionsFile {
+  return {
+    ...file,
+    actions: file.actions.map((a) => ({ ...a, params: a.params.map((p) => (p.secret ? { ...p, default: '' } : p)) }))
+  }
+}
+
+/** Text shown in the output instead of a secret value */
+export const SECRET_MASK = '***'
+/** Shorter values (or lines of values) are not masked: they would hide ordinary output */
+export const MIN_MASKED_LENGTH = 3
+
+/** Strings to mask in the output: each value, and each line of multi-line values. */
+export function maskedStrings(values: readonly string[]): string[] {
+  const out = new Set<string>()
+  for (const v of values) {
+    for (const part of [v, ...v.split(/\r?\n/)]) {
+      const s = part.trim()
+      if (s.length >= MIN_MASKED_LENGTH) out.add(s)
+    }
+  }
+  // Longest first, so that a value containing another one is masked as a whole
+  return [...out].sort((a, b) => b.length - a.length)
+}
 
 /** Variables that LinTerm sets in every run (names starting with LINTERM_ are reserved) */
 export const BUILTIN_VARS = [
@@ -557,5 +604,70 @@ export function emptyAction(id: string): ActionDef {
     files: [],
     params: [],
     sudo: false
+  }
+}
+
+/**
+ * Replaces secret values in terminal output with `SECRET_MASK`.
+ * Values can arrive split over several chunks: the end of a chunk that could be the start of a
+ * value is held back briefly (at most `holdMs`).
+ */
+export class SecretMasker {
+  private readonly secrets: string[]
+  private readonly hold: number
+  private pending = ''
+  private timer: ReturnType<typeof setTimeout> | null = null
+
+  constructor(
+    values: readonly string[],
+    private readonly emit: (text: string) => void,
+    private readonly holdMs = 60
+  ) {
+    this.secrets = maskedStrings(values)
+    this.hold = Math.max(0, ...this.secrets.map((s) => s.length - 1))
+  }
+
+  push(data: string): void {
+    if (this.secrets.length === 0) {
+      if (data) this.emit(data)
+      return
+    }
+    if (this.timer) {
+      clearTimeout(this.timer)
+      this.timer = null
+    }
+    this.process(this.pending + data, false)
+    if (this.pending) this.timer = setTimeout(() => this.flush(), this.holdMs)
+  }
+
+  /** Emits the held back rest. */
+  flush(): void {
+    if (this.timer) clearTimeout(this.timer)
+    this.timer = null
+    const p = this.pending
+    this.pending = ''
+    if (p) this.process(p, true)
+  }
+
+  private process(s: string, final: boolean): void {
+    // Matches are only searched where the longest value still fits completely,
+    // so a shorter value is never masked in place of a longer one that starts at the same position
+    let safe = final ? s.length : s.length - this.hold
+    // Do not split a surrogate pair between emitted text and the held back rest
+    if (safe > 0 && safe < s.length && /[\uD800-\uDBFF]/.test(s[safe - 1]!)) safe--
+    let out = ''
+    let pos = 0
+    while (pos < safe) {
+      const hit = this.secrets.find((sec) => s.startsWith(sec, pos))
+      if (hit) {
+        out += SECRET_MASK
+        pos += hit.length
+      } else {
+        out += s[pos]
+        pos++
+      }
+    }
+    this.pending = final ? '' : s.slice(pos)
+    if (out) this.emit(out)
   }
 }

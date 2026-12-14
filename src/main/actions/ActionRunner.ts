@@ -13,6 +13,7 @@ import {
   randomTag,
   runCommand,
   SCRIPT_FILE,
+  SecretMasker,
   uploadCommand,
   validateAction,
   WORKDIR_COMMAND,
@@ -58,6 +59,8 @@ export interface RunRequest {
   params: Record<string, string>
   /** Folder names of the session in the session list (for LINTERM_FOLDER) */
   folder?: readonly string[]
+  /** Values of the secret parameters (main process only, never from the action file) */
+  secrets?: Record<string, string>
 }
 
 interface LocalFile {
@@ -147,6 +150,13 @@ export class ActionRunner {
 
     const files = await readActionFiles(action)
     if (!files.ok) return files
+    const secretValues: string[] = []
+    for (const p of action.params) {
+      if (!p.secret) continue
+      const v = req.secrets?.[p.name]
+      if (v === undefined) return { ok: false, error: t('No value is available for the secret parameter “{name}”. Run the action again from the menu and enter the value.', { name: p.label || p.name }) }
+      secretValues.push(v)
+    }
     const target = this.deps.ssh.targetOf(connId)
     if (!target) return { ok: false, error: t('Not connected.') }
 
@@ -184,7 +194,7 @@ export class ActionRunner {
       action: action.name,
       workdir: dir
     })
-    for (const p of action.params) vars[p.name] = req.params[p.name] ?? p.default
+    for (const p of action.params) vars[p.name] = p.secret ? req.secrets![p.name]! : (req.params[p.name] ?? p.default)
     const uploads: LocalFile[] = [
       ...files.value,
       ...[
@@ -260,19 +270,24 @@ export class ActionRunner {
     }
 
     let filter: MarkerFilter | null = null
+    let masker: SecretMasker | null = null
     const r = await this.deps.ssh.execInTerminal(connId, paneId, req.cols, req.rows, runCommand(dir, action.sudo ? sudoMarker : null), {
       intercept: (data, emit) => {
+        // Markers first (they are random and must not be cut by masking), then secret values
+        masker ??= new SecretMasker(secretValues, emit)
+        const m = masker
         filter ??= new MarkerFilter(
           {
             [sudoMarker]: () => void onSudoPrompt(),
             [startedMarker]: onStarted
           },
-          emit
+          (text) => m.push(text)
         )
         filter.push(data)
       },
       onExit: (code, signal) => {
         filter?.flush()
+        masker?.flush()
         if (this.runs.get(paneId) === ctrl) this.runs.delete(paneId)
         this.deps.onExit(paneId, code, signal)
       }

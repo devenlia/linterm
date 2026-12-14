@@ -142,7 +142,11 @@ const api: LinTermApi = {
     load: () => invoke(IPC.actionsLoad),
     save: (data) => invoke(IPC.actionsSave, data),
     check: (actionId) => invoke(IPC.actionsCheck, actionId),
-    run: (connId, paneId, actionId, params, cols, rows) => invoke(IPC.actionsRun, connId, paneId, actionId, params, cols, rows),
+    run: (connId, paneId, actionId, params, secretsToken, cols, rows) => invoke(IPC.actionsRun, connId, paneId, actionId, params, secretsToken, cols, rows),
+    savedSecrets: (actionId) => invoke(IPC.actionsSavedSecrets, actionId),
+    prepareSecrets: (actionId, values, save) => invoke(IPC.actionsPrepareSecrets, actionId, values, save),
+    releaseSecrets: (token) => send(IPC.actionsReleaseSecrets, token),
+    forgetSecret: (actionId, name) => invoke(IPC.actionsForgetSecret, actionId, name),
     pickFiles: () => invoke(IPC.actionsPickFiles),
     onExit: (cb) => subscribe(IPC.actionsExit, cb)
   },

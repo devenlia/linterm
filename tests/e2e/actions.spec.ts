@@ -182,3 +182,93 @@ test('Aktion: Skript mit Datei und sudo auf einem Host und auf einem ganzen Ordn
     await server.close()
   }
 })
+
+test('Action: secret parameter is masked, saved encrypted and used again', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'linterm-act-secret-e2e-'))
+  const out = join(root, 'token-seen.txt')
+  const server = await startTestServer({ root, password: 'pw', realExec: {} })
+  const ud = tempUserData()
+  await fs.writeFile(
+    join(ud, 'sessions.json'),
+    JSON.stringify({
+      version: 1,
+      tree: [{ id: 's-web', kind: 'session', name: 'web-01', config: { host: '127.0.0.1', port: server.port, username: 'tester', auth: 'password', color: 'none', keepaliveSec: 30 } }]
+    })
+  )
+  await fs.writeFile(
+    join(ud, 'actions.json'),
+    JSON.stringify({
+      version: 1,
+      actions: [
+        {
+          id: 'a1',
+          name: 'Deploy',
+          description: '',
+          script: `#!/bin/sh\nset -e\nprintf '%s\\n' "$API_TOKEN" >> '${out}'\necho "token=$API_TOKEN"\n`,
+          files: [],
+          params: [{ name: 'API_TOKEN', label: 'API token', default: '', secret: true }],
+          sudo: false
+        }
+      ]
+    })
+  )
+  const TOKEN = 'tok-9f8e7d6c5b'
+  const { app, page, errors } = await launch(ud)
+  try {
+    await page.getByTestId('tree-item-web-01').click({ button: 'right' })
+    await page.getByTestId('action-submenu').click()
+    await page.getByTestId('run-action-Deploy').click()
+    // No value and nothing saved: cannot run
+    await expect(page.getByTestId('run-action-submit')).toBeDisabled()
+    await expect(page.getByTestId('run-param-API_TOKEN')).toHaveAttribute('type', 'password')
+    await page.getByTestId('run-param-API_TOKEN').fill(TOKEN)
+    await page.getByTestId('run-param-save-API_TOKEN').getByRole('checkbox').check()
+    await page.screenshot({ path: join(SHOTS, '24-action-secret.png') })
+    await page.getByTestId('run-action-submit').click()
+    // Saving needs a master password (first use)
+    await page.getByTestId('master-new').fill('master-password-1')
+    await page.getByTestId('master-repeat').fill('master-password-1')
+    await page.getByTestId('master-setup-submit').click()
+
+    await answerConnectPrompts(page)
+    await expect(page.getByTestId('action-state-ok')).toBeVisible({ timeout: 15_000 })
+    const pane = await activePane(page)
+    expect(await paneText(page, pane)).toContain('token=***')
+    expect(await paneText(page, pane)).not.toContain(TOKEN)
+
+    // Run again with Enter: the entered value is still available in this tab
+    await page.locator(`[data-testid="pane-${pane}"] .xterm`).click()
+    await page.keyboard.press('Enter')
+    await expect.poll(async () => (await paneText(page, pane)).split('completed successfully').length - 1, { timeout: 15_000 }).toBe(2)
+    await page.keyboard.press('Escape')
+    await expect(page.getByTestId('tab-0')).toHaveCount(0)
+
+    // Run from the menu again: leave empty to use the saved value
+    await page.getByTestId('tree-item-web-01').click({ button: 'right' })
+    await page.getByTestId('action-submenu').click()
+    await page.getByTestId('run-action-Deploy').click()
+    await expect(page.getByTestId('run-param-forget-API_TOKEN')).toBeVisible()
+    await page.getByTestId('run-action-submit').click()
+    await answerConnectPrompts(page)
+    await expect(page.getByTestId('action-state-ok')).toBeVisible({ timeout: 15_000 })
+    expect(await paneText(page, await activePane(page))).toContain('token=***')
+
+    // The script received the real value each time; no file in the user data folder holds it in plain text
+    expect((await fs.readFile(out, 'utf8')).trim().split('\n')).toEqual([TOKEN, TOKEN, TOKEN])
+    for (const name of await fs.readdir(ud)) {
+      const p = join(ud, name)
+      // Only regular files (Chromium keeps symlinks such as SingletonCookie here)
+      if ((await fs.lstat(p)).isFile()) expect(await fs.readFile(p, 'utf8'), name).not.toContain(TOKEN)
+    }
+    const actions = await readJsonFile<{ actions: { params: { secret?: boolean; default: string }[] }[] }>(join(ud, 'actions.json'))
+    expect(actions?.actions[0]?.params[0]).toMatchObject({ secret: true, default: '' })
+    expect(errors).toEqual([])
+  } finally {
+    const closed = app.waitForEvent('close')
+    await page.evaluate(() => (globalThis as unknown as { close(): void }).close())
+    const ok = page.getByTestId('confirm-ok')
+    if (await ok.isVisible({ timeout: 3000 }).catch(() => false)) await ok.click()
+    await closed
+    await server.close()
+  }
+})
