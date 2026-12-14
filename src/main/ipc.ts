@@ -140,6 +140,9 @@ function isFailure(value: unknown): value is { ok: false; error: string } {
   return typeof value === 'object' && value !== null && (value as { ok?: unknown }).ok === false && typeof (value as { error?: unknown }).error === 'string'
 }
 
+/** Channels the renderer polls several times a second: not logged when handled, to keep the log readable */
+const POLLED = new Set<string>([IPC.clipReadRich])
+
 function errorText(err: unknown): string {
   return err instanceof Error ? err.message : String(err)
 }
@@ -169,7 +172,7 @@ export function registerIpc(deps: Deps): void {
         const args = schemas.map((s, i) => s.parse(raw[i])) as { [K in keyof A]: z.infer<A[K]> }
         const result = await fn(...args)
         if (isFailure(result)) ipcLog.warn('A request failed', { channel, error: result.error })
-        else ipcLog.debug('Request handled', { channel, durationMs: Date.now() - started })
+        else if (!POLLED.has(channel)) ipcLog.debug('Request handled', { channel, durationMs: Date.now() - started })
         return result
       } catch (err) {
         ipcLog.error('A request ended with an error', { channel, ...errorFields(err) })
@@ -236,6 +239,13 @@ export function registerIpc(deps: Deps): void {
     kind === 'selection' && process.platform === 'linux' && clipboard.selection ? clipboard.selection : clipboard
   handle(IPC.clipRead, [ClipKind], (kind) => board(kind).readText())
   handle(IPC.clipWrite, [z.string().max(50_000_000), ClipKind], (text, kind) => board(kind).writeText(text))
+  // For the remote desktop clipboard, which polls it while the window has the focus
+  handle(IPC.clipReadRich, [], async () => {
+    const text = await clipboard.readText()
+    if (!text || !(await clipboard.has('text/html'))) return { text, html: '' }
+    const [item] = await clipboard.read()
+    return { text, html: item?.types.includes('text/html') ? await (await item.getType('text/html')).text() : '' }
+  })
 
   /* ---------------- Sessions / Einstellungen ---------------- */
 

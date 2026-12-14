@@ -34,7 +34,13 @@ const PASTE_EVENT_WAIT_MS = 250
 /** How long to wait for the remote computer to accept the file list */
 const ACCEPT_WAIT_MS = 10_000
 
-export function watchFileClipboard(host: HTMLElement, link: () => FileLink | null): void {
+/**
+ * `beforePaste` runs before Ctrl+V is sent for anything but files: it offers the local clipboard
+ * text to the remote computer first (see syncBeforePaste).
+ */
+export function watchFileClipboard(host: HTMLElement, link: () => FileLink | null, beforePaste: () => Promise<void>): void {
+  const pasteText = (): void => void beforePaste().then(() => link()?.ui.ctrlV())
+
   let swallowUp: string | null = null
   let pending = 0
 
@@ -52,7 +58,7 @@ export function watchFileClipboard(host: HTMLElement, link: () => FileLink | nul
       // No paste event (e.g. the clipboard is empty): send Ctrl+V anyway
       pending = window.setTimeout(() => {
         pending = 0
-        link()?.ui.ctrlV()
+        pasteText()
       }, PASTE_EVENT_WAIT_MS)
     },
     true
@@ -76,7 +82,7 @@ export function watchFileClipboard(host: HTMLElement, link: () => FileLink | nul
       const l = link()
       if (!l) return
       const data = ev.clipboardData
-      if (!data || !hasFiles(data)) return l.ui.ctrlV()
+      if (!data || !hasFiles(data)) return pasteText()
       void offerFiles(l, data, true)
     },
     true

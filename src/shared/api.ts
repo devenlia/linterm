@@ -79,6 +79,11 @@ export interface LinTermApi {
     /** 'selection' = primäre Auswahl unter Linux (zuletzt markierter Text); sonst wie 'clipboard' */
     readText(kind?: ClipboardKind): Promise<string>
     writeText(text: string, kind?: ClipboardKind): Promise<void>
+    /**
+     * Text and HTML on the clipboard, read in the main process. Unlike the browser clipboard API it
+     * works without the window focus and while another program changes the clipboard.
+     */
+    readRich(): Promise<{ text: string; html: string }>
   }
 
   sessions: {
@@ -310,6 +315,7 @@ export const IPC = {
   winSetTheme: 'win:setTheme',
   clipRead: 'clip:read',
   clipWrite: 'clip:write',
+  clipReadRich: 'clip:readRich',
   sessionsLoad: 'sessions:load',
   sessionsSave: 'sessions:save',
   sessionsExport: 'sessions:export',

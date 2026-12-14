@@ -30,7 +30,8 @@ const api: LinTermApi = {
 
   clipboard: {
     readText: (kind) => invoke(IPC.clipRead, kind),
-    writeText: (text, kind) => invoke(IPC.clipWrite, text, kind)
+    writeText: (text, kind) => invoke(IPC.clipWrite, text, kind),
+    readRich: () => invoke(IPC.clipReadRich)
   },
 
   sessions: {
