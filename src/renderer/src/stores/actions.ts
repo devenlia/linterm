@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import { emptyAction, saltMinionTemplate, type ActionDef } from '@shared/actions'
+import { emptyAction, systemUpdatesTemplate, type ActionDef } from '@shared/actions'
 import { newId } from '@shared/tree'
 import { api } from '@/lib/util'
 import { toast } from './toasts'
@@ -10,7 +10,7 @@ interface ActionsState {
   loaded: boolean
   load(): Promise<void>
   /** Neue Aktion (leer oder aus einer Vorlage); liefert die ID */
-  create(template?: 'empty' | 'salt'): string
+  create(template?: 'empty' | 'updates'): string
   save(action: ActionDef): void
   remove(id: string): void
   duplicate(id: string): string | null
@@ -59,7 +59,7 @@ export const useActions = create<ActionsState>((set, get) => ({
 
   create(template = 'empty') {
     const id = newId()
-    const action = template === 'salt' ? saltMinionTemplate(id) : emptyAction(id)
+    const action = template === 'updates' ? systemUpdatesTemplate(id) : emptyAction(id)
     setActions([...get().actions, action])
     return id
   },

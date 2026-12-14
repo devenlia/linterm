@@ -38,6 +38,7 @@ export const SETTINGS_SECTIONS = {
   updates: { page: 'general', label: tk('Updates') },
   theme: { page: 'appearance', label: tk('Theme') },
   tabs: { page: 'appearance', label: tk('Tabs') },
+  sessionList: { page: 'appearance', label: tk('Session list') },
   passwords: { page: 'security', label: tk('Saved passwords') },
   font: { page: 'terminal', label: tk('Font and colors') },
   cursor: { page: 'terminal', label: tk('Cursor') },
@@ -111,6 +112,12 @@ export const SETTINGS_ITEMS = {
     keywords: ['zoom', 'scale', 'Skalierung']
   },
   tabStyle: { section: 'tabs', label: tk('Tab style') },
+  sessionTreeSort: {
+    section: 'sessionList',
+    label: tk('Sort order'),
+    hint: tk('Manual order keeps the order set by drag and drop. Sorting does not change the saved order.'),
+    keywords: ['sort', 'alphabetical', 'folders', 'sortieren', 'alphabetisch', 'Ordner', 'Reihenfolge']
+  },
   masterPassword: {
     section: 'passwords',
     label: tk('Master password'),

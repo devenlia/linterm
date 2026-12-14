@@ -4,19 +4,19 @@ import { ChevronRight, Columns2, Monitor, Folder, FolderInput, FolderOpen, Folde
 import { TouchBackend } from 'react-dnd-touch-backend'
 import type { BackendFactory } from 'dnd-core'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { allSessions, findNode, isDescendant } from '@shared/tree'
+import { allSessions, findNode, isDescendant, sortTree } from '@shared/tree'
 import { sessionStatuses } from '@shared/connStatus'
 import type { TreeNode } from '@shared/types'
 import { useElementSize } from '@/lib/hooks'
 import { cn, SESSION_COLOR_HEX } from '@/lib/util'
 import { useDialogs } from '@/stores/dialogs'
 import { targetFolderFor, useSessions } from '@/stores/sessions'
-import { userAtHost } from '@/stores/settings'
+import { useLocale, userAtHost, useSettings } from '@/stores/settings'
 import { useTabs } from '@/stores/tabs'
 import { Kbd, menuContentClass, menuDangerClass, menuItemClass, menuSeparatorClass, StatusDot } from '../ui'
 import { ActionSubmenu } from '../ActionSubmenu'
 import { exportSessions, importSessions } from '../dialogs/SessionImportDialog'
-import { isReadOnlyShared, sharedViewFor, useCombinedTree, useShared } from '@/stores/shared'
+import { isReadOnlyShared, sharedRoots, sharedViewFor, useShared } from '@/stores/shared'
 import { isSharedId, parseSharedId } from '@shared/sharedSessions'
 import { api } from '@/lib/util'
 import { t } from '@shared/i18n'
@@ -82,13 +82,32 @@ function useSessionStatus(): Map<string, string> {
   return useMemo(() => sessionStatuses(Object.values(conns)), [conns])
 }
 
+/**
+ * Tree as shown: personal sessions followed by the shared files, each sorted as set in the settings.
+ * Only the display is sorted; the saved order stays as it is.
+ */
+function useDisplayTree(): TreeNode[] {
+  const personal = useSessions((s) => s.tree)
+  const views = useShared((s) => s.views)
+  const mode = useSettings((s) => s.settings.sessionTreeSort)
+  const locale = useLocale()
+  return useMemo(
+    () => [
+      ...sortTree(personal, mode, locale),
+      ...sharedRoots(views).map((root) => (root.kind === 'folder' ? { ...root, children: sortTree(root.children, mode, locale) } : root))
+    ],
+    [personal, views, mode, locale]
+  )
+}
+
 /** Top-level folder of a shared file (not renamed, moved or deleted in the tree) */
 function isSharedRoot(id: string): boolean {
   return isSharedId(id) && !parseSharedId(id)?.node
 }
 
 export function SessionTree({ search, treeRef }: { search: string; treeRef: React.RefObject<TreeApi<TreeNode> | null> }) {
-  const tree = useCombinedTree(useSessions((s) => s.tree))
+  const tree = useDisplayTree()
+  const sorted = useSettings((s) => s.settings.sessionTreeSort !== 'manual')
   // Re-render rows when the state of a shared file changes (read-only, offline)
   useShared((s) => s.views)
   const openFolders = useSessions((s) => s.openFolders)
@@ -180,7 +199,12 @@ export function SessionTree({ search, treeRef }: { search: string; treeRef: Reac
                 openByDefault={false}
                 searchTerm={search}
                 searchMatch={matches}
-                disableDrop={({ parentNode }) => parentNode?.data?.kind === 'session' || isReadOnlyShared(parentNode?.id)}
+                disableDrop={({ parentNode, dragNodes }) =>
+                  parentNode?.data?.kind === 'session' ||
+                  isReadOnlyShared(parentNode?.id) ||
+                  // Sorted list: moving within the same folder would not change what is shown
+                  (sorted && dragNodes.every((n) => n.parent?.id === parentNode?.id))
+                }
                 disableDrag={(d) => isSharedRoot(d.id)}
                 disableEdit={(d) => isSharedRoot(d.id) || isReadOnlyShared(d.id)}
                 onMove={({ dragIds, parentId, index }) => useSessions.getState().move(dragIds, parentId, index)}
@@ -372,7 +396,7 @@ function EmptyTree() {
 }
 
 function TreeMenu({ targetId, treeRef }: { targetId: string | null; treeRef: React.RefObject<TreeApi<TreeNode> | null> }) {
-  const tree = useCombinedTree(useSessions((s) => s.tree))
+  const tree = useDisplayTree()
   const hasTerms = useTabs((s) => s.layout !== null)
   const node = targetId ? findNode(tree, targetId) : undefined
   const folderId = targetFolderFor(targetId)

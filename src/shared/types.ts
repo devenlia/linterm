@@ -10,6 +10,10 @@ import { DEFAULT_LOG_FILE_NAME, DEFAULT_LOG_SIZE_MB, isValidLogFileName, SESSION
 /* Sessions & Baum                                                     */
 /* ------------------------------------------------------------------ */
 
+/** Orders of the session list; the saved order of sessions.json is kept in every case */
+export const TREE_SORTS = ['name-sessions-first', 'name-folders-first', 'manual'] as const
+export type TreeSort = (typeof TREE_SORTS)[number]
+
 export const AUTH_METHODS = ['password', 'key', 'agent'] as const
 export type AuthMethod = (typeof AUTH_METHODS)[number]
 
@@ -261,6 +265,8 @@ export const SettingsObjectSchema = z.object({
   sftpWidth: z.number().min(220).max(900).catch(340),
   /** Where the file browser opens: right of the terminals, or in the sidebar in place of the session list */
   sftpPosition: z.enum(['right', 'sidebar']).catch('right'),
+  /** Order of the session list: by name (sessions or folders first) or the order set by drag and drop */
+  sessionTreeSort: z.enum(TREE_SORTS).catch('name-sessions-first'),
   showHiddenFiles: z.boolean().catch(false),
   /** Double-click (or Enter) on a file in the file browser: open it in a terminal editor, or download it */
   sftpFileAction: z.enum(['editor', 'download']).catch('editor'),

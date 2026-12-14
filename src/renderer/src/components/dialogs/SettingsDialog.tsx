@@ -8,6 +8,7 @@ import {
   credentialSecretId,
   defaultUsernameFor,
   TERMINAL_THEMES,
+  TREE_SORTS,
   type AgentKey,
   type AgentStatus,
   type CredentialProfile,
@@ -425,6 +426,20 @@ function AppearancePage() {
           />
         </Row>
       </Section>
+      <Section id="sessionList">
+        <Row id="sessionTreeSort">
+          <Select
+            className="w-56"
+            data-testid="session-tree-sort"
+            value={settings.sessionTreeSort}
+            onChange={(e) => set('sessionTreeSort', TREE_SORTS.find((v) => v === e.target.value) ?? 'name-sessions-first')}
+          >
+            <option value="name-sessions-first">{t('By name, sessions first')}</option>
+            <option value="name-folders-first">{t('By name, folders first')}</option>
+            <option value="manual">{t('Manual order')}</option>
+          </Select>
+        </Row>
+      </Section>
     </>
   )
 }
@@ -660,7 +675,14 @@ function TerminalPage() {
         </Row>
         <SettingSwitch id="cursorBlink" checked={settings.cursorBlink} onChange={(v) => set('cursorBlink', v)} />
       </Section>
-      <Section id="mouse">
+      <Section
+        id="mouse"
+        description={
+          isMac
+            ? t('Programs that use the mouse, for example vim or tmux, receive left clicks. Hold Option while dragging to select text in them.')
+            : t('Programs that use the mouse, for example vim or tmux, receive left clicks. Hold Shift while dragging to select text in them.')
+        }
+      >
         <Row id="rightClickAction" hint={settings.rightClickAction === 'paste' ? t('Right click pastes directly') : t('Copy, paste, search, split …')}>
           <Segmented
             value={settings.rightClickAction}

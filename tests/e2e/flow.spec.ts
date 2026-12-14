@@ -174,7 +174,10 @@ test('Nach Neustart ist alles noch da; Befehlspalette und Dunkelmodus', async ()
   await page.getByTestId('prompt-submit').click()
   await waitForText(page, 'Welcome to the test server')
 
-  // Verbindungsabbruch → Hinweis → Enter verbindet neu
+  // Connection lost while the keyboard focus is in the sidebar → the terminal gets the focus back,
+  // so Enter reconnects right away without clicking into the terminal first
+  await page.getByTestId('tree-item-Testserver').click()
+  await expect(page.locator('textarea.xterm-helper-textarea').first()).not.toBeFocused()
   server.dropAll()
   await waitForText(page, 'Enter: reconnect · Esc: close tab')
   await expectTerminalFocus(page)

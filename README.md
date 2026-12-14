@@ -41,7 +41,7 @@ LinTerm brings everything you need to manage Linux and Windows servers into one 
 ## Features
 
 **Sessions**
-- Session tree with folders, drag & drop, search, colors and “Move to …”
+- Session tree with folders, drag & drop, search, colors and “Move to …”. Sorted by name with sessions before folders; folders first or your own drag & drop order can be set under Settings › Appearance
 - Export the whole tree or a folder to a file and import it again, e.g. to pass sessions on to colleagues. Exports contain no passwords, and usernames equal to your default username and references to your saved credentials are left out, so the sessions use the default credentials of whoever imports them. Sessions that already exist are skipped when importing.
 - Import sessions from `~/.ssh/config`, PuTTY (registry export `.reg`), MobaXterm (`.mxtsessions`), Remmina (`.remmina`) and Remote Desktop files (`.rdp`). SSH, SFTP and RDP connections are imported; other connection types such as Telnet or VNC are skipped.
 - Shared session files on a network drive (SMB, NFS …), shown as their own folders below your sessions. Several people can use and edit the same file: each change is applied to the current content of the file, so changes of others are kept, and a change to a session that someone else changed in the meantime is refused. Editing is offered only to users with write permission on the file, so access can be controlled with file permissions. The files contain no passwords; each user saves their own. If the file is not reachable, the last copy is shown read only.
@@ -104,10 +104,10 @@ LinTerm brings everything you need to manage Linux and Windows servers into one 
 </details>
 
 **Actions (scripts at the push of a button)**
-- Run your own scripts plus files (e.g. `bootstrap-salt.sh`, configs, packages) on one host or on every host in a folder: right click → “Run action”
+- Run your own scripts plus files (e.g. install scripts, configs, packages) on one host or on every host in a folder: right click → “Run action”
 - LinTerm transfers everything over the existing SSH connection – the host downloads nothing, no scp, no firewall rules for a file server
-- Parameters (e.g. the Salt master) are asked for before each run; optionally with sudo (password prompt, can be saved)
-- Live output in the tab, ✓/✗ with exit code, Enter runs it again; template “Install Salt minion” included
+- Parameters (e.g. a target version) are asked for before each run; optionally with sudo (password prompt, can be saved)
+- Live output in the tab, ✓/✗ with exit code, Enter runs it again; template “Install system updates” included
 
 <details>
 <summary>Screenshots: actions</summary>
