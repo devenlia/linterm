@@ -7,3 +7,5 @@ test-results
 playwright-report
 .DS_Store
 *.tsbuildinfo
+docs/.vitepress/cache
+docs/.vitepress/dist
