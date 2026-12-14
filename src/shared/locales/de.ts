@@ -261,6 +261,13 @@ export const de: Record<string, string> = {
   'Blinking cursor': 'Blinkender Cursor',
   'Copy selected text automatically': 'Markierten Text automatisch kopieren',
   'Tab style': 'Tab-Darstellung',
+  'Session list': 'Sitzungsliste',
+  'Sort order': 'Sortierung',
+  'Manual order keeps the order set by drag and drop. Sorting does not change the saved order.':
+    'Die manuelle Reihenfolge behält die per Drag & Drop festgelegte Reihenfolge bei. Das Sortieren ändert die gespeicherte Reihenfolge nicht.',
+  'By name, sessions first': 'Nach Name, Sitzungen zuerst',
+  'By name, folders first': 'Nach Name, Ordner zuerst',
+  'Manual order': 'Manuelle Reihenfolge',
   'Tabs side by side in each group': 'Tabs nebeneinander in jeder Gruppe',
   'Compact menu at the top left of each group': 'Kompaktes Menü oben links in jeder Gruppe',
   'Tabs': 'Tabs',

@@ -1,4 +1,4 @@
-import type { FolderNode, SessionNode, TreeNode } from './types'
+import type { FolderNode, SessionNode, TreeNode, TreeSort } from './types'
 
 /** Alle Funktionen hier sind rein (verändern den Eingabebaum nicht). */
 
@@ -205,4 +205,19 @@ export function ensureUniqueIds(tree: readonly TreeNode[]): TreeNode[] {
       return { ...n, id }
     })
   return fix(tree)
+}
+
+/**
+ * Order for display: on every level by name (natural order, case-insensitive), sessions before
+ * folders or the other way round. 'manual' returns the tree unchanged. Equal names keep the saved order.
+ */
+export function sortTree(tree: readonly TreeNode[], mode: TreeSort, locale?: string): TreeNode[] {
+  if (mode === 'manual') return [...tree]
+  const collator = new Intl.Collator(locale, { numeric: true, sensitivity: 'base' })
+  const rank = (n: TreeNode): number => ((n.kind === 'folder') === (mode === 'name-folders-first') ? 0 : 1)
+  const sortLevel = (nodes: readonly TreeNode[]): TreeNode[] =>
+    nodes
+      .map((n) => (n.kind === 'folder' ? { ...n, children: sortLevel(n.children) } : n))
+      .sort((a, b) => rank(a) - rank(b) || collator.compare(a.name, b.name))
+  return sortLevel(tree)
 }
