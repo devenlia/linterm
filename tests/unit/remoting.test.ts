@@ -56,9 +56,9 @@ describe('Windows actions: definition', () => {
       'Write-Output $env:TARGET_VERSION ${env:SHARE_PATH} $env:SET_HERE $env:COMPUTERNAME $env:LINTERM_HOST $env:lower',
       'if ($env:TARGET_VERSION -eq $env:MODE) { }'
     ].join('\n')
-    expect(detectPowerShellVars(script).map((v) => v.name)).toEqual(['TARGET_VERSION', 'SHARE_PATH', 'MODE'])
+    expect(detectPowerShellVars(script).map((v) => v.name)).toEqual(['TARGET_VERSION', 'SHARE_PATH', 'lower', 'MODE'])
     const action: Pick<ActionDef, 'script' | 'params' | 'platform'> = { script, params: [{ name: 'MODE', label: '', default: '' }], platform: 'windows' }
-    expect(undefinedScriptVars(action).map((v) => v.name)).toEqual(['TARGET_VERSION', 'SHARE_PATH'])
+    expect(undefinedScriptVars(action).map((v) => v.name)).toEqual(['TARGET_VERSION', 'SHARE_PATH', 'lower'])
   })
 
   it('does not show a session as connected because of a Windows action tab', () => {

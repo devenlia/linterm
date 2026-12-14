@@ -44,6 +44,8 @@ export const ActionDefSchema = z.object({
   files: z.array(z.string().min(1).max(4096)).max(50).catch([]),
   params: z.array(ActionParamSchema).max(30).catch([]),
   sudo: z.boolean().catch(false),
+  /** Script variables that are not parameters, although the script reads them (e.g. set by a sourced file) */
+  ignoredVars: z.array(z.string().max(64)).max(100).optional().catch(undefined),
   /** Where the action runs; missing in files from before Windows actions (= 'unix') */
   platform: z.enum(['unix', 'windows']).optional().catch(undefined)
 })
@@ -197,7 +199,8 @@ const ENVIRONMENT_VARS = new Set([
   'TERM', 'LANG', 'LANGUAGE', 'TMPDIR', 'TZ', 'EDITOR', 'VISUAL', 'PAGER', 'MAIL', 'OPTARG', 'OPTIND', 'OPTERR',
   'REPLY', 'COLUMNS', 'LINES', 'DISPLAY', 'HISTFILE', 'HISTSIZE', 'FUNCNAME', 'PIPESTATUS', 'EPOCHSECONDS',
   'EPOCHREALTIME', 'SUDO_USER', 'SUDO_UID', 'SUDO_GID', 'SUDO_COMMAND', 'DEBIAN_FRONTEND', 'CDPATH', 'ENV',
-  'POSIXLY_CORRECT', 'NO_COLOR', 'HTTP_PROXY', 'HTTPS_PROXY', 'NO_PROXY', 'FTP_PROXY', 'ALL_PROXY'
+  'POSIXLY_CORRECT', 'NO_COLOR', 'HTTP_PROXY', 'HTTPS_PROXY', 'NO_PROXY', 'FTP_PROXY', 'ALL_PROXY',
+  'http_proxy', 'https_proxy', 'no_proxy', 'ftp_proxy', 'all_proxy'
 ])
 const ENVIRONMENT_PREFIXES = ['LINTERM_', 'LC_', 'BASH_', 'BASH', 'XDG_', 'SSH_', 'ZSH_']
 
@@ -209,15 +212,15 @@ export interface ScriptVar {
 }
 
 const NAME_AT = /^[A-Za-z_][A-Za-z0-9_]*/
-/** Parameters are environment variables; by convention they are upper case */
-const PARAM_CANDIDATE = /^[A-Z_][A-Z0-9_]*$/
+/** Names that can be parameters (environment variables) */
+const PARAM_CANDIDATE = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/
 
 /**
  * Finds variables that a shell script reads ($NAME, ${NAME}, ${NAME:-default}) but never assigns, so the
  * editor can offer them as parameters. This is a heuristic, not a shell parser: text in single quotes,
  * comments and quoted here-documents is ignored, and names that the script assigns (NAME=…, read NAME,
- * for NAME in, local NAME …) or that the system usually sets (HOME, PATH …) are left out. Only upper-case
- * names are reported. Scripts for other interpreters (e.g. Python) return an empty list.
+ * for NAME in, local NAME …) or that the system usually sets (HOME, PATH …) are left out. Scripts for
+ * other interpreters (e.g. Python) return an empty list.
  */
 export function detectScriptVars(script: string): ScriptVar[] {
   if (!isShellScript(script)) return []
@@ -347,7 +350,7 @@ export function detectScriptVars(script: string): ScriptVar[] {
   return [...used.values()].filter(
     (v) =>
       PARAM_CANDIDATE.test(v.name) &&
-      /[A-Z]/.test(v.name) &&
+      /[A-Za-z]/.test(v.name) &&
       !assigned.has(v.name) &&
       !ENVIRONMENT_VARS.has(v.name) &&
       !ENVIRONMENT_PREFIXES.some((p) => v.name.startsWith(p))
@@ -358,6 +361,83 @@ export function detectScriptVars(script: string): ScriptVar[] {
 export function labelFromName(name: string): string {
   const words = name.toLowerCase().split('_').filter(Boolean).join(' ')
   return words ? words[0]!.toUpperCase() + words.slice(1) : ''
+}
+
+/** Is the parameter set up only with what detection would give it (label from the name, no secret)? */
+function isUntouched(p: ActionParam, detectedDefault: string | undefined): boolean {
+  return !p.secret && p.label === labelFromName(p.name) && (p.default === '' || p.default === (detectedDefault ?? ''))
+}
+
+/** Does LinTerm detect the variables of this script (shell scripts and Windows actions)? */
+export function detectsVars(a: Pick<ActionDef, 'script' | 'platform'>): boolean {
+  return actionPlatform(a) === 'windows' || isShellScript(a.script)
+}
+
+/** Variables that the script reads: $NAME in shell scripts, $env:NAME in Windows actions */
+export function scriptVars(a: Pick<ActionDef, 'script' | 'platform'>): ScriptVar[] {
+  return actionPlatform(a) === 'windows' ? detectPowerShellVars(a.script) : detectScriptVars(a.script)
+}
+
+/**
+ * Parameters after the script changed from `prev` to `next`: every variable the script reads gets a
+ * parameter (in the order of first use), with a label from its name and the literal default from the
+ * script. Parameters of variables that the script no longer reads are dropped when the user has not
+ * changed them, so that half-typed names do not stay behind; changed ones are kept (see `unusedParams`).
+ * A default that still matches the previous script default follows changes of the script default.
+ * Scripts without variable detection (e.g. Python) keep their parameters unchanged.
+ */
+export function syncParams(prev: string, next: string, a: Pick<ActionDef, 'params' | 'ignoredVars' | 'platform'>): ActionParam[] {
+  if (!detectsVars({ script: next, platform: a.platform })) return a.params
+  const ignored = new Set(a.ignoredVars ?? [])
+  const before = new Map(scriptVars({ script: prev, platform: a.platform }).map((v) => [v.name, v.default]))
+  const now = scriptVars({ script: next, platform: a.platform }).filter((v) => !ignored.has(v.name) && !v.name.startsWith('LINTERM_'))
+  const existing = new Map(a.params.map((p) => [p.name, p]))
+  const out: ActionParam[] = []
+  for (const v of now) {
+    const p = existing.get(v.name)
+    if (!p) out.push({ name: v.name, label: labelFromName(v.name), default: v.default ?? '' })
+    else if (!p.secret && p.default === (before.get(v.name) ?? '') && v.default !== undefined) out.push({ ...p, default: v.default })
+    else out.push(p)
+  }
+  const used = new Set(now.map((v) => v.name))
+  for (const p of a.params) {
+    if (used.has(p.name)) continue
+    if (ignored.has(p.name) || (before.has(p.name) && isUntouched(p, before.get(p.name)))) continue
+    out.push(p)
+  }
+  return out.slice(0, 30)
+}
+
+/** Names of parameters that the script does not read (only where variables are detected) */
+export function unusedParams(a: Pick<ActionDef, 'script' | 'params' | 'platform'>): Set<string> {
+  if (!detectsVars(a)) return new Set()
+  const used = new Set(scriptVars(a).map((v) => v.name))
+  return new Set(a.params.filter((p) => !used.has(p.name)).map((p) => p.name))
+}
+
+/** Lines (1-based) in which the script reads the variable, for showing where a parameter is used */
+export function varLines(script: string, name: string, platform?: ActionPlatform): number[] {
+  const re = platform === 'windows' ? new RegExp(`\\$\\{?env:${name}(?![A-Za-z0-9_])`, 'i') : new RegExp(`\\$\\{?[#!]?${name}(?![A-Za-z0-9_])`)
+  const lines: number[] = []
+  script.split('\n').forEach((line, i) => {
+    if (re.test(line)) lines.push(i + 1)
+  })
+  return lines
+}
+
+/** Language of the script for syntax highlighting: PowerShell for Windows actions, else from the first line */
+export type ScriptLanguage = 'shell' | 'powershell' | 'python' | 'perl' | 'plain'
+export function scriptLanguage(script: string, platform?: ActionPlatform): ScriptLanguage {
+  if (platform === 'windows') return 'powershell'
+  if (isShellScript(script)) return 'shell'
+  const parts = interpreterOf(script)
+  let cmd = baseName(parts[0] ?? '')
+  if (cmd === 'env') cmd = baseName(parts.slice(1).find((p) => !p.startsWith('-') && !p.includes('=')) ?? '')
+  cmd = cmd.toLowerCase().replace(/\.exe$/, '')
+  if (cmd === 'pwsh' || cmd === 'powershell') return 'powershell'
+  if (/^python[0-9.]*$/.test(cmd)) return 'python'
+  if (cmd === 'perl') return 'perl'
+  return 'plain'
 }
 
 /** Variables of the script that are neither built in nor parameters of the action */
@@ -377,7 +457,7 @@ const WINDOWS_ENVIRONMENT_VARS = new Set([
 
 /**
  * Environment variables that a PowerShell script reads ($env:NAME, ${env:NAME}) and never assigns.
- * A heuristic like `detectScriptVars`: comments are ignored, only upper-case names are reported.
+ * A heuristic like `detectScriptVars`: comments are ignored.
  */
 export function detectPowerShellVars(script: string): ScriptVar[] {
   const code = script

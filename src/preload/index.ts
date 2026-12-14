@@ -151,6 +151,7 @@ const api: LinTermApi = {
     prepareSecrets: (actionId, values, save) => invoke(IPC.actionsPrepareSecrets, actionId, values, save),
     releaseSecrets: (token) => send(IPC.actionsReleaseSecrets, token),
     forgetSecret: (actionId, name) => invoke(IPC.actionsForgetSecret, actionId, name),
+    saveSecret: (actionId, name, value) => invoke(IPC.actionsSaveSecret, actionId, name, value),
     pickFiles: () => invoke(IPC.actionsPickFiles),
     onExit: (cb) => subscribe(IPC.actionsExit, cb)
   },

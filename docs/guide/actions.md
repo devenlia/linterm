@@ -19,7 +19,9 @@ Each host gets its own tab with the live output. When several hosts are selected
 
 ## Create and edit actions
 
-Open **Manage actions …** from the **+** menu of the sidebar, the actions button in the top bar or **Settings › Actions**, which also lists all saved actions. **New action** starts from scratch or from a template, for example **Install system updates**, which installs all available updates with apt, dnf, yum, zypper, pacman or apk and optionally restarts the host.
+Open **Manage actions …** from the **+** menu of the sidebar, the actions button in the top bar or **Settings › Actions**, which also lists all saved actions. The window shows the list of actions on the left, the script editor in the middle and the parameters, attached files and options on the right. Changes are saved automatically.
+
+To create an action, select **New action …**, enter a name and an optional description, and select what to start with: an empty shell script, an empty PowerShell script for Windows, or a template such as **Install system updates**, which installs all available updates with apt, dnf, yum, zypper, pacman or apk and optionally restarts the host. Select **Create and edit script** to open the script in the editor. To change the name or description later, select the edit button next to the name.
 
 ![Managing actions](../screenshots/actions-manager.png)
 
@@ -27,11 +29,31 @@ An action has:
 
 | Part | Description |
 |---|---|
-| Name, description | Shown in the menus. |
-| Script | Runs in the working folder next to the attached files, with the interpreter from its first line, for example `#!/bin/bash` or `#!/usr/bin/env python3`. Without such a line, `sh` is used. |
+| Name, description | Shown in the menus. Changed with the edit button. |
+| Script | Runs in the working folder next to the attached files, with the interpreter from its first line, for example `#!/bin/bash` or `#!/usr/bin/env python3`. Without such a line, `sh` is used. The editor highlights shell, PowerShell, Python and Perl scripts. |
+| Parameters | Requested before each run and passed to the script as environment variables, for example `$VERSION`. Each parameter has a label and an optional default value, or is secret. |
 | Attached files | Read from this computer on every run and placed next to the script under their original name, for example `./install.sh`. |
-| Parameters | Requested before each run and passed to the script as environment variables, for example `$VERSION`. Each parameter has a label and an optional default value. |
+| Runs on | Linux and Unix hosts of SSH sessions, or the Windows hosts of RDP sessions (see [Windows actions](#windows-actions)). |
 | Run with sudo | Runs the script as root. The sudo password is requested when required and can be saved; sudo is not used when you are logged in as root. |
+
+The editor supports undo, search (Ctrl+F) and suggestions for variables: type `$` or press Ctrl+Space.
+
+### Parameters
+
+In a shell script, every variable that the script reads but does not set itself becomes a parameter automatically, for example `$SERVER` or `${PORT:-8080}`; in a Windows action, every `$env:NAME`. The label is derived from the name, and a default written as `${PORT:-8080}` is taken over. The parameters are highlighted in the script, and each entry shows the lines that use it.
+
+- When you remove a variable from the script, its parameter is removed as well, unless you changed its label or default value or made it secret. Such a parameter stays in the list as **Not used in the script** until you remove it.
+- If a variable is not meant to be a parameter, for example because a file that the script sources sets it, select **Not a parameter** next to it. It is listed under **Not parameters** and can be restored there.
+- For scripts in other languages, for example Python, variables are not detected. Add the parameters there with **Add**.
+
+### Secret parameters
+
+Switch a parameter from **Text** to **Secret** for passwords and tokens, for example the password for registering a monitoring agent:
+
+- Select **Save value …** to save the value encrypted with the [master password](./security). It is then used on every run without being requested, and the run dialog shows **The saved value is used.** Use **Enter another value** there for a single run with a different value.
+- Without a saved value, the value is requested in a hidden field before each run and can be saved there with **Save value for later runs**.
+- The value is never stored in the action. Change or remove a saved value with the buttons next to it in the editor.
+- Before output reaches the terminal, every occurrence of the value is replaced with `***`. A script that transforms the value, for example with base64, can still print it in another form.
 
 ### Session variables
 
@@ -49,19 +71,7 @@ Every run receives the details of the session as environment variables, in addit
 | `LINTERM_ACTION` | Name of the action |
 | `LINTERM_WORKDIR` | Temporary working folder with the script and the attached files |
 
-The **Variables** row below the script inserts a variable at the cursor.
-
-### Parameters detected from the script
-
-If a shell script uses variables that are neither parameters nor defined in the script, for example `$VERSION`, the editor lists them and offers to add them as parameters, one by one or with **Add all**. A default value written as `${VERSION:-1.0}` is taken over. Nothing is added automatically.
-
-### Secret parameters
-
-Mark a parameter as **Secret** for passwords and tokens:
-
-- The value is entered in a hidden field and is never stored in the action.
-- It can be saved encrypted with the [master password](./security) (**Save value**).
-- Before output reaches the terminal, every occurrence of the value is replaced with `***`. A script that transforms the value, for example with base64, can still print it in another form.
+Select a variable at the bottom of the right column to insert it at the cursor.
 
 ## How actions run on the host
 
@@ -74,7 +84,7 @@ Your content never appears on a command line, and the commands work with sh, bas
 
 ## Windows actions
 
-An action for **Windows (PowerShell)** runs a PowerShell script on the Windows host of an RDP session. Select the target under **Runs on** in the action editor; **New action** also offers **Empty Windows action** and the template **Show Windows system information**. Windows actions appear in **Run action** for RDP sessions, shell script actions for SSH sessions. Parameters and session variables are environment variables, for example `$env:LINTERM_HOST`, and variables that the script reads with `$env:NAME` are offered as parameters. **Run with sudo** does not apply.
+An action for **Windows (PowerShell)** runs a PowerShell script on the Windows host of an RDP session. Select the target under **Runs on** in the right column of the action editor; **New action …** also offers **Empty PowerShell script (Windows)** and the template **Show Windows system information**. Windows actions appear in **Run action** for RDP sessions, shell script actions for SSH sessions. Parameters and session variables are environment variables, for example `$env:LINTERM_HOST`, and every variable that the script reads with `$env:NAME` becomes a parameter automatically. **Run with sudo** does not apply.
 
 A Windows action runs in one of two ways:
 
