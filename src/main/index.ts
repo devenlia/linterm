@@ -29,6 +29,10 @@ process.on('unhandledRejection', (reason) => {
   console.error('Unhandled promise rejection:', reason)
 })
 
+// Windows: use the AppUserModelID that the installer writes into its shortcuts (electron-builder
+// appId), so the window always belongs to the pinned taskbar icon, however LinTerm was started.
+if (process.platform === 'win32') app.setAppUserModelId('com.devenlia.linterm')
+
 if (!app.requestSingleInstanceLock()) {
   app.quit()
 } else {

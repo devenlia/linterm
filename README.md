@@ -48,7 +48,7 @@ The [documentation](https://devenlia.github.io/linterm/) describes every feature
 - **[SSH and terminal](https://devenlia.github.io/linterm/guide/ssh):** password, key, agent and two-factor login, host key verification, tabs and split panes, search, send a saved password to `sudo` prompts, server load in the status bar
 - **[File browser (SFTP)](https://devenlia.github.io/linterm/guide/files):** next to the terminal or in the sidebar, drag and drop, keyboard navigation, sudo mode and a terminal editor for remote files
 - **[Remote desktop (RDP)](https://devenlia.github.io/linterm/guide/rdp):** built in, with NLA, dynamic resolution, shared clipboard, file copy and paste, system keys and two-factor tokens
-- **[Actions](https://devenlia.github.io/linterm/guide/actions):** your own scripts and files on one host or a whole folder of hosts, with parameters, secret values and sudo
+- **[Actions](https://devenlia.github.io/linterm/guide/actions):** your own scripts and files on one host or a whole folder of hosts, with parameters, secret values, session variables and sudo
 - **[Local terminal](https://devenlia.github.io/linterm/guide/local-terminal)** with a selectable shell, including PowerShell and WSL on Windows
 - **[Passwords and security](https://devenlia.github.io/linterm/guide/security):** master password, system keyring, no telemetry; [session and application logs](https://devenlia.github.io/linterm/guide/logs) with a redacted export
 - Command palette, light and dark mode, eight terminal color schemes, English and German

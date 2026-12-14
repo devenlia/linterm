@@ -19,3 +19,28 @@
   !define MUI_FINISHPAGE_RUN_FUNCTION "StartApp"
   !insertmacro MUI_PAGE_FINISH
 !macroend
+
+; Installation directory page: same as electron-builder's page for
+; allowToChangeInstallationDirectory, which is turned off in electron-builder.yml.
+; With that option, electron-builder only keeps the existing shortcuts when the setup
+; runs with --updated (in-app updates). A manual update with a new setup then removes
+; the shortcuts and creates new ones, and Windows drops the user's taskbar and Start
+; pins together with the old shortcut. Without the option, the shortcuts are kept
+; whenever the new version goes into the folder of the installed one; a different
+; folder still gets new shortcuts.
+!macro customPageAfterChangeDir
+  !include StrContains.nsh
+
+  !insertmacro skipPageIfUpdated
+  !insertmacro MUI_PAGE_DIRECTORY
+
+  ; Runs before the files page: make sure the folder ends with the application name.
+  !define MUI_PAGE_CUSTOMFUNCTION_PRE instFilesPre
+
+  Function instFilesPre
+    ${StrContains} $0 "${APP_FILENAME}" $INSTDIR
+    ${If} $0 == ""
+      StrCpy $INSTDIR "$INSTDIR\${APP_FILENAME}"
+    ${endIf}
+  FunctionEnd
+!macroend

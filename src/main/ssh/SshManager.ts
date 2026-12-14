@@ -717,10 +717,11 @@ export class SshManager {
   }
 
   /** Ziel einer Verbindung (für Aktionen) */
-  targetOf(connId: string): { host: string; port: number; name: string } | undefined {
+  targetOf(connId: string): { host: string; port: number; name: string; sessionId: string; protocol: string } | undefined {
     const conn = this.conns.get(connId)
     if (!conn?.session) return undefined
-    return { host: conn.session.config.host, port: conn.session.config.port, name: conn.session.name }
+    const { host, port, protocol } = conn.session.config
+    return { host, port, name: conn.session.name, sessionId: conn.sessionId, protocol }
   }
 
   /**

@@ -41,6 +41,24 @@ Mark a parameter as **Secret** for passwords and tokens:
 - It can be saved encrypted with the [master password](./security) (**Save value**).
 - Before output reaches the terminal, every occurrence of the value is replaced with `***`. A script that transforms the value, for example with base64, can still print it in another form.
 
+### Session variables
+
+LinTerm sets these variables in every run, in addition to the parameters. Names starting with `LINTERM_` are reserved and cannot be used for parameters.
+
+| Variable | Value |
+|---|---|
+| `$LINTERM_SESSION` | Name of the session |
+| `$LINTERM_SESSION_ID` | Internal ID of the session; it does not change when the session is renamed or moved |
+| `$LINTERM_FOLDER` | Folder of the session in the session list, e.g. `Customers/Web`; empty for sessions at the top level |
+| `$LINTERM_PROTOCOL` | Protocol of the connection, e.g. `ssh` |
+| `$LINTERM_HOST` | Host name or IP address from the session |
+| `$LINTERM_PORT` | Port from the session |
+| `$LINTERM_USER` | Username that is logged in on the host |
+| `$LINTERM_ACTION` | Name of the action |
+| `$LINTERM_WORKDIR` | Temporary working folder with the script and the attached files |
+
+Variables that the script uses but does not define itself are offered as parameters in the editor.
+
 ## How actions run on the host
 
 1. `mktemp -d` creates a working folder that only your user can read.
