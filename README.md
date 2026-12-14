@@ -110,6 +110,7 @@ LinTerm brings everything you need to manage Linux and Windows servers into one 
 - LinTerm transfers everything over the existing SSH connection – the host downloads nothing, no scp, no firewall rules for a file server
 - Parameters (e.g. a target version) are asked for before each run; optionally with sudo (password prompt, can be saved)
 - Secret parameters for passwords and tokens: entered in a hidden field, never stored in the action, optionally saved encrypted with the master password, and masked as `***` in the output
+- Session details are available to every script as variables: `$LINTERM_SESSION`, `$LINTERM_FOLDER`, `$LINTERM_HOST`, `$LINTERM_PORT`, `$LINTERM_USER` and more; variables that a script uses but does not define are offered as parameters in the editor
 - Live output in the tab, ✓/✗ with exit code, Enter runs it again; template “Install system updates” included
 
 <details>
