@@ -34,7 +34,13 @@ const PASTE_EVENT_WAIT_MS = 250
 /** How long to wait for the remote computer to accept the file list */
 const ACCEPT_WAIT_MS = 10_000
 
-export function watchFileClipboard(host: HTMLElement, link: () => FileLink | null): void {
+/**
+ * `beforePaste` runs before Ctrl+V is sent for anything but files: it offers the local clipboard
+ * text to the remote computer first (see syncBeforePaste).
+ */
+export function watchFileClipboard(host: HTMLElement, link: () => FileLink | null, beforePaste: () => Promise<void>): void {
+  const pasteText = (): void => void beforePaste().then(() => link()?.ui.ctrlV())
+
   let swallowUp: string | null = null
   let pending = 0
 
@@ -52,7 +58,7 @@ export function watchFileClipboard(host: HTMLElement, link: () => FileLink | nul
       // No paste event (e.g. the clipboard is empty): send Ctrl+V anyway
       pending = window.setTimeout(() => {
         pending = 0
-        link()?.ui.ctrlV()
+        pasteText()
       }, PASTE_EVENT_WAIT_MS)
     },
     true
@@ -76,7 +82,7 @@ export function watchFileClipboard(host: HTMLElement, link: () => FileLink | nul
       const l = link()
       if (!l) return
       const data = ev.clipboardData
-      if (!data || !hasFiles(data)) return l.ui.ctrlV()
+      if (!data || !hasFiles(data)) return pasteText()
       void offerFiles(l, data, true)
     },
     true
@@ -138,6 +144,36 @@ async function offerFiles(l: FileLink, data: DataTransfer, paste: boolean): Prom
     window.clearTimeout(timer)
     toast.error(t('The files could not be copied to the remote computer.'), errorText(err))
   }
+}
+
+/**
+ * Offers generated files (e.g. a Windows action) in a new folder to the remote computer, to be pasted there
+ * with Ctrl+V. Resolves with false and shows an error if the remote computer does not accept them.
+ */
+export async function offerGeneratedFiles(l: FileLink, folder: string, files: readonly { name: string; data: Uint8Array }[]): Promise<boolean> {
+  const now = Date.now()
+  const entries: DroppedFile[] = [
+    { file: null, name: folder, size: 0, lastModified: now, isDirectory: true },
+    ...files.map((f) => ({ file: new File([f.data.slice()], f.name, { lastModified: now }), name: f.name, size: f.data.length, lastModified: now, path: folder }))
+  ]
+  const accepted = new Promise<boolean>((resolve) => {
+    const timer = window.setTimeout(() => done(false), ACCEPT_WAIT_MS)
+    function done(ok: boolean): void {
+      window.clearTimeout(timer)
+      l.provider.off('format-list-response', done)
+      resolve(ok)
+    }
+    l.provider.on('format-list-response', done)
+  })
+  try {
+    await l.provider.uploadFiles(entries).completion
+  } catch (err) {
+    toast.error(t('The files could not be copied to the remote computer.'), errorText(err))
+    return false
+  }
+  if (await accepted) return true
+  toast.error(t('The remote computer rejected the files. Verify that clipboard redirection is allowed on the remote computer.'))
+  return false
 }
 
 function errorText(err: unknown): string {

@@ -523,7 +523,8 @@ function ItemMenu({
     for (const id of selectedIds()) {
       const n = findNode(tree, id)
       const list = !n ? [] : n.kind === 'folder' ? allSessions(n.children) : [n]
-      for (const s of list) if (s.config.protocol === 'ssh') ids.add(s.id)
+      // SSH and RDP sessions: the actions menu offers what runs on them (shell scripts or Windows actions)
+      for (const s of list) ids.add(s.id)
     }
     return [...ids]
   }
@@ -549,7 +550,7 @@ function ItemMenu({
             <UserRoundCog size={14} /> {t('Connect as …')}
           </ContextMenu.Item>
           )}
-          {node.config.protocol !== 'rdp' && <ActionSubmenu target={{ kind: 'sessions', sessionIds: selectedSessionIds() }} />}
+          <ActionSubmenu target={{ kind: 'sessions', sessionIds: selectedSessionIds() }} />
           {!readOnly && (
             <ContextMenu.Item className={menuItemClass} onSelect={() => openSessionEditor({ mode: 'edit', sessionId: node.id })}>
               <Pencil size={14} /> {t('Edit …')}

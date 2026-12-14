@@ -1,28 +1,29 @@
 import { ArrowDown, ArrowUp, Copy, EyeOff, FilePlus2, FileText, Info, KeyRound, Lock, Pencil, Plus, Trash2, Undo2, X, Zap } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
+  actionPlatform,
   baseName,
   BUILTIN_VARS,
   builtinVarDescription,
-  detectScriptVars,
-  isShellScript,
+  detectsVars,
   scriptLanguage,
+  scriptVars,
   syncParams,
-  systemUpdatesTemplate,
   unusedParams,
   validateAction,
   varLines,
   type ActionDef,
   type ActionParam,
+  type ActionPlatform,
   type ScriptLanguage
 } from '@shared/actions'
 import { api, cn } from '@/lib/util'
-import { useActions, whenActionsSaved } from '@/stores/actions'
+import { TEMPLATES, useActions, whenActionsSaved, type ActionTemplate } from '@/stores/actions'
 import { confirmDialog, useDialogs } from '@/stores/dialogs'
 import { toast } from '@/stores/toasts'
 import { ScriptEditor, type EditorVars, type ScriptEditorHandle } from '../ScriptEditor'
 import { Button, Field, IconButton, Input, Modal, Segmented, Switch, Tip } from '../ui'
-import { t } from '@shared/i18n'
+import { t, tk } from '@shared/i18n'
 
 /** Manage actions: list, script editor and parameters. Changes are saved automatically. */
 export function ActionsDialog() {
@@ -54,7 +55,7 @@ function ActionsManager({ initial }: { initial: string | null }) {
       noInitialFocus
       icon={<Zap size={22} className="text-accent" />}
       title={t('Actions')}
-      description={t('Scripts that LinTerm transfers to the host over the existing SSH connection and runs there. No scp or downloads on the host are required. To run an action, right-click a session or folder in the sidebar and select “Run action”.')}
+      description={t('Scripts that LinTerm transfers to the host and runs there: shell scripts over the existing SSH connection, PowerShell scripts on the Windows hosts of remote desktop sessions. No downloads on the host are required. To run an action, right-click a session or folder in the sidebar and select “Run action”.')}
       footer={
         <Button variant="primary" onClick={close} data-testid="actions-done">
           {t('Done')}
@@ -166,10 +167,12 @@ function ActionEditor({ action }: { action: ActionDef }) {
     update({ script, params: syncParams(prev.script, script, prev) })
   }
 
+  const platform = actionPlatform(draft)
+  const windows = platform === 'windows'
   const error = validateAction(draft)
   const list = useActions((s) => s.actions)
   const index = list.findIndex((a) => a.id === action.id)
-  const language = scriptLanguage(draft.script)
+  const language = scriptLanguage(draft.script, platform)
 
   const vars: EditorVars = useMemo(
     () => ({
@@ -245,13 +248,18 @@ function ActionEditor({ action }: { action: ActionDef }) {
               onChange={setScript}
               vars={vars}
               label={t('Script')}
+              platform={platform}
               onCursor={(line, col) => setCursor({ line, col })}
             />
           </div>
           <div className="flex h-6 shrink-0 items-center gap-3 border-t border-line bg-window px-2.5 text-[11.5px] text-fg-3">
             <span>{t('Ln {line}, Col {col}', { line: cursor.line, col: cursor.col })}</span>
             {language !== 'plain' && <span data-testid="action-language">{LANGUAGE_NAMES[language]}</span>}
-            <span className="truncate">{t('The interpreter is taken from the first line (e.g. #!/bin/bash); the default is sh.')}</span>
+            <span className="truncate">
+              {windows
+                ? t('Runs with Windows PowerShell in a temporary working folder alongside the attached files. Parameters and variables are environment variables, e.g. $env:LINTERM_HOST.')
+                : t('The interpreter is taken from the first line (e.g. #!/bin/bash); the default is sh.')}
+            </span>
             {error && (
               <span className="ml-auto truncate text-warning" data-testid="action-error">
                 {error}
@@ -265,12 +273,35 @@ function ActionEditor({ action }: { action: ActionDef }) {
         <ParamsSection draft={draft} update={update} saved={saved} flush={flush} refreshSaved={refreshSaved} />
         <FilesSection draft={draft} update={update} />
         <Section title={t('Options')}>
-          <Switch
-            label={t('Run with sudo')}
-            description={t('Runs as root. The sudo password is requested when required; sudo is not used when logged in as root.')}
-            checked={draft.sudo}
-            onChange={(v) => update({ sudo: v })}
-          />
+          <Field
+            label={t('Runs on')}
+            group
+            hint={
+              windows
+                ? t('Windows hosts of remote desktop sessions, over PowerShell Remoting (LinTerm on Windows) or as a copy on the remote desktop.')
+                : t('Linux, macOS and other Unix hosts of SSH sessions.')
+            }
+          >
+            <div data-testid="action-platform">
+              <Segmented
+                className="w-full"
+                value={platform}
+                onChange={(v: ActionPlatform) => update({ platform: v, params: syncParams(draft.script, draft.script, { ...draft, platform: v }) })}
+                options={[
+                  { value: 'unix', label: <span className="whitespace-nowrap">{t('Linux and Unix (shell script)')}</span> },
+                  { value: 'windows', label: <span className="whitespace-nowrap">{t('Windows (PowerShell)')}</span> }
+                ]}
+              />
+            </div>
+          </Field>
+          {!windows && (
+            <Switch
+              label={t('Run with sudo')}
+              description={t('Runs as root. The sudo password is requested when required; sudo is not used when logged in as root.')}
+              checked={draft.sudo}
+              onChange={(v) => update({ sudo: v })}
+            />
+          )}
         </Section>
         <div className="mt-auto flex flex-col gap-1.5 border-t border-line pt-3">
           <span className="flex items-center gap-1.5 text-xs text-fg-3">
@@ -334,9 +365,10 @@ function ParamsSection({
   flush: () => Promise<void>
   refreshSaved: () => Promise<void>
 }) {
-  const shell = isShellScript(draft.script)
+  const shell = detectsVars(draft)
+  const windows = actionPlatform(draft) === 'windows'
   const unused = unusedParams(draft)
-  const defaults = new Map(detectScriptVars(draft.script).map((v) => [v.name, v.default]))
+  const defaults = new Map(scriptVars(draft).map((v) => [v.name, v.default]))
   const ignored = draft.ignoredVars ?? []
 
   const setParam = (i: number, patch: Partial<ActionParam>): void => update({ params: draft.params.map((x, j) => (j === i ? { ...x, ...patch } : x)) })
@@ -349,7 +381,7 @@ function ParamsSection({
   }
   const restore = (name: string): void => {
     const ignoredVars = ignored.filter((n) => n !== name)
-    update({ ignoredVars: ignoredVars.length ? ignoredVars : undefined, params: syncParams(draft.script, draft.script, { params: draft.params, ignoredVars }) })
+    update({ ignoredVars: ignoredVars.length ? ignoredVars : undefined, params: syncParams(draft.script, draft.script, { params: draft.params, ignoredVars, platform: draft.platform }) })
   }
 
   return (
@@ -365,7 +397,9 @@ function ParamsSection({
       }
     >
       <p className="text-xs text-fg-3">
-        {shell
+        {windows
+          ? t('Created automatically for every environment variable that the script reads, e.g. $env:SERVER.')
+          : shell
           ? t('Created automatically for every variable that the script reads, e.g. $SERVER or ${PORT:-8080}. Passed to the script as environment variables.')
           : t('Variables are detected in shell scripts only. Add the parameters of this script manually; they are passed as environment variables.')}
       </p>
@@ -377,7 +411,7 @@ function ParamsSection({
             param={p}
             shell={shell}
             unused={unused.has(p.name)}
-            lines={shell ? varLines(draft.script, p.name) : []}
+            lines={shell ? varLines(draft.script, p.name, draft.platform) : []}
             scriptDefault={defaults.get(p.name)}
             saved={saved.includes(p.name)}
             actionId={draft.id}
@@ -648,7 +682,19 @@ function FilesSection({ draft, update }: { draft: ActionDef; update: (patch: Par
   )
 }
 
-type Template = 'empty' | 'updates'
+const START_OPTIONS: { value: ActionTemplate; label: string; testId: string }[] = [
+  { value: 'empty', label: tk('Empty shell script (Linux and Unix)'), testId: 'action-new-empty' },
+  { value: 'emptyWindows', label: tk('Empty PowerShell script (Windows)'), testId: 'action-new-empty-windows' },
+  { value: 'updates', label: tk('Template: install system updates'), testId: 'action-new-updates' },
+  { value: 'windowsInfo', label: tk('Template: show Windows system information'), testId: 'action-new-windows-info' }
+]
+
+/** Name and description that a template brings along (empty templates bring none) */
+function templateDetails(template: ActionTemplate): { name: string; description: string } {
+  if (template === 'empty' || template === 'emptyWindows') return { name: '', description: '' }
+  const a = TEMPLATES[template]('x')
+  return { name: a.name, description: a.description }
+}
 
 /** Name and description of a new action (then the editor opens), or editing them later */
 function ActionDetailsDialog({
@@ -660,31 +706,25 @@ function ActionDetailsDialog({
   mode: 'create' | 'edit'
   initial?: { name: string; description: string }
   onClose: () => void
-  onSubmit: (details: { name: string; description: string }, template: Template) => void
+  onSubmit: (details: { name: string; description: string }, template: ActionTemplate) => void
 }) {
   const [name, setName] = useState(initial?.name ?? '')
   const [description, setDescription] = useState(initial?.description ?? '')
-  const [template, setTemplate] = useState<Template>('empty')
-  const templateDetails = useMemo(() => {
-    const tpl = systemUpdatesTemplate('x')
-    return { name: tpl.name, description: tpl.description }
-  }, [])
+  const [template, setTemplate] = useState<ActionTemplate>('empty')
 
-  const pickTemplate = (next: Template): void => {
-    // Fill in the template's name and description unless the user has typed their own
-    if (next === 'updates' && !name.trim() && !description.trim()) {
-      setName(templateDetails.name)
-      setDescription(templateDetails.description)
-    } else if (next === 'empty' && name === templateDetails.name && description === templateDetails.description) {
-      setName('')
-      setDescription('')
+  const pickTemplate = (next: ActionTemplate): void => {
+    // Take over the template's name and description unless the user has typed their own
+    const before = templateDetails(template)
+    if (name === before.name && description === before.description) {
+      const d = templateDetails(next)
+      setName(d.name)
+      setDescription(d.description)
     }
     setTemplate(next)
   }
   const submit = (): void => {
     if (name.trim()) onSubmit({ name: name.trim(), description: description.trim() }, template)
   }
-
   return (
     <Modal
       open
@@ -725,18 +765,25 @@ function ActionDetailsDialog({
         </Field>
         {mode === 'create' && (
           <Field label={t('Start with')} group>
-            <Segmented
-              className="w-full whitespace-nowrap"
-              value={template}
-              onChange={pickTemplate}
-              options={[
-                { value: 'empty', label: <span data-testid="action-new-empty">{t('Empty script')}</span> },
-                {
-                  value: 'updates',
-                  label: <span data-testid="action-new-updates">{t('Template: install system updates')}</span>
-                }
-              ]}
-            />
+            <div role="radiogroup" className="flex flex-col gap-1">
+              {START_OPTIONS.map((item) => (
+                <button
+                  key={item.value}
+                  type="button"
+                  role="radio"
+                  aria-checked={template === item.value}
+                  onClick={() => pickTemplate(item.value)}
+                  data-testid={item.testId}
+                  className={cn(
+                    'flex h-7 items-center gap-2 rounded-md px-2.5 text-left text-[13px]',
+                    template === item.value ? 'bg-segment text-accent ring-1 ring-accent/45 ring-inset' : 'hover:bg-hover'
+                  )}
+                >
+                  <span className={cn('h-3 w-3 shrink-0 rounded-full border', template === item.value ? 'border-[4px] border-accent' : 'border-line-strong')} />
+                  {t(item.label)}
+                </button>
+              ))}
+            </div>
           </Field>
         )}
         <button type="submit" hidden />

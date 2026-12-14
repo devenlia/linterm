@@ -2,9 +2,20 @@ import { app, clipboard, dialog, ipcMain, nativeTheme, net, powerMonitor, shell,
 import { z } from 'zod'
 import pkg from '../../package.json'
 import { MONITOR_COMMAND, parseStats, type MonitorCounters } from '@shared/monitor'
-import { IPC, type SessionImportData } from '@shared/api'
+import { IPC, type DesktopFiles, type SessionImportData } from '@shared/api'
 import { fetchLatestRelease, RELEASES_API_URL, type UpdateInfo } from '@shared/update'
-import { ACTION_SECRET_PREFIX, actionSecretIds, ActionsFileSchema, MAX_PARAM_VALUE, PARAM_NAME, withoutSecretDefaults, type ActionsFile } from '@shared/actions'
+import {
+  ACTION_SECRET_PREFIX,
+  actionPlatform,
+  actionSecretIds,
+  ActionsFileSchema,
+  builtinVars,
+  MAX_PARAM_VALUE,
+  PARAM_NAME,
+  withoutSecretDefaults,
+  type ActionsFile
+} from '@shared/actions'
+import { desktopFiles, desktopFolderName } from '@shared/remoting'
 import { allSessions, folderPath } from '@shared/tree'
 import {
   buildExport,
@@ -56,6 +67,7 @@ import { detectShells } from './local/shells'
 import { SHELL_ID_MAX } from '@shared/shells'
 import { ActionRunner, readActionFiles } from './actions/ActionRunner'
 import { ActionSecrets } from './actions/ActionSecrets'
+import { RemotingRunner, type RemotingLogin } from './actions/RemotingRunner'
 import { TerminalEditor } from './ssh/TerminalEditor'
 import { EDITOR_PATH_MAX } from '@shared/editor'
 import { exec as execChild } from 'node:child_process'
@@ -140,6 +152,9 @@ function isFailure(value: unknown): value is { ok: false; error: string } {
   return typeof value === 'object' && value !== null && (value as { ok?: unknown }).ok === false && typeof (value as { error?: unknown }).error === 'string'
 }
 
+/** Channels the renderer polls several times a second: not logged when handled, to keep the log readable */
+const POLLED = new Set<string>([IPC.clipReadRich])
+
 function errorText(err: unknown): string {
   return err instanceof Error ? err.message : String(err)
 }
@@ -169,7 +184,7 @@ export function registerIpc(deps: Deps): void {
         const args = schemas.map((s, i) => s.parse(raw[i])) as { [K in keyof A]: z.infer<A[K]> }
         const result = await fn(...args)
         if (isFailure(result)) ipcLog.warn('A request failed', { channel, error: result.error })
-        else ipcLog.debug('Request handled', { channel, durationMs: Date.now() - started })
+        else if (!POLLED.has(channel)) ipcLog.debug('Request handled', { channel, durationMs: Date.now() - started })
         return result
       } catch (err) {
         ipcLog.error('A request ended with an error', { channel, ...errorFields(err) })
@@ -236,6 +251,13 @@ export function registerIpc(deps: Deps): void {
     kind === 'selection' && process.platform === 'linux' && clipboard.selection ? clipboard.selection : clipboard
   handle(IPC.clipRead, [ClipKind], (kind) => board(kind).readText())
   handle(IPC.clipWrite, [z.string().max(50_000_000), ClipKind], (text, kind) => board(kind).writeText(text))
+  // For the remote desktop clipboard, which polls it while the window has the focus
+  handle(IPC.clipReadRich, [], async () => {
+    const text = await clipboard.readText()
+    if (!text || !(await clipboard.has('text/html'))) return { text, html: '' }
+    const [item] = await clipboard.read()
+    return { text, html: item?.types.includes('text/html') ? await (await item.getType('text/html')).text() : '' }
+  })
 
   /* ---------------- Sessions / Einstellungen ---------------- */
 
@@ -983,11 +1005,13 @@ export function registerIpc(deps: Deps): void {
     void logger.stop(paneId)
     passwordPrompts.delete(paneId)
     actionRunner.cancel(paneId)
+    remoting.cancel(paneId)
     if (local.has(paneId)) local.close(paneId)
     else ssh.closeShell(paneId)
   })
   on(IPC.sshWrite, [Id, z.string()], (paneId, data) => {
     if (local.has(paneId)) return local.write(paneId, data)
+    if (remoting.has(paneId)) return remoting.write(paneId, data)
     const tracker = passwordPrompts.get(paneId)
     if (tracker) passwordPromptState(paneId, tracker.input())
     ssh.write(paneId, data)
@@ -1072,6 +1096,103 @@ export function registerIpc(deps: Deps): void {
       return actionRunner.run({ connId, paneId, cols, rows, action, params, secrets: secrets.value, folder })
     }
   )
+  /* Windows actions: PowerShell Remoting (Windows clients only) or a copy on the remote desktop */
+  const remoting = new RemotingRunner({
+    powershell: () => {
+      if (process.platform !== 'win32') return null
+      return join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe')
+    },
+    output: (paneId, data) => send(IPC.sshData, paneId, data),
+    onExit: (paneId, code, signal) => {
+      makeLogger('actions').info('Windows action ended', { paneId, exitCode: code, signal: signal ?? null })
+      send(IPC.actionsExit, paneId, code, signal)
+    }
+  })
+  /** Sign-in for PowerShell Remoting: the login of the RDP session, its saved password, or a prompt */
+  const remotingLogin = async (connId: string, session: SessionNode, signal: AbortSignal): Promise<Result<RemotingLogin>> => {
+    const c = session.config
+    const login = resolveLogin(deps.settings.current, c)
+    // No username: the Windows account that runs LinTerm (single sign-on in a domain)
+    if (!login.username) return { ok: true, value: { username: '', password: '' } }
+    const username = login.domain ? `${login.domain}\\${login.username}` : login.username
+    const own = await deps.secrets.get(session.id, 'password').catch(() => undefined)
+    const fromProfile = own === undefined && login.profile ? await deps.secrets.get(credentialSecretId(login.profile.id), 'password').catch(() => undefined) : undefined
+    const stored = own ?? fromProfile
+    if (stored !== undefined) return { ok: true, value: { username, password: stored } }
+    const r = await promptUser(connId, { kind: 'password', host: c.host, username, canSave: deps.secrets.info().available, retry: false }, signal)
+    if (!r.ok) return { ok: false, error: t('Cancelled') }
+    const password = r.value ?? ''
+    const save = !!r.save
+    return {
+      ok: true,
+      value: {
+        username,
+        password,
+        ...(save ? { onSuccess: () => void deps.secrets.set(session.id, 'password', password).catch(() => undefined) } : {})
+      }
+    }
+  }
+  handle(
+    IPC.actionsRunRemoting,
+    [Id, Id, Id, Id, ParamValues, Id.nullable()],
+    async (connId, sessionId, paneId, actionId, params, secretsToken): Promise<Result> => {
+      const action = findAction(actionId)
+      if (!action) return { ok: false, error: t('The action no longer exists.') }
+      if (actionPlatform(action) !== 'windows') return { ok: false, error: t('This action is not a Windows action.') }
+      const session = findSession(sessionId)
+      if (!session) return { ok: false, error: t('The session no longer exists.') }
+      if (session.config.protocol !== 'rdp') return { ok: false, error: t('Windows actions run on remote desktop sessions only.') }
+      const secrets = await actionSecrets.resolve(action, secretsToken)
+      if (!secrets.ok) return secrets
+      return remoting.run({
+        paneId,
+        action,
+        params,
+        secrets: secrets.value,
+        folder: sessionFolder(sessionId),
+        session: { id: sessionId, name: session.name, host: session.config.host },
+        login: (signal) => remotingLogin(connId, session, signal)
+      })
+    }
+  )
+  handle(IPC.actionsDesktopFiles, [Id, Id, ParamValues], async (actionId, sessionId, params): Promise<Result<DesktopFiles>> => {
+    const action = findAction(actionId)
+    if (!action) return { ok: false, error: t('The action no longer exists.') }
+    if (actionPlatform(action) !== 'windows') return { ok: false, error: t('This action is not a Windows action.') }
+    if (action.params.some((p) => p.secret)) {
+      return {
+        ok: false,
+        error: t('Actions with secret parameters cannot be copied to the remote desktop, because the values would be stored there as plain text. Run the action over PowerShell Remoting instead.')
+      }
+    }
+    const session = findSession(sessionId)
+    if (!session) return { ok: false, error: t('The session no longer exists.') }
+    const files = await readActionFiles(action)
+    if (!files.ok) return files
+    const c = session.config
+    const vars: Record<string, string> = builtinVars({
+      session: session.name,
+      sessionId,
+      folder: sessionFolder(sessionId),
+      protocol: 'rdp',
+      host: c.host,
+      port: c.port,
+      user: resolveLogin(deps.settings.current, c).username,
+      action: action.name,
+      workdir: '.'
+    })
+    for (const p of action.params) vars[p.name] = params[p.name] ?? p.default
+    return {
+      ok: true,
+      value: {
+        folder: desktopFolderName(action.name),
+        files: [
+          ...desktopFiles(action.script, vars).map((f) => ({ name: f.name, data: new Uint8Array(Buffer.from(f.text, 'utf8')) })),
+          ...files.value.map((f) => ({ name: f.name, data: new Uint8Array(f.data) }))
+        ]
+      }
+    }
+  })
   handle(IPC.actionsSavedSecrets, [Id], async (actionId): Promise<string[]> => {
     const action = findAction(actionId)
     return action ? actionSecrets.saved(action) : []

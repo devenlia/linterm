@@ -3,12 +3,24 @@ import { ChevronRight, Settings2, Zap } from 'lucide-react'
 import { cn } from '@/lib/util'
 import { useActions } from '@/stores/actions'
 import { useDialogs, type ActionTarget } from '@/stores/dialogs'
+import { getSession } from '@/stores/sessions'
+import { connOfTerm } from '@/stores/tabs'
+import { actionPlatform, protocolForPlatform } from '@shared/actions'
 import { menuContentClass, menuItemClass, menuSeparatorClass } from './ui'
 import { t } from '@shared/i18n'
 
 /** Untermenü „Aktion ausführen“ (Session-Baum, Terminal). */
 export function ActionSubmenu({ target, disabled }: { target: ActionTarget; disabled?: boolean }) {
-  const actions = useActions((s) => s.actions)
+  const all = useActions((s) => s.actions)
+  // Only actions that can run on the target: shell scripts on SSH sessions, Windows actions on RDP sessions
+  const protocols = new Set<string>(
+    target.kind === 'sessions'
+      ? target.sessionIds.map((id) => getSession(id)?.config.protocol ?? '')
+      : connOfTerm(target.termId)?.kind === 'ssh'
+        ? ['ssh']
+        : []
+  )
+  const actions = all.filter((a) => protocols.has(protocolForPlatform(actionPlatform(a))))
   return (
     <ContextMenu.Sub>
       <ContextMenu.SubTrigger className={menuItemClass} disabled={disabled} data-testid="action-submenu">

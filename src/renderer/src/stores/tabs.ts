@@ -3,7 +3,7 @@ import { paneIds, removePane, splitPane, type PaneLayout, type SplitDirection } 
 import { newId } from '@shared/tree'
 import type { ConnectOverride, ConnStatus, SessionColor } from '@shared/types'
 import { setFocusRestorer } from '@/lib/focus'
-import { rdpConnect, rdpDispose, rdpFocus } from '@/lib/rdp'
+import { rdpConnect, rdpDispose, rdpFiles, rdpFocus } from '@/lib/rdp'
 import { api } from '@/lib/util'
 import {
   createPane,
@@ -18,6 +18,7 @@ import {
   writeStep
 } from '@/lib/terminals'
 import { getAction, whenActionsSaved } from './actions'
+import { actionPlatform, protocolForPlatform } from '@shared/actions'
 import { anyModalOpen, confirmDialog, useDialogs } from './dialogs'
 import { getSession, whenSaved } from './sessions'
 import { shellLabel } from './localShells'
@@ -35,8 +36,11 @@ import { t, tk } from '@shared/i18n'
 
 export interface Conn {
   id: string
-  /** 'rdp' = Remotedesktop im Tab (IronRDP) */
-  kind: 'ssh' | 'local' | 'rdp'
+  /**
+   * 'rdp' = Remotedesktop im Tab (IronRDP); 'remoting' = Windows action over PowerShell Remoting
+   * (no lasting connection: each run signs in on its own, the session is an RDP session)
+   */
+  kind: 'ssh' | 'local' | 'rdp' | 'remoting'
   /** Leer bei lokalen Verbindungen */
   sessionId: string
   /** „Verbinden als …“: einmalig anderer Benutzer/andere Anmeldung */
@@ -171,6 +175,8 @@ export const useTabs = create<TabsState>((set, get) => ({
       get().openLocal(group.id, conn.shell)
       return
     }
+    // Windows action tabs only run their action
+    if (conn.kind === 'remoting') return
     if (conn.kind === 'rdp') {
       get().openSession(conn.sessionId, { groupId: group.id })
       return
@@ -282,6 +288,8 @@ export const useTabs = create<TabsState>((set, get) => ({
       } else if (conn?.kind === 'rdp') {
         conn = newSshConn(conn.sessionId)
         isNew = true
+      } else if (conn?.kind === 'remoting') {
+        return
       }
     } else if (target.type === 'local') {
       conn = newLocalConn(target.shell)
@@ -307,11 +315,12 @@ export const useTabs = create<TabsState>((set, get) => ({
       if (secretsToken) api.actions.releaseSecrets(secretsToken)
       return
     }
-    const ids = sessionIds.filter((id) => getSession(id)?.config.protocol === 'ssh')
+    const windows = actionPlatform(def) === 'windows'
+    const ids = sessionIds.filter((id) => getSession(id)?.config.protocol === protocolForPlatform(actionPlatform(def)))
     const multi = ids.length > 1 && get().layout !== null
     let groupId: string | undefined
     ids.forEach((sessionId, i) => {
-      const conn = newSshConn(sessionId)
+      const conn = windows ? newRemotingConn(sessionId) : newSshConn(sessionId)
       if (!conn) return
       set({ conns: { ...get().conns, [conn.id]: conn } })
       const action: TermAction = { actionId, name: def.name, params, secretsToken, state: 'pending' }
@@ -464,6 +473,12 @@ function newSshConn(sessionId: string, override?: ConnectOverride): Conn | undef
   }
 }
 
+function newRemotingConn(sessionId: string): Conn | undefined {
+  const session = getSession(sessionId)
+  if (!session) return undefined
+  return { id: newId(), kind: 'remoting', sessionId, label: session.name, color: session.config.color, status: 'ready', sftpPath: null }
+}
+
 function newLocalConn(shell = useSettings.getState().settings.localShell): Conn {
   return { id: newId(), kind: 'local', sessionId: '', label: shellLabel(shell) ?? t('Local'), color: 'none', status: 'ready', sftpPath: null, shell }
 }
@@ -605,6 +620,16 @@ function focusSoon(termId: string): void {
   )
 }
 
+/** Tab of a connected remote desktop of the session that shares the clipboard (for copying files to it) */
+export function rdpTermWithFiles(sessionId: string, s = useTabs.getState()): string | null {
+  for (const term of Object.values(s.terms)) {
+    const conn = s.conns[term.connId]
+    // The file link exists only while the remote desktop is connected
+    if (conn?.kind === 'rdp' && conn.sessionId === sessionId && rdpFiles(term.id)) return term.id
+  }
+  return null
+}
+
 /** Läuft in diesem Tab noch etwas (Shell oder RDP-Sitzung)? */
 export function isLive(termId: string): boolean {
   const conn = connOfTerm(termId)
@@ -638,7 +663,7 @@ async function connectConn(connId: string): Promise<void> {
   if (connecting.has(connId)) return
   const conn = useTabs.getState().conns[connId]
   if (!conn) return
-  if (conn.kind === 'local') {
+  if (conn.kind === 'local' || conn.kind === 'remoting') {
     for (const tid of termsOfConn(connId)) if (getEntry(tid)?.state !== 'live') void openShellFor(connId, tid, false)
     return
   }
@@ -747,9 +772,13 @@ async function startAction(connId: string, termId: string): Promise<void> {
   patchAction(termId, { state: 'running' })
   setPaneState(termId, 'idle')
   writeStatus(termId, 'info', t('Running “{name}” …', { name: action.name }))
-  writeStep(termId, t('Transferring script and files over the SSH connection'))
+  const conn = useTabs.getState().conns[connId]
+  const remoting = conn?.kind === 'remoting'
+  writeStep(termId, remoting ? t('Connecting over PowerShell Remoting and transferring script and files') : t('Transferring script and files over the SSH connection'))
   await whenActionsSaved()
-  const r = await api.actions.run(connId, termId, action.actionId, action.params, action.secretsToken, entry.term.cols, entry.term.rows)
+  const r = remoting
+    ? await api.actions.runRemoting(connId, conn.sessionId, termId, action.actionId, action.params, action.secretsToken)
+    : await api.actions.run(connId, termId, action.actionId, action.params, action.secretsToken, entry.term.cols, entry.term.rows)
   if (!getEntry(termId)) {
     if (r.ok) api.ssh.closeShell(termId)
     return

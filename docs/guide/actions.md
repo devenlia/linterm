@@ -1,6 +1,6 @@
 # Actions
 
-Actions are your own scripts, plus files such as install scripts, configuration files or packages, that LinTerm transfers to a host and runs there. An action can run on one host or on every host in a folder.
+Actions are your own scripts, plus files such as install scripts, configuration files or packages, that LinTerm transfers to a host and runs there. An action can run on one host or on every host in a folder. Shell script actions run on SSH sessions; [Windows actions](#windows-actions) run PowerShell scripts on the Windows hosts of RDP sessions.
 
 LinTerm transfers everything over the existing SSH connection. The host downloads nothing, and no `scp`, file server or firewall rule is needed.
 
@@ -21,7 +21,7 @@ Each host gets its own tab with the live output. When several hosts are selected
 
 Open **Manage actions …** from the **+** menu of the sidebar, the actions button in the top bar or **Settings › Actions**, which also lists all saved actions. The window shows the list of actions on the left, the script editor in the middle and the parameters, attached files and options on the right. Changes are saved automatically.
 
-To create an action, select **New action …**, enter a name and an optional description, and select what to start with: an empty script or the template **Install system updates**, which installs all available updates with apt, dnf, yum, zypper, pacman or apk and optionally restarts the host. Select **Create and edit script** to open the script in the editor. To change the name or description later, select the edit button next to the name.
+To create an action, select **New action …**, enter a name and an optional description, and select what to start with: an empty shell script, an empty PowerShell script for Windows, or a template such as **Install system updates**, which installs all available updates with apt, dnf, yum, zypper, pacman or apk and optionally restarts the host. Select **Create and edit script** to open the script in the editor. To change the name or description later, select the edit button next to the name.
 
 ![Managing actions](../screenshots/actions-manager.png)
 
@@ -33,13 +33,14 @@ An action has:
 | Script | Runs in the working folder next to the attached files, with the interpreter from its first line, for example `#!/bin/bash` or `#!/usr/bin/env python3`. Without such a line, `sh` is used. The editor highlights shell, PowerShell, Python and Perl scripts. |
 | Parameters | Requested before each run and passed to the script as environment variables, for example `$VERSION`. Each parameter has a label and an optional default value, or is secret. |
 | Attached files | Read from this computer on every run and placed next to the script under their original name, for example `./install.sh`. |
+| Runs on | Linux and Unix hosts of SSH sessions, or the Windows hosts of RDP sessions (see [Windows actions](#windows-actions)). |
 | Run with sudo | Runs the script as root. The sudo password is requested when required and can be saved; sudo is not used when you are logged in as root. |
 
 The editor supports undo, search (Ctrl+F) and suggestions for variables: type `$` or press Ctrl+Space.
 
 ### Parameters
 
-In a shell script, every variable that the script reads but does not set itself becomes a parameter automatically, for example `$SERVER` or `${PORT:-8080}`. The label is derived from the name, and a default written as `${PORT:-8080}` is taken over. The parameters are highlighted in the script, and each entry shows the lines that use it.
+In a shell script, every variable that the script reads but does not set itself becomes a parameter automatically, for example `$SERVER` or `${PORT:-8080}`; in a Windows action, every `$env:NAME`. The label is derived from the name, and a default written as `${PORT:-8080}` is taken over. The parameters are highlighted in the script, and each entry shows the lines that use it.
 
 - When you remove a variable from the script, its parameter is removed as well, unless you changed its label or default value or made it secret. Such a parameter stays in the list as **Not used in the script** until you remove it.
 - If a variable is not meant to be a parameter, for example because a file that the script sources sets it, select **Not a parameter** next to it. It is listed under **Not parameters** and can be restored there.
@@ -80,5 +81,18 @@ Select a variable at the bottom of the right column to insert it at the cursor.
 4. The working folder is deleted afterwards, also when the run is aborted.
 
 Your content never appears on a command line, and the commands work with sh, bash, zsh, fish and tcsh as the login shell. The sudo password only goes into the terminal, never onto a command line or into a file.
+
+## Windows actions
+
+An action for **Windows (PowerShell)** runs a PowerShell script on the Windows host of an RDP session. Select the target under **Runs on** in the right column of the action editor; **New action …** also offers **Empty PowerShell script (Windows)** and the template **Show Windows system information**. Windows actions appear in **Run action** for RDP sessions, shell script actions for SSH sessions. Parameters and session variables are environment variables, for example `$env:LINTERM_HOST`, and every variable that the script reads with `$env:NAME` becomes a parameter automatically. **Run with sudo** does not apply.
+
+A Windows action runs in one of two ways:
+
+| Way | Description |
+|---|---|
+| Over PowerShell Remoting | Only when LinTerm runs on Windows. LinTerm signs in to the host over WinRM (port 5985) with the login of the session, transfers the script and the attached files into a temporary working folder, runs the script with Windows PowerShell and shows the output and the exit code in a tab, like other actions. Without a username in the session, the Windows account that runs LinTerm signs in. |
+| Copy to remote desktop | On every platform, for a single session whose remote desktop is connected with clipboard sharing. LinTerm places a folder named `LinTerm-<action>` on the clipboard of the remote computer, with the script, the attached files, `run.ps1` and `run.cmd`. Paste it with Ctrl+V, open it and double-click `run.cmd`. The output is shown on the remote desktop. Actions with secret parameters cannot be copied, because the values would be stored there as plain text. |
+
+PowerShell Remoting must be enabled on the host (`Enable-PSRemoting`). Outside a domain, the host must also be listed in `TrustedHosts` on the computer that runs LinTerm. The attached file names `run.cmd`, `run.ps1` and `linterm-action.ps1` are reserved for the files that LinTerm adds.
 
 Actions are stored in `actions.json` in the [user data folder](./installation#where-linterm-stores-its-data).

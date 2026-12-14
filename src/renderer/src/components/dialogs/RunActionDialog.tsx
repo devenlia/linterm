@@ -1,12 +1,33 @@
-import { AlertTriangle, Lock, Play, ShieldCheck } from 'lucide-react'
+import { AlertTriangle, ClipboardCopy, Lock, Play, ShieldCheck } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { api } from '@/lib/util'
+import { rdpFiles } from '@/lib/rdp'
+import { offerGeneratedFiles } from '@/lib/rdpFiles'
 import { getAction, useActions } from '@/stores/actions'
 import { useDialogs, type RunActionRequest } from '@/stores/dialogs'
 import { getSession } from '@/stores/sessions'
-import { connOfTerm, useTabs } from '@/stores/tabs'
-import { Button, Checkbox, Field, Input, Modal } from '../ui'
+import { connOfTerm, rdpTermWithFiles, useTabs } from '@/stores/tabs'
+import { toast } from '@/stores/toasts'
+import { Button, Checkbox, Field, Input, Modal, Segmented } from '../ui'
+import { actionPlatform, protocolForPlatform } from '@shared/actions'
+import { DESKTOP_START_FILE } from '@shared/remoting'
 import { formatNumber, t } from '@shared/i18n'
+
+/** PowerShell Remoting needs the Windows PowerShell of this computer */
+const canUseRemoting = (): boolean => api.platform === 'win32'
+
+/** Copies a Windows action to the remote desktop in `termId` and tells the user how to run it there */
+async function copyToDesktop(termId: string, actionId: string, sessionId: string, params: Record<string, string>): Promise<void> {
+  const r = await api.actions.desktopFiles(actionId, sessionId, params)
+  if (!r.ok) return void toast.error(t('The action could not be copied to the remote desktop.'), r.error)
+  const link = rdpFiles(termId)
+  if (!link) return void toast.error(t('The remote desktop is no longer connected.'))
+  if (!(await offerGeneratedFiles(link, r.value.folder, r.value.files))) return
+  toast.info(
+    t('The folder “{folder}” is on the clipboard of the remote computer.', { folder: r.value.folder }),
+    t('Paste it on the remote desktop with Ctrl+V, open it and double-click {file}.', { file: DESKTOP_START_FILE })
+  )
+}
 
 /** Rückfrage vor dem Ausführen: Ziele zeigen, Parameter abfragen, Dateien prüfen. */
 export function RunActionDialog() {
@@ -34,6 +55,7 @@ function RunActionForm({ req }: { req: RunActionRequest }) {
   // Saved secret parameters for which the user enters a different value this time
   const [override, setOverride] = useState<string[]>([])
   const [busy, setBusy] = useState(false)
+  const [mode, setMode] = useState<'remoting' | 'desktop'>('remoting')
   const hasSecrets = !!action?.params.some((p) => p.secret)
   const [check, setCheck] = useState<{ ok: true; files: number; bytes: number } | { ok: false; error: string } | null>(null)
   // Ein noch „laufendes“ Enter (z. B. aus dem Menü) darf nicht sofort ausführen
@@ -64,17 +86,37 @@ function RunActionForm({ req }: { req: RunActionRequest }) {
     return null
   }
 
+  const windows = actionPlatform(action) === 'windows'
+  const protocol = protocolForPlatform(actionPlatform(action))
+  const targetIds = req.target.kind === 'sessions' ? req.target.sessionIds.filter((id) => getSession(id)?.config.protocol === protocol) : []
   const targets: string[] =
-    req.target.kind === 'sessions'
-      ? req.target.sessionIds.map((id) => getSession(id)).filter((s) => s?.config.protocol === 'ssh').map((s) => s!.name)
-      : [connOfTerm(req.target.termId)?.label ?? t('Tab')]
+    req.target.kind === 'sessions' ? targetIds.map((id) => getSession(id)!.name) : [connOfTerm(req.target.termId)?.label ?? t('Tab')]
 
-  const secretMissing = action.params.some((p) => p.secret && !values[p.name] && !saved?.includes(p.name))
-  const ready = !!check?.ok && targets.length > 0 && (!hasSecrets || saved !== null) && !secretMissing && !busy
+  // Windows actions: over PowerShell Remoting (Windows only), or copied to a connected remote desktop
+  const effectiveMode = windows ? (canUseRemoting() ? mode : 'desktop') : 'remoting'
+  const desktopTerm = windows && targetIds.length === 1 ? rdpTermWithFiles(targetIds[0]!) : null
+  const desktopProblem =
+    effectiveMode !== 'desktop' || !windows
+      ? null
+      : hasSecrets
+        ? t('Actions with secret parameters cannot be copied to the remote desktop, because the values would be stored there as plain text. Run the action over PowerShell Remoting instead.')
+        : targetIds.length > 1
+          ? t('The action can be copied to one remote desktop at a time. Select a single session.')
+          : targetIds.length === 1 && !desktopTerm
+            ? t('Connect to the remote desktop of the session first. Clipboard sharing must be enabled for the session.')
+            : null
+
+  const secretMissing = effectiveMode !== 'desktop' && action.params.some((p) => p.secret && !values[p.name] && !saved?.includes(p.name))
+  const ready = !!check?.ok && targets.length > 0 && (!hasSecrets || saved !== null) && !secretMissing && !desktopProblem && !busy
 
   const run = async (viaEnter: boolean): Promise<void> => {
     if (viaEnter && Date.now() - openedAt.current < 400) return
     if (!ready || !getAction(action.id)) return
+    if (effectiveMode === 'desktop' && desktopTerm) {
+      close()
+      const params = Object.fromEntries(action.params.map((p) => [p.name, values[p.name] ?? '']))
+      return copyToDesktop(desktopTerm, action.id, targetIds[0]!, params)
+    }
     // Secret values go to the main process right away and are not kept in the tab
     let token: string | null = null
     if (hasSecrets) {
@@ -109,7 +151,15 @@ function RunActionForm({ req }: { req: RunActionRequest }) {
             {t('Cancel')}
           </Button>
           <Button variant="primary" onClick={() => void run(false)} disabled={!ready} data-testid="run-action-submit">
-            <Play size={13} /> {targets.length > 1 ? t('Run on {count} hosts', { count: targets.length }) : t('Run')}
+            {effectiveMode === 'desktop' && windows ? (
+              <>
+                <ClipboardCopy size={13} /> {t('Copy to remote desktop')}
+              </>
+            ) : (
+              <>
+                <Play size={13} /> {targets.length > 1 ? t('Run on {count} hosts', { count: targets.length }) : t('Run')}
+              </>
+            )}
           </Button>
         </>
       }
@@ -125,7 +175,7 @@ function RunActionForm({ req }: { req: RunActionRequest }) {
         <div className="rounded-lg bg-window px-3 py-2 text-[13px]">
           <div className="mb-1 text-[11px] font-semibold tracking-wide text-fg-3 uppercase">{targets.length === 1 ? t('Host') : t('Hosts')}</div>
           {targets.length === 0 ? (
-            <div className="text-fg-3">{t('No SSH session selected.')}</div>
+            <div className="text-fg-3">{windows ? t('No remote desktop session selected.') : t('No SSH session selected.')}</div>
           ) : (
             <div className="max-h-28 overflow-y-auto" data-testid="run-action-targets">
               {targets.join(', ')}
@@ -134,13 +184,44 @@ function RunActionForm({ req }: { req: RunActionRequest }) {
           <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-fg-3">
             {check === null && <span>{t('Checking files …')}</span>}
             {check?.ok && <span>{check.files === 0 ? t('Script only') : check.files === 1 ? t('Script + 1 file ({size})', { size: formatBytes(check.bytes) }) : t('Script + {count} files ({size})', { count: check.files, size: formatBytes(check.bytes) })}</span>}
-            {action.sudo && (
+            {action.sudo && !windows && (
               <span className="inline-flex items-center gap-1">
                 <ShieldCheck size={12} /> {t('with sudo')}
               </span>
             )}
           </div>
         </div>
+        {windows && (
+          <Field
+            label={t('Run')}
+            hint={
+              !canUseRemoting()
+                ? t('PowerShell Remoting is only available when LinTerm runs on Windows. The action is copied to the remote desktop, where it can be started by double-clicking.')
+                : effectiveMode === 'desktop'
+                  ? t('The action is placed on the clipboard of the remote desktop as a folder, to be pasted there and started by double-clicking. The output is shown on the remote desktop.')
+                  : t('LinTerm signs in over PowerShell Remoting (port 5985) with the login of the session and shows the output here.')
+            }
+          >
+            {canUseRemoting() && (
+              <div data-testid="run-action-mode">
+                <Segmented
+                  value={mode}
+                  onChange={setMode}
+                  options={[
+                    { value: 'remoting', label: <span className="whitespace-nowrap">{t('Over PowerShell Remoting')}</span> },
+                    { value: 'desktop', label: <span className="whitespace-nowrap">{t('Copy to remote desktop')}</span> }
+                  ]}
+                />
+              </div>
+            )}
+          </Field>
+        )}
+        {desktopProblem && (
+          <div className="flex items-start gap-2 rounded-lg bg-danger/10 px-3 py-2 text-[13px] text-danger" data-testid="run-action-desktop-error">
+            <AlertTriangle size={15} className="mt-0.5 shrink-0" />
+            <span>{desktopProblem}</span>
+          </div>
+        )}
         {check && !check.ok && (
           <div className="flex items-start gap-2 rounded-lg bg-danger/10 px-3 py-2 text-[13px] text-danger" data-testid="run-action-error">
             <AlertTriangle size={15} className="mt-0.5 shrink-0" />

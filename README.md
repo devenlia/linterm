@@ -48,7 +48,7 @@ The [documentation](https://devenlia.github.io/linterm/) describes every feature
 - **[SSH and terminal](https://devenlia.github.io/linterm/guide/ssh):** password, key, agent and two-factor login, host key verification, tabs and split panes, search, send a saved password to `sudo` prompts, server load in the status bar
 - **[File browser (SFTP)](https://devenlia.github.io/linterm/guide/files):** next to the terminal or in the sidebar, drag and drop, keyboard navigation, sudo mode and a terminal editor for remote files
 - **[Remote desktop (RDP)](https://devenlia.github.io/linterm/guide/rdp):** built in, with NLA, dynamic resolution, shared clipboard, file copy and paste, system keys and two-factor tokens
-- **[Actions](https://devenlia.github.io/linterm/guide/actions):** your own scripts and files on one host or a whole folder of hosts, with parameters, secret values, session variables such as `$LINTERM_HOST` and sudo
+- **[Actions](https://devenlia.github.io/linterm/guide/actions):** your own scripts and files on one host or a whole folder of hosts, with parameters, secret values, session variables such as `$LINTERM_HOST` and sudo; PowerShell actions for the Windows hosts of RDP sessions
 - **[Local terminal](https://devenlia.github.io/linterm/guide/local-terminal)** with a selectable shell, including PowerShell and WSL on Windows
 - **[Passwords and security](https://devenlia.github.io/linterm/guide/security):** master password, system keyring, no telemetry; [session and application logs](https://devenlia.github.io/linterm/guide/logs) with a redacted export
 - Command palette, light and dark mode, eight terminal color schemes, English and German
@@ -109,6 +109,10 @@ Everything runs over the existing SSH connection (`src/main/actions/`, `src/shar
 User content never appears on a command line. The commands themselves contain no `'`, `\` or line breaks, so sh, bash, zsh, fish and tcsh as login shell all read them the same way. LinTerm detects the sudo prompt by a random marker in the output; the password only goes into the terminal, never onto a command line or into a file.
 
 Secret parameters travel like other parameter values, in the variables file of the working folder (readable only by the user and deleted after the run), so they never appear on a command line. Their values stay in the main process: saved values are read from the encrypted secrets store (`action:<action ID>:<name>`) when the action starts, and entered values are kept in memory only as long as a tab can run the action again. Before output reaches the terminal, the main process replaces each value (and each line of a multi-line value, from three characters) with `***`. A script that transforms a value (e.g. base64) can still print it in another form.
+
+### How Windows actions work
+
+Windows actions (`src/main/actions/RemotingRunner.ts`, `src/shared/remoting.ts`) do not use the RDP connection. LinTerm does not implement WinRM itself: on Windows it starts the Windows PowerShell of the local computer with a fixed launcher (`-EncodedCommand`) and sends the request as JSON over its standard input, so passwords, scripts and parameter values never appear on a command line or in a local file. The launcher opens a PSSession to the host, creates a temporary working folder there, copies the attached files with `Copy-Item -ToSession`, runs the script in a separate Windows PowerShell process (`-ExecutionPolicy Bypass`, UTF-8 output) with the variables in its environment, and removes the folder afterwards. The copy to the remote desktop puts a folder with the script, the attached files, `run.ps1` (variables) and `run.cmd` on the clipboard of the remote computer.
 
 ### How the terminal editor works
 

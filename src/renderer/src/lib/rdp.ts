@@ -6,6 +6,7 @@ import { rdpLogonError } from '@shared/rdpLogonError'
 import { releaseSystemKeysOf, watchSystemKeys } from './rdpKeyboard'
 import { isCtrlAltEnd } from '@shared/rdpShortcut'
 import { watchFileClipboard, watchRemoteFiles, type FileLink } from './rdpFiles'
+import { installClipboardBridge, syncBeforePaste, watchPasteClick } from './rdpClipboard'
 import { logger } from './log'
 
 const log = logger('rdp')
@@ -31,6 +32,8 @@ interface RdpEntry {
   files: FileLink | null
   /** Stops offering the files copied on the remote computer */
   stopRemoteFiles: (() => void) | null
+  /** Local clipboard text last offered to the remote computer before a paste */
+  synced: { text: string | null }
 }
 
 const entries = new Map<string, RdpEntry>()
@@ -44,6 +47,8 @@ type IronRdp = typeof import('@devolutions/iron-remote-desktop-rdp')
 let wasmReady: Promise<IronRdp> | null = null
 function ensureWasm(): Promise<IronRdp> {
   wasmReady ??= (async () => {
+    // Before the first viewer starts monitoring the clipboard
+    installClipboardBridge()
     await import('@devolutions/iron-remote-desktop') // registriert <iron-remote-desktop>
     const rdp = await import('@devolutions/iron-remote-desktop-rdp')
     await rdp.init('WARN')
@@ -66,8 +71,14 @@ function entry(termId: string): RdpEntry {
     host.dataset.testid = 'rdp-host'
     watchSystemKeys(host)
     watchCtrlAltEnd(host, termId)
-    watchFileClipboard(host, () => entries.get(termId)?.files ?? null)
-    e = { termId, host, viewer: null, ui: null, generation: 0, resizeObserver: null, resizeTimer: 0, dynamic: true, files: null, stopRemoteFiles: null }
+    const synced = { text: null as string | null }
+    const beforePaste = (): Promise<void> | null => {
+      const link = entries.get(termId)?.files
+      return link ? syncBeforePaste(link, synced) : null
+    }
+    watchFileClipboard(host, () => entries.get(termId)?.files ?? null, () => beforePaste() ?? Promise.resolve())
+    watchPasteClick(host, beforePaste)
+    e = { termId, host, viewer: null, ui: null, generation: 0, resizeObserver: null, resizeTimer: 0, dynamic: true, files: null, stopRemoteFiles: null, synced }
     entries.set(termId, e)
   }
   return e
@@ -192,6 +203,7 @@ export async function rdpConnect(
     if (gen !== e.generation) return void ui.shutdown()
     api.rdp.connected(connId)
     if (provider) {
+      e.synced.text = null // a new session starts with the remote clipboard of the server
       e.files = { provider, ui }
       e.stopRemoteFiles = watchRemoteFiles(termId, provider)
     }
@@ -349,6 +361,7 @@ if (api.testMode) {
         on: (event: string, h: (...args: unknown[]) => void) => void (handlers.get(event) ?? handlers.set(event, new Set()).get(event)!).add(h),
         off: (event: string, h: (...args: unknown[]) => void) => void handlers.get(event)?.delete(h),
         handleDrop: (ev: DragEvent) => reader.handleDrop(ev),
+        isUploadInProgress: () => false,
         uploadFiles: (files: { name: string; path?: string }[]) => {
           log.push(`upload:${files.map((f) => (f.path ? `${f.path}\\${f.name}` : f.name)).join(',')}`)
           window.setTimeout(() => emit('format-list-response', true), 10)
@@ -359,8 +372,15 @@ if (api.testMode) {
           completion: Promise.resolve(new Blob([remote[index]?.content ?? '']))
         })
       } as unknown as import('@devolutions/iron-remote-desktop-rdp').RdpFileTransferProvider
-      const ui = { ctrlV: () => void log.push('ctrlV') } as unknown as UserInteraction
+      const ui = {
+        ctrlV: () => void log.push('ctrlV'),
+        sendClipboardData: async () => {
+          log.push(`offer:${(await api.clipboard.readRich()).text}`)
+          window.setTimeout(() => emit('format-list-response', true), 10)
+        }
+      } as unknown as UserInteraction
       e.stopRemoteFiles?.()
+      e.synced.text = null
       e.files = { provider, ui }
       e.stopRemoteFiles = watchRemoteFiles(termId, provider)
       emit(

@@ -22,7 +22,7 @@ import {
 } from '@codemirror/view'
 import { tags } from '@lezer/highlight'
 import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react'
-import { scriptLanguage, type ScriptLanguage } from '@shared/actions'
+import { scriptLanguage, type ActionPlatform, type ScriptLanguage } from '@shared/actions'
 
 /** Variables the editor knows: parameters of the action and built-in LINTERM_* variables */
 export interface EditorVars {
@@ -86,7 +86,7 @@ function varMarks(getVars: () => EditorVars): Extension {
   const param = Decoration.mark({ class: 'cm-var-param' })
   const builtin = Decoration.mark({ class: 'cm-var-builtin' })
   const decorator = new MatchDecorator({
-    regexp: /\$\{[#!]?([A-Za-z_][A-Za-z0-9_]*)[^}\n]*\}|\$([A-Za-z_][A-Za-z0-9_]*)|\$env:([A-Za-z_][A-Za-z0-9_]*)/g,
+    regexp: /\$\{?env:([A-Za-z_][A-Za-z0-9_]*)\}?|\$\{[#!]?([A-Za-z_][A-Za-z0-9_]*)[^}\n]*\}|\$([A-Za-z_][A-Za-z0-9_]*)/gi,
     decoration: (m) => {
       const name = m[1] ?? m[2] ?? m[3] ?? ''
       const vars = getVars()
@@ -111,18 +111,19 @@ function varMarks(getVars: () => EditorVars): Extension {
 }
 
 /** Suggests parameters and built-in variables after `$` (and on Ctrl+Space) */
-function varCompletions(getVars: () => EditorVars) {
+function varCompletions(getVars: () => EditorVars, windows: () => boolean) {
   return (ctx: CompletionContext): CompletionResult | null => {
-    const word = ctx.matchBefore(/\$\{?[A-Za-z0-9_]*/)
+    const word = ctx.matchBefore(windows() ? /\$(?:env:)?[A-Za-z0-9_]*/i : /\$\{?[A-Za-z0-9_]*/)
     if (!word && !ctx.explicit) return null
     const from = word ? word.from : ctx.pos
     const vars = getVars()
+    const ref = (name: string): string => (windows() ? `$env:${name}` : `\${${name}}`)
     return {
       from,
-      validFor: /^\$\{?[A-Za-z0-9_]*$/,
+      validFor: windows() ? /^\$(?:env:)?[A-Za-z0-9_]*$/i : /^\$\{?[A-Za-z0-9_]*$/,
       options: [
-        ...vars.params.map((p) => ({ label: `\${${p.name}}`, detail: p.label, type: 'variable', boost: 1 })),
-        ...vars.builtins.map((b) => ({ label: `\${${b.name}}`, detail: b.description, type: 'constant' }))
+        ...vars.params.map((p) => ({ label: ref(p.name), detail: p.label, type: 'variable', boost: 1 })),
+        ...vars.builtins.map((b) => ({ label: ref(b.name), detail: b.description, type: 'constant' }))
       ]
     }
   }
@@ -139,19 +140,25 @@ export const ScriptEditor = forwardRef<
     onChange: (value: string) => void
     vars: EditorVars
     label: string
+    /** Windows actions are PowerShell scripts and use $env:NAME */
+    platform?: ActionPlatform
     onCursor?: (line: number, col: number) => void
   }
->(function ScriptEditor({ value, onChange, vars, label, onCursor }, ref) {
+>(function ScriptEditor({ value, onChange, vars, label, platform, onCursor }, ref) {
   const host = useRef<HTMLDivElement>(null)
   const view = useRef<EditorView | null>(null)
   const varsRef = useRef(vars)
   varsRef.current = vars
   const callbacks = useRef({ onChange, onCursor })
   callbacks.current = { onChange, onCursor }
+  const platformRef = useRef(platform)
+  platformRef.current = platform
+  const languageRef = useRef<{ compartment: Compartment; current: ScriptLanguage } | null>(null)
 
   useEffect(() => {
     const language = new Compartment()
-    let current = scriptLanguage(value)
+    const lang = { compartment: language, current: scriptLanguage(value, platformRef.current) }
+    languageRef.current = lang
     const v = new EditorView({
       parent: host.current!,
       state: EditorState.create({
@@ -167,21 +174,21 @@ export const ScriptEditor = forwardRef<
           search({ top: true }),
           indentUnit.of('  '),
           EditorState.tabSize.of(2),
-          language.of(LANGUAGES[current]),
+          language.of(LANGUAGES[lang.current]),
           syntaxHighlighting(highlight),
           varMarks(() => varsRef.current),
-          autocompletion({ override: [varCompletions(() => varsRef.current)], icons: false }),
+          autocompletion({ override: [varCompletions(() => varsRef.current, () => platformRef.current === 'windows')], icons: false }),
           keymap.of([...defaultKeymap, ...historyKeymap, ...searchKeymap, indentWithTab]),
           theme,
           EditorView.contentAttributes.of({ 'aria-label': label, 'data-testid': 'action-script', spellcheck: 'false' }),
           EditorView.updateListener.of((u) => {
             if (u.docChanged) {
               const text = u.state.doc.toString()
-              const lang = scriptLanguage(text)
-              if (lang !== current) {
-                current = lang
+              const next = scriptLanguage(text, platformRef.current)
+              if (next !== lang.current) {
+                lang.current = next
                 // Reconfigure after this update has finished
-                queueMicrotask(() => v.dispatch({ effects: language.reconfigure(LANGUAGES[lang]) }))
+                queueMicrotask(() => v.dispatch({ effects: language.reconfigure(LANGUAGES[next]) }))
               }
               callbacks.current.onChange(text)
             }
@@ -203,6 +210,17 @@ export const ScriptEditor = forwardRef<
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
+  // The platform of the action changed: switch the highlighting
+  useEffect(() => {
+    const v = view.current
+    const lang = languageRef.current
+    if (!v || !lang) return
+    const next = scriptLanguage(v.state.doc.toString(), platform)
+    if (next === lang.current) return
+    lang.current = next
+    v.dispatch({ effects: lang.compartment.reconfigure(LANGUAGES[next]) })
+  }, [platform])
+
   // Parameter names changed: redraw the marks
   const names = vars.params.map((p) => p.name).join(',')
   useEffect(() => {
@@ -213,7 +231,7 @@ export const ScriptEditor = forwardRef<
     insertVar(name) {
       const v = view.current
       if (!v) return
-      const text = `\${${name}}`
+      const text = platformRef.current === 'windows' ? `$env:${name}` : `\${${name}}`
       const { from, to } = v.state.selection.main
       v.dispatch({ changes: { from, to, insert: text }, selection: { anchor: from + text.length }, scrollIntoView: true })
       v.focus()

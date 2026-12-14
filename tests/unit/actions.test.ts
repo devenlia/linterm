@@ -317,6 +317,13 @@ describe('Actions: parameters follow the script', () => {
     expect(unusedParams({ script: '#!/usr/bin/python3\n', params: old })).toEqual(new Set())
   })
 
+  it('detects $env:NAME in Windows actions', () => {
+    const a = { params: [], platform: 'windows' as const }
+    expect(syncParams('', 'Write-Output $env:SHARE ${env:Mode} $env:COMPUTERNAME $env:LINTERM_HOST', a)).toEqual([p('SHARE'), p('Mode')])
+    expect(varLines('$x = 1\nWrite-Output ${env:SHARE}', 'SHARE', 'windows')).toEqual([2])
+    expect(scriptLanguage('Write-Output 1', 'windows')).toBe('powershell')
+  })
+
   it('finds the lines that read a variable', () => {
     expect(varLines('echo $A\necho ${A:-x} $AB\necho $AB\necho ${#A}', 'A')).toEqual([1, 2, 4])
   })

@@ -44,9 +44,22 @@ export const ActionDefSchema = z.object({
   params: z.array(ActionParamSchema).max(30).catch([]),
   sudo: z.boolean().catch(false),
   /** Script variables that are not parameters, although the script reads them (e.g. set by a sourced file) */
-  ignoredVars: z.array(z.string().max(64)).max(100).optional().catch(undefined)
+  ignoredVars: z.array(z.string().max(64)).max(100).optional().catch(undefined),
+  /** Where the action runs; missing in files from before Windows actions (= 'unix') */
+  platform: z.enum(['unix', 'windows']).optional().catch(undefined)
 })
 export type ActionDef = z.infer<typeof ActionDefSchema>
+export type ActionPlatform = 'unix' | 'windows'
+
+/** 'unix': shell script over SSH; 'windows': PowerShell script over PowerShell Remoting (RDP sessions) */
+export function actionPlatform(a: Pick<ActionDef, 'platform'>): ActionPlatform {
+  return a.platform ?? 'unix'
+}
+
+/** Protocol of the sessions an action runs on */
+export function protocolForPlatform(platform: ActionPlatform): 'ssh' | 'rdp' {
+  return platform === 'windows' ? 'rdp' : 'ssh'
+}
 
 export const ActionsFileSchema = z.object({
   version: z.literal(1),
@@ -354,19 +367,29 @@ function isUntouched(p: ActionParam, detectedDefault: string | undefined): boole
   return !p.secret && p.label === labelFromName(p.name) && (p.default === '' || p.default === (detectedDefault ?? ''))
 }
 
+/** Does LinTerm detect the variables of this script (shell scripts and Windows actions)? */
+export function detectsVars(a: Pick<ActionDef, 'script' | 'platform'>): boolean {
+  return actionPlatform(a) === 'windows' || isShellScript(a.script)
+}
+
+/** Variables that the script reads: $NAME in shell scripts, $env:NAME in Windows actions */
+export function scriptVars(a: Pick<ActionDef, 'script' | 'platform'>): ScriptVar[] {
+  return actionPlatform(a) === 'windows' ? detectPowerShellVars(a.script) : detectScriptVars(a.script)
+}
+
 /**
  * Parameters after the script changed from `prev` to `next`: every variable the script reads gets a
  * parameter (in the order of first use), with a label from its name and the literal default from the
  * script. Parameters of variables that the script no longer reads are dropped when the user has not
  * changed them, so that half-typed names do not stay behind; changed ones are kept (see `unusedParams`).
  * A default that still matches the previous script default follows changes of the script default.
- * Scripts that are not shell scripts keep their parameters unchanged (no detection there).
+ * Scripts without variable detection (e.g. Python) keep their parameters unchanged.
  */
-export function syncParams(prev: string, next: string, a: Pick<ActionDef, 'params' | 'ignoredVars'>): ActionParam[] {
-  if (!isShellScript(next)) return a.params
+export function syncParams(prev: string, next: string, a: Pick<ActionDef, 'params' | 'ignoredVars' | 'platform'>): ActionParam[] {
+  if (!detectsVars({ script: next, platform: a.platform })) return a.params
   const ignored = new Set(a.ignoredVars ?? [])
-  const before = new Map(detectScriptVars(prev).map((v) => [v.name, v.default]))
-  const now = detectScriptVars(next).filter((v) => !ignored.has(v.name) && !v.name.startsWith('LINTERM_'))
+  const before = new Map(scriptVars({ script: prev, platform: a.platform }).map((v) => [v.name, v.default]))
+  const now = scriptVars({ script: next, platform: a.platform }).filter((v) => !ignored.has(v.name) && !v.name.startsWith('LINTERM_'))
   const existing = new Map(a.params.map((p) => [p.name, p]))
   const out: ActionParam[] = []
   for (const v of now) {
@@ -384,16 +407,16 @@ export function syncParams(prev: string, next: string, a: Pick<ActionDef, 'param
   return out.slice(0, 30)
 }
 
-/** Names of parameters that the (shell) script does not read */
-export function unusedParams(a: Pick<ActionDef, 'script' | 'params'>): Set<string> {
-  if (!isShellScript(a.script)) return new Set()
-  const used = new Set(detectScriptVars(a.script).map((v) => v.name))
+/** Names of parameters that the script does not read (only where variables are detected) */
+export function unusedParams(a: Pick<ActionDef, 'script' | 'params' | 'platform'>): Set<string> {
+  if (!detectsVars(a)) return new Set()
+  const used = new Set(scriptVars(a).map((v) => v.name))
   return new Set(a.params.filter((p) => !used.has(p.name)).map((p) => p.name))
 }
 
 /** Lines (1-based) in which the script reads the variable, for showing where a parameter is used */
-export function varLines(script: string, name: string): number[] {
-  const re = new RegExp(`\\$\\{?[#!]?${name}(?![A-Za-z0-9_])`)
+export function varLines(script: string, name: string, platform?: ActionPlatform): number[] {
+  const re = platform === 'windows' ? new RegExp(`\\$\\{?env:${name}(?![A-Za-z0-9_])`, 'i') : new RegExp(`\\$\\{?[#!]?${name}(?![A-Za-z0-9_])`)
   const lines: number[] = []
   script.split('\n').forEach((line, i) => {
     if (re.test(line)) lines.push(i + 1)
@@ -401,9 +424,10 @@ export function varLines(script: string, name: string): number[] {
   return lines
 }
 
-/** Language of the script for syntax highlighting, from the interpreter in the first line */
+/** Language of the script for syntax highlighting: PowerShell for Windows actions, else from the first line */
 export type ScriptLanguage = 'shell' | 'powershell' | 'python' | 'perl' | 'plain'
-export function scriptLanguage(script: string): ScriptLanguage {
+export function scriptLanguage(script: string, platform?: ActionPlatform): ScriptLanguage {
+  if (platform === 'windows') return 'powershell'
   if (isShellScript(script)) return 'shell'
   const parts = interpreterOf(script)
   let cmd = baseName(parts[0] ?? '')
@@ -416,9 +440,40 @@ export function scriptLanguage(script: string): ScriptLanguage {
 }
 
 /** Variables of the script that are neither built in nor parameters of the action */
-export function undefinedScriptVars(a: Pick<ActionDef, 'script' | 'params'>): ScriptVar[] {
+export function undefinedScriptVars(a: Pick<ActionDef, 'script' | 'params' | 'platform'>): ScriptVar[] {
   const params = new Set(a.params.map((p) => p.name))
-  return detectScriptVars(a.script).filter((v) => !params.has(v.name)).slice(0, 30)
+  const found = actionPlatform(a) === 'windows' ? detectPowerShellVars(a.script) : detectScriptVars(a.script)
+  return found.filter((v) => !params.has(v.name)).slice(0, 30)
+}
+
+/** Environment variables that Windows usually sets; PowerShell scripts use them without them being parameters */
+const WINDOWS_ENVIRONMENT_VARS = new Set([
+  'ALLUSERSPROFILE', 'APPDATA', 'COMMONPROGRAMFILES', 'COMPUTERNAME', 'COMSPEC', 'HOMEDRIVE', 'HOMEPATH',
+  'LOCALAPPDATA', 'LOGONSERVER', 'NUMBER_OF_PROCESSORS', 'OS', 'PATH', 'PATHEXT', 'PROCESSOR_ARCHITECTURE',
+  'PROGRAMDATA', 'PROGRAMFILES', 'PSMODULEPATH', 'PUBLIC', 'SYSTEMDRIVE', 'SYSTEMROOT', 'TEMP', 'TMP',
+  'USERDNSDOMAIN', 'USERDOMAIN', 'USERNAME', 'USERPROFILE', 'WINDIR'
+])
+
+/**
+ * Environment variables that a PowerShell script reads ($env:NAME, ${env:NAME}) and never assigns.
+ * A heuristic like `detectScriptVars`: comments are ignored.
+ */
+export function detectPowerShellVars(script: string): ScriptVar[] {
+  const code = script
+    .replace(/<#[\s\S]*?#>/g, '')
+    .split(/\r?\n/)
+    .map((line) => line.replace(/(^|\s)#.*$/, '$1'))
+    .join('\n')
+  const assigned = new Set<string>()
+  for (const m of code.matchAll(/\$\{?env:([A-Za-z_][A-Za-z0-9_]*)\}?\s*=(?!=)/gi)) assigned.add(m[1]!.toUpperCase())
+  const used = new Map<string, ScriptVar>()
+  for (const m of code.matchAll(/\$\{?env:([A-Za-z_][A-Za-z0-9_]*)/gi)) {
+    const name = m[1]!
+    const upper = name.toUpperCase()
+    if (!PARAM_CANDIDATE.test(name) || name.length > 64 || assigned.has(upper) || WINDOWS_ENVIRONMENT_VARS.has(upper) || upper.startsWith('LINTERM_')) continue
+    if (!used.has(name)) used.set(name, { name })
+  }
+  return [...used.values()]
 }
 
 /** Dateiname (ohne Ordner), plattformunabhängig */
@@ -427,7 +482,10 @@ export function baseName(path: string): string {
 }
 
 /** Prüft eine Aktion; liefert die erste Fehlermeldung oder null. */
-export function validateAction(a: Pick<ActionDef, 'name' | 'script' | 'files' | 'params'>): string | null {
+/** Names of the files that LinTerm adds to Windows actions (see shared/remoting.ts) */
+export const WINDOWS_RESERVED_NAMES = ['linterm-action.ps1', 'run.ps1', 'run.cmd'] as const
+
+export function validateAction(a: Pick<ActionDef, 'name' | 'script' | 'files' | 'params'> & Partial<Pick<ActionDef, 'platform'>>): string | null {
   if (!a.name.trim()) return t('Enter a name.')
   if (!a.script.trim()) return t('The script is empty.')
   const names = new Set<string>()
@@ -436,8 +494,13 @@ export function validateAction(a: Pick<ActionDef, 'name' | 'script' | 'files' | 
     if (!REMOTE_NAME.test(n)) {
       return t('The file name “{name}” is not possible. Use only letters, digits, periods, hyphens, plus signs and underscores, starting with a letter or digit.', { name: n || f })
     }
-    if (names.has(n)) return t('Two files are named “{name}”.', { name: n })
-    names.add(n)
+    // Windows file names are case-insensitive
+    const key = actionPlatform(a) === 'windows' ? n.toLowerCase() : n
+    if (names.has(key)) return t('Two files are named “{name}”.', { name: n })
+    if (actionPlatform(a) === 'windows' && (WINDOWS_RESERVED_NAMES as readonly string[]).includes(key)) {
+      return t('The file name “{name}” is reserved for files that LinTerm adds. Rename the file.', { name: n })
+    }
+    names.add(key)
   }
   const params = new Set<string>()
   for (const p of a.params) {
@@ -661,6 +724,45 @@ export function systemUpdatesTemplate(id: string): ActionDef {
     files: [],
     params: [{ name: 'REBOOT', label: t('Restart if required (yes or no)'), default: 'no' }],
     sudo: true
+  }
+}
+
+/** Template: system information of a Windows host */
+export function windowsSystemInfoTemplate(id: string): ActionDef {
+  return {
+    id,
+    name: t('Show Windows system information'),
+    description: t('Shows the operating system, uptime, pending restart and free disk space of a Windows host.'),
+    script: [
+      '# ' + t('Shows the operating system, uptime, pending restart and free disk space.'),
+      '$os = Get-CimInstance Win32_OperatingSystem',
+      '"{0} ({1}, build {2})" -f $os.Caption, $os.OSArchitecture, $os.BuildNumber',
+      `"${t('Uptime')}: {0:%d}d {0:hh}h {0:mm}m" -f ((Get-Date) - $os.LastBootUpTime)`,
+      "$pending = (Test-Path 'HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Component Based Servicing\\RebootPending') -or (Test-Path 'HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\WindowsUpdate\\Auto Update\\RebootRequired')",
+      `"${t('Restart pending')}: {0}" -f $pending`,
+      "Get-CimInstance Win32_LogicalDisk -Filter 'DriveType=3' |",
+      "  Format-Table DeviceID, @{ n = 'Size (GB)'; e = { [math]::Round($_.Size / 1GB, 1) } }, @{ n = 'Free (GB)'; e = { [math]::Round($_.FreeSpace / 1GB, 1) } } -AutoSize |",
+      '  Out-String',
+      ''
+    ].join('\n'),
+    files: [],
+    params: [],
+    sudo: false,
+    platform: 'windows'
+  }
+}
+
+/** New empty action for Windows hosts */
+export function emptyWindowsAction(id: string): ActionDef {
+  return {
+    id,
+    name: t('New Windows action'),
+    description: '',
+    script: `"${t('Hello from')} $env:COMPUTERNAME"\n`,
+    files: [],
+    params: [],
+    sudo: false,
+    platform: 'windows'
   }
 }
 

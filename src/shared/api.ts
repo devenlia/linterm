@@ -26,6 +26,13 @@ import type {
 
 export type Unsubscribe = () => void
 
+/** A Windows action prepared for copying to a remote desktop */
+export interface DesktopFiles {
+  /** Name of the folder that holds the files */
+  folder: string
+  files: { name: string; data: Uint8Array }[]
+}
+
 export interface SessionImportData {
   /** Names of the files read, without folders */
   fileNames: string[]
@@ -79,6 +86,11 @@ export interface LinTermApi {
     /** 'selection' = primäre Auswahl unter Linux (zuletzt markierter Text); sonst wie 'clipboard' */
     readText(kind?: ClipboardKind): Promise<string>
     writeText(text: string, kind?: ClipboardKind): Promise<void>
+    /**
+     * Text and HTML on the clipboard, read in the main process. Unlike the browser clipboard API it
+     * works without the window focus and while another program changes the clipboard.
+     */
+    readRich(): Promise<{ text: string; html: string }>
   }
 
   sessions: {
@@ -219,6 +231,16 @@ export interface LinTermApi {
      * `secretsToken` comes from `prepareSecrets`; without it, secret parameters use their saved values.
      */
     run(connId: string, paneId: string, actionId: string, params: Record<string, string>, secretsToken: string | null, cols: number, rows: number): Promise<Result>
+    /**
+     * Run a Windows action over PowerShell Remoting on the host of the RDP session `sessionId`, with the
+     * output in the terminal pane `paneId`. Only possible on Windows; `connId` is used for sign-in prompts.
+     */
+    runRemoting(connId: string, sessionId: string, paneId: string, actionId: string, params: Record<string, string>, secretsToken: string | null): Promise<Result>
+    /**
+     * Files for copying a Windows action to a remote desktop: the attached files plus a starter (run.cmd)
+     * that sets the variables and runs the script. Not possible for actions with secret parameters.
+     */
+    desktopFiles(actionId: string, sessionId: string, params: Record<string, string>): Promise<Result<DesktopFiles>>
     /** Names of the secret parameters of the action that have a saved value (never the values) */
     savedSecrets(actionId: string): Promise<string[]>
     /**
@@ -312,6 +334,7 @@ export const IPC = {
   winSetTheme: 'win:setTheme',
   clipRead: 'clip:read',
   clipWrite: 'clip:write',
+  clipReadRich: 'clip:readRich',
   sessionsLoad: 'sessions:load',
   sessionsSave: 'sessions:save',
   sessionsExport: 'sessions:export',
@@ -377,6 +400,8 @@ export const IPC = {
   actionsSave: 'actions:save',
   actionsCheck: 'actions:check',
   actionsRun: 'actions:run',
+  actionsRunRemoting: 'actions:runRemoting',
+  actionsDesktopFiles: 'actions:desktopFiles',
   actionsSavedSecrets: 'actions:savedSecrets',
   actionsPrepareSecrets: 'actions:prepareSecrets',
   actionsReleaseSecrets: 'actions:releaseSecrets',
