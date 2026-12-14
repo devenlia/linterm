@@ -104,7 +104,8 @@ LinTerm brings everything you need to manage Linux and Windows servers into one 
 </details>
 
 **Actions (scripts at the push of a button)**
-- Run your own scripts plus files (e.g. install scripts, configs, packages) on one host or on every host in a folder: right click → “Run action”
+- Run your own scripts plus files (e.g. install scripts, configs, packages) on one host or on every host in a folder: right click → “Run action”, or the actions button in the top bar for the active SSH tab
+- Managed under Settings → Actions, which also lists all saved actions
 - LinTerm transfers everything over the existing SSH connection – the host downloads nothing, no scp, no firewall rules for a file server
 - Parameters (e.g. a target version) are asked for before each run; optionally with sudo (password prompt, can be saved)
 - Secret parameters for passwords and tokens: entered in a hidden field, never stored in the action, optionally saved encrypted with the master password, and masked as `***` in the output

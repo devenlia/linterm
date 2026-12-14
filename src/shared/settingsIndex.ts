@@ -22,6 +22,7 @@ export const SETTINGS_PAGES = [
   { id: 'ssh', group: 'connections', label: tk('SSH') },
   { id: 'rdp', group: 'connections', label: tk('RDP') },
   { id: 'files', group: 'connections', label: tk('File browser') },
+  { id: 'actions', group: 'connections', label: tk('Actions') },
   { id: 'logging', group: 'data', label: tk('Logging') },
   { id: 'sharing', group: 'data', label: tk('Shared sessions') }
 ] as const satisfies readonly {
@@ -56,6 +57,8 @@ export const SETTINGS_SECTIONS = {
   filesLayout: { page: 'files', label: tk('Layout') },
   filesOpen: { page: 'files', label: tk('Opening files') },
   sudo: { page: 'files', label: tk('Sudo mode') },
+  actionsLibrary: { page: 'actions', label: tk('Saved actions') },
+  actionsRun: { page: 'actions', label: tk('Running actions') },
   sessionLogs: { page: 'logging', label: tk('Session logs') },
   appLogs: { page: 'logging', label: tk('Application logs') },
   sharedSources: { page: 'sharing', label: tk('Shared session files') }
@@ -284,6 +287,16 @@ export const SETTINGS_ITEMS = {
       'Host names, IP addresses, user names, session names, paths, URLs and key fingerprints are replaced by placeholders such as <host-1>. Review the file before you pass it on.'
     ),
     keywords: ['log', 'export', 'support', 'privacy', 'anonymize', 'Protokoll', 'Datenschutz', 'anonymisieren']
+  },
+  actions: {
+    section: 'actionsLibrary',
+    label: tk('Actions'),
+    keywords: ['script', 'automation', 'template', 'parameter', 'Skript', 'Automatisierung', 'Vorlage']
+  },
+  actionsRun: {
+    section: 'actionsRun',
+    label: tk('Running actions'),
+    keywords: ['run', 'right-click', 'context menu', 'toolbar', 'ausführen', 'Rechtsklick', 'Kontextmenü', 'Symbolleiste']
   },
   sharedSources: {
     section: 'sharedSources',
