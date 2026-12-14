@@ -94,10 +94,10 @@ test("RDP: Ctrl+V offers local files to the remote computer and pastes them ther
     await fakeFiles(page, termId, []);
     await page.evaluate(`document.querySelector('iron-remote-desktop').shadowRoot.querySelector('canvas').focus()`);
 
-    // Text on the clipboard: Ctrl+V goes to the remote computer right away
+    // Text on the clipboard: offered to the remote computer, then Ctrl+V goes there
     await app.evaluate(({ clipboard }) => clipboard.writeText("plain text"));
     await page.keyboard.press("Control+v");
-    await expect.poll(() => rdpLog(page)).toEqual(["ctrlV"]);
+    await expect.poll(() => rdpLog(page)).toEqual(["offer:plain text", "ctrlV"]);
 
     // Files on the clipboard (as a file manager puts them there): offered first, then pasted
     await page.evaluate(`(() => {
@@ -108,7 +108,7 @@ test("RDP: Ctrl+V offers local files to the remote computer and pastes them ther
       data.items.add(new File(['two'], 'two.txt'))
       canvas.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, composed: true, cancelable: true }))
     })()`);
-    await expect.poll(() => rdpLog(page)).toEqual(["ctrlV", "upload:one.txt,two.txt", "ctrlV"]);
+    await expect.poll(() => rdpLog(page)).toEqual(["offer:plain text", "ctrlV", "upload:one.txt,two.txt", "ctrlV"]);
 
     // Dropped files are offered; the user pastes them on the remote computer
     await page.evaluate(`(() => {
@@ -116,8 +116,46 @@ test("RDP: Ctrl+V offers local files to the remote computer and pastes them ther
       data.items.add(new File(['dropped'], 'dropped.txt'))
       document.querySelector('[data-testid="rdp-host"]').dispatchEvent(new DragEvent('drop', { dataTransfer: data, bubbles: true, cancelable: true }))
     })()`);
-    await expect.poll(() => rdpLog(page)).toEqual(["ctrlV", "upload:one.txt,two.txt", "ctrlV", "upload:dropped.txt"]);
+    await expect.poll(() => rdpLog(page)).toEqual(["offer:plain text", "ctrlV", "upload:one.txt,two.txt", "ctrlV", "upload:dropped.txt"]);
     await expect(page.getByText("1 item is ready on the remote computer.")).toBeVisible();
+  } finally {
+    await app.close();
+    await server.close();
+  }
+});
+
+test("RDP: a right-click pastes the text copied locally, not the old remote clipboard", async () => {
+  const { key, cert } = selfSignedCert("win-rightclick");
+  const server = await startFakeRdp({ protocol: 2, key, cert });
+  const { app, page, termId } = await openRdp(server.port);
+  try {
+    await fakeFiles(page, termId, []);
+    // What the remote desktop had been offered when each mouse button reached it
+    await page.evaluate(`(() => {
+      window.__seen = []
+      const canvas = document.querySelector('iron-remote-desktop').shadowRoot.querySelector('canvas')
+      for (const type of ['mousedown', 'mouseup']) canvas.addEventListener(type, (ev) => window.__seen.push(type + ev.button + ':' + window.__lintermRdp.log().join('|')))
+    })()`);
+    const seen = (): Promise<string[]> => page.evaluate<string[]>("window.__seen");
+    const canvas = page.locator("iron-remote-desktop canvas");
+
+    // Copied locally (e.g. in an editor): offered and accepted before the click reaches the remote computer
+    await app.evaluate(({ clipboard }) => clipboard.writeText("Get-Service"));
+    await canvas.click({ button: "right" });
+    await expect.poll(seen).toEqual(["mousedown2:offer:Get-Service", "mouseup2:offer:Get-Service"]);
+
+    // Unchanged clipboard: not offered again
+    await canvas.click({ button: "right" });
+    await expect.poll(seen).toHaveLength(4);
+    expect(await rdpLog(page)).toEqual(["offer:Get-Service"]);
+
+    // The browser clipboard API reads the local clipboard through the main process
+    await app.evaluate(({ clipboard }) => clipboard.writeText("Get-Process"));
+    expect(await page.evaluate<string>("navigator.clipboard.read().then((items) => items[0].getType('text/plain')).then((b) => b.text())")).toBe(
+      "Get-Process",
+    );
+    await canvas.click({ button: "right" });
+    await expect.poll(() => rdpLog(page)).toEqual(["offer:Get-Service", "offer:Get-Process"]);
   } finally {
     await app.close();
     await server.close();
