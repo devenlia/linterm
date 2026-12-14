@@ -29,6 +29,7 @@ import type { Secrets } from '../store/Secrets'
 import { defaultKeyPaths, resolveAgentSocket } from './agent'
 import { fingerprint, keyType, type KnownHosts } from './KnownHosts'
 import { t } from '@shared/i18n'
+import { posixQuote } from '@shared/shellQuote'
 
 export interface SshEvents {
   status(e: ConnStatusEvent): void
@@ -1048,5 +1049,5 @@ export function shellQuote(s: string): string {
   // ~ am Anfang erhalten, damit "~/projekte" funktioniert.
   if (s === '~') return '~'
   if (s.startsWith('~/')) return '~/' + shellQuote(s.slice(2))
-  return `'${s.replace(/'/g, `'\\''`)}'`
+  return posixQuote(s)
 }

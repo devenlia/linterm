@@ -58,7 +58,7 @@ import type { KnownHosts } from './ssh/KnownHosts'
 import { agentStatus, checkPassphrase, defaultKeyPaths, findLocalKeys, inspectKey } from './ssh/agent'
 import { SshManager } from './ssh/SshManager'
 import { SftpService } from './sftp/SftpService'
-import { SudoFs } from './sftp/SudoFs'
+import { SudoError, SudoFs } from './sftp/SudoFs'
 import { RdpProxy } from './rdp/RdpProxy'
 import { RdpFileSaver } from './rdp/RdpFileSaver'
 import { RDP_NAME_MAX, RDP_SAVE_CHUNK_MAX, RDP_SAVE_DEPTH_MAX } from '@shared/rdpFiles'
@@ -1352,8 +1352,10 @@ export function registerIpc(deps: Deps): void {
     try {
       await sudoFs.validate(connId, pw)
     } catch (err) {
-      // Gespeichertes Passwort stimmt nicht mehr → vergessen
-      if (password === undefined && sessionId) await deps.secrets.remove(sessionId, 'sudo').catch(() => undefined)
+      // Forget the saved password only when sudo rejected it, not after other failures (e.g. a lost connection)
+      if (password === undefined && sessionId && err instanceof SudoError && err.passwordRejected) {
+        await deps.secrets.remove(sessionId, 'sudo').catch(() => undefined)
+      }
       return { ok: false, error: errorText(err) }
     }
     sudoPasswords.set(connId, pw)
@@ -1408,15 +1410,20 @@ export function registerIpc(deps: Deps): void {
     return { ok: true, value: undefined }
   })
 
-  /* ---------------- Aufräumen ---------------- */
+  /* ---------------- Clean-up ---------------- */
 
-  win.webContents.on('did-start-navigation', (_e, _url, isInPlace, isMainFrame) => {
-    // Neu laden (z. B. Strg+R im Dev-Modus) → alte Verbindungen trennen.
-    if (!isMainFrame || isInPlace) return
+  /** Answers every open login and master password prompt with "cancel" */
+  const cancelPendingPrompts = (): void => {
     for (const resolve of pendingPrompts.values()) resolve({ ok: false })
     pendingPrompts.clear()
     for (const resolve of pendingVaultPrompts.values()) resolve({ action: 'cancel' })
     pendingVaultPrompts.clear()
+  }
+
+  win.webContents.on('did-start-navigation', (_e, _url, isInPlace, isMainFrame) => {
+    // Neu laden (z. B. Strg+R im Dev-Modus) → alte Verbindungen trennen.
+    if (!isMainFrame || isInPlace) return
+    cancelPendingPrompts()
     void logger.stopAll()
     ssh.disconnectAll()
     local.closeAll()
@@ -1428,10 +1435,7 @@ export function registerIpc(deps: Deps): void {
     void rdpSaver.endAll()
     stopMonitor()
     local.closeAll()
-    for (const resolve of pendingPrompts.values()) resolve({ ok: false })
-    pendingPrompts.clear()
-    for (const resolve of pendingVaultPrompts.values()) resolve({ action: 'cancel' })
-    pendingVaultPrompts.clear()
+    cancelPendingPrompts()
     ssh.disconnectAll()
   })
 }
