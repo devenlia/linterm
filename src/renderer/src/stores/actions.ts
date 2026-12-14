@@ -9,8 +9,8 @@ interface ActionsState {
   actions: ActionDef[]
   loaded: boolean
   load(): Promise<void>
-  /** Neue Aktion (leer oder aus einer Vorlage); liefert die ID */
-  create(template?: 'empty' | 'updates'): string
+  /** New action (empty or from a template), optionally with name and description; returns the ID */
+  create(template?: 'empty' | 'updates', details?: { name: string; description: string }): string
   save(action: ActionDef): void
   remove(id: string): void
   duplicate(id: string): string | null
@@ -57,9 +57,9 @@ export const useActions = create<ActionsState>((set, get) => ({
     }
   },
 
-  create(template = 'empty') {
+  create(template = 'empty', details) {
     const id = newId()
-    const action = template === 'updates' ? systemUpdatesTemplate(id) : emptyAction(id)
+    const action = { ...(template === 'updates' ? systemUpdatesTemplate(id) : emptyAction(id)), ...details }
     setActions([...get().actions, action])
     return id
   },

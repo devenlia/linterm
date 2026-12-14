@@ -87,6 +87,19 @@ export class ActionSecrets {
     return { ok: true, value: out }
   }
 
+  /** Saves the value of a secret parameter of the action */
+  async save(action: ActionDef, name: string, value: string): Promise<Result> {
+    if (!action.params.some((p) => p.secret && p.name === name)) {
+      return { ok: false, error: t('“{name}” is not a secret parameter of this action.', { name }) }
+    }
+    try {
+      await this.vault.set(actionSecretId(action.id, name), value)
+      return { ok: true, value: undefined }
+    } catch (err) {
+      return { ok: false, error: (err as Error).message }
+    }
+  }
+
   async forget(actionId: string, name: string): Promise<void> {
     await this.vault.remove(actionSecretId(actionId, name))
   }

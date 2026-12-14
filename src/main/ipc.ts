@@ -1094,6 +1094,15 @@ export function registerIpc(deps: Deps): void {
       return { ok: false, error: errorText(err) }
     }
   })
+  handle(
+    IPC.actionsSaveSecret,
+    [Id, ParamName, z.string().min(1).max(MAX_PARAM_VALUE)],
+    async (actionId, name, value): Promise<Result> => {
+      const action = findAction(actionId)
+      if (!action) return { ok: false, error: t('The action no longer exists.') }
+      return actionSecrets.save(action, name, value)
+    }
+  )
   handle(IPC.actionsPickFiles, [], async () => {
     const res = await dialog.showOpenDialog(win, {
       title: t('Select files to attach'),

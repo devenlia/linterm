@@ -1,23 +1,30 @@
-import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
-import { ArrowDown, ArrowUp, Copy, FilePlus2, FileText, ListPlus, Minus, Plus, Sparkles, Trash2, Zap } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { ArrowDown, ArrowUp, Copy, EyeOff, FilePlus2, FileText, Info, KeyRound, Lock, Pencil, Plus, Trash2, Undo2, X, Zap } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
   baseName,
   BUILTIN_VARS,
   builtinVarDescription,
-  labelFromName,
-  undefinedScriptVars,
+  detectScriptVars,
+  isShellScript,
+  scriptLanguage,
+  syncParams,
+  systemUpdatesTemplate,
+  unusedParams,
   validateAction,
+  varLines,
   type ActionDef,
-  type ScriptVar
+  type ActionParam,
+  type ScriptLanguage
 } from '@shared/actions'
 import { api, cn } from '@/lib/util'
-import { useActions } from '@/stores/actions'
+import { useActions, whenActionsSaved } from '@/stores/actions'
 import { confirmDialog, useDialogs } from '@/stores/dialogs'
-import { Button, Field, IconButton, Input, menuContentClass, menuItemClass, Modal, Switch } from '../ui'
+import { toast } from '@/stores/toasts'
+import { ScriptEditor, type EditorVars, type ScriptEditorHandle } from '../ScriptEditor'
+import { Button, Field, IconButton, Input, Modal, Segmented, Switch, Tip } from '../ui'
 import { t } from '@shared/i18n'
 
-/** Aktionen anlegen und bearbeiten. Änderungen werden automatisch gespeichert. */
+/** Manage actions: list, script editor and parameters. Changes are saved automatically. */
 export function ActionsDialog() {
   const open = useDialogs((s) => s.actionsManager)
   if (!open) return null
@@ -27,21 +34,25 @@ export function ActionsDialog() {
 function ActionsManager({ initial }: { initial: string | null }) {
   const actions = useActions((s) => s.actions)
   const [selected, setSelected] = useState<string | null>(initial ?? actions[0]?.id ?? null)
+  const [creating, setCreating] = useState(false)
+  const [filter, setFilter] = useState('')
   const close = (): void => useDialogs.getState().closeActionsManager()
   const current = actions.find((a) => a.id === selected) ?? null
+  const shown = filter.trim() ? actions.filter((a) => a.name.toLowerCase().includes(filter.trim().toLowerCase())) : actions
 
   useEffect(() => {
     if (selected && !actions.some((a) => a.id === selected)) setSelected(actions[0]?.id ?? null)
   }, [actions, selected])
 
-  const create = (template: 'empty' | 'updates'): void => setSelected(useActions.getState().create(template))
-
   return (
     <Modal
       open
       onClose={close}
-      width={900}
-      icon={<Zap size={24} className="text-accent" />}
+      width={1320}
+      height={900}
+      flush
+      noInitialFocus
+      icon={<Zap size={22} className="text-accent" />}
       title={t('Actions')}
       description={t('Scripts that LinTerm transfers to the host over the existing SSH connection and runs there. No scp or downloads on the host are required. To run an action, right-click a session or folder in the sidebar and select “Run action”.')}
       footer={
@@ -50,346 +61,686 @@ function ActionsManager({ initial }: { initial: string | null }) {
         </Button>
       }
     >
-      {/* Feste Höhe: Liste und Editor scrollen getrennt, der Dialog selbst nicht */}
-      <div className="flex h-[min(600px,calc(85vh-190px))] min-h-[300px] gap-4">
-        <div className="flex w-56 shrink-0 flex-col gap-2">
-          <div className="flex-1 overflow-y-auto rounded-lg bg-window p-1" role="listbox" aria-label={t('Actions')}>
-            {actions.length === 0 && <div className="p-3 text-xs text-fg-3">{t('No actions have been created.')}</div>}
-            {actions.map((a) => (
-              <button
-                key={a.id}
-                type="button"
-                role="option"
-                aria-selected={a.id === selected}
-                onClick={() => setSelected(a.id)}
-                data-testid="action-item"
-                className={cn(
-                  'flex h-7 w-full items-center gap-2 rounded-md px-2 text-left text-[13px]',
-                  a.id === selected ? 'bg-accent text-accent-fg' : 'hover:bg-hover'
-                )}
-              >
-                <Zap size={13} className="shrink-0 opacity-70" />
-                <span className="truncate">{a.name || t('Untitled')}</span>
-              </button>
-            ))}
-          </div>
-          <DropdownMenu.Root>
-            <DropdownMenu.Trigger asChild>
-              <Button data-testid="action-new">
-                <Plus size={13} /> {t('New action')}
-              </Button>
-            </DropdownMenu.Trigger>
-            <DropdownMenu.Portal>
-              <DropdownMenu.Content className={menuContentClass} sideOffset={4} align="start">
-                <DropdownMenu.Item className={menuItemClass} onSelect={() => create('empty')} data-testid="action-new-empty">
-                  <FileText size={14} /> {t('Empty action')}
-                </DropdownMenu.Item>
-                <DropdownMenu.Item className={menuItemClass} onSelect={() => create('updates')} data-testid="action-new-updates">
-                  <Sparkles size={14} /> {t('Template: install system updates')}
-                </DropdownMenu.Item>
-              </DropdownMenu.Content>
-            </DropdownMenu.Portal>
-          </DropdownMenu.Root>
+      <div className="flex w-56 shrink-0 flex-col gap-2 border-t border-r border-line bg-window p-2">
+        <Input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder={t('Search actions')} data-clear-on-escape aria-label={t('Search actions')} />
+        <div className="min-h-0 flex-1 overflow-y-auto" role="listbox" aria-label={t('Actions')}>
+          {actions.length === 0 && <div className="p-2 text-xs text-fg-3">{t('No actions have been created.')}</div>}
+          {shown.map((a) => (
+            <button
+              key={a.id}
+              type="button"
+              role="option"
+              aria-selected={a.id === selected}
+              onClick={() => setSelected(a.id)}
+              data-testid="action-item"
+              className={cn(
+                'flex h-7 w-full items-center gap-2 rounded-md px-2 text-left text-[13px]',
+                a.id === selected ? 'bg-accent text-accent-fg' : 'hover:bg-hover'
+              )}
+            >
+              <Zap size={13} className="shrink-0 opacity-70" />
+              <span className="truncate">{a.name || t('Untitled')}</span>
+            </button>
+          ))}
         </div>
-        <div className="-mr-2 min-w-0 flex-1 overflow-y-auto pt-0.5 pr-2 pl-0.5" data-testid="action-editor">
-          {current ? (
-            <ActionEditor key={current.id} action={current} />
-          ) : (
-            <div className="flex h-full flex-col items-center justify-center gap-2 text-center text-[13px] text-fg-3">
-              <Zap size={28} />
-              {t('Create an action from scratch or from a template such as “Install system updates”.')}
-            </div>
-          )}
-        </div>
+        <Button onClick={() => setCreating(true)} data-testid="action-new">
+          <Plus size={13} /> {t('New action …')}
+        </Button>
       </div>
+      <div className="flex min-w-0 flex-1 border-t border-line" data-testid="action-editor">
+        {current ? (
+          <ActionEditor key={current.id} action={current} />
+        ) : (
+          <div className="flex flex-1 flex-col items-center justify-center gap-3 text-center text-[13px] text-fg-3">
+            <Zap size={28} />
+            {t('Create an action from scratch or from a template such as “Install system updates”.')}
+            <Button onClick={() => setCreating(true)}>
+              <Plus size={13} /> {t('New action …')}
+            </Button>
+          </div>
+        )}
+      </div>
+      {creating && (
+        <ActionDetailsDialog
+          mode="create"
+          onClose={() => setCreating(false)}
+          onSubmit={(details, template) => {
+            setCreating(false)
+            setFilter('')
+            setSelected(useActions.getState().create(template, details))
+          }}
+        />
+      )}
     </Modal>
   )
 }
 
+const LANGUAGE_NAMES: Record<ScriptLanguage, string> = { shell: 'Shell', powershell: 'PowerShell', python: 'Python', perl: 'Perl', plain: '' }
+
 function ActionEditor({ action }: { action: ActionDef }) {
   const [draft, setDraft] = useState(action)
+  const [editing, setEditing] = useState(false)
+  const [cursor, setCursor] = useState({ line: 1, col: 1 })
+  const [saved, setSaved] = useState<string[]>([])
   const timer = useRef<number | undefined>(undefined)
   const latest = useRef(draft)
   latest.current = draft
+  const editor = useRef<ScriptEditorHandle>(null)
 
-  // Automatisch speichern (kurz verzögert); beim Wechseln/Schließen sofort
+  const save = (next: ActionDef): void => useActions.getState().save(next)
+
+  // Save automatically (shortly delayed); right away when switching or closing
   useEffect(() => {
+    // Variables that the script already uses become parameters right away
+    const params = syncParams(action.script, action.script, action)
+    if (JSON.stringify(params) !== JSON.stringify(action.params)) update({ params })
     return () => {
       window.clearTimeout(timer.current)
-      if (latest.current !== action) useActions.getState().save(latest.current)
+      if (latest.current !== action) save(latest.current)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  const update = (patch: Partial<ActionDef>): void => {
+  const refreshSaved = async (): Promise<void> => setSaved(await api.actions.savedSecrets(action.id))
+  useEffect(() => {
+    void refreshSaved()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  function update(patch: Partial<ActionDef>): void {
     const next = { ...latest.current, ...patch }
     latest.current = next
     setDraft(next)
     window.clearTimeout(timer.current)
-    timer.current = window.setTimeout(() => useActions.getState().save(next), 400)
+    timer.current = window.setTimeout(() => save(next), 400)
   }
-  /** Ausstehende Änderung sofort speichern */
-  const flush = (): void => {
+  /** Saves a pending change right away and waits until the main process has it */
+  const flush = async (): Promise<void> => {
     window.clearTimeout(timer.current)
-    if (latest.current !== action) useActions.getState().save(latest.current)
+    if (latest.current !== useActions.getState().actions.find((a) => a.id === action.id)) save(latest.current)
+    await whenActionsSaved()
+  }
+
+  const setScript = (script: string): void => {
+    const prev = latest.current
+    update({ script, params: syncParams(prev.script, script, prev) })
   }
 
   const error = validateAction(draft)
-  const missing = undefinedScriptVars(draft)
-  const script = useRef<HTMLTextAreaElement>(null)
-
-  /** Adds variables that the script uses as parameters (at most 30 parameters in total) */
-  const addParams = (vars: readonly ScriptVar[]): void => {
-    const room = Math.max(0, 30 - draft.params.length)
-    const added = vars.slice(0, room).map((v) => ({ name: v.name, label: labelFromName(v.name), default: v.default ?? '' }))
-    if (added.length) update({ params: [...draft.params, ...added] })
-  }
-
-  /** Inserts a variable reference at the cursor of the script */
-  const insertVar = (name: string): void => {
-    const el = script.current
-    if (!el) return
-    const { selectionStart: a, selectionEnd: b } = el
-    const text = `\${${name}}`
-    update({ script: el.value.slice(0, a) + text + el.value.slice(b) })
-    requestAnimationFrame(() => {
-      el.focus()
-      el.setSelectionRange(a + text.length, a + text.length)
-    })
-  }
   const list = useActions((s) => s.actions)
   const index = list.findIndex((a) => a.id === action.id)
+  const language = scriptLanguage(draft.script)
 
-  const addFiles = async (): Promise<void> => {
-    const paths = await api.actions.pickFiles()
-    if (paths?.length) update({ files: [...draft.files, ...paths.filter((p) => !draft.files.includes(p))] })
-  }
+  const vars: EditorVars = useMemo(
+    () => ({
+      params: draft.params.filter((p) => p.name).map((p) => ({ name: p.name, label: p.label })),
+      builtins: BUILTIN_VARS.map((name) => ({ name, description: builtinVarDescription(name) }))
+    }),
+    [draft.params]
+  )
 
   const remove = async (): Promise<void> => {
     const ok = await confirmDialog({ title: t('Delete “{name}”?', { name: draft.name }), confirmLabel: t('Delete'), danger: true })
     if (ok) {
       window.clearTimeout(timer.current)
-      latest.current = action // nicht beim Aufräumen wieder speichern
+      latest.current = action // do not save it again when unmounting
       useActions.getState().remove(action.id)
     }
   }
 
   return (
-    <div className="flex flex-col gap-3.5">
-      <div className="flex items-end gap-2">
-        <Field label={t('Name')} className="flex-1">
-          <Input value={draft.name} onChange={(e) => update({ name: e.target.value })} data-testid="action-name" />
-        </Field>
-        <IconButton
-          label={t('Move up')}
-          disabled={index <= 0}
-          onClick={() => {
-            flush()
-            useActions.getState().move(action.id, -1)
-          }}
-        >
-          <ArrowUp size={14} />
-        </IconButton>
-        <IconButton
-          label={t('Move down')}
-          disabled={index === -1 || index >= list.length - 1}
-          onClick={() => {
-            flush()
-            useActions.getState().move(action.id, 1)
-          }}
-        >
-          <ArrowDown size={14} />
-        </IconButton>
-        <IconButton
-          label={t('Duplicate')}
-          onClick={() => {
-            flush()
-            useActions.getState().duplicate(action.id)
-          }}
-        >
-          <Copy size={14} />
-        </IconButton>
-        <IconButton label={t('Delete')} onClick={() => void remove()} data-testid="action-delete">
-          <Trash2 size={14} />
-        </IconButton>
-      </div>
-      <Field label={t('Description (optional)')}>
-        <Input value={draft.description} onChange={(e) => update({ description: e.target.value })} />
-      </Field>
-      <Field
-        label={t('Script')}
-        group
-        hint={t('Runs in the working folder alongside the attached files. The interpreter is taken from the first line (e.g. #!/bin/bash); the default is sh.')}
-      >
-        <textarea
-          ref={script}
-          aria-label={t('Script')}
-          value={draft.script}
-          spellCheck={false}
-          onChange={(e) => update({ script: e.target.value })}
-          onKeyDown={(e) => {
-            // Tab rückt ein statt den Fokus zu wechseln
-            if (e.key === 'Tab' && !e.shiftKey && !e.ctrlKey && !e.altKey) {
-              e.preventDefault()
-              const el = e.currentTarget
-              const { selectionStart: a, selectionEnd: b } = el
-              const value = el.value.slice(0, a) + '  ' + el.value.slice(b)
-              update({ script: value })
-              requestAnimationFrame(() => el.setSelectionRange(a + 2, a + 2))
-            }
-          }}
-          rows={12}
-          data-testid="action-script"
-          className="w-full resize-y rounded-md border border-line-strong bg-input px-2 py-1.5 font-mono text-xs leading-relaxed text-fg transition-shadow focus:border-accent focus:shadow-[var(--focus-ring)]"
-        />
-        <div className="flex flex-wrap items-center gap-1" role="group" aria-label={t('Variables')} data-testid="action-vars">
-          <span className="mr-1 text-xs text-fg-3">{t('Insert variable:')}</span>
-          {BUILTIN_VARS.map((v) => (
-            <VarChip key={v} name={v} title={builtinVarDescription(v)} onClick={() => insertVar(v)} />
-          ))}
-          {draft.params
-            .filter((p) => p.name)
-            .map((p) => (
-              <VarChip key={`p:${p.name}`} name={p.name} title={p.label || t('Parameter')} param onClick={() => insertVar(p.name)} />
-            ))}
+    <>
+      <div className="flex min-w-0 flex-1 flex-col gap-3 p-4">
+        <div className="flex items-start gap-1">
+          <div className="min-w-0 flex-1">
+            <h2 className="truncate text-[17px] font-semibold" data-testid="action-title">
+              {draft.name || t('Untitled')}
+            </h2>
+            <p className={cn('mt-0.5 line-clamp-2 text-[13px]', draft.description ? 'text-fg-2' : 'text-fg-3')} data-testid="action-description">
+              {draft.description || t('No description')}
+            </p>
+          </div>
+          <IconButton label={t('Edit name and description')} onClick={() => setEditing(true)} data-testid="action-edit">
+            <Pencil size={14} />
+          </IconButton>
+          <IconButton
+            label={t('Duplicate')}
+            onClick={() => {
+              void flush()
+              useActions.getState().duplicate(action.id)
+            }}
+          >
+            <Copy size={14} />
+          </IconButton>
+          <IconButton
+            label={t('Move up')}
+            disabled={index <= 0}
+            onClick={() => {
+              void flush()
+              useActions.getState().move(action.id, -1)
+            }}
+          >
+            <ArrowUp size={14} />
+          </IconButton>
+          <IconButton
+            label={t('Move down')}
+            disabled={index === -1 || index >= list.length - 1}
+            onClick={() => {
+              void flush()
+              useActions.getState().move(action.id, 1)
+            }}
+          >
+            <ArrowDown size={14} />
+          </IconButton>
+          <IconButton label={t('Delete')} onClick={() => void remove()} data-testid="action-delete">
+            <Trash2 size={14} />
+          </IconButton>
         </div>
-      </Field>
 
-      <Field label={t('Attached files')} group hint={t('Read from this computer on every run and placed next to the script on the host under their original name (e.g. ./install.sh).')}>
-        <div className="flex flex-col gap-1">
-          {draft.files.map((f) => (
-            <div key={f} className="flex items-center gap-2 rounded-md bg-window px-2 py-1 text-xs">
-              <FileText size={13} className="shrink-0 text-fg-3" />
-              <span className="font-mono">{baseName(f)}</span>
-              <span className="min-w-0 flex-1 truncate text-fg-3" title={f}>
-                {f}
+        <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-line-strong">
+          <div className="min-h-0 flex-1">
+            <ScriptEditor
+              ref={editor}
+              value={draft.script}
+              onChange={setScript}
+              vars={vars}
+              label={t('Script')}
+              onCursor={(line, col) => setCursor({ line, col })}
+            />
+          </div>
+          <div className="flex h-6 shrink-0 items-center gap-3 border-t border-line bg-window px-2.5 text-[11.5px] text-fg-3">
+            <span>{t('Ln {line}, Col {col}', { line: cursor.line, col: cursor.col })}</span>
+            {language !== 'plain' && <span data-testid="action-language">{LANGUAGE_NAMES[language]}</span>}
+            <span className="truncate">{t('The interpreter is taken from the first line (e.g. #!/bin/bash); the default is sh.')}</span>
+            {error && (
+              <span className="ml-auto truncate text-warning" data-testid="action-error">
+                {error}
               </span>
-              <button
-                type="button"
-                aria-label={t('Remove {name}', { name: baseName(f) })}
-                onClick={() => update({ files: draft.files.filter((x) => x !== f) })}
-                className="flex h-5 w-5 items-center justify-center rounded text-fg-3 hover:bg-hover hover:text-fg"
-              >
-                <Minus size={12} />
-              </button>
-            </div>
-          ))}
-          <div>
-            <Button size="sm" onClick={() => void addFiles()} data-testid="action-add-files">
-              <FilePlus2 size={12} /> {t('Add files …')}
-            </Button>
+            )}
           </div>
         </div>
-      </Field>
+      </div>
 
-      <Field label={t('Parameters')} group hint={t('Requested before each run and passed to the script as environment variables. Values of secret parameters are not saved in the action; they can be saved encrypted with the master password and are masked in the output.')}>
-        <div className="flex flex-col gap-1.5">
-          {draft.params.length > 0 && (
-            <div className="grid grid-cols-[1fr_1.3fr_1.3fr_auto_auto] gap-1.5 text-[11px] text-fg-3">
-              <span>{t('Variable')}</span>
-              <span>{t('Label')}</span>
-              <span>{t('Default value')}</span>
-              <span>{t('Secret')}</span>
-              <span className="w-5" />
-            </div>
-          )}
-          {draft.params.map((p, i) => {
-            const set = (patch: Partial<typeof p>): void => update({ params: draft.params.map((x, j) => (j === i ? { ...x, ...patch } : x)) })
-            return (
-              <div key={i} className="grid grid-cols-[1fr_1.3fr_1.3fr_auto_auto] items-center gap-1.5">
-                <Input className="font-mono" value={p.name} placeholder="NAME" onChange={(e) => set({ name: e.target.value.toUpperCase().replace(/[^A-Z0-9_]/g, '_') })} data-testid={`action-param-name-${i}`} />
-                <Input value={p.label} placeholder={t('e.g. Target version')} onChange={(e) => set({ label: e.target.value })} />
-                <Input
-                  value={p.secret ? '' : p.default}
-                  disabled={!!p.secret}
-                  placeholder={p.secret ? t('Entered when running') : undefined}
-                  onChange={(e) => set({ default: e.target.value })}
-                  data-testid={`action-param-default-${i}`}
-                />
-                <input
-                  type="checkbox"
-                  className="mx-auto h-3.5 w-3.5 accent-[var(--accent)]"
-                  aria-label={t('Secret')}
-                  title={t('Secret value: entered when running, not saved in the action, masked in the output.')}
-                  checked={!!p.secret}
-                  onChange={(e) => set(e.target.checked ? { secret: true, default: '' } : { secret: false })}
-                  data-testid={`action-param-secret-${i}`}
-                />
+      <aside className="flex w-[340px] shrink-0 flex-col gap-4 overflow-y-auto border-l border-line bg-window p-4" aria-label={t('Parameters')}>
+        <ParamsSection draft={draft} update={update} saved={saved} flush={flush} refreshSaved={refreshSaved} />
+        <FilesSection draft={draft} update={update} />
+        <Section title={t('Options')}>
+          <Switch
+            label={t('Run with sudo')}
+            description={t('Runs as root. The sudo password is requested when required; sudo is not used when logged in as root.')}
+            checked={draft.sudo}
+            onChange={(v) => update({ sudo: v })}
+          />
+        </Section>
+        <div className="mt-auto flex flex-col gap-1.5 border-t border-line pt-3">
+          <span className="flex items-center gap-1.5 text-xs text-fg-3">
+            <Info size={12} /> {t('Always available, set by LinTerm (select to insert):')}
+          </span>
+          <div className="flex flex-wrap gap-1" data-testid="action-vars">
+            {BUILTIN_VARS.map((v) => (
+              <Tip key={v} label={builtinVarDescription(v)} side="top">
                 <button
                   type="button"
-                  aria-label={t('Remove parameter')}
-                  onClick={() => update({ params: draft.params.filter((_, j) => j !== i) })}
-                  className="flex h-5 w-5 items-center justify-center rounded text-fg-3 hover:bg-hover hover:text-fg"
+                  onClick={() => editor.current?.insertVar(v)}
+                  aria-label={t('Insert {name}: {description}', { name: v, description: builtinVarDescription(v) })}
+                  className="h-5 rounded bg-hover px-1.5 font-mono text-[10.5px] text-fg-2 hover:bg-active hover:text-fg"
                 >
-                  <Minus size={12} />
+                  {v}
                 </button>
-              </div>
-            )
-          })}
-          {missing.length > 0 && (
-            <div className="flex flex-col gap-1.5 rounded-md bg-accent/10 px-3 py-2 text-xs" data-testid="action-detected">
-              <span>{t('The script uses variables that are not parameters. Add them so that their values are requested before each run.')}</span>
-              <div className="flex flex-wrap items-center gap-1">
-                {missing.map((v) => (
-                  <button
-                    key={v.name}
-                    type="button"
-                    onClick={() => addParams([v])}
-                    title={t('Add {name} as a parameter', { name: v.name })}
-                    data-testid={`action-detected-${v.name}`}
-                    className="flex h-5 items-center gap-1 rounded bg-window px-1.5 font-mono text-[11px] hover:bg-hover"
-                  >
-                    <Plus size={10} /> {v.name}
-                  </button>
-                ))}
-                {missing.length > 1 && (
-                  <Button size="sm" variant="ghost" onClick={() => addParams(missing)} data-testid="action-detected-add-all">
-                    <ListPlus size={12} /> {t('Add all')}
-                  </Button>
-                )}
-              </div>
-            </div>
-          )}
-          <div>
-            <Button size="sm" onClick={() => update({ params: [...draft.params, { name: '', label: '', default: '' }] })} data-testid="action-add-param">
-              <Plus size={12} /> {t('Add parameter')}
-            </Button>
+              </Tip>
+            ))}
           </div>
         </div>
-      </Field>
+      </aside>
 
-      <div className="rounded-lg bg-window px-3 py-1">
-        <Switch
-          label={t('Run with sudo')}
-          description={t('Runs as root. The sudo password is requested when required; sudo is not used when logged in as root.')}
-          checked={draft.sudo}
-          onChange={(v) => update({ sudo: v })}
+      {editing && (
+        <ActionDetailsDialog
+          mode="edit"
+          initial={{ name: draft.name, description: draft.description }}
+          onClose={() => setEditing(false)}
+          onSubmit={(details) => {
+            setEditing(false)
+            update(details)
+          }}
         />
-      </div>
+      )}
+    </>
+  )
+}
 
-      {error && (
-        <div className="rounded-md bg-warning/10 px-3 py-2 text-xs text-warning" data-testid="action-error">
-          {error}
+function Section({ title, count, action, children }: { title: string; count?: number; action?: ReactNode; children: ReactNode }) {
+  return (
+    <section className="flex flex-col gap-2" aria-label={title}>
+      <div className="flex items-center gap-2">
+        <h3 className="text-[13px] font-semibold">{title}</h3>
+        {count !== undefined && count > 0 && <span className="rounded-full bg-segment px-1.5 text-[11px] font-semibold text-accent">{count}</span>}
+        {action && <div className="ml-auto">{action}</div>}
+      </div>
+      {children}
+    </section>
+  )
+}
+
+function ParamsSection({
+  draft,
+  update,
+  saved,
+  flush,
+  refreshSaved
+}: {
+  draft: ActionDef
+  update: (patch: Partial<ActionDef>) => void
+  saved: string[]
+  flush: () => Promise<void>
+  refreshSaved: () => Promise<void>
+}) {
+  const shell = isShellScript(draft.script)
+  const unused = unusedParams(draft)
+  const defaults = new Map(detectScriptVars(draft.script).map((v) => [v.name, v.default]))
+  const ignored = draft.ignoredVars ?? []
+
+  const setParam = (i: number, patch: Partial<ActionParam>): void => update({ params: draft.params.map((x, j) => (j === i ? { ...x, ...patch } : x)) })
+  const removeParam = (i: number): void => {
+    const p = draft.params[i]!
+    const params = draft.params.filter((_, j) => j !== i)
+    // A variable that the script still reads would come back at once: remember that it is not a parameter
+    if (shell && !unused.has(p.name)) update({ params, ignoredVars: [...ignored, p.name] })
+    else update({ params })
+  }
+  const restore = (name: string): void => {
+    const ignoredVars = ignored.filter((n) => n !== name)
+    update({ ignoredVars: ignoredVars.length ? ignoredVars : undefined, params: syncParams(draft.script, draft.script, { params: draft.params, ignoredVars }) })
+  }
+
+  return (
+    <Section
+      title={t('Parameters')}
+      count={draft.params.length}
+      action={
+        !shell && (
+          <Button size="sm" onClick={() => update({ params: [...draft.params, { name: '', label: '', default: '' }] })} disabled={draft.params.length >= 30} data-testid="action-add-param">
+            <Plus size={12} /> {t('Add')}
+          </Button>
+        )
+      }
+    >
+      <p className="text-xs text-fg-3">
+        {shell
+          ? t('Created automatically for every variable that the script reads, e.g. $SERVER or ${PORT:-8080}. Passed to the script as environment variables.')
+          : t('Variables are detected in shell scripts only. Add the parameters of this script manually; they are passed as environment variables.')}
+      </p>
+      <div className="flex flex-col" data-testid="action-params">
+        {draft.params.map((p, i) => (
+          <ParamRow
+            key={shell ? p.name : i}
+            index={i}
+            param={p}
+            shell={shell}
+            unused={unused.has(p.name)}
+            lines={shell ? varLines(draft.script, p.name) : []}
+            scriptDefault={defaults.get(p.name)}
+            saved={saved.includes(p.name)}
+            actionId={draft.id}
+            onChange={(patch) => setParam(i, patch)}
+            onRemove={() => removeParam(i)}
+            flush={flush}
+            refreshSaved={refreshSaved}
+          />
+        ))}
+      </div>
+      {draft.params.some((p) => p.secret) && (
+        <p className="text-xs text-fg-3">{t('Secret values are saved encrypted with the master password and are masked in the output. Without a saved value, the value is requested before each run.')}</p>
+      )}
+      {ignored.length > 0 && (
+        <div className="flex flex-wrap items-center gap-1 text-xs text-fg-3" data-testid="action-ignored">
+          <span className="mr-0.5">{t('Not parameters:')}</span>
+          {ignored.map((n) => (
+            <Tip key={n} label={t('Make {name} a parameter again', { name: n })} side="top">
+              <button type="button" onClick={() => restore(n)} className="flex h-5 items-center gap-1 rounded bg-hover px-1.5 font-mono text-[11px] hover:bg-active hover:text-fg" data-testid={`action-restore-${n}`}>
+                {n} <Undo2 size={10} />
+              </button>
+            </Tip>
+          ))}
         </div>
+      )}
+    </Section>
+  )
+}
+
+function ParamRow({
+  index,
+  param: p,
+  shell,
+  unused,
+  lines,
+  scriptDefault,
+  saved,
+  actionId,
+  onChange,
+  onRemove,
+  flush,
+  refreshSaved
+}: {
+  index: number
+  param: ActionParam
+  shell: boolean
+  unused: boolean
+  lines: number[]
+  scriptDefault: string | undefined
+  saved: boolean
+  actionId: string
+  onChange: (patch: Partial<ActionParam>) => void
+  onRemove: () => void
+  flush: () => Promise<void>
+  refreshSaved: () => Promise<void>
+}) {
+  const [setting, setSetting] = useState(false)
+  const removeLabel = shell && !unused ? t('Not a parameter') : t('Remove parameter')
+  const forget = async (): Promise<void> => {
+    const r = await api.actions.forgetSecret(actionId, p.name)
+    if (!r.ok) toast.error(t('The saved value could not be removed'), r.error)
+    await refreshSaved()
+  }
+  return (
+    <div className={cn('flex flex-col gap-1 border-b border-line py-2 first:pt-0 last:border-b-0', unused && 'opacity-60')} data-testid={`action-param-${p.name || index}`}>
+      <div className="flex items-center gap-1.5">
+        {shell ? (
+          <span className="rounded bg-segment px-1.5 font-mono text-[11.5px] font-semibold text-accent">{p.name}</span>
+        ) : (
+          <Input
+            className="h-6 w-36 font-mono text-xs"
+            value={p.name}
+            placeholder="NAME"
+            aria-label={t('Variable')}
+            onChange={(e) => onChange({ name: e.target.value.replace(/[^A-Za-z0-9_]/g, '_') })}
+            data-testid={`action-param-name-${index}`}
+          />
+        )}
+        <span className="truncate text-[11px] text-fg-3">
+          {unused
+            ? t('Not used in the script')
+            : lines.length > 0
+              ? lines.length === 1
+                ? t('Line {lines}', { lines: lines[0]! })
+                : t('Lines {lines}', { lines: lines.slice(0, 4).join(', ') + (lines.length > 4 ? ' …' : '') })
+              : ''}
+        </span>
+        <div className="ml-auto flex items-center gap-1">
+          <TypeToggle
+            secret={!!p.secret}
+            onChange={async (secret) => {
+              onChange(secret ? { secret: true, default: '' } : { secret: false })
+              await flush()
+              await refreshSaved()
+            }}
+            testId={`action-param-secret-${p.name || index}`}
+          />
+          <Tip label={removeLabel} side="top">
+            <button
+              type="button"
+              aria-label={removeLabel}
+              onClick={onRemove}
+              className="flex h-5 w-5 items-center justify-center rounded text-fg-3 hover:bg-hover hover:text-fg"
+              data-testid={`action-param-remove-${p.name || index}`}
+            >
+              {shell && !unused ? <EyeOff size={12} /> : <X size={12} />}
+            </button>
+          </Tip>
+        </div>
+      </div>
+      <div className="grid grid-cols-[1.1fr_1fr] gap-1.5">
+        <Input
+          className="h-[26px] text-[12.5px]"
+          value={p.label}
+          placeholder={t('Label')}
+          aria-label={t('Label of {name}', { name: p.name })}
+          onChange={(e) => onChange({ label: e.target.value })}
+          data-testid={`action-param-label-${p.name || index}`}
+        />
+        {p.secret ? (
+          saved ? (
+            <div className="flex h-[26px] items-center gap-1 rounded-md bg-success/10 pr-0.5 pl-2 text-success" data-testid={`action-param-saved-${p.name}`}>
+              <Lock size={11} className="shrink-0" />
+              <span className="tracking-widest">••••••</span>
+              <Tip label={t('Change …')} side="top">
+                <button type="button" aria-label={t('Change …')} onClick={() => setSetting(true)} className="ml-auto flex h-5 w-5 items-center justify-center rounded text-fg-3 hover:bg-hover hover:text-fg" data-testid={`action-param-change-${p.name}`}>
+                  <Pencil size={11} />
+                </button>
+              </Tip>
+              <Tip label={t('Remove saved value')} side="top">
+                <button type="button" aria-label={t('Remove saved value')} onClick={() => void forget()} className="flex h-5 w-5 items-center justify-center rounded text-fg-3 hover:bg-hover hover:text-fg" data-testid={`action-param-forget-${p.name}`}>
+                  <X size={11} />
+                </button>
+              </Tip>
+            </div>
+          ) : (
+            <Button size="sm" className="h-[26px]" onClick={() => setSetting(true)} disabled={!p.name} data-testid={`action-param-set-${p.name}`}>
+              <KeyRound size={12} /> {t('Save value …')}
+            </Button>
+          )
+        ) : (
+          <Input
+            className={cn('h-[26px] text-[12px]', p.default && 'font-mono')}
+            value={p.default}
+            placeholder={scriptDefault !== undefined ? scriptDefault : t('Ask when running')}
+            aria-label={t('Default value of {name}', { name: p.name })}
+            onChange={(e) => onChange({ default: e.target.value })}
+            data-testid={`action-param-default-${p.name || index}`}
+          />
+        )}
+      </div>
+      {setting && (
+        <SecretValueDialog
+          label={p.label || p.name}
+          replacing={saved}
+          onClose={() => setSetting(false)}
+          onSave={async (value) => {
+            await flush()
+            const r = await api.actions.saveSecret(actionId, p.name, value)
+            await refreshSaved()
+            return r.ok ? null : r.error
+          }}
+        />
       )}
     </div>
   )
 }
 
-/** Variable that is inserted into the script when selected */
-function VarChip({ name, title, param = false, onClick }: { name: string; title: string; param?: boolean; onClick: () => void }) {
-  return (
+/** Small switch between a normal and a secret parameter */
+function TypeToggle({ secret, onChange, testId }: { secret: boolean; onChange: (secret: boolean) => void | Promise<void>; testId: string }) {
+  const item = (on: boolean, label: ReactNode, value: boolean, aria: string): ReactNode => (
     <button
       type="button"
-      onClick={onClick}
-      title={title}
-      aria-label={t('Insert {name}: {description}', { name, description: title })}
-      className={cn(
-        'flex h-5 items-center rounded px-1.5 font-mono text-[11px] hover:bg-hover hover:text-fg',
-        param ? 'bg-accent/10 text-fg-2' : 'bg-window text-fg-3'
-      )}
+      role="radio"
+      aria-checked={on}
+      aria-label={aria}
+      onClick={() => !on && void onChange(value)}
+      className={cn('flex h-[18px] items-center gap-1 rounded px-1.5 text-[11px]', on ? 'bg-elevated text-fg shadow-[0_0_0_0.5px_var(--border-strong)]' : 'text-fg-3 hover:text-fg')}
     >
-      ${name}
+      {label}
     </button>
+  )
+  return (
+    <div role="radiogroup" className="flex rounded-md bg-hover p-px" data-testid={testId}>
+      {item(!secret, t('Text'), false, t('Text'))}
+      {item(secret, <><Lock size={10} /> {t('Secret')}</>, true, t('Secret'))}
+    </div>
+  )
+}
+
+function SecretValueDialog({ label, replacing, onClose, onSave }: { label: string; replacing: boolean; onClose: () => void; onSave: (value: string) => Promise<string | null> }) {
+  const [value, setValue] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const submit = async (): Promise<void> => {
+    if (!value || busy) return
+    setBusy(true)
+    setError(null)
+    const err = await onSave(value)
+    setBusy(false)
+    if (err) setError(err)
+    else onClose()
+  }
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      width={420}
+      icon={<KeyRound size={22} className="text-accent" />}
+      title={replacing ? t('Replace the saved value of “{name}”', { name: label }) : t('Save the value of “{name}”', { name: label })}
+      description={t('The value is saved encrypted with the master password and used on every run. It is masked in the output.')}
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose}>
+            {t('Cancel')}
+          </Button>
+          <Button variant="primary" disabled={!value || busy} onClick={() => void submit()} data-testid="secret-value-save">
+            {t('Save')}
+          </Button>
+        </>
+      }
+    >
+      <form
+        onSubmit={(e) => {
+          e.preventDefault()
+          void submit()
+        }}
+      >
+        <Field label={t('Value')} error={error}>
+          <Input type="password" autoFocus value={value} onChange={(e) => setValue(e.target.value)} data-testid="secret-value-input" />
+        </Field>
+      </form>
+    </Modal>
+  )
+}
+
+function FilesSection({ draft, update }: { draft: ActionDef; update: (patch: Partial<ActionDef>) => void }) {
+  const addFiles = async (): Promise<void> => {
+    const paths = await api.actions.pickFiles()
+    if (paths?.length) update({ files: [...draft.files, ...paths.filter((p) => !draft.files.includes(p))] })
+  }
+  return (
+    <Section
+      title={t('Attached files')}
+      count={draft.files.length}
+      action={
+        <Button size="sm" onClick={() => void addFiles()} data-testid="action-add-files">
+          <FilePlus2 size={12} /> {t('Add files …')}
+        </Button>
+      }
+    >
+      {draft.files.map((f) => (
+        <div key={f} className="flex items-center gap-2 rounded-md bg-elevated px-2 py-1 text-xs" title={f}>
+          <FileText size={13} className="shrink-0 text-fg-3" />
+          <span className="min-w-0 flex-1 truncate font-mono">{baseName(f)}</span>
+          <button
+            type="button"
+            aria-label={t('Remove {name}', { name: baseName(f) })}
+            onClick={() => update({ files: draft.files.filter((x) => x !== f) })}
+            className="flex h-5 w-5 items-center justify-center rounded text-fg-3 hover:bg-hover hover:text-fg"
+          >
+            <X size={12} />
+          </button>
+        </div>
+      ))}
+      {draft.files.length === 0 && <p className="text-xs text-fg-3">{t('Copied next to the script on the host on every run, e.g. ./install.sh.')}</p>}
+    </Section>
+  )
+}
+
+type Template = 'empty' | 'updates'
+
+/** Name and description of a new action (then the editor opens), or editing them later */
+function ActionDetailsDialog({
+  mode,
+  initial,
+  onClose,
+  onSubmit
+}: {
+  mode: 'create' | 'edit'
+  initial?: { name: string; description: string }
+  onClose: () => void
+  onSubmit: (details: { name: string; description: string }, template: Template) => void
+}) {
+  const [name, setName] = useState(initial?.name ?? '')
+  const [description, setDescription] = useState(initial?.description ?? '')
+  const [template, setTemplate] = useState<Template>('empty')
+  const templateDetails = useMemo(() => {
+    const tpl = systemUpdatesTemplate('x')
+    return { name: tpl.name, description: tpl.description }
+  }, [])
+
+  const pickTemplate = (next: Template): void => {
+    // Fill in the template's name and description unless the user has typed their own
+    if (next === 'updates' && !name.trim() && !description.trim()) {
+      setName(templateDetails.name)
+      setDescription(templateDetails.description)
+    } else if (next === 'empty' && name === templateDetails.name && description === templateDetails.description) {
+      setName('')
+      setDescription('')
+    }
+    setTemplate(next)
+  }
+  const submit = (): void => {
+    if (name.trim()) onSubmit({ name: name.trim(), description: description.trim() }, template)
+  }
+
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      width={460}
+      icon={mode === 'create' ? <Plus size={22} className="text-accent" /> : <Pencil size={20} className="text-accent" />}
+      title={mode === 'create' ? t('New action') : t('Edit name and description')}
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose}>
+            {t('Cancel')}
+          </Button>
+          <Button variant="primary" disabled={!name.trim()} onClick={submit} data-testid="action-details-submit">
+            {mode === 'create' ? t('Create and edit script') : t('Save')}
+          </Button>
+        </>
+      }
+    >
+      <form
+        className="flex flex-col gap-3.5"
+        onSubmit={(e) => {
+          e.preventDefault()
+          submit()
+        }}
+      >
+        <Field label={t('Name')}>
+          <Input autoFocus value={name} maxLength={200} onChange={(e) => setName(e.target.value)} placeholder={t('e.g. Register monitoring agent')} data-testid="action-details-name" />
+        </Field>
+        <Field label={t('Description (optional)')}>
+          <textarea
+            value={description}
+            maxLength={2000}
+            rows={3}
+            onChange={(e) => setDescription(e.target.value)}
+            data-testid="action-details-description"
+            className="w-full resize-none rounded-md border border-line-strong bg-input px-2 py-1.5 text-[13px] text-fg transition-shadow focus:border-accent focus:shadow-[var(--focus-ring)]"
+          />
+        </Field>
+        {mode === 'create' && (
+          <Field label={t('Start with')} group>
+            <Segmented
+              className="w-full whitespace-nowrap"
+              value={template}
+              onChange={pickTemplate}
+              options={[
+                { value: 'empty', label: <span data-testid="action-new-empty">{t('Empty script')}</span> },
+                {
+                  value: 'updates',
+                  label: <span data-testid="action-new-updates">{t('Template: install system updates')}</span>
+                }
+              ]}
+            />
+          </Field>
+        )}
+        <button type="submit" hidden />
+      </form>
+    </Modal>
   )
 }
