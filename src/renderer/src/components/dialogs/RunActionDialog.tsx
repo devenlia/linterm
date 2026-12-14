@@ -5,7 +5,7 @@ import { getAction, useActions } from '@/stores/actions'
 import { useDialogs, type RunActionRequest } from '@/stores/dialogs'
 import { getSession } from '@/stores/sessions'
 import { connOfTerm, useTabs } from '@/stores/tabs'
-import { Button, Field, Input, Modal } from '../ui'
+import { Button, Checkbox, Field, Input, Modal } from '../ui'
 import { formatNumber, t } from '@shared/i18n'
 
 /** Rückfrage vor dem Ausführen: Ziele zeigen, Parameter abfragen, Dateien prüfen. */
@@ -25,8 +25,14 @@ function RunActionForm({ req }: { req: RunActionRequest }) {
   const close = (): void => useDialogs.getState().setRunAction(null)
   const action = useActions((s) => s.actions.find((a) => a.id === req.actionId))
   const [values, setValues] = useState<Record<string, string>>(() =>
-    Object.fromEntries((action?.params ?? []).map((p) => [p.name, p.default]))
+    Object.fromEntries((action?.params ?? []).map((p) => [p.name, p.secret ? '' : p.default]))
   )
+  // Secret parameters: which have a saved value (null while loading), which to save
+  const [saved, setSaved] = useState<string[] | null>(null)
+  const [save, setSave] = useState<string[]>([])
+  const [secretError, setSecretError] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const hasSecrets = !!action?.params.some((p) => p.secret)
   const [check, setCheck] = useState<{ ok: true; files: number; bytes: number } | { ok: false; error: string } | null>(null)
   // Ein noch „laufendes“ Enter (z. B. aus dem Menü) darf nicht sofort ausführen
   const openedAt = useRef(Date.now())
@@ -35,6 +41,16 @@ function RunActionForm({ req }: { req: RunActionRequest }) {
     let alive = true
     void api.actions.check(req.actionId).then((r) => {
       if (alive) setCheck(r.ok ? { ok: true, ...r.value } : { ok: false, error: r.error })
+    })
+    return () => {
+      alive = false
+    }
+  }, [req.actionId])
+
+  useEffect(() => {
+    let alive = true
+    void api.actions.savedSecrets(req.actionId).then((names) => {
+      if (alive) setSaved(names)
     })
     return () => {
       alive = false
@@ -51,13 +67,36 @@ function RunActionForm({ req }: { req: RunActionRequest }) {
       ? req.target.sessionIds.map((id) => getSession(id)).filter((s) => s?.config.protocol === 'ssh').map((s) => s!.name)
       : [connOfTerm(req.target.termId)?.label ?? t('Tab')]
 
-  const run = (viaEnter: boolean): void => {
+  const secretMissing = action.params.some((p) => p.secret && !values[p.name] && !saved?.includes(p.name))
+  const ready = !!check?.ok && targets.length > 0 && (!hasSecrets || saved !== null) && !secretMissing && !busy
+
+  const run = async (viaEnter: boolean): Promise<void> => {
     if (viaEnter && Date.now() - openedAt.current < 400) return
-    if (!check?.ok || targets.length === 0 || !getAction(action.id)) return
+    if (!ready || !getAction(action.id)) return
+    // Secret values go to the main process right away and are not kept in the tab
+    let token: string | null = null
+    if (hasSecrets) {
+      const secretValues = Object.fromEntries(action.params.filter((p) => p.secret).map((p) => [p.name, values[p.name] ?? '']))
+      setBusy(true)
+      setSecretError(null)
+      const r = await api.actions.prepareSecrets(action.id, secretValues, save.filter((n) => !!values[n]))
+      setBusy(false)
+      if (!r.ok) {
+        setSecretError(r.error)
+        return
+      }
+      token = r.value
+    }
     close()
-    const params = Object.fromEntries(action.params.map((p) => [p.name, values[p.name] ?? '']))
-    if (req.target.kind === 'sessions') useTabs.getState().runAction(action.id, req.target.sessionIds, params)
-    else useTabs.getState().runActionOnTerm(req.target.termId, action.id, params)
+    const params = Object.fromEntries(action.params.filter((p) => !p.secret).map((p) => [p.name, values[p.name] ?? '']))
+    if (req.target.kind === 'sessions') useTabs.getState().runAction(action.id, req.target.sessionIds, params, token)
+    else useTabs.getState().runActionOnTerm(req.target.termId, action.id, params, token)
+  }
+
+  const forget = async (name: string): Promise<void> => {
+    const r = await api.actions.forgetSecret(action.id, name)
+    if (!r.ok) setSecretError(r.error)
+    else setSaved((s) => (s ?? []).filter((n) => n !== name))
   }
 
   return (
@@ -73,7 +112,7 @@ function RunActionForm({ req }: { req: RunActionRequest }) {
           <Button variant="ghost" onClick={close}>
             {t('Cancel')}
           </Button>
-          <Button variant="primary" onClick={() => run(false)} disabled={!check?.ok || targets.length === 0} data-testid="run-action-submit">
+          <Button variant="primary" onClick={() => void run(false)} disabled={!ready} data-testid="run-action-submit">
             <Play size={13} /> {targets.length > 1 ? t('Run on {count} hosts', { count: targets.length }) : t('Run')}
           </Button>
         </>
@@ -84,7 +123,7 @@ function RunActionForm({ req }: { req: RunActionRequest }) {
         className="flex flex-col gap-3.5"
         onSubmit={(e) => {
           e.preventDefault()
-          run(true)
+          void run(true)
         }}
       >
         <div className="rounded-lg bg-window px-3 py-2 text-[13px]">
@@ -112,16 +151,63 @@ function RunActionForm({ req }: { req: RunActionRequest }) {
             <span>{check.error}</span>
           </div>
         )}
-        {action.params.map((p, i) => (
-          <Field key={p.name} label={p.label || p.name} hint={p.label ? `$${p.name}` : undefined}>
-            <Input
-              autoFocus={i === 0}
-              value={values[p.name] ?? ''}
-              onChange={(e) => setValues((v) => ({ ...v, [p.name]: e.target.value }))}
-              data-testid={`run-param-${p.name}`}
-            />
-          </Field>
-        ))}
+        {action.params.map((p, i) => {
+          if (!p.secret) {
+            return (
+              <Field key={p.name} label={p.label || p.name} hint={p.label ? `$${p.name}` : undefined}>
+                <Input
+                  autoFocus={i === 0}
+                  value={values[p.name] ?? ''}
+                  onChange={(e) => setValues((v) => ({ ...v, [p.name]: e.target.value }))}
+                  data-testid={`run-param-${p.name}`}
+                />
+              </Field>
+            )
+          }
+          const isSaved = !!saved?.includes(p.name)
+          return (
+            <Field
+              key={p.name}
+              label={p.label || p.name}
+              hint={
+                (p.label ? `$${p.name} · ` : '') +
+                (isSaved ? t('Saved encrypted with the master password. Leave empty to use the saved value.') : t('Secret value. It is masked in the output.'))
+              }
+            >
+              <div className="flex flex-col gap-1.5">
+                <Input
+                  type="password"
+                  autoComplete="off"
+                  autoFocus={i === 0}
+                  value={values[p.name] ?? ''}
+                  placeholder={isSaved ? t('Saved value') : undefined}
+                  onChange={(e) => setValues((v) => ({ ...v, [p.name]: e.target.value }))}
+                  data-testid={`run-param-${p.name}`}
+                />
+                <div className="flex items-center justify-between gap-3">
+                  <span data-testid={`run-param-save-${p.name}`}>
+                    <Checkbox
+                      checked={save.includes(p.name)}
+                      onChange={(on) => setSave((s) => (on ? [...s, p.name] : s.filter((n) => n !== p.name)))}
+                      label={isSaved ? t('Replace the saved value') : t('Save value')}
+                    />
+                  </span>
+                  {isSaved && (
+                    <Button size="sm" variant="ghost" onClick={() => void forget(p.name)} data-testid={`run-param-forget-${p.name}`}>
+                      {t('Remove saved value')}
+                    </Button>
+                  )}
+                </div>
+              </div>
+            </Field>
+          )
+        })}
+        {secretError && (
+          <div className="flex items-start gap-2 rounded-lg bg-danger/10 px-3 py-2 text-[13px] text-danger" data-testid="run-action-secret-error">
+            <AlertTriangle size={15} className="mt-0.5 shrink-0" />
+            <span>{secretError}</span>
+          </div>
+        )}
         <button type="submit" hidden />
       </form>
     </Modal>

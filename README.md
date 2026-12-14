@@ -107,6 +107,7 @@ LinTerm brings everything you need to manage Linux and Windows servers into one 
 - Run your own scripts plus files (e.g. `bootstrap-salt.sh`, configs, packages) on one host or on every host in a folder: right click → “Run action”
 - LinTerm transfers everything over the existing SSH connection – the host downloads nothing, no scp, no firewall rules for a file server
 - Parameters (e.g. the Salt master) are asked for before each run; optionally with sudo (password prompt, can be saved)
+- Secret parameters for passwords and tokens: entered in a hidden field, never stored in the action, optionally saved encrypted with the master password, and masked as `***` in the output
 - Live output in the tab, ✓/✗ with exit code, Enter runs it again; template “Install Salt minion” included
 
 <details>
@@ -199,6 +200,8 @@ Everything runs over the existing SSH connection (`src/main/actions/`, `src/shar
 3. A small launcher runs in a terminal (PTY), with `sudo` if requested. It reads the variables and starts the script with the interpreter from its shebang line (this works even with a `noexec` `/tmp`). Afterwards it deletes the folder, also when aborted.
 
 User content never appears on a command line. The commands themselves contain no `'`, `\` or line breaks, so sh, bash, zsh, fish and tcsh as login shell all read them the same way. LinTerm detects the sudo prompt by a random marker in the output; the password only goes into the terminal, never onto a command line or into a file.
+
+Secret parameters travel like other parameter values, in the variables file of the working folder (readable only by the user and deleted after the run), so they never appear on a command line. Their values stay in the main process: saved values are read from the encrypted secrets store (`action:<action ID>:<name>`) when the action starts, and entered values are kept in memory only as long as a tab can run the action again. Before output reaches the terminal, the main process replaces each value (and each line of a multi-line value, from three characters) with `***`. A script that transforms a value (e.g. base64) can still print it in another form.
 
 ### How the terminal editor works
 

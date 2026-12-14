@@ -79,6 +79,8 @@ export interface TermAction {
   /** Name beim Start (für den Titel, auch wenn die Aktion später umbenannt wird) */
   name: string
   params: Record<string, string>
+  /** Token for entered values of secret parameters (the values stay in the main process) */
+  secretsToken: string | null
   state: 'pending' | 'running' | 'ok' | 'failed'
 }
 
@@ -124,9 +126,9 @@ interface TabsState {
   /** Neue Gruppe rechts/unten der aktiven Gruppe mit neuem Terminal */
   split(direction: SplitDirection, target?: SplitTarget): void
   /** Aktion auf Sessions ausführen (je Session ein Tab; mehrere landen in einer neuen Gruppe) */
-  runAction(actionId: string, sessionIds: string[], params: Record<string, string>): void
+  runAction(actionId: string, sessionIds: string[], params: Record<string, string>, secretsToken: string | null): void
   /** Aktion auf der Verbindung eines offenen Tabs ausführen (neuer Tab, keine neue Anmeldung) */
-  runActionOnTerm(termId: string, actionId: string, params: Record<string, string>): void
+  runActionOnTerm(termId: string, actionId: string, params: Record<string, string>, secretsToken: string | null): void
   /** Open a remote file in the terminal editor: new tab on the same connection, closes when the editor ends */
   openEditor(connId: string, path: string, sudo: boolean): string | null
   toggleSftp(open?: boolean): void
@@ -299,9 +301,12 @@ export const useTabs = create<TabsState>((set, get) => ({
     else startTermOnConn(conn, termId)
   },
 
-  runAction(actionId, sessionIds, params) {
+  runAction(actionId, sessionIds, params, secretsToken) {
     const def = getAction(actionId)
-    if (!def) return
+    if (!def) {
+      if (secretsToken) api.actions.releaseSecrets(secretsToken)
+      return
+    }
     const ids = sessionIds.filter((id) => getSession(id)?.config.protocol === 'ssh')
     const multi = ids.length > 1 && get().layout !== null
     let groupId: string | undefined
@@ -309,7 +314,7 @@ export const useTabs = create<TabsState>((set, get) => ({
       const conn = newSshConn(sessionId)
       if (!conn) return
       set({ conns: { ...get().conns, [conn.id]: conn } })
-      const action: TermAction = { actionId, name: def.name, params, state: 'pending' }
+      const action: TermAction = { actionId, name: def.name, params, secretsToken, state: 'pending' }
       let termId: string
       if (i === 0 && multi) {
         // Mehrere Hosts: eigene Gruppe rechts daneben
@@ -325,12 +330,15 @@ export const useTabs = create<TabsState>((set, get) => ({
     })
   },
 
-  runActionOnTerm(termId, actionId, params) {
+  runActionOnTerm(termId, actionId, params, secretsToken) {
     const def = getAction(actionId)
     const conn = connOfTerm(termId)
     const group = groupOf(termId)
-    if (!def || !conn || conn.kind !== 'ssh' || !group) return
-    const id = addTerm(conn.id, group.id, { action: { actionId, name: def.name, params, state: 'pending' } })
+    if (!def || !conn || conn.kind !== 'ssh' || !group) {
+      if (secretsToken) api.actions.releaseSecrets(secretsToken)
+      return
+    }
+    const id = addTerm(conn.id, group.id, { action: { actionId, name: def.name, params, secretsToken, state: 'pending' } })
     if (conn.status === 'ready') void startAction(conn.id, id)
     else if (conn.status !== 'connecting') void connectConn(conn.id)
   },
@@ -535,6 +543,9 @@ function removeTerm(termId: string): void {
   delete terms[termId]
   useTabs.setState({ terms })
   api.ssh.closeShell(termId)
+  // Entered secret values are discarded once no tab can run the action again
+  const token = term.action?.secretsToken
+  if (token && !Object.values(terms).some((tid) => tid.action?.secretsToken === token)) api.actions.releaseSecrets(token)
   disposePane(termId)
   rdpDispose(termId)
   if (useDialogs.getState().searchPaneId === termId) useDialogs.getState().setSearchPane(null)
@@ -727,7 +738,7 @@ async function startAction(connId: string, termId: string): Promise<void> {
   writeStatus(termId, 'info', t('Running “{name}” …', { name: action.name }))
   writeStep(termId, t('Transferring script and files over the SSH connection'))
   await whenActionsSaved()
-  const r = await api.actions.run(connId, termId, action.actionId, action.params, entry.term.cols, entry.term.rows)
+  const r = await api.actions.run(connId, termId, action.actionId, action.params, action.secretsToken, entry.term.cols, entry.term.rows)
   if (!getEntry(termId)) {
     if (r.ok) api.ssh.closeShell(termId)
     return

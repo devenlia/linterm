@@ -246,23 +246,39 @@ function ActionEditor({ action }: { action: ActionDef }) {
         </div>
       </Field>
 
-      <Field label={t('Parameters')} group hint={t('Requested before each run and passed to the script as environment variables.')}>
+      <Field label={t('Parameters')} group hint={t('Requested before each run and passed to the script as environment variables. Values of secret parameters are not saved in the action; they can be saved encrypted with the master password and are masked in the output.')}>
         <div className="flex flex-col gap-1.5">
           {draft.params.length > 0 && (
-            <div className="grid grid-cols-[1fr_1.3fr_1.3fr_auto] gap-1.5 text-[11px] text-fg-3">
+            <div className="grid grid-cols-[1fr_1.3fr_1.3fr_auto_auto] gap-1.5 text-[11px] text-fg-3">
               <span>{t('Variable')}</span>
               <span>{t('Label')}</span>
               <span>{t('Default value')}</span>
+              <span>{t('Secret')}</span>
               <span className="w-5" />
             </div>
           )}
           {draft.params.map((p, i) => {
             const set = (patch: Partial<typeof p>): void => update({ params: draft.params.map((x, j) => (j === i ? { ...x, ...patch } : x)) })
             return (
-              <div key={i} className="grid grid-cols-[1fr_1.3fr_1.3fr_auto] items-center gap-1.5">
+              <div key={i} className="grid grid-cols-[1fr_1.3fr_1.3fr_auto_auto] items-center gap-1.5">
                 <Input className="font-mono" value={p.name} placeholder="NAME" onChange={(e) => set({ name: e.target.value.toUpperCase().replace(/[^A-Z0-9_]/g, '_') })} data-testid={`action-param-name-${i}`} />
                 <Input value={p.label} placeholder={t('e.g. Salt master')} onChange={(e) => set({ label: e.target.value })} />
-                <Input value={p.default} onChange={(e) => set({ default: e.target.value })} data-testid={`action-param-default-${i}`} />
+                <Input
+                  value={p.secret ? '' : p.default}
+                  disabled={!!p.secret}
+                  placeholder={p.secret ? t('Entered when running') : undefined}
+                  onChange={(e) => set({ default: e.target.value })}
+                  data-testid={`action-param-default-${i}`}
+                />
+                <input
+                  type="checkbox"
+                  className="mx-auto h-3.5 w-3.5 accent-[var(--accent)]"
+                  aria-label={t('Secret')}
+                  title={t('Secret value: entered when running, not saved in the action, masked in the output.')}
+                  checked={!!p.secret}
+                  onChange={(e) => set(e.target.checked ? { secret: true, default: '' } : { secret: false })}
+                  data-testid={`action-param-secret-${i}`}
+                />
                 <button
                   type="button"
                   aria-label={t('Remove parameter')}

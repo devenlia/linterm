@@ -145,6 +145,17 @@ describe('Secrets', () => {
     expect((await s.has('shared:team2:s1')).password).toBe(true)
   })
 
+  it('removes saved values of secret action parameters that no longer exist', async () => {
+    const s = new Secrets(pathOf(), fakeEnc(), autoUnlock())
+    await s.set('action:a1:TOKEN', 'password', 'a')
+    await s.set('action:a1:OLD', 'password', 'b')
+    await s.set('session-1', 'password', 'c')
+    await s.pruneByPrefix('action:', new Set(['action:a1:TOKEN']))
+    expect((await s.has('action:a1:TOKEN')).password).toBe(true)
+    expect((await s.has('action:a1:OLD')).password).toBe(false)
+    expect((await s.has('session-1')).password).toBe(true)
+  })
+
   it('saves with the master password alone when no keyring is available', async () => {
     const s = new Secrets(pathOf(), fakeEnc(false), autoUnlock())
     await s.set('id', 'password', 'x')

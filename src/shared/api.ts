@@ -214,8 +214,22 @@ export interface LinTermApi {
     save(data: ActionsFile): Promise<Result>
     /** Aktion prüfen (Dateien vorhanden, Namen gültig); liefert Anzahl und Größe der Dateien */
     check(actionId: string): Promise<Result<{ files: number; bytes: number }>>
-    /** Aktion auf einer bestehenden SSH-Verbindung im Terminalbereich `paneId` ausführen */
-    run(connId: string, paneId: string, actionId: string, params: Record<string, string>, cols: number, rows: number): Promise<Result>
+    /**
+     * Run the action on an existing SSH connection in the terminal pane `paneId`.
+     * `secretsToken` comes from `prepareSecrets`; without it, secret parameters use their saved values.
+     */
+    run(connId: string, paneId: string, actionId: string, params: Record<string, string>, secretsToken: string | null, cols: number, rows: number): Promise<Result>
+    /** Names of the secret parameters of the action that have a saved value (never the values) */
+    savedSecrets(actionId: string): Promise<string[]>
+    /**
+     * Hands entered values of secret parameters to the main process (empty = use the saved value)
+     * and saves those named in `save`. Returns a token for `run`, or null if no value was entered.
+     */
+    prepareSecrets(actionId: string, values: Record<string, string>, save: string[]): Promise<Result<string | null>>
+    /** Discards the values behind a token (last tab that uses it was closed) */
+    releaseSecrets(token: string): void
+    /** Removes the saved value of a secret parameter */
+    forgetSecret(actionId: string, name: string): Promise<Result>
     /** Lokale Dateien zum Mitschicken auswählen */
     pickFiles(): Promise<string[] | null>
     /** Aktion beendet (Exit-Code; null = durch Signal beendet) */
@@ -361,6 +375,10 @@ export const IPC = {
   actionsSave: 'actions:save',
   actionsCheck: 'actions:check',
   actionsRun: 'actions:run',
+  actionsSavedSecrets: 'actions:savedSecrets',
+  actionsPrepareSecrets: 'actions:prepareSecrets',
+  actionsReleaseSecrets: 'actions:releaseSecrets',
+  actionsForgetSecret: 'actions:forgetSecret',
   actionsPickFiles: 'actions:pickFiles',
   actionsExit: 'actions:exit',
   rdpPrepare: 'rdp:prepare',
