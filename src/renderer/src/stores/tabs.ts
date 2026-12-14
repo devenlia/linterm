@@ -629,8 +629,8 @@ async function connectConn(connId: string): Promise<void> {
   if (conn.kind === 'rdp') return connectRdp(conn)
   connecting.add(connId)
   try {
-    const { host, port, username } = session.config
-    const target = `${userAtHost(conn.override?.username ?? username, host, 'ssh')}${port !== 22 ? ':' + port : ''}`
+    const { host, port, username, credential } = session.config
+    const target = `${conn.override?.username !== undefined ? userAtHost(conn.override.username, host, 'ssh') : userAtHost(username, host, 'ssh', credential)}${port !== 22 ? ':' + port : ''}`
     for (const tid of termsOfConn(connId)) {
       setPaneState(tid, 'idle')
       writeStatus(tid, 'info', t('Connecting to {target} …', { target }))

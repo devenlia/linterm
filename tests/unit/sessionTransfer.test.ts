@@ -55,6 +55,16 @@ describe('session export', () => {
     expect(allSessions(t2)[0]!.config.username).toBe('alice')
   })
 
+  it('removes references to credential profiles, which exist only for the exporting user', () => {
+    const t2: TreeNode[] = [session('a', '192.0.2.1', { username: '', credential: 'p1' }), session('b', '192.0.2.2', { username: 'demo' })]
+    const file = buildExport(t2, null, { ssh: 'alice' }, now)!
+    expect(allSessions(file.tree).map((s) => s.config.credential)).toEqual([undefined, undefined])
+    expect(JSON.stringify(file)).not.toContain('p1')
+    // Imported sessions do not refer to profiles of another user either
+    const r = prepareImport(t2, [], { skipExisting: false })
+    expect(allSessions(r.nodes).map((s) => 'credential' in s.config)).toEqual([false, false])
+  })
+
   it('round-trips through the file format', () => {
     const text = serializeExport(buildExport(tree, null, {}, now)!)
     expect(parseExport(text)).toEqual({ ok: true, tree })

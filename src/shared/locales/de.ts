@@ -277,12 +277,12 @@ export const de: Record<string, string> = {
   ' or ': ' bzw. ',
   '1 session has {names} set explicitly': '1 Sitzung hat {names} fest eingetragen',
   '{count} sessions have {names} set explicitly': '{count} Sitzungen haben {names} fest eingetragen',
-  'Switch them to the default username? Future changes to the default will then apply to them automatically.':
-    'Sollen diese Sitzungen künftig den Standard-Benutzernamen verwenden? Spätere Änderungen am Standard gelten dann automatisch auch für sie.',
+  'Switch them to the default credentials? Future changes to the default will then apply to them automatically.':
+    'Sollen diese Sitzungen künftig die Standard-Anmeldedaten verwenden? Spätere Änderungen am Standard gelten dann automatisch auch für sie.',
   'Use default': 'Standard verwenden',
   'Keep as is': 'Unverändert lassen',
-  '1 session now uses the default username': '1 Sitzung verwendet jetzt den Standard-Benutzernamen',
-  '{count} sessions now use the default username': '{count} Sitzungen verwenden jetzt den Standard-Benutzernamen',
+  '1 session now uses the default credentials': '1 Sitzung verwendet jetzt die Standard-Anmeldedaten',
+  '{count} sessions now use the default credentials': '{count} Sitzungen verwenden jetzt die Standard-Anmeldedaten',
   'This key has already been added': 'Dieser Schlüssel wurde bereits hinzugefügt',
   'The key cannot be used': 'Der Schlüssel kann nicht verwendet werden',
   'Passphrase for the key': 'Passphrase für den Schlüssel',
@@ -299,12 +299,43 @@ export const de: Record<string, string> = {
   'from SSH_AUTH_SOCK': 'aus SSH_AUTH_SOCK',
   'detected automatically': 'automatisch erkannt',
   'Username': 'Benutzername',
-  'Default username': 'Standard-Benutzername',
-  'Applies to all SSH sessions without a specific username. If empty, the username is requested when connecting.':
-    'Gilt für alle SSH-Sitzungen ohne eigenen Benutzernamen. Ist das Feld leer, wird der Benutzername beim Verbinden abgefragt.',
-  'Applies to all RDP sessions without a specific username. If empty, the username is requested when connecting.':
-    'Gilt für alle RDP-Sitzungen ohne eigenen Benutzernamen. Ist das Feld leer, wird der Benutzername beim Verbinden abgefragt.',
-  'Not set': 'Nicht gesetzt',
+  'Default credentials': 'Standard-Anmeldedaten',
+  'Used by all SSH sessions without a specific username. If none is selected, the username is requested when connecting.':
+    'Gilt für alle SSH-Sitzungen ohne eigenen Benutzernamen. Ist nichts ausgewählt, wird der Benutzername beim Verbinden abgefragt.',
+  'Used by all RDP sessions without a specific username. If none is selected, the username is requested when connecting.':
+    'Gilt für alle RDP-Sitzungen ohne eigenen Benutzernamen. Ist nichts ausgewählt, wird der Benutzername beim Verbinden abgefragt.',
+  'Manage …': 'Verwalten …',
+  'Credentials': 'Anmeldedaten',
+  'Saved credentials': 'Gespeicherte Anmeldedaten',
+  'Credentials that several sessions use, for example a domain account. Passwords are saved encrypted with the master password and are never part of exported or shared session files.':
+    'Anmeldedaten, die mehrere Sitzungen verwenden, zum Beispiel ein Domänenkonto. Passwörter werden mit dem Master-Passwort verschlüsselt gespeichert und sind nie Teil exportierter oder geteilter Sitzungsdateien.',
+  'No credentials have been added.': 'Es wurden keine Anmeldedaten hinzugefügt.',
+  'Password saved': 'Passwort gespeichert',
+  'No password saved': 'Kein Passwort gespeichert',
+  'Default for {protocols}': 'Standard für {protocols}',
+  ' and ': ' und ',
+  'Add credentials …': 'Anmeldedaten hinzufügen …',
+  'Delete credentials “{name}”?': 'Anmeldedaten „{name}“ löschen?',
+  '1 session uses these credentials and will use the default credentials instead.':
+    '1 Sitzung verwendet diese Anmeldedaten und verwendet stattdessen die Standard-Anmeldedaten.',
+  '{count} sessions use these credentials and will use the default credentials instead.':
+    '{count} Sitzungen verwenden diese Anmeldedaten und verwenden stattdessen die Standard-Anmeldedaten.',
+  'The saved password is deleted.': 'Das gespeicherte Passwort wird gelöscht.',
+  'No more credentials can be added. The limit is {count}.': 'Es können keine weiteren Anmeldedaten hinzugefügt werden. Die Höchstzahl ist {count}.',
+  'Edit credentials': 'Anmeldedaten bearbeiten',
+  'Add credentials': 'Anmeldedaten hinzufügen',
+  'Sessions can use these credentials instead of their own username and password.':
+    'Sitzungen können diese Anmeldedaten anstelle eines eigenen Benutzernamens und Passworts verwenden.',
+  'Shown when selecting credentials. Leave empty to show the username.':
+    'Wird bei der Auswahl von Anmeldedaten angezeigt. Leer lassen, um den Benutzernamen anzuzeigen.',
+  'e.g. Domain administrator': 'z. B. Domänen-Administrator',
+  'Used for RDP sessions, e.g. COMPANY. For SSH, include the domain in the username if the host requires it, e.g. alice@company.example.com.':
+    'Wird für RDP-Sitzungen verwendet, z. B. FIRMA. Für SSH die Domäne in den Benutzernamen aufnehmen, wenn der Host dies erfordert, z. B. alice@company.example.com.',
+  'Default ({name})': 'Standard ({name})',
+  'Default (not set)': 'Standard (nicht festgelegt)',
+  'Username of this session': 'Benutzername dieser Sitzung',
+  'From the credentials ({domain})': 'Aus den Anmeldedaten ({domain})',
+  'Optional. Leave empty to use the password of the credentials.': 'Optional. Leer lassen, um das Passwort der Anmeldedaten zu verwenden.',
   'SSH agent': 'SSH-Agent',
   'Sessions that use “SSH agent” authentication first try the system agent and then the keys added to LinTerm below.':
     'Sitzungen mit der Anmeldung „SSH-Agent“ verwenden zuerst den System-Agent und anschließend die unten in LinTerm hinterlegten Schlüssel.',

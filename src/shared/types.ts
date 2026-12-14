@@ -78,7 +78,13 @@ export const SessionConfigSchema = z.object({
   /** Own token format of this session; missing → format from the settings */
   rdpTokenFormat: RdpTokenFormatSchema.optional().catch(undefined),
   /** SSH: write a session log; missing → as in the settings */
-  sessionLog: z.enum(SESSION_LOG_MODES).optional().catch(undefined)
+  sessionLog: z.enum(SESSION_LOG_MODES).optional().catch(undefined),
+  /**
+   * ID of a credential profile from the settings that this session signs in with. Missing → the username of the
+   * session, or the default credentials of the protocol if it has none. Unknown IDs (e.g. a deleted profile or a
+   * shared session from another user) count as missing.
+   */
+  credential: z.string().max(64).optional().catch(undefined)
 })
 export type SessionConfig = z.infer<typeof SessionConfigSchema>
 
@@ -168,13 +174,44 @@ export const SharedSourceSchema = z.object({
 })
 export type SharedSource = z.infer<typeof SharedSourceSchema>
 
+export const CREDENTIAL_PROFILES_MAX = 50
+export const CREDENTIAL_ID_PATTERN = /^[A-Za-z0-9-]{1,64}$/
+
+/**
+ * Login data that several sessions share, e.g. a domain account. The password is not part of the settings:
+ * it is kept in the saved passwords under `credentialSecretId(id)`.
+ */
+export const CredentialProfileSchema = z.object({
+  id: z.string().regex(CREDENTIAL_ID_PATTERN),
+  /** Shown in lists; empty: the username */
+  name: z.string().trim().max(200).catch(''),
+  username: z.string().trim().min(1).max(200),
+  /** Windows domain for RDP sessions, e.g. CORP; empty: none */
+  domain: z.string().trim().max(200).catch('')
+})
+export type CredentialProfile = z.infer<typeof CredentialProfileSchema>
+
+/** ID under which the password of a credential profile is saved */
+export const credentialSecretId = (profileId: string): string => `credential:${profileId}`
+
 export const SettingsObjectSchema = z.object({
   /** Sprache der Oberfläche; 'system' = Sprache des Betriebssystems */
   language: z.enum(LANGUAGES).catch('system'),
-  /** Used for SSH sessions without a username. Empty: the username is requested when connecting. */
-  defaultUsername: z.string().trim().max(200).catch(''),
-  /** Used for RDP sessions without a username. Empty: the username is requested when connecting. */
-  rdpDefaultUsername: z.string().trim().max(200).catch(''),
+  /** Credential profiles; invalid entries and duplicate IDs are left out */
+  credentials: z
+    .array(z.unknown())
+    .catch([])
+    .transform((list) => {
+      const seen = new Set<string>()
+      return list
+        .map((x) => CredentialProfileSchema.safeParse(x))
+        .flatMap((r) => (r.success && !seen.has(r.data.id) && seen.add(r.data.id) ? [r.data] : []))
+        .slice(0, CREDENTIAL_PROFILES_MAX)
+    }),
+  /** Profile used by SSH sessions without their own username; empty or unknown: the username is requested when connecting */
+  sshCredential: z.string().max(64).catch(''),
+  /** Profile used by RDP sessions without their own username; empty or unknown: the username is requested when connecting */
+  rdpCredential: z.string().max(64).catch(''),
   /** RDP sessions with password login ask for a two-factor token, unless the session sets otherwise */
   rdpToken: z.boolean().catch(false),
   rdpTokenFormat: RdpTokenFormatSchema.catch(() => ({ ...DEFAULT_RDP_TOKEN_FORMAT })),
@@ -264,20 +301,92 @@ export const SettingsObjectSchema = z.object({
     )
 })
 
+/** IDs of the profiles created from the default usernames of older versions */
+export const MIGRATED_CREDENTIAL_IDS = { both: 'default', ssh: 'default-ssh', rdp: 'default-rdp' } as const
+
 /**
- * Settings files from before the separate RDP default have one default username for all sessions:
- * RDP sessions keep using it until the user changes the RDP default.
+ * Settings files from before credential profiles have a default username per protocol (`defaultUsername`,
+ * `rdpDefaultUsername`; files from before the separate RDP default only `defaultUsername` for both).
+ * Each becomes a profile named after the username that is the default of its protocol.
  */
-export const SettingsSchema = z.preprocess((raw) => {
-  if (typeof raw !== 'object' || raw === null || Array.isArray(raw) || 'rdpDefaultUsername' in raw || !('defaultUsername' in raw)) return raw
-  return { ...raw, rdpDefaultUsername: raw.defaultUsername }
-}, SettingsObjectSchema)
+export function migrateDefaultUsernames(raw: unknown): unknown {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw) || 'credentials' in raw) return raw
+  const { defaultUsername, rdpDefaultUsername, ...rest } = raw as Record<string, unknown>
+  const clean = (v: unknown): string => (typeof v === 'string' ? v.trim().slice(0, 200) : '')
+  const ssh = clean(defaultUsername)
+  const rdp = rdpDefaultUsername === undefined ? ssh : clean(rdpDefaultUsername)
+  const credentials: CredentialProfile[] = []
+  let sshCredential = ''
+  let rdpCredential = ''
+  if (ssh && ssh === rdp) {
+    credentials.push({ id: MIGRATED_CREDENTIAL_IDS.both, name: '', username: ssh, domain: '' })
+    sshCredential = rdpCredential = MIGRATED_CREDENTIAL_IDS.both
+  } else {
+    if (ssh) {
+      credentials.push({ id: MIGRATED_CREDENTIAL_IDS.ssh, name: '', username: ssh, domain: '' })
+      sshCredential = MIGRATED_CREDENTIAL_IDS.ssh
+    }
+    if (rdp) {
+      credentials.push({ id: MIGRATED_CREDENTIAL_IDS.rdp, name: '', username: rdp, domain: '' })
+      rdpCredential = MIGRATED_CREDENTIAL_IDS.rdp
+    }
+  }
+  return { ...rest, credentials, sshCredential, rdpCredential }
+}
+
+export const SettingsSchema = z.preprocess(migrateDefaultUsernames, SettingsObjectSchema)
 export type Settings = z.infer<typeof SettingsSchema>
 export const DEFAULT_SETTINGS: Settings = SettingsSchema.parse({})
 
+type CredentialSettings = Pick<Settings, 'credentials' | 'sshCredential' | 'rdpCredential'>
+
+/** Profile with this ID; null for '' or unknown IDs */
+export function credentialById(settings: Pick<Settings, 'credentials'>, id: string | undefined): CredentialProfile | null {
+  return id ? (settings.credentials.find((c) => c.id === id) ?? null) : null
+}
+
+/** Default credential profile of a protocol; null if none is set */
+export function defaultCredentialFor(settings: CredentialSettings, protocol: Protocol): CredentialProfile | null {
+  return credentialById(settings, protocol === 'rdp' ? settings.rdpCredential : settings.sshCredential)
+}
+
 /** Default username for sessions of a protocol without their own username; '' if none is set. */
-export function defaultUsernameFor(settings: Pick<Settings, 'defaultUsername' | 'rdpDefaultUsername'>, protocol: Protocol): string {
-  return (protocol === 'rdp' ? settings.rdpDefaultUsername : settings.defaultUsername).trim()
+export function defaultUsernameFor(settings: CredentialSettings, protocol: Protocol): string {
+  return defaultCredentialFor(settings, protocol)?.username ?? ''
+}
+
+/** Name of a profile as shown in lists */
+export function credentialLabel(profile: CredentialProfile): string {
+  return profile.name || (profile.domain ? `${profile.domain}\\${profile.username}` : profile.username)
+}
+
+export interface ResolvedLogin {
+  username: string
+  /** RDP only; '' if none */
+  domain: string
+  /** Profile the login comes from; its saved password may be used. null: the session's own username (or none). */
+  profile: CredentialProfile | null
+}
+
+/**
+ * Who a session signs in as. A profile counts as a whole (username, domain, password): it applies when the session
+ * selects it, or when the session has no username of its own and the protocol has a default profile. A session
+ * with its own username never gets the password of a profile.
+ */
+export function resolveLogin(
+  settings: CredentialSettings,
+  config: Pick<SessionConfig, 'protocol' | 'username' | 'domain' | 'credential'>
+): ResolvedLogin {
+  const ownDomain = config.protocol === 'rdp' ? (config.domain?.trim() ?? '') : ''
+  const selected = credentialById(settings, config.credential)
+  const own = config.username.trim()
+  const profile = selected ?? (own ? null : defaultCredentialFor(settings, config.protocol))
+  if (!profile) return { username: own, domain: ownDomain, profile: null }
+  return {
+    username: profile.username,
+    domain: config.protocol === 'rdp' ? ownDomain || profile.domain : '',
+    profile
+  }
 }
 
 export const WindowStateSchema = z.object({

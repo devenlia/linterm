@@ -20,8 +20,10 @@ import { applyRdpToken, normalizeRdpToken, rdpTokenFormatFor } from '@shared/rdp
 import {
   agentKeySecretId,
   ConnectOverrideSchema,
+  credentialSecretId,
   defaultKeySecretId,
   defaultUsernameFor,
+  resolveLogin,
   SessionsFileSchema,
   SettingsObjectSchema,
   SettingsSchema,
@@ -248,11 +250,11 @@ export function registerIpc(deps: Deps): void {
   })
 
   handle(IPC.sessionsExport, [z.string().min(1).max(200).nullable()], async (folderId) => {
-    const { defaultUsername, rdpDefaultUsername } = deps.settings.current
+    const defaults = { ssh: defaultUsernameFor(deps.settings.current, 'ssh'), rdp: defaultUsernameFor(deps.settings.current, 'rdp') }
     // Folders of shared files (prefixed IDs) are exported from that file; its top-level folder exports the whole file
     const ref = folderId ? parseSharedId(folderId) : null
     const source = ref ? (shared.findTree(ref.sourceId) ?? []) : deps.sessions.current.tree
-    const file = buildExport(source, ref ? ref.node : folderId, { ssh: defaultUsername, rdp: rdpDefaultUsername })
+    const file = buildExport(source, ref ? ref.node : folderId, defaults)
     if (!file) return { ok: false, error: t('The folder no longer exists.') }
     const folder = ref && !ref.node ? (shared.views().find((v) => v.id === ref.sourceId)?.name ?? null) : folderId === null ? null : (file.tree[0]?.name ?? null)
     const res = await dialog.showSaveDialog(win, {
@@ -387,6 +389,9 @@ export function registerIpc(deps: Deps): void {
         appLog.setLevel(parsed.appLogLevel)
         if (after) log.info('Log level changed', { level: parsed.appLogLevel })
       }
+      // Passwords of deleted credential profiles are removed with them
+      const removedProfiles = deps.settings.current.credentials.filter((c) => !parsed.credentials.some((n) => n.id === c.id))
+      for (const c of removedProfiles) await deps.secrets.remove(credentialSecretId(c.id))
       const autoLockChanged = parsed.masterPasswordAutoLock !== deps.settings.current.masterPasswordAutoLock
       const scaleChanged = parsed.uiScale !== deps.settings.current.uiScale
       deps.settings.current = parsed
@@ -480,7 +485,8 @@ export function registerIpc(deps: Deps): void {
       new Set([
         ...allSessions(deps.sessions.current.tree).map((s) => s.id),
         ...deps.settings.current.agentKeys.map((k) => agentKeySecretId(k.id)),
-        ...defaultKeyPaths().map(defaultKeySecretId)
+        ...defaultKeyPaths().map(defaultKeySecretId),
+        ...deps.settings.current.credentials.map((c) => credentialSecretId(c.id))
       ]),
       // Shared files may not be loaded yet; passwords of their sessions are kept while the file is configured
       deps.settings.current.sharedSources.map((s) => sharedIdPrefix(s.id))
@@ -633,8 +639,11 @@ export function registerIpc(deps: Deps): void {
       values.push(...knownValuesOfTree(view.tree), { category: 'name', value: view.name }, { category: 'path', value: view.path })
     }
     values.push(
-      { category: 'user', value: s.defaultUsername },
-      { category: 'user', value: s.rdpDefaultUsername },
+      ...s.credentials.flatMap((c): KnownValue[] => [
+        { category: 'user', value: c.username },
+        { category: 'name', value: c.name },
+        { category: 'host', value: c.domain }
+      ]),
       { category: 'path', value: s.sessionLogDir },
       { category: 'path', value: s.agentSocket },
       ...s.agentKeys.flatMap((k): KnownValue[] => [
@@ -773,7 +782,8 @@ export function registerIpc(deps: Deps): void {
     rdpLog.info('Preparing a remote desktop connection', { connId, host: c.host, port: c.port, retry: !!retry })
     // Sign-in on the logon screen of the server: the username only pre-fills it, no password is needed
     const serverLogon = c.rdpServerLogon === true
-    let username = c.username.trim() || defaultUsernameFor(deps.settings.current, 'rdp')
+    const login = resolveLogin(deps.settings.current, c)
+    let username = login.username
     if (!username && !serverLogon) {
       const r = await promptUser(connId, { kind: 'username', host: c.host }, ctrl.signal)
       if (!r.ok || !r.value?.trim()) return { ok: false, error: t('Cancelled') }
@@ -782,9 +792,14 @@ export function registerIpc(deps: Deps): void {
     // Two-factor token: asked on every connection, added to the username or password, never stored
     const tokenFormat = rdpTokenFormatFor(c, deps.settings.current)
     let twoFactorToken = ''
-    let password = serverLogon ? '' : retry ? undefined : await deps.secrets.get(session.id, 'password')
-    // With a token, a failed login does not prove that the stored password is wrong: keep it
-    const fromStore = password !== undefined && !serverLogon && !tokenFormat
+    // Saved password of the session, else of the credential profile (only if the username comes from that profile)
+    const ownPassword = serverLogon || retry ? undefined : await deps.secrets.get(session.id, 'password')
+    const profileSecret = login.profile && username === login.profile.username ? credentialSecretId(login.profile.id) : null
+    let password =
+      serverLogon ? '' : (ownPassword ?? (retry || !profileSecret ? undefined : await deps.secrets.get(profileSecret, 'password')))
+    // With a token, a failed login does not prove that the stored password is wrong: keep it.
+    // A profile password is kept too, other hosts may still accept it.
+    const fromStore = ownPassword !== undefined && !serverLogon && !tokenFormat
     let save = false
     if (password === undefined) {
       const r = await promptUser(
@@ -835,7 +850,7 @@ export function registerIpc(deps: Deps): void {
         destination: `${c.host.includes(':') ? `[${c.host}]` : c.host}:${c.port}`,
         username: credentials.username,
         password: credentials.password,
-        domain: c.domain?.trim() ?? '',
+        domain: login.domain,
         serverLogon,
         twoFactor: tokenFormat !== null
       }
@@ -1195,6 +1210,12 @@ export function registerIpc(deps: Deps): void {
     if (!sessionId) return undefined
     for (const kind of ['sudo', 'password'] as const) {
       if (await deps.secrets.isSaved(sessionId, kind)) return (await deps.secrets.get(sessionId, kind)) ?? null
+    }
+    // Password of the credential profile the session signs in with
+    const session = findSession(sessionId)
+    const profile = session ? resolveLogin(deps.settings.current, session.config).profile : null
+    if (profile && (await deps.secrets.isSaved(credentialSecretId(profile.id), 'password'))) {
+      return (await deps.secrets.get(credentialSecretId(profile.id), 'password')) ?? null
     }
     return undefined
   }
