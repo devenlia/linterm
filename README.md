@@ -104,10 +104,10 @@ LinTerm brings everything you need to manage Linux and Windows servers into one 
 </details>
 
 **Actions (scripts at the push of a button)**
-- Run your own scripts plus files (e.g. `bootstrap-salt.sh`, configs, packages) on one host or on every host in a folder: right click → “Run action”
+- Run your own scripts plus files (e.g. install scripts, configs, packages) on one host or on every host in a folder: right click → “Run action”
 - LinTerm transfers everything over the existing SSH connection – the host downloads nothing, no scp, no firewall rules for a file server
-- Parameters (e.g. the Salt master) are asked for before each run; optionally with sudo (password prompt, can be saved)
-- Live output in the tab, ✓/✗ with exit code, Enter runs it again; template “Install Salt minion” included
+- Parameters (e.g. a target version) are asked for before each run; optionally with sudo (password prompt, can be saved)
+- Live output in the tab, ✓/✗ with exit code, Enter runs it again; template “Install system updates” included
 
 <details>
 <summary>Screenshots: actions</summary>
