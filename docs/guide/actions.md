@@ -28,10 +28,32 @@ An action has:
 | Part | Description |
 |---|---|
 | Name, description | Shown in the menus. |
-| Script | Runs with the interpreter from its shebang line, for example `#!/bin/sh`, `#!/bin/bash` or `#!/usr/bin/env python3`. |
+| Script | Runs in the working folder next to the attached files, with the interpreter from its first line, for example `#!/bin/bash` or `#!/usr/bin/env python3`. Without such a line, `sh` is used. |
 | Attached files | Read from this computer on every run and placed next to the script under their original name, for example `./install.sh`. |
 | Parameters | Requested before each run and passed to the script as environment variables, for example `$VERSION`. Each parameter has a label and an optional default value. |
 | Run with sudo | Runs the script as root. The sudo password is requested when required and can be saved; sudo is not used when you are logged in as root. |
+
+### Session variables
+
+Every run receives the details of the session as environment variables. They contain no passwords.
+
+| Variable | Value |
+|---|---|
+| `LINTERM_SESSION` | Name of the session |
+| `LINTERM_SESSION_ID` | Internal ID of the session; it does not change when the session is renamed or moved |
+| `LINTERM_FOLDER` | Folder of the session in the session list, for example `Customers/Web`; empty for sessions at the top level. Sessions in a shared file start with the name of the file. |
+| `LINTERM_PROTOCOL` | Protocol of the connection, for example `ssh` |
+| `LINTERM_HOST` | Host name or IP address from the session |
+| `LINTERM_PORT` | Port from the session |
+| `LINTERM_USER` | Username that is logged in on the host |
+| `LINTERM_ACTION` | Name of the action |
+| `LINTERM_WORKDIR` | Temporary working folder with the script and the attached files |
+
+The **Variables** row below the script inserts a variable at the cursor.
+
+### Parameters detected from the script
+
+If a shell script uses variables that are neither parameters nor defined in the script, for example `$VERSION`, the editor lists them and offers to add them as parameters, one by one or with **Add all**. A default value written as `${VERSION:-1.0}` is taken over. Nothing is added automatically.
 
 ### Secret parameters
 

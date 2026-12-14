@@ -543,8 +543,27 @@ export const de: Record<string, string> = {
   'Duplicate': 'Duplizieren',
   'Description (optional)': 'Beschreibung (optional)',
   'Script': 'Skript',
-  'Runs in the working folder alongside the attached files. The interpreter is taken from the first line (e.g. #!/bin/bash); the default is sh. Variables:':
-    'Wird im Arbeitsordner neben den angehängten Dateien ausgeführt. Der Interpreter wird aus der ersten Zeile übernommen (z. B. #!/bin/bash), Standard ist sh. Variablen:',
+  'Runs in the working folder alongside the attached files. The interpreter is taken from the first line (e.g. #!/bin/bash); the default is sh.':
+    'Wird im Arbeitsordner neben den angehängten Dateien ausgeführt. Der Interpreter wird aus der ersten Zeile übernommen (z. B. #!/bin/bash), Standard ist sh.',
+  'Variables': 'Variablen',
+  'Insert variable:': 'Variable einfügen:',
+  'Insert {name}: {description}': '{name} einfügen: {description}',
+  'Parameter': 'Parameter',
+  'The script uses variables that are not parameters. Add them so that their values are requested before each run.':
+    'Das Skript verwendet Variablen, die keine Parameter sind. Fügen Sie sie hinzu, damit ihre Werte vor jeder Ausführung abgefragt werden.',
+  'Add {name} as a parameter': '{name} als Parameter hinzufügen',
+  'Add all': 'Alle hinzufügen',
+  'Name of the session': 'Name der Sitzung',
+  'Internal ID of the session; it does not change when the session is renamed or moved':
+    'Interne ID der Sitzung; sie ändert sich nicht, wenn die Sitzung umbenannt oder verschoben wird',
+  'Folder of the session in the session list, e.g. Customers/Web; empty for sessions at the top level':
+    'Ordner der Sitzung in der Sitzungsliste, z. B. Kunden/Web; leer für Sitzungen auf oberster Ebene',
+  'Protocol of the connection, e.g. ssh': 'Protokoll der Verbindung, z. B. ssh',
+  'Host name or IP address from the session': 'Hostname oder IP-Adresse aus der Sitzung',
+  'Port from the session': 'Port aus der Sitzung',
+  'Username that is logged in on the host': 'Benutzername, der auf dem Host angemeldet ist',
+  'Name of the action': 'Name der Aktion',
+  'Temporary working folder with the script and the attached files': 'Temporärer Arbeitsordner mit dem Skript und den angehängten Dateien',
   'Attached files': 'Angehängte Dateien',
   'Read from this computer on every run and placed next to the script on the host under their original name (e.g. ./install.sh).':
     'Werden bei jeder Ausführung von diesem Computer gelesen und auf dem Host unter ihrem ursprünglichen Namen neben dem Skript abgelegt (z. B. ./install.sh).',

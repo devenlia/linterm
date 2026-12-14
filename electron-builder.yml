@@ -77,7 +77,10 @@ win:
     - '!**/node_modules/cpu-features/build/**'
 nsis:
   oneClick: false
-  allowToChangeInstallationDirectory: true
+  # The directory page comes from build/installer.nsh (customPageAfterChangeDir) instead.
+  # With this option set, electron-builder deletes and recreates the shortcuts on every
+  # manual update, which removes the user's taskbar and Start pins.
+  allowToChangeInstallationDirectory: false
   artifactName: LinTerm-${version}-windows-${arch}-setup.${ext}
 
 mac:
