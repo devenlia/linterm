@@ -111,7 +111,8 @@ LinTerm brings everything you need to manage Linux and Windows servers into one 
 - Parameters (e.g. a target version) are asked for before each run; optionally with sudo (password prompt, can be saved)
 - Secret parameters for passwords and tokens: entered in a hidden field, never stored in the action, optionally saved encrypted with the master password, and masked as `***` in the output
 - Session details are available to every script as variables: `$LINTERM_SESSION`, `$LINTERM_FOLDER`, `$LINTERM_HOST`, `$LINTERM_PORT`, `$LINTERM_USER` and more; variables that a script uses but does not define are offered as parameters in the editor
-- Live output in the tab, ✓/✗ with exit code, Enter runs it again; template “Install system updates” included
+- Live output in the tab, ✓/✗ with exit code, Enter runs it again; templates “Install system updates” and “Show Windows system information” included
+- Windows actions (PowerShell) for the Windows hosts of RDP sessions: with LinTerm on Windows they run over PowerShell Remoting (WinRM, port 5985) with the login of the session and show their output in a tab like other actions. On every platform they can instead be copied to a connected remote desktop as a folder, to be pasted there with Ctrl+V and started by double-clicking `run.cmd`
 
 <details>
 <summary>Screenshots: actions</summary>
@@ -205,6 +206,12 @@ Everything runs over the existing SSH connection (`src/main/actions/`, `src/shar
 User content never appears on a command line. The commands themselves contain no `'`, `\` or line breaks, so sh, bash, zsh, fish and tcsh as login shell all read them the same way. LinTerm detects the sudo prompt by a random marker in the output; the password only goes into the terminal, never onto a command line or into a file.
 
 Secret parameters travel like other parameter values, in the variables file of the working folder (readable only by the user and deleted after the run), so they never appear on a command line. Their values stay in the main process: saved values are read from the encrypted secrets store (`action:<action ID>:<name>`) when the action starts, and entered values are kept in memory only as long as a tab can run the action again. Before output reaches the terminal, the main process replaces each value (and each line of a multi-line value, from three characters) with `***`. A script that transforms a value (e.g. base64) can still print it in another form.
+
+### How Windows actions work
+
+Windows actions (`src/main/actions/RemotingRunner.ts`, `src/shared/remoting.ts`) do not use the RDP connection. LinTerm does not implement WinRM itself: on Windows it starts the Windows PowerShell of the local computer with a fixed launcher (`-EncodedCommand`) and sends the request as JSON over its standard input, so passwords, scripts and parameter values never appear on a command line or in a local file. The launcher opens a PSSession to the host (Negotiate: Kerberos in a domain, otherwise NTLM; outside a domain the host must be listed in `TrustedHosts`), creates a temporary working folder there, copies the attached files with `Copy-Item -ToSession`, runs the script in a separate Windows PowerShell process (`-ExecutionPolicy Bypass -File`) with the variables in its environment, and removes the folder afterwards. The password comes from the session or its credential profile; without a username, the Windows account that runs LinTerm signs in.
+
+The copy to the remote desktop puts a folder on the clipboard of the remote computer (RDP file clipboard): the script, the attached files, `run.ps1` with the variables and `run.cmd` to start it. Actions with secret parameters cannot be copied, because the values would be stored there as plain text.
 
 ### How the terminal editor works
 

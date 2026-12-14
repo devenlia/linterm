@@ -1,16 +1,25 @@
 import { create } from 'zustand'
-import { emptyAction, systemUpdatesTemplate, type ActionDef } from '@shared/actions'
+import { emptyAction, emptyWindowsAction, systemUpdatesTemplate, windowsSystemInfoTemplate, type ActionDef } from '@shared/actions'
 import { newId } from '@shared/tree'
 import { api } from '@/lib/util'
 import { toast } from './toasts'
 import { t } from '@shared/i18n'
+
+export type ActionTemplate = 'empty' | 'emptyWindows' | 'updates' | 'windowsInfo'
+
+const TEMPLATES: Record<ActionTemplate, (id: string) => ActionDef> = {
+  empty: emptyAction,
+  emptyWindows: emptyWindowsAction,
+  updates: systemUpdatesTemplate,
+  windowsInfo: windowsSystemInfoTemplate
+}
 
 interface ActionsState {
   actions: ActionDef[]
   loaded: boolean
   load(): Promise<void>
   /** Neue Aktion (leer oder aus einer Vorlage); liefert die ID */
-  create(template?: 'empty' | 'updates'): string
+  create(template?: ActionTemplate): string
   save(action: ActionDef): void
   remove(id: string): void
   duplicate(id: string): string | null
@@ -59,7 +68,7 @@ export const useActions = create<ActionsState>((set, get) => ({
 
   create(template = 'empty') {
     const id = newId()
-    const action = template === 'updates' ? systemUpdatesTemplate(id) : emptyAction(id)
+    const action = TEMPLATES[template](id)
     setActions([...get().actions, action])
     return id
   },
