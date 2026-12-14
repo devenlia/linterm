@@ -82,7 +82,7 @@ npm run logo         # regenerate icons from build/logo.svg
 
 **Cross-building on Linux:** the Windows installer and the program icon need [Wine](https://www.winehq.org/) (without Wine you only get the ZIP). macOS apps are ad-hoc signed with [rcodesign](https://github.com/indygreg/apple-platform-rs) if it is installed (`cargo install apple-codesign`) – unsigned apps do not start on Apple Silicon. The release workflow builds all three systems on their own runners.
 
-The end-to-end tests run without a visible window (`--ozone-platform=headless`) and always in English. `LINTERM_E2E_VISIBLE=1` shows the windows; `LINTERM_E2E_EXE=release/linux-unpacked/linterm` tests the packaged app.
+The end-to-end tests run without a visible window (`--ozone-platform=headless`) and always in English. `LINTERM_E2E_VISIBLE=1` shows the windows; `LINTERM_E2E_EXE=release/linux-unpacked/linterm` tests the packaged app; build it with `LINTERM_NO_FUSES=1` for that, because the Electron fuses of release builds turn off the inspector that Playwright uses.
 
 The project ships its own small SSH server for the tests (`tests/support/testServer.ts`, with SFTP, sudo emulation and real command execution) – no real SSH server needed. For RDP there is an emulated server (`tests/support/fakeRdp.ts`) that speaks X.224 and TLS and checks that IronRDP starts the login.
 
