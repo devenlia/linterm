@@ -38,9 +38,9 @@ Confirmed host keys are stored in `known_hosts.json` in the [user data folder](.
 
 - **Search** with `Ctrl+⇧+F`.
 - **Copy and paste**: selected text is copied automatically (can be turned off). Right click opens a context menu or pastes, depending on **Settings › Terminal › Mouse and clipboard**. Middle click pastes the most recently selected text, as is usual in Linux terminals.
-- **Programs that use the mouse**, for example vim with `mouse=a`, tmux or htop, receive left clicks. Right and middle click stay with LinTerm. Hold `Shift` while dragging to select text in such programs (`Option` on macOS).
+- **Programs that use the mouse**, for example vim with `mouse=a`, tmux or htop, receive left clicks. Right clicks stay with LinTerm, and middle click still pastes if **Middle click pastes** is turned on. Hold `Shift` while dragging to select text in such programs (`Option` on macOS).
 - **Split** the tab with `Ctrl+⇧+D` (right) or `Ctrl+⇧+E` (down). The new pane opens a second shell on the same connection, without a new login.
-- When a session ends, press Enter to reconnect or Esc to close the tab.
+- When a session ends or the connection is lost, press Enter to reconnect (or start a new shell in a local terminal) or Esc to close the tab. The terminal keeps the focus, so there is no need to click into it first.
 - Font, colors, cursor and scrollback are set under **Settings › Terminal**. `Ctrl` + `+`/`-`/`0` or `Ctrl` + mouse wheel change the font size.
 
 ![Terminal appearance settings](../screenshots/settings-terminal.png)
