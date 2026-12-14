@@ -58,3 +58,39 @@ describe('SudoFs with relative paths', () => {
     ])
   })
 })
+
+/** SudoFs whose single command fails with the given stderr output and exit code. */
+function failingSudoFs(stderr: string, exitCode: number): SudoFs {
+  return new SudoFs(async () => {
+    const ch = new PassThrough() as unknown as ExecChannel & PassThrough
+    const err = new PassThrough()
+    Object.assign(ch, { stderr: err, exitCode })
+    ch.resume()
+    // stderr first: the channel closes once its output has ended
+    err.end(stderr, () => ch.push(null))
+    return ch
+  })
+}
+
+describe('SudoFs errors', () => {
+  it('marks a rejected password', async () => {
+    const err = await failingSudoFs('Sorry, try again.\nsudo: 1 incorrect password attempt\n', 1).validate('c1', 'pw').catch((e: unknown) => e)
+    expect(err).toBeInstanceOf(SudoError)
+    expect((err as SudoError).message).toBe('Incorrect sudo password.')
+    expect((err as SudoError).passwordRejected).toBe(true)
+  })
+
+  it.each([
+    ['not permitted', 'demo is not in the sudoers file.\n', 1],
+    ['other failure', '', 127]
+  ])('does not mark %s as a rejected password', async (_name, stderr, code) => {
+    const err = await failingSudoFs(stderr, code).validate('c1', 'pw').catch((e: unknown) => e)
+    expect(err).toBeInstanceOf(SudoError)
+    expect((err as SudoError).passwordRejected).toBe(false)
+  })
+
+  it('describes a failure without output in English', async () => {
+    const err = await failingSudoFs('', 127).validate('c1', 'pw').catch((e: unknown) => e)
+    expect((err as Error).message).toBe('The command failed with exit code 127.')
+  })
+})

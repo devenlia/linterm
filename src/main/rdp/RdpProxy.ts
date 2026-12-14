@@ -122,12 +122,12 @@ export class RdpProxy {
       const ticket = pdu.proxyAuth ? this.tickets.get(pdu.proxyAuth) : undefined
       if (pdu.proxyAuth) this.tickets.delete(pdu.proxyAuth) // nur einmal gültig
       if (!ticket || ticket.expires < Date.now()) return fail(GENERAL_ERROR, t('RDP proxy: invalid ticket.'), { httpStatusCode: 401 })
-      if (pdu.version !== RDCLEANPATH_VERSION) return fail(GENERAL_ERROR, 'RDP-Proxy: falsche Protokollversion.', {}, ticket)
+      if (pdu.version !== RDCLEANPATH_VERSION) return fail(GENERAL_ERROR, t('RDP proxy: unsupported protocol version.'), {}, ticket)
       const dest = pdu.destination ? parseDestination(pdu.destination) : null
       if (!dest || dest.host.toLowerCase() !== ticket.host.toLowerCase() || dest.port !== ticket.port) {
         return fail(GENERAL_ERROR, t('RDP proxy: destination not allowed.'), { httpStatusCode: 403 }, ticket)
       }
-      if (!pdu.x224ConnectionPdu) return fail(GENERAL_ERROR, 'RDP-Proxy: Anfrage ohne X.224-Teil.', {}, ticket)
+      if (!pdu.x224ConnectionPdu) return fail(GENERAL_ERROR, t('RDP proxy: request without X.224 data.'), {}, ticket)
       void this.tunnel(ws, ticket, pdu.x224ConnectionPdu, pdu.preconnectionBlob, fail)
     }
     ws.on('message', onFirst)

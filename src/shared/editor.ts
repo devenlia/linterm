@@ -3,6 +3,7 @@
  * Pure command building, shared by the main process and tests.
  */
 import { assertPortableCommand } from './actions'
+import { posixQuote } from './shellQuote'
 
 /** Editors offered in the settings; any other value is a custom command. */
 export const EDITOR_PRESETS = ['nano', 'vim', 'vi', 'micro', 'emacs -nw', 'mcedit'] as const
@@ -17,11 +18,6 @@ export const EDITOR_PATH_MAX = 4096
 export function isValidEditorCommand(cmd: string): boolean {
   // eslint-disable-next-line no-control-regex -- control characters are exactly what this rejects
   return cmd.trim().length > 0 && cmd.length <= EDITOR_COMMAND_MAX && !/[\u0000-\u001f\u007f]/.test(cmd)
-}
-
-/** Quote a value for a POSIX shell. */
-export function posixQuote(s: string): string {
-  return `'${s.replace(/'/g, `'\\''`)}'`
 }
 
 /**

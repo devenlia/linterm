@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { allSessions, findNode, newId } from './tree'
-import { TreeNodeSchema, type SessionConfig, type TreeNode } from './types'
+import { isNetworkPath, TreeNodeSchema, type SessionConfig, type TreeNode } from './types'
 
 /**
  * Export and import of sessions as a JSON file.
@@ -29,6 +29,14 @@ export type SessionExportFile = z.infer<typeof SessionExportFileSchema>
 
 /** Usernames from the settings that are not written to an export */
 export type DefaultUsernames = Partial<Record<SessionConfig['protocol'], string>>
+
+/** Imported key paths that point to another computer are dropped (see isNetworkPath) */
+function withoutNetworkKey(config: SessionConfig): SessionConfig {
+  if (config.keyPath === undefined || !isNetworkPath(config.keyPath)) return config
+  const rest = { ...config }
+  delete rest.keyPath
+  return rest
+}
 
 /** Session settings without the reference to a credential profile: profiles exist only in the settings of one user */
 export function withoutCredential(config: SessionConfig): SessionConfig {
@@ -167,7 +175,7 @@ export function prepareImport(nodes: readonly TreeNode[], existing: readonly Tre
         known.add(key)
         result.sessions++
         if (node.config.startCommand?.trim()) result.withStartCommand++
-        out.push({ id: newId(), kind: 'session', name: cleanName(node.name, node.config.host), config: withoutCredential(node.config) })
+        out.push({ id: newId(), kind: 'session', name: cleanName(node.name, node.config.host), config: withoutNetworkKey(withoutCredential(node.config)) })
       } else {
         const sessionsBefore = result.sessions
         const children = convert(node.children)

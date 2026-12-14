@@ -2,11 +2,12 @@ import { existsSync, mkdtempSync, promises as fs, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { DEFAULT_SETTINGS, agentKeySecretId, credentialSecretId, type ConnStatusEvent, type PromptRequest, type PromptResponse, type SessionConfig, type SessionNode, type Settings, type TransferEvent } from '@shared/types'
+import { DEFAULT_SETTINGS, KEY_FILE_MAX_BYTES, agentKeySecretId, credentialSecretId, type ConnStatusEvent, type PromptRequest, type PromptResponse, type SessionConfig, type SessionNode, type Settings, type TransferEvent } from '@shared/types'
 import { SftpService } from '../../src/main/sftp/SftpService'
 import { KnownHosts } from '../../src/main/ssh/KnownHosts'
 import { SshManager } from '../../src/main/ssh/SshManager'
 import { Secrets, type Encryptor } from '../../src/main/store/Secrets'
+import { StartCommandTrust } from '../../src/main/store/StartCommandTrust'
 import { agentSocketPath, hasGnuFind, isWindows, onPath } from '../support/platform'
 import { autoUnlock } from '../support/vault'
 import { genKey } from '../support/keys'
@@ -59,10 +60,11 @@ function harness(
   port: number,
   base: Partial<SessionConfig> = {},
   handshakeTimeoutMs?: number,
-  settingsPatch: Partial<Settings> = {}
+  settingsPatch: Partial<Settings> = {},
+  opts: { id?: string; startCommands?: StartCommandTrust } = {}
 ): Harness {
   let session: SessionNode = {
-    id: 'sess-1',
+    id: opts.id ?? 'sess-1',
     kind: 'session',
     name: 'Test',
     config: { protocol: 'ssh', host: '127.0.0.1', port, username: 'tester', auth: 'password', color: 'none', keepaliveSec: 0, rdpResolution: 'dynamic', rdpClipboard: true, rdpShareHome: false, ...base }
@@ -82,6 +84,7 @@ function harness(
     secrets,
     knownHosts,
     handshakeTimeoutMs,
+    ...(opts.startCommands ? { startCommands: opts.startCommands } : {}),
     events: {
       status: (e) => statuses.push(e),
       data: (paneId, d) => data.set(paneId, (data.get(paneId) ?? '') + d),
@@ -913,5 +916,101 @@ describe.skipIf(!hasGnuFind)('Dateibrowser mit sudo', () => {
     expect((await sftp.download('c1', [join(prot, 'secret.conf')], target)).ok).toBe(true)
     expect(await fs.readFile(join(target, 'secret.conf'), 'utf8')).toBe('root-only')
     h.ssh.disconnect('c1')
+  })
+})
+
+describe('shared sessions', () => {
+  const SHARED = 'shared:src1:s1'
+  const allow =
+    (run: boolean): Responder =>
+    (req) => {
+      if (req.kind === 'hostKey') return { ok: true }
+      if (req.kind === 'password') return { ok: true, value: 'pw' }
+      if (req.kind === 'startCommand') return run ? { ok: true } : { ok: false }
+      return { ok: false }
+    }
+
+  it('asks before the start command of a shared session runs, and again after it changed', async () => {
+    server = await startTestServer({ root, password: 'pw' })
+    const trust = new StartCommandTrust(join(dir, 'trusted_commands.json'))
+    const h = harness(server.port, { startCommand: 'echo first' }, undefined, {}, { id: SHARED, startCommands: trust })
+    h.respond.fn = allow(true)
+    await h.ssh.connect('c1', SHARED)
+    await h.ssh.openShell('c1', 'p1', 80, 24, true)
+    expect(h.prompts.find((p) => p.kind === 'startCommand')).toEqual({ kind: 'startCommand', host: '127.0.0.1', command: 'echo first', changed: false })
+    await waitFor(() => (h.data.get('p1') ?? '').includes('echo first\r\nfirst\r\n'))
+
+    // Allowed once: runs without asking
+    h.prompts.length = 0
+    await h.ssh.openShell('c1', 'p2', 80, 24, true)
+    await waitFor(() => (h.data.get('p2') ?? '').includes('echo first\r\nfirst\r\n'))
+    expect(h.prompts.some((p) => p.kind === 'startCommand')).toBe(false)
+
+    // Changed by someone else: asked again, marked as changed
+    h.setSession({ startCommand: 'echo second' })
+    h.ssh.disconnect('c1')
+    await h.ssh.connect('c2', SHARED)
+    await h.ssh.openShell('c2', 'p3', 80, 24, true)
+    expect(h.prompts.find((p) => p.kind === 'startCommand')).toMatchObject({ command: 'echo second', changed: true })
+    h.ssh.disconnect('c2')
+  })
+
+  it('opens the shell without the start command when the user does not allow it', async () => {
+    server = await startTestServer({ root, password: 'pw' })
+    const trust = new StartCommandTrust(join(dir, 'trusted_commands.json'))
+    const h = harness(server.port, { startDir: '/tmp', startCommand: 'echo secret-step' }, undefined, {}, { id: SHARED, startCommands: trust })
+    h.respond.fn = allow(false)
+    await h.ssh.connect('c1', SHARED)
+    expect((await h.ssh.openShell('c1', 'p1', 80, 24, true)).ok).toBe(true)
+    await waitFor(() => (h.data.get('p1') ?? '').includes(`cd -- '/tmp'\r\n$ `))
+    expect(h.data.get('p1')).not.toContain('secret-step')
+    expect(await trust.check(SHARED, 'echo secret-step')).toBe('unknown')
+    h.ssh.disconnect('c1')
+  })
+
+  it('runs the start command of an own session without asking', async () => {
+    server = await startTestServer({ root, password: 'pw' })
+    const h = harness(server.port, { startCommand: 'echo own' })
+    h.respond.fn = allow(false)
+    await h.ssh.connect('c1', 'sess-1')
+    await h.ssh.openShell('c1', 'p1', 80, 24, true)
+    await waitFor(() => (h.data.get('p1') ?? '').includes('echo own\r\nown\r\n'))
+    expect(h.prompts.some((p) => p.kind === 'startCommand')).toBe(false)
+    h.ssh.disconnect('c1')
+  })
+
+  it('never sends the saved password of the default credentials to a shared session', async () => {
+    server = await startTestServer({ root, password: 'pw' })
+    const h = harness(server.port, { username: '' }, undefined, profiles({ id: 'p1', username: 'tester' }), { id: SHARED })
+    await h.secrets.set(credentialSecretId('p1'), 'password', 'pw')
+    h.respond.fn = trustAnd('pw')
+    expect((await h.ssh.connect('c1', SHARED)).ok).toBe(true)
+    // The username still comes from the profile, the password is asked for
+    expect(h.prompts.map((p) => p.kind)).toEqual(['hostKey', 'password'])
+    expect(h.prompts[1]).toMatchObject({ username: 'tester' })
+    h.ssh.disconnect('c1')
+  })
+
+  it('refuses a key file of a shared session on another computer', async () => {
+    server = await startTestServer({ root, password: 'pw' })
+    const h = harness(server.port, { auth: 'key', keyPath: '//192.0.2.10/share/id_ed25519' }, undefined, {}, { id: SHARED })
+    h.respond.fn = trustAnd('pw')
+    const r = await h.ssh.connect('c1', SHARED)
+    expect(r.ok).toBe(false)
+    expect(r.ok ? '' : r.error).toContain('on another computer')
+    expect(h.prompts.some((p) => p.kind === 'passphrase')).toBe(false)
+  })
+})
+
+describe('key files', () => {
+  it('does not read a key file that is larger than a key can be', async () => {
+    server = await startTestServer({ root, password: 'pw' })
+    const keyPath = join(dir, 'big-key')
+    await fs.writeFile(keyPath, Buffer.alloc(KEY_FILE_MAX_BYTES + 1, 0x41))
+    const h = harness(server.port, { auth: 'key', keyPath })
+    h.respond.fn = trustAnd('pw')
+    const r = await h.ssh.connect('c1', 'sess-1')
+    expect(r.ok).toBe(false)
+    expect(r.ok ? '' : r.error).toContain('could not be read')
   })
 })

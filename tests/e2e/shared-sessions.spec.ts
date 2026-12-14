@@ -2,7 +2,7 @@ import { promises as fs } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { startTestServer } from '../support/testServer'
-import { expect, launch, quitApp, SHOTS, tempUserData, test } from './helpers'
+import { expect, launch, quitApp, SHOTS, tempUserData, terminalText, test } from './helpers'
 
 const ssh = { protocol: 'ssh', port: 22, auth: 'password', username: '' }
 
@@ -168,6 +168,36 @@ test('Shared session file: "Save and connect" uses the changed host', async () =
     expect(errors).toEqual([])
   } finally {
     // The session is still connected, so quitting asks for confirmation
+    await quitApp(app, page)
+    await server.close()
+  }
+})
+
+test('Shared session file: the start command runs only after the user allowed it', async () => {
+  const root = await fs.mkdtemp(join(tmpdir(), 'linterm-remote-'))
+  const server = await startTestServer({ root, password: 'pw' })
+  const ud = tempUserData()
+  const file = join(ud, 'team.linterm-sessions.json')
+  await fs.writeFile(join(ud, 'settings.json'), JSON.stringify({ updateCheck: 'off', sharedSources: [{ id: 'team', path: file, name: 'Team' }] }))
+  await fs.writeFile(
+    file,
+    sharedFile([{ id: 's1', kind: 'session', name: 'web-01', config: { ...ssh, host: '127.0.0.1', port: server.port, username: 'tester', startCommand: 'echo started-by-team' } }])
+  )
+
+  const { app, page, errors } = await launch(ud)
+  try {
+    await page.getByTestId('tree-item-Team').getByRole('button').click()
+    await page.getByTestId('tree-item-web-01').dblclick()
+    await page.getByTestId('hostkey-accept').click()
+    await page.getByTestId('prompt-password').fill('pw')
+    await page.getByTestId('prompt-submit').click()
+
+    await expect(page.getByText('Run start command?')).toBeVisible({ timeout: 10_000 })
+    await expect(page.getByTestId('start-command-text')).toHaveText('echo started-by-team')
+    await page.getByTestId('start-command-run').click()
+    await expect.poll(() => terminalText(page), { timeout: 10_000 }).toMatch(/^started-by-team\s*$/m)
+    expect(errors).toEqual([])
+  } finally {
     await quitApp(app, page)
     await server.close()
   }
