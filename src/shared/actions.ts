@@ -499,6 +499,18 @@ const POWERSHELL_AUTOMATIC_VARS = new Set([
 /** Literal default of a parameter in a param() block: 'text', "text" without expansions or a number */
 const PS_DEFAULT = /^\s*=\s*(?:'((?:[^']|'')*)'|"([^"$`]*)"|(-?\d+(?:\.\d+)?)(?![\w.]))/
 
+/** Is the text only whitespace and attributes in brackets, e.g. [CmdletBinding()]? (No regex: linear time.) */
+function onlyAttributes(text: string): boolean {
+  let depth = 0
+  for (const c of text) {
+    if (c === '[') depth++
+    else if (c === ']') {
+      if (--depth < 0) return false
+    } else if (depth === 0 && !/\s/.test(c)) return false
+  }
+  return depth === 0
+}
+
 /**
  * Variables that a PowerShell script expects from outside, so the editor can offer them as parameters:
  * environment variables it reads ($env:NAME, ${env:NAME}), parameters of its param() block and variables
@@ -586,7 +598,7 @@ export function detectPowerShellVars(script: string): ScriptVar[] {
       else if (text[end] === ')' && --depth === 0) break
     }
     const body = text.slice(m.index + m[0].length, end)
-    const top = /^\s*(?:\[[^\]]*(?:\[[^\]]*\][^\]]*)*\]\s*)*$/.test(text.slice(0, m.index))
+    const top = onlyAttributes(text.slice(0, m.index))
     for (const v of body.matchAll(/\$([A-Za-z_][A-Za-z0-9_]*)/g)) {
       if (POWERSHELL_AUTOMATIC_VARS.has(v[1]!.toLowerCase())) continue
       if (!top) assign(v[1]!, m.index)
