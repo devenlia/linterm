@@ -1017,6 +1017,23 @@ describe('shared sessions', () => {
     h.ssh.disconnect('c1')
   })
 
+  it('saves the password of a session of an untrusted shared file for that session', async () => {
+    server = await startTestServer({ root, password: 'pw' })
+    const h = harness(server.port, { username: '' }, undefined, profiles({ id: 'p1', username: 'tester' }), { id: SHARED })
+    h.respond.fn = trustAnd('pw', true)
+    expect((await h.ssh.connect('c1', SHARED)).ok).toBe(true)
+    expect(h.prompts.map((p) => p.kind)).toEqual(['hostKey', 'password'])
+    h.ssh.disconnect('c1')
+    expect(await h.secrets.get(SHARED, 'password')).toBe('pw')
+    expect(await h.secrets.isSaved(credentialSecretId('p1'), 'password')).toBe(false)
+
+    // The next connection uses the saved password without asking
+    h.prompts.length = 0
+    expect((await h.ssh.connect('c2', SHARED)).ok).toBe(true)
+    expect(h.prompts.some((p) => p.kind === 'password')).toBe(false)
+    h.ssh.disconnect('c2')
+  })
+
   it('refuses a key file of a shared session on another computer', async () => {
     server = await startTestServer({ root, password: 'pw' })
     const h = harness(server.port, { auth: 'key', keyPath: '//192.0.2.10/share/id_ed25519' }, undefined, {}, { id: SHARED })
