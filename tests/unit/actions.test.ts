@@ -252,6 +252,21 @@ describe('Actions: detecting script variables', () => {
     ])
   })
 
+  it('keeps names whose first assignment reads the name itself', () => {
+    const script = [
+      '#!/bin/bash',
+      'CMK_SECRET="$CMK_SECRET"',
+      'PLAIN=$PLAIN',
+      'BRACED="${BRACED}"',
+      'export EXPORTED="$EXPORTED"',
+      'PATH_LIKE="$PATH_LIKE:/opt/bin"',
+      'LATE=1',
+      'LATE="$LATE x"',
+      'echo "$CMK_SECRET $PLAIN $BRACED $EXPORTED $PATH_LIKE $LATE"'
+    ].join('\n')
+    expect(names(script)).toEqual(['CMK_SECRET', 'PLAIN', 'BRACED', 'EXPORTED', 'PATH_LIKE'])
+  })
+
   it('does not take a shift in arithmetic for a here-document', () => {
     expect(names('echo $(( 1 << 2 ))\necho $AFTER')).toEqual(['AFTER'])
   })
