@@ -42,9 +42,33 @@ The editor supports undo, search (Ctrl+F) and suggestions for variables: type `$
 
 In a shell script, every variable that the script reads but does not set itself becomes a parameter automatically, for example `$SERVER` or `${PORT:-8080}`; in a Windows action, every variable that the script reads but does not set, such as `$Server` or `$env:SERVER`, and every parameter of its `param()` block. A variable that the script sets only after checking it, for example `if (-not $Server) { $Server = Read-Host }`, or `SERVER="${SERVER:-example.com}"` in a shell script, is a parameter as well. The label is derived from the name, and a default written as `${PORT:-8080}` is taken over. The parameters are highlighted in the script, and each entry shows the lines that use it.
 
-- When you remove a variable from the script, its parameter is removed as well, unless you changed its label or default value or made it secret. Such a parameter stays in the list as **Not used in the script** until you remove it.
-- If a variable is not meant to be a parameter, for example because a file that the script sources sets it, select **Not a parameter** next to it. It is listed under **Not parameters** and can be restored there.
+- When you remove a variable from the script, its parameter is removed as well, unless you changed its label or default value or made it required or secret. Such a parameter stays in the list as **Not used in the script** until you remove it.
 - For scripts in other languages, for example Python, variables are not detected. Add the parameters there with **Add**.
+
+Each parameter has these settings:
+
+| Setting | Effect |
+|---|---|
+| Label | Name of the field in the run dialog. |
+| Default value | Pre-filled in the run dialog. A value entered there replaces it for this run. |
+| **Text** / **Secret** | See [Secret parameters](#secret-parameters). |
+| **Required** (asterisk button) | The action runs only after a value is entered. The run dialog marks the field as required and keeps **Run** disabled while it is empty. Secret parameters always need a value. |
+| **Ignore** (crossed-out eye button) | LinTerm does not set the variable at all, so the script uses the value that the host environment or a sourced file provides. Ignored variables are listed below the parameters and can be made parameters again there. |
+
+A parameter that is not required and left empty in the run dialog is passed as an empty value. It replaces a variable of the same name in the environment of the host; ignore the variable instead to keep that value. In shell scripts, `${NAME:-default}` uses the default for an empty value, `${NAME-default}` only when the variable is not set.
+
+#### Recommendation: no self-assignments
+
+LinTerm sets every parameter as an environment variable before the script starts. Lines like `CHECKMK="$CHECKMK"` or `export CHECKMK="$CHECKMK"` at the top of a script therefore have no effect and are not needed for the detection: the script can use `$CHECKMK` directly. Write the default or the check where the script needs it:
+
+```sh
+# Default if the value is empty
+SITE="${SITE:-main}"
+# Stop with a message if the value is missing
+: "${CHECKMK_SECRET:?Enter the registration password.}"
+```
+
+In the editor, mark a parameter as **Required** instead of checking it in the script.
 
 ### Secret parameters
 

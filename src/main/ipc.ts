@@ -13,7 +13,8 @@ import {
   MAX_PARAM_VALUE,
   PARAM_NAME,
   withoutSecretDefaults,
-  type ActionsFile
+  type ActionsFile,
+  missingParamsError
 } from '@shared/actions'
 import { desktopFiles, desktopFolderName } from '@shared/remoting'
 import { allSessions, folderPath } from '@shared/tree'
@@ -1176,6 +1177,8 @@ export function registerIpc(deps: Deps): void {
         error: t('Actions with secret parameters cannot be copied to the remote desktop, because the values would be stored there as plain text. Run the action over PowerShell Remoting instead.')
       }
     }
+    const missing = missingParamsError(action.params, params)
+    if (missing) return { ok: false, error: missing }
     const session = findSession(sessionId)
     if (!session) return { ok: false, error: t('The session no longer exists.') }
     const files = await readActionFiles(action)

@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowUp, Copy, EyeOff, FilePlus2, FileText, Info, KeyRound, Lock, Pencil, Plus, Trash2, Undo2, X, Zap } from 'lucide-react'
+import { ArrowDown, ArrowUp, Asterisk, Copy, EyeOff, FilePlus2, FileText, Info, KeyRound, Lock, Pencil, Plus, Trash2, Undo2, X, Zap } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
   actionPlatform,
@@ -411,7 +411,7 @@ function ParamsSection({
       )}
       {ignored.length > 0 && (
         <div className="flex flex-wrap items-center gap-1 text-xs text-fg-3" data-testid="action-ignored">
-          <span className="mr-0.5">{t('Not parameters:')}</span>
+          <span className="mr-0.5">{t('Ignored, not set by LinTerm:')}</span>
           {ignored.map((n) => (
             <Tip key={n} label={t('Make {name} a parameter again', { name: n })} side="top">
               <button type="button" onClick={() => restore(n)} className="flex h-5 items-center gap-1 rounded bg-hover px-1.5 font-mono text-[11px] hover:bg-active hover:text-fg" data-testid={`action-restore-${n}`}>
@@ -453,7 +453,7 @@ function ParamRow({
   refreshSaved: () => Promise<void>
 }) {
   const [setting, setSetting] = useState(false)
-  const removeLabel = shell && !unused ? t('Not a parameter') : t('Remove parameter')
+  const removeLabel = shell && !unused ? t('Ignore: LinTerm does not set this variable') : t('Remove parameter')
   const forget = async (): Promise<void> => {
     const r = await api.actions.forgetSecret(actionId, p.name)
     if (!r.ok) toast.error(t('The saved value could not be removed'), r.error)
@@ -489,12 +489,29 @@ function ParamRow({
           <TypeToggle
             secret={!!p.secret}
             onChange={async (secret) => {
-              onChange(secret ? { secret: true, default: '' } : { secret: false })
+              onChange(secret ? { secret: true, default: '', required: undefined } : { secret: false })
               await flush()
               await refreshSaved()
             }}
             testId={`action-param-secret-${p.name || index}`}
           />
+          {!p.secret && (
+            <Tip label={t('Required: a value must be entered before the action runs')} side="top">
+              <button
+                type="button"
+                aria-label={t('Required')}
+                aria-pressed={!!p.required}
+                onClick={() => onChange({ required: p.required ? undefined : true })}
+                className={cn(
+                  'flex h-5 w-5 items-center justify-center rounded',
+                  p.required ? 'bg-segment text-accent ring-1 ring-accent/45 ring-inset' : 'text-fg-3 hover:bg-hover hover:text-fg'
+                )}
+                data-testid={`action-param-required-${p.name || index}`}
+              >
+                <Asterisk size={12} />
+              </button>
+            </Tip>
+          )}
           <Tip label={removeLabel} side="top">
             <button
               type="button"
@@ -542,7 +559,7 @@ function ParamRow({
           <Input
             className={cn('h-[26px] text-[12px]', p.default && 'font-mono')}
             value={p.default}
-            placeholder={scriptDefault !== undefined ? scriptDefault : t('Ask when running')}
+            placeholder={scriptDefault !== undefined ? scriptDefault : p.required ? t('Required when running') : t('Ask when running')}
             aria-label={t('Default value of {name}', { name: p.name })}
             onChange={(e) => onChange({ default: e.target.value })}
             data-testid={`action-param-default-${p.name || index}`}

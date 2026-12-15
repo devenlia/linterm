@@ -10,6 +10,8 @@ import {
   builtinVars,
   cleanupCommand,
   detectScriptVars,
+  missingParams,
+  missingParamsError,
   isShellScript,
   labelFromName,
   undefinedScriptVars,
@@ -265,6 +267,24 @@ describe('Actions: detecting script variables', () => {
       'echo "$CMK_SECRET $PLAIN $BRACED $EXPORTED $PATH_LIKE $LATE"'
     ].join('\n')
     expect(names(script)).toEqual(['CMK_SECRET', 'PLAIN', 'BRACED', 'EXPORTED', 'PATH_LIKE'])
+  })
+
+  it('finds required parameters without a value', () => {
+    const params = [
+      { name: 'TARGET', label: 'Target', default: '', required: true },
+      { name: 'PORT', label: 'Port', default: '22', required: true },
+      { name: 'MODE', label: 'Mode', default: '' },
+      { name: 'TOKEN', label: 'Token', default: '', secret: true }
+    ]
+    expect(missingParams(params, {}).map((p) => p.name)).toEqual(['TARGET'])
+    expect(missingParams(params, { TARGET: 'web', PORT: '' }).map((p) => p.name)).toEqual(['PORT'])
+    expect(missingParams(params, { TARGET: 'web' })).toEqual([])
+    expect(missingParamsError(params, {})).toBe('Enter a value for the required parameter “Target”.')
+  })
+
+  it('keeps a required parameter that the script no longer reads', () => {
+    const a = { params: [{ name: 'TARGET', label: 'Target', default: '', required: true }], platform: undefined }
+    expect(syncParams('echo $TARGET', 'echo done', a)).toEqual(a.params)
   })
 
   it('does not take a shift in arithmetic for a here-document', () => {

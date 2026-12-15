@@ -1,6 +1,6 @@
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
 import { StringDecoder } from 'node:string_decoder'
-import { builtinVars, MarkerFilter, randomTag, SecretMasker, type ActionDef } from '@shared/actions'
+import { builtinVars, MarkerFilter, missingParamsError, randomTag, SecretMasker, type ActionDef } from '@shared/actions'
 import { ClixmlFilter, remotingLauncherArgs, remotingMarkers, remotingRequest } from '@shared/remoting'
 import type { Result } from '@shared/types'
 import { t } from '@shared/i18n'
@@ -76,6 +76,8 @@ export class RemotingRunner {
       if (v === undefined) return { ok: false, error: t('No value is available for the secret parameter “{name}”. Run the action again from the menu and enter the value.', { name: p.label || p.name }) }
       secretValues.push(v)
     }
+    const missing = missingParamsError(action.params, req.params)
+    if (missing) return { ok: false, error: missing }
 
     const ctrl = new AbortController()
     const run: { ctrl: AbortController; proc: ChildProcessWithoutNullStreams | null } = { ctrl, proc: null }

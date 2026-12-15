@@ -9,7 +9,7 @@ import { getSession } from '@/stores/sessions'
 import { connOfTerm, rdpTermWithFiles, useTabs } from '@/stores/tabs'
 import { toast } from '@/stores/toasts'
 import { Button, Checkbox, Field, Input, Modal, Segmented } from '../ui'
-import { actionPlatform, protocolForPlatform } from '@shared/actions'
+import { actionPlatform, missingParams, protocolForPlatform } from '@shared/actions'
 import { DESKTOP_START_FILE } from '@shared/remoting'
 import { formatNumber, t } from '@shared/i18n'
 
@@ -107,7 +107,8 @@ function RunActionForm({ req }: { req: RunActionRequest }) {
             : null
 
   const secretMissing = effectiveMode !== 'desktop' && action.params.some((p) => p.secret && !values[p.name] && !saved?.includes(p.name))
-  const ready = !!check?.ok && targets.length > 0 && (!hasSecrets || saved !== null) && !secretMissing && !desktopProblem && !busy
+  const requiredMissing = missingParams(action.params, values).length > 0
+  const ready = !!check?.ok && targets.length > 0 && (!hasSecrets || saved !== null) && !secretMissing && !requiredMissing && !desktopProblem && !busy
 
   const run = async (viaEnter: boolean): Promise<void> => {
     if (viaEnter && Date.now() - openedAt.current < 400) return
@@ -231,7 +232,7 @@ function RunActionForm({ req }: { req: RunActionRequest }) {
         {action.params.map((p, i) => {
           if (!p.secret) {
             return (
-              <Field key={p.name} label={p.label || p.name} hint={p.label ? `$${p.name}` : undefined}>
+              <Field key={p.name} label={p.label || p.name} hint={[p.label ? `$${p.name}` : '', p.required ? t('Required.') : ''].filter(Boolean).join(' · ') || undefined}>
                 <Input
                   autoFocus={i === 0}
                   value={values[p.name] ?? ''}

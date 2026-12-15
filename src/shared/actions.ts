@@ -31,9 +31,22 @@ export const ActionParamSchema = z.object({
    * Secret value (password, token): entered when running, never saved in the actions file,
    * optionally saved in the encrypted vault and masked in the output.
    */
-  secret: z.boolean().optional().catch(undefined)
+  secret: z.boolean().optional().catch(undefined),
+  /** A value must be entered before the action runs; otherwise an empty value leaves the variable unset */
+  required: z.boolean().optional().catch(undefined)
 })
 export type ActionParam = z.infer<typeof ActionParamSchema>
+
+/** Required parameters without a value (the entered value, else the default; secret parameters are checked separately) */
+export function missingParams(params: readonly ActionParam[], values: Record<string, string | undefined>): ActionParam[] {
+  return params.filter((p) => p.required && !p.secret && !(values[p.name] ?? p.default))
+}
+
+/** Error for a run without a value for a required parameter, or null */
+export function missingParamsError(params: readonly ActionParam[], values: Record<string, string | undefined>): string | null {
+  const p = missingParams(params, values)[0]
+  return p ? t('Enter a value for the required parameter “{name}”.', { name: p.label || p.name }) : null
+}
 
 export const ActionDefSchema = z.object({
   id: z.string().min(1).max(200),
@@ -401,7 +414,7 @@ export function labelFromName(name: string): string {
 
 /** Is the parameter set up only with what detection would give it (label from the name, no secret)? */
 function isUntouched(p: ActionParam, detectedDefault: string | undefined): boolean {
-  return !p.secret && p.label === labelFromName(p.name) && (p.default === '' || p.default === (detectedDefault ?? ''))
+  return !p.secret && !p.required && p.label === labelFromName(p.name) && (p.default === '' || p.default === (detectedDefault ?? ''))
 }
 
 /** Does LinTerm detect the variables of this script (shell scripts and Windows actions)? */
