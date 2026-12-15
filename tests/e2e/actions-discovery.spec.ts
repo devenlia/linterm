@@ -24,6 +24,8 @@ test('Actions: listed in the settings, which open the actions manager', async ()
   await writeActions(ud)
   const { app, page, errors } = await launch(ud)
   try {
+    // The shortcut only works once the window shows its content (the first test of a run starts slowest)
+    await expect(page.getByTestId('empty-local')).toBeVisible()
     await page.keyboard.press(`${mod}+Comma`)
     await page.getByTestId('settings-nav-actions').click()
     await expect(page.getByTestId('settings-page')).toHaveAttribute('data-page', 'actions')
