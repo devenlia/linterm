@@ -300,6 +300,7 @@ describe('Actions: detecting script variables', () => {
     ])
     expect(labelFromName('TARGET_VERSION')).toBe('Target version')
     expect(labelFromName('_X')).toBe('X')
+    expect(labelFromName('AgentUser')).toBe('Agent user')
   })
 
   it('finds the parameter of the system updates template', () => {

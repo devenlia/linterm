@@ -261,7 +261,7 @@ function ActionEditor({ action }: { action: ActionDef }) {
             )}
             <span className="min-w-0 truncate">
               {windows
-                ? t('Runs with Windows PowerShell in a temporary working folder alongside the attached files. Parameters and variables are environment variables, e.g. $env:LINTERM_HOST.')
+                ? t('Runs with Windows PowerShell in a temporary working folder alongside the attached files. Parameters and variables are environment variables and PowerShell variables, e.g. $env:LINTERM_HOST or $LINTERM_HOST.')
                 : t('The interpreter is taken from the first line (e.g. #!/bin/bash); the default is sh.')}
             </span>
             {error && (
@@ -382,7 +382,7 @@ function ParamsSection({
     >
       <p className="text-xs text-fg-3">
         {windows
-          ? t('Created automatically for every environment variable that the script reads, e.g. $env:SERVER.')
+          ? t('Created automatically for every variable that the script reads but does not set, e.g. $Server or $env:SERVER, and for every parameter in its param() block.')
           : shell
           ? t('Created automatically for every variable that the script reads, e.g. $SERVER or ${PORT:-8080}. Passed to the script as environment variables.')
           : t('Variables are detected in shell scripts only. Add the parameters of this script manually; they are passed as environment variables.')}

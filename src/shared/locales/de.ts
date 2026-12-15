@@ -1093,8 +1093,8 @@ export const de: Record<string, string> = {
   'Linux, macOS and other Unix hosts of SSH sessions.': 'Linux-, macOS- und andere Unix-Hosts von SSH-Sitzungen.',
   'Linux and Unix (shell script)': 'Linux und Unix (Shell-Skript)',
   'Windows (PowerShell)': 'Windows (PowerShell)',
-  'Runs with Windows PowerShell in a temporary working folder alongside the attached files. Parameters and variables are environment variables, e.g. $env:LINTERM_HOST.':
-    'Wird mit Windows PowerShell in einem temporären Arbeitsordner neben den angehängten Dateien ausgeführt. Parameter und Variablen sind Umgebungsvariablen, z. B. $env:LINTERM_HOST.',
+  'Runs with Windows PowerShell in a temporary working folder alongside the attached files. Parameters and variables are environment variables and PowerShell variables, e.g. $env:LINTERM_HOST or $LINTERM_HOST.':
+    'Wird mit Windows PowerShell in einem temporären Arbeitsordner neben den angehängten Dateien ausgeführt. Parameter und Variablen sind Umgebungsvariablen und PowerShell-Variablen, z. B. $env:LINTERM_HOST oder $LINTERM_HOST.',
   'The action could not be copied to the remote desktop.': 'Die Aktion konnte nicht auf den Remotedesktop kopiert werden.',
   'The remote desktop is no longer connected.': 'Der Remotedesktop ist nicht mehr verbunden.',
   'The folder “{folder}” is on the clipboard of the remote computer.': 'Der Ordner „{folder}“ liegt in der Zwischenablage des entfernten Rechners.',
@@ -1121,7 +1121,8 @@ export const de: Record<string, string> = {
   'New Windows action': 'Neue Windows-Aktion',
   'Empty shell script (Linux and Unix)': 'Leeres Shell-Skript (Linux und Unix)',
   'Empty PowerShell script (Windows)': 'Leeres PowerShell-Skript (Windows)',
-  'Created automatically for every environment variable that the script reads, e.g. $env:SERVER.': 'Wird für jede Umgebungsvariable, die das Skript liest, automatisch angelegt, z. B. $env:SERVER.',
+  'Created automatically for every variable that the script reads but does not set, e.g. $Server or $env:SERVER, and for every parameter in its param() block.':
+    'Wird für jede Variable, die das Skript liest, aber nicht selbst setzt, automatisch angelegt, z. B. $Server oder $env:SERVER, und für jeden Parameter in seinem param()-Block.',
   'Run start command?': 'Startbefehl ausführen?',
   'The start command has changed': 'Der Startbefehl wurde geändert',
   'The start command of this shared session changed since you last allowed it. It runs on {host} with your login. Run it only if you have verified the change.':
