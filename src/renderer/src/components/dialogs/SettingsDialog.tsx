@@ -1681,6 +1681,26 @@ function SharingPage() {
     await api.secrets.removeByPrefix(sharedIdPrefix(id))
   }
 
+  const setTrusted = async (id: string, trusted: boolean): Promise<void> => {
+    if (trusted) {
+      const ok = await confirmDialog({
+        title: t('Trust this shared session file?'),
+        message: t(
+          'Everyone who can change the file can then use your login: its sessions use the saved password of your default credentials, run their start commands without asking and may use key files on other computers. Trust a file only if only trusted people can change it.'
+        ),
+        confirmLabel: t('Trust file'),
+        danger: true
+      })
+      if (!ok) return
+    }
+    // Read the list again: it may have changed while the dialog was open
+    const current = useSettings.getState().settings.sharedSources
+    set(
+      'sharedSources',
+      current.map((x) => (x.id === id ? { ...x, trusted } : x))
+    )
+  }
+
   const statusText = (id: string): string => {
     const view = views.find((v) => v.id === id)
     if (!view) return ''
@@ -1716,6 +1736,18 @@ function SharingPage() {
                 </div>
                 <div className={cn('text-xs', view && view.status !== 'ok' ? 'text-warning' : 'text-fg-3')} data-testid="shared-source-status">
                   {statusText(source.id)}
+                </div>
+                <div data-testid="shared-source-trust">
+                  <Switch
+                    label={t('Trust this file')}
+                    description={
+                      source.trusted
+                        ? t('Sessions of this file use the saved password of your default credentials and run their start commands without asking.')
+                        : t('Sessions of this file ask for the password and confirm start commands before they run, because other people can change the file.')
+                    }
+                    checked={source.trusted === true}
+                    onChange={(v) => void setTrusted(source.id, v)}
+                  />
                 </div>
               </div>
               <button

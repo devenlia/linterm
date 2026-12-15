@@ -1129,6 +1129,17 @@ export const de: Record<string, string> = {
   'This session comes from a shared session file, which other people can change. Its start command runs on {host} with your login. Run it only if you trust it.':
     'Diese Sitzung stammt aus einer gemeinsamen Sitzungsdatei, die auch andere Personen ändern können. Ihr Startbefehl wird auf {host} mit Ihrer Anmeldung ausgeführt. Führen Sie ihn nur aus, wenn Sie ihm vertrauen.',
   'Do not run': 'Nicht ausführen',
-  'The key file of this shared session is on another computer. Copy the key to this computer and connect with “Connect as …”.':
-    'Die Schlüsseldatei dieser gemeinsamen Sitzung liegt auf einem anderen Computer. Kopieren Sie den Schlüssel auf diesen Computer und verbinden Sie sich mit „Verbinden als …“.',
+  'The key file of this shared session is on another computer. Copy the key to this computer and connect with “Connect as …”, or trust the shared session file under Settings › Shared sessions.':
+    'Die Schlüsseldatei dieser gemeinsamen Sitzung liegt auf einem anderen Computer. Kopieren Sie den Schlüssel auf diesen Computer und verbinden Sie sich mit „Verbinden als …“, oder vertrauen Sie der gemeinsamen Sitzungsdatei unter Einstellungen › Gemeinsame Sitzungen.',
+  'Trust this shared session file?': 'Dieser gemeinsamen Sitzungsdatei vertrauen?',
+  'Everyone who can change the file can then use your login: its sessions use the saved password of your default credentials, run their start commands without asking and may use key files on other computers. Trust a file only if only trusted people can change it.':
+    'Dann kann jede Person, die die Datei ändern kann, Ihre Anmeldung verwenden: Ihre Sitzungen verwenden das gespeicherte Passwort Ihrer Standard-Anmeldedaten, führen ihre Startbefehle ohne Nachfrage aus und dürfen Schlüsseldateien auf anderen Computern verwenden. Vertrauen Sie einer Datei nur, wenn ausschließlich vertrauenswürdige Personen sie ändern können.',
+  'Trust file': 'Datei vertrauen',
+  'Trust this file': 'Dieser Datei vertrauen',
+  'Sessions of this file use the saved password of your default credentials and run their start commands without asking.':
+    'Sitzungen dieser Datei verwenden das gespeicherte Passwort Ihrer Standard-Anmeldedaten und führen ihre Startbefehle ohne Nachfrage aus.',
+  'Sessions of this file ask for the password and confirm start commands before they run, because other people can change the file.':
+    'Sitzungen dieser Datei fragen nach dem Passwort und lassen Startbefehle vor der Ausführung bestätigen, da andere Personen die Datei ändern können.',
+  'To run start commands of a shared session file without asking, trust the file under Settings › Shared sessions.':
+    'Um Startbefehle einer gemeinsamen Sitzungsdatei ohne Nachfrage auszuführen, vertrauen Sie der Datei unter Einstellungen › Gemeinsame Sitzungen.',
 }

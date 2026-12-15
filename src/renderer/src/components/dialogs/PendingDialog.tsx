@@ -31,7 +31,7 @@ function ConfirmView({ req }: { req: ConfirmRequest }) {
       description={req.message}
       footer={
         <>
-          <Button variant="ghost" onClick={() => resolvePending(false)}>
+          <Button variant="ghost" onClick={() => resolvePending(false)} data-testid="confirm-cancel">
             {req.cancelLabel ?? t('Cancel')}
           </Button>
           <Button variant={req.danger ? 'danger' : 'primary'} autoFocus onClick={confirm} data-testid="confirm-ok">
