@@ -40,7 +40,7 @@ The editor supports undo, search (Ctrl+F) and suggestions for variables: type `$
 
 ### Parameters
 
-In a shell script, every variable that the script reads but does not set itself becomes a parameter automatically, for example `$SERVER` or `${PORT:-8080}`; in a Windows action, every `$env:NAME`. The label is derived from the name, and a default written as `${PORT:-8080}` is taken over. The parameters are highlighted in the script, and each entry shows the lines that use it.
+In a shell script, every variable that the script reads but does not set itself becomes a parameter automatically, for example `$SERVER` or `${PORT:-8080}`; in a Windows action, every variable that the script reads but does not set, such as `$Server` or `$env:SERVER`, and every parameter of its `param()` block. A variable that the script sets only after checking it, for example `if (-not $Server) { $Server = Read-Host }`, or `SERVER="${SERVER:-example.com}"` in a shell script, is a parameter as well. The label is derived from the name, and a default written as `${PORT:-8080}` is taken over. The parameters are highlighted in the script, and each entry shows the lines that use it.
 
 - When you remove a variable from the script, its parameter is removed as well, unless you changed its label or default value or made it secret. Such a parameter stays in the list as **Not used in the script** until you remove it.
 - If a variable is not meant to be a parameter, for example because a file that the script sources sets it, select **Not a parameter** next to it. It is listed under **Not parameters** and can be restored there.
@@ -84,7 +84,7 @@ Your content never appears on a command line, and the commands work with sh, bas
 
 ## Windows actions
 
-An action for **Windows (PowerShell)** runs a PowerShell script on the Windows host of an RDP session. Select the target under **Runs on** in the right column of the action editor; **New action …** also offers **Empty PowerShell script (Windows)** and the template **Show Windows system information**. Windows actions appear in **Run action** for RDP sessions, shell script actions for SSH sessions. Parameters and session variables are environment variables, for example `$env:LINTERM_HOST`, and every variable that the script reads with `$env:NAME` becomes a parameter automatically. **Run with sudo** does not apply.
+An action for **Windows (PowerShell)** runs a PowerShell script on the Windows host of an RDP session. Select the target under **Runs on** in the right column of the action editor; **New action …** also offers **Empty PowerShell script (Windows)** and the template **Show Windows system information**. Windows actions appear in **Run action** for RDP sessions, shell script actions for SSH sessions. Parameters and session variables are environment variables and PowerShell variables, for example `$env:LINTERM_HOST` or `$LINTERM_HOST`. Parameters that the script declares in a `param()` block at its start receive the values as arguments; switch and Boolean parameters and empty values keep the default of the script. **Run with sudo** does not apply.
 
 A Windows action runs in one of two ways:
 

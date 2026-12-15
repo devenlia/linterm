@@ -61,6 +61,36 @@ describe('Windows actions: definition', () => {
     expect(undefinedScriptVars(action).map((v) => v.name)).toEqual(['TARGET_VERSION', 'SHARE_PATH', 'lower'])
   })
 
+  it('detects param() parameters and PowerShell variables that the script reads but does not set', () => {
+    const script = [
+      '[CmdletBinding()]',
+      'param(',
+      '  [Parameter(Mandatory = $true)][string]$Server,',
+      "  [string]$Site = 'main',",
+      '  [int]$Port = 8000,',
+      '  [switch]$Force',
+      ')',
+      '# $InComment',
+      "Write-Output 'single $InSingleQuotes'",
+      'if (-not $AgentUser) { $AgentUser = Read-Host "User" }',
+      '$out = Join-Path $env:TEMP "agent-$Server.log"',
+      'foreach ($item in $Items) { Write-Output "$item $_ $PSScriptRoot $true" }',
+      'function Test-It($arg) { param() ; $arg }',
+      '$sb = { param($inner) $inner + $Outer }',
+      '$count++',
+      'Write-Output "$Server $Site $Port $out $LINTERM_HOST $ErrorActionPreference $Count"'
+    ].join('\n')
+    expect(detectPowerShellVars(script)).toEqual([
+      { name: 'Server' },
+      { name: 'Site', default: 'main' },
+      { name: 'Port', default: '8000' },
+      { name: 'Force' },
+      { name: 'AgentUser' },
+      { name: 'Items' },
+      { name: 'Outer' }
+    ])
+  })
+
   it('does not show a session as connected because of a Windows action tab', () => {
     const statuses = sessionStatuses([{ kind: 'remoting', sessionId: 's1', status: 'ready' }])
     expect(statuses.has('s1')).toBe(false)
@@ -102,7 +132,9 @@ describe('Windows actions: launcher and desktop copy', () => {
     expect(files.map((f) => f.name)).toEqual([DESKTOP_START_FILE, DESKTOP_RUN_FILE, REMOTING_SCRIPT_FILE])
     const run = files.find((f) => f.name === DESKTOP_RUN_FILE)!.text
     expect(run).toContain("[Environment]::SetEnvironmentVariable('MODE', 'a''b $(Get-Date)', 'Process')")
-    expect(run).toContain(`& (Join-Path $PSScriptRoot '${REMOTING_SCRIPT_FILE}')`)
+    expect(run).toContain(`$__ltFile = Join-Path $PSScriptRoot '${REMOTING_SCRIPT_FILE}'`)
+    expect(run).toContain("$__ltNames = @('MODE', 'LINTERM_HOST')")
+    expect(run).toContain('& $__ltFile @__ltArgs')
     expect(files.find((f) => f.name === REMOTING_SCRIPT_FILE)!.text).toBe('\uFEFFWrite-Output $env:MODE\r\nexit 3')
     expect(files.find((f) => f.name === DESKTOP_START_FILE)!.text).toContain(`-File "%~dp0${DESKTOP_RUN_FILE}"`)
   })
@@ -191,6 +223,31 @@ describe.skipIf(!powershell)('Windows actions: launcher with a real PowerShell',
     expect(r.onSuccess).toBe(1)
     // The working folder is removed again
     expect(tempFolders().filter((n) => !before.includes(n))).toEqual([])
+  }, 60_000)
+
+  it('passes parameters as param() arguments and as PowerShell variables', async () => {
+    const action: ActionDef = {
+      id: 'a4',
+      name: 'Params',
+      description: '',
+      script: [
+        "param([string]$Server = 'default.example.com', [int]$Port = 1, [string]$Mode = 'keep', [switch]$Force)",
+        'Write-Output "server=$Server port=$($Port + 1) mode=$Mode force=$Force site=$Site env=$env:Site host=$LINTERM_HOST"'
+      ].join('\n'),
+      files: [],
+      params: [
+        { name: 'Server', label: 'Server', default: '' },
+        { name: 'Port', label: 'Port', default: '' },
+        { name: 'Mode', label: 'Mode', default: '' },
+        { name: 'Force', label: 'Force', default: '' },
+        { name: 'Site', label: 'Site', default: '' }
+      ],
+      sudo: false,
+      platform: 'windows'
+    }
+    const r = await runAction(action, { params: { Server: "srv'01.example.com", Port: '8080', Mode: '', Force: 'yes', Site: 'main' } })
+    expect(r.code).toBe(0)
+    expect(r.output).toContain("server=srv'01.example.com port=8081 mode=keep force=False site=main env=main host=win-01.example.com")
   }, 60_000)
 
   it('shows errors of the script and returns 0 when it ends normally', async () => {
