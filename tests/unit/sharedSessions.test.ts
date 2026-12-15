@@ -6,6 +6,7 @@ import { backupPath, canWrite, serializeShared, SharedSessions } from '../../src
 import {
   applySharedOp,
   copyOps,
+  isUntrustedShared,
   parseSharedId,
   prefixTree,
   sharedNodeId,
@@ -43,6 +44,26 @@ describe('settings', () => {
     const s = SettingsSchema.parse({ sharedSources: [{ id: 'a1', path: '/mnt/share/sessions.json' }, { id: '../x', path: '' }, 'nonsense'] })
     expect(s.sharedSources).toEqual([{ id: 'a1', path: '/mnt/share/sessions.json', name: '' }])
     expect(SettingsSchema.parse({ sharedSources: 'x' }).sharedSources).toEqual([])
+  })
+
+  it('keeps the trust setting of a shared source and treats an invalid one as not trusted', () => {
+    const s = SettingsSchema.parse({ sharedSources: [{ id: 'a1', path: '/a', trusted: true }, { id: 'a2', path: '/b', trusted: 'yes' }, { id: 'a3', path: '/c' }] })
+    expect(s.sharedSources.map((x) => x.trusted === true)).toEqual([true, false, false])
+  })
+})
+
+describe('isUntrustedShared', () => {
+  const sources = SettingsSchema.parse({ sharedSources: [{ id: 'trusted', path: '/a', trusted: true }, { id: 'other', path: '/b' }] }).sharedSources
+
+  it('treats own sessions and sessions of trusted files alike', () => {
+    expect(isUntrustedShared('s1', sources)).toBe(false)
+    expect(isUntrustedShared(sharedNodeId('trusted', 's1'), sources)).toBe(false)
+  })
+
+  it('does not trust files by default, unknown files or malformed shared IDs', () => {
+    expect(isUntrustedShared(sharedNodeId('other', 's1'), sources)).toBe(true)
+    expect(isUntrustedShared(sharedNodeId('removed', 's1'), sources)).toBe(true)
+    expect(isUntrustedShared('shared:', sources)).toBe(true)
   })
 })
 

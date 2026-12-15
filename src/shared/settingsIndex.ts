@@ -301,7 +301,7 @@ export const SETTINGS_ITEMS = {
   sharedSources: {
     section: 'sharedSources',
     label: tk('Shared session files'),
-    keywords: ['network drive', 'team', 'share', 'Netzlaufwerk', 'gemeinsam', 'teilen']
+    keywords: ['network drive', 'team', 'share', 'trust', 'trusted', 'Netzlaufwerk', 'gemeinsam', 'teilen', 'vertrauen', 'vertrauenswürdig']
   }
 } as const satisfies Record<string, SettingsItem>
 export type SettingsItemId = keyof typeof SETTINGS_ITEMS

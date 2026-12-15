@@ -264,6 +264,7 @@ function PromptView({ prompt }: { prompt: PromptEvent }) {
         <div className="max-h-48 overflow-auto rounded-lg bg-window p-3 font-mono text-xs break-all whitespace-pre-wrap select-text" data-testid="start-command-text">
           {req.command}
         </div>
+        <p className="mt-2 text-xs text-fg-3">{t('To run start commands of a shared session file without asking, trust the file under Settings › Shared sessions.')}</p>
       </Modal>
     )
   }
