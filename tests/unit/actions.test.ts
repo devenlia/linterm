@@ -226,6 +226,36 @@ describe('Actions: detecting script variables', () => {
     expect(names(script)).toEqual(['KEEP'])
   })
 
+  it('keeps assigned names that the script expects from outside', () => {
+    const script = [
+      '#!/bin/bash',
+      'SERVER="${SERVER:-example.com}"',
+      'PORT=${PORT:-22}',
+      ': "${MODE:=fast}"',
+      ': "${TOKEN:?TOKEN is required}"',
+      'if [ -z "$NAME" ]; then',
+      '  read -r -p "Name: " NAME',
+      'fi',
+      '[ -n "$ZONE" ] || ZONE=eu',
+      'OUT=/tmp/out',
+      'echo "${OUT:-none}"',
+      'while read -r line; do [ -z "$line" ] && continue; done < "$OUT"',
+      'echo "$SERVER $PORT $MODE $TOKEN $NAME $ZONE"'
+    ].join('\n')
+    expect(detectScriptVars(script)).toEqual([
+      { name: 'SERVER', default: 'example.com' },
+      { name: 'PORT', default: '22' },
+      { name: 'MODE', default: 'fast' },
+      { name: 'TOKEN' },
+      { name: 'NAME' },
+      { name: 'ZONE' }
+    ])
+  })
+
+  it('does not take a shift in arithmetic for a here-document', () => {
+    expect(names('echo $(( 1 << 2 ))\necho $AFTER')).toEqual(['AFTER'])
+  })
+
   it('leaves out built-ins, system variables and special parameters', () => {
     expect(names('echo $LINTERM_HOST $HOME $PATH $USER $LC_ALL $SSH_CLIENT $http_proxy $1 $@ $? $$ $# $_')).toEqual([])
   })

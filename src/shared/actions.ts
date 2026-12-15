@@ -216,24 +216,34 @@ const NAME_AT = /^[A-Za-z_][A-Za-z0-9_]*/
 const PARAM_CANDIDATE = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/
 
 /**
- * Finds variables that a shell script reads ($NAME, ${NAME}, ${NAME:-default}) but never assigns, so the
- * editor can offer them as parameters. This is a heuristic, not a shell parser: text in single quotes,
+ * Finds variables that a shell script reads ($NAME, ${NAME}, ${NAME:-default}) but does not set itself, so
+ * the editor can offer them as parameters. This is a heuristic, not a shell parser: text in single quotes,
  * comments and quoted here-documents is ignored, and names that the script assigns (NAME=…, read NAME,
- * for NAME in, local NAME …) or that the system usually sets (HOME, PATH …) are left out. Scripts for
- * other interpreters (e.g. Python) return an empty list.
+ * for NAME in, local NAME …) or that the system usually sets (HOME, PATH …) are left out. Assigned names
+ * still count when the script expects them from outside: it reads them with a default or check
+ * (NAME="${NAME:-value}", : "${NAME:?}") or tests them with -z/-n before it first assigns them
+ * ([ -z "$NAME" ] && read NAME). Scripts for other interpreters (e.g. Python) return an empty list.
  */
 export function detectScriptVars(script: string): ScriptVar[] {
   if (!isShellScript(script)) return []
   const src = script.replace(/\r\n/g, '\n')
   const used = new Map<string, ScriptVar>()
-  /** Code outside of quotes, comments and here-documents, for finding assignments */
-  let code = ''
+  /** Offset of the first read with a default or check operator (${NAME:-…}, ${NAME:=…}, ${NAME:?…}) */
+  const guarded = new Map<string, number>()
+  /** Offset of the first -z/-n test of a name ([ -z "$NAME" ]) */
+  const tested = new Map<string, number>()
+  /**
+   * Code outside of quotes, comments and here-documents, for finding assignments. Skipped text is replaced
+   * by spaces so that offsets match the script.
+   */
+  const code: string[] = []
   /** Here-documents that start on the next line */
   let heredocs: { delim: string; strip: boolean; quoted: boolean }[] = []
   let i = 0
   let quote: '"' | null = null
 
-  const note = (name: string, def?: string): void => {
+  const note = (name: string, def?: string, at?: number): void => {
+    if (at !== undefined && !tested.has(name) && /-[zn]\s+"?$/.test(src.slice(Math.max(0, at - 8), at))) tested.set(name, at)
     if (!used.has(name)) used.set(name, { name, ...(def !== undefined ? { default: def } : {}) })
     else if (def !== undefined && used.get(name)!.default === undefined) used.get(name)!.default = def
   }
@@ -248,20 +258,21 @@ export function detectScriptVars(script: string): ScriptVar[] {
       if (!m) return at + 2
       const name = m[0]
       j += name.length
-      const op = /^(:?[-=])/.exec(src.slice(j, j + 2))
+      const op = /^(:?[-=?])/.exec(src.slice(j, j + 2))
       let def: string | undefined
-      if (op) {
+      if (op && !guarded.has(name)) guarded.set(name, at)
+      if (op && !op[1]!.endsWith('?')) {
         const end = src.indexOf('}', j)
         const raw = end === -1 ? '' : src.slice(j + op[1]!.length, end)
         // Only plain literals; anything with expansions or quotes is left to the user
         if (end !== -1 && !/[$`{"'\\\n]/.test(raw)) def = raw
       }
-      note(name, def)
+      note(name, def, at)
       return j
     }
     const m = NAME_AT.exec(src.slice(at + 1, at + 65))
     if (!m) return at + 1
-    note(m[0])
+    note(m[0], undefined, at)
     return at + 1 + m[0].length
   }
 
@@ -290,7 +301,6 @@ export function detectScriptVars(script: string): ScriptVar[] {
       if (c === '\\') i += 2
       else if (c === '"') {
         quote = null
-        code += ' '
         i++
       } else if (c === '$') i = readRef(i)
       else i++
@@ -298,14 +308,11 @@ export function detectScriptVars(script: string): ScriptVar[] {
     }
     if (c === '\\') {
       i += 2
-      code += '  '
     } else if (c === "'") {
       const end = src.indexOf("'", i + 1)
       i = end === -1 ? src.length : end + 1
-      code += ' '
     } else if (c === '"') {
       quote = '"'
-      code += ' '
       i++
     } else if (c === '#' && (i === 0 || /[\s;&|()]/.test(src[i - 1]!))) {
       const eol = src.indexOf('\n', i)
@@ -317,41 +324,55 @@ export function detectScriptVars(script: string): ScriptVar[] {
         while (j < src.length && src[j] !== "'") j += src[j] === '\\' ? 2 : 1
         i = j + 1
       } else i = readRef(i)
-      code += ' '
     } else if (c === '<' && src[i + 1] === '<' && src[i + 2] !== '<') {
-      const m = /^<<(-?)[ \t]*(?:'([^'\n]+)'|"([^"\n]+)"|\\?([A-Za-z0-9_.-]+))/.exec(src.slice(i, i + 200))
+      const m = /^<<(-?)[ \t]*(?:'([^'\n]+)'|"([^"\n]+)"|\\?([A-Za-z_][A-Za-z0-9_.-]*))/.exec(src.slice(i, i + 200))
       if (m) {
+        // A delimiter starts with a letter; $(( 1 << 2 )) is a shift
         heredocs.push({ delim: m[2] ?? m[3] ?? m[4]!, strip: m[1] === '-', quoted: m[4] === undefined || m[0].includes('\\') })
         i += m[0].length
-        code += ' '
       } else {
-        code += '<<'
+        code[i] = code[i + 1] = '<'
         i += 2
       }
     } else if (c === '\n') {
-      code += '\n'
+      code[i] = '\n'
       i++
       for (const h of heredocs) i = readHeredoc(i, h)
       heredocs = []
     } else {
-      code += c
+      code[i] = c
       i++
     }
   }
 
-  // Names that the script sets itself
-  const assigned = new Set<string>()
-  for (const m of code.matchAll(/(?:^|[\s;&|(])([A-Za-z_][A-Za-z0-9_]*)(?:\[[^\]]*\])?\+?=/g)) assigned.add(m[1]!)
-  for (const m of code.matchAll(/\b(?:for|select)\s+([A-Za-z_][A-Za-z0-9_]*)/g)) assigned.add(m[1]!)
-  for (const m of code.matchAll(/\b(?:read|local|declare|typeset|readonly|getopts|unset|mapfile|readarray)\b([^;&|\n]*)/g)) {
-    for (const w of m[1]!.split(/\s+/)) if (/^[A-Za-z_][A-Za-z0-9_]*$/.test(w)) assigned.add(w)
+  // Names that the script sets itself, with the offset from which on they are set
+  const text = Array.from({ length: src.length }, (_, k) => code[k] ?? ' ').join('')
+  const assigned = new Map<string, number>()
+  const assign = (name: string, at: number): void => {
+    if (!assigned.has(name) || assigned.get(name)! > at) assigned.set(name, at)
+  }
+  for (const m of text.matchAll(/(?:^|[\s;&|(])([A-Za-z_][A-Za-z0-9_]*)(?:\[[^\]]*\])?\+?=/g)) {
+    // NAME=value takes effect after the value, which may read the old value: NAME="${NAME:-default}"
+    const end = /[;&|\n]/.exec(text.slice(m.index + m[0].length))
+    assign(m[1]!, end ? m.index + m[0].length + end.index : text.length)
+  }
+  for (const m of text.matchAll(/\b(?:for|select)\s+([A-Za-z_][A-Za-z0-9_]*)/g)) assign(m[1]!, m.index)
+  for (const m of text.matchAll(/\b(?:read|local|declare|typeset|readonly|getopts|unset|mapfile|readarray)\b([^;&|\n]*)/g)) {
+    for (const w of m[1]!.split(/\s+/)) if (/^[A-Za-z_][A-Za-z0-9_]*$/.test(w)) assign(w, m.index)
+  }
+  /** Set by the script before it reads the name with a default, a check or a -z/-n test? */
+  const setByScript = (name: string): boolean => {
+    const at = assigned.get(name)
+    if (at === undefined) return false
+    const expected = Math.min(guarded.get(name) ?? Infinity, tested.get(name) ?? Infinity)
+    return !(expected < at)
   }
 
   return [...used.values()].filter(
     (v) =>
       PARAM_CANDIDATE.test(v.name) &&
       /[A-Za-z]/.test(v.name) &&
-      !assigned.has(v.name) &&
+      !setByScript(v.name) &&
       !ENVIRONMENT_VARS.has(v.name) &&
       !ENVIRONMENT_PREFIXES.some((p) => v.name.startsWith(p))
   )

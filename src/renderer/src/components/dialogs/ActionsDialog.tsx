@@ -22,7 +22,7 @@ import { TEMPLATES, useActions, whenActionsSaved, type ActionTemplate } from '@/
 import { confirmDialog, useDialogs } from '@/stores/dialogs'
 import { toast } from '@/stores/toasts'
 import { ScriptEditor, type EditorVars, type ScriptEditorHandle } from '../ScriptEditor'
-import { Button, Field, IconButton, Input, Modal, Segmented, Switch, Tip } from '../ui'
+import { Button, Field, IconButton, Input, Modal, Switch, Tip } from '../ui'
 import { t, tk } from '@shared/i18n'
 
 /** Manage actions: list, script editor and parameters. Changes are saved automatically. */
@@ -62,7 +62,7 @@ function ActionsManager({ initial }: { initial: string | null }) {
         </Button>
       }
     >
-      <div className="flex w-56 shrink-0 flex-col gap-2 border-t border-r border-line bg-window p-2">
+      <div className="flex w-48 shrink-0 flex-col gap-2 border-t border-r xl:w-56 border-line bg-window p-2">
         <Input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder={t('Search actions')} data-clear-on-escape aria-label={t('Search actions')} />
         <div className="min-h-0 flex-1 overflow-y-auto" role="listbox" aria-label={t('Actions')}>
           {actions.length === 0 && <div className="p-2 text-xs text-fg-3">{t('No actions have been created.')}</div>}
@@ -253,9 +253,13 @@ function ActionEditor({ action }: { action: ActionDef }) {
             />
           </div>
           <div className="flex h-6 shrink-0 items-center gap-3 border-t border-line bg-window px-2.5 text-[11.5px] text-fg-3">
-            <span>{t('Ln {line}, Col {col}', { line: cursor.line, col: cursor.col })}</span>
-            {language !== 'plain' && <span data-testid="action-language">{LANGUAGE_NAMES[language]}</span>}
-            <span className="truncate">
+            <span className="shrink-0 whitespace-nowrap">{t('Ln {line}, Col {col}', { line: cursor.line, col: cursor.col })}</span>
+            {language !== 'plain' && (
+              <span className="shrink-0" data-testid="action-language">
+                {LANGUAGE_NAMES[language]}
+              </span>
+            )}
+            <span className="min-w-0 truncate">
               {windows
                 ? t('Runs with Windows PowerShell in a temporary working folder alongside the attached files. Parameters and variables are environment variables, e.g. $env:LINTERM_HOST.')
                 : t('The interpreter is taken from the first line (e.g. #!/bin/bash); the default is sh.')}
@@ -269,31 +273,11 @@ function ActionEditor({ action }: { action: ActionDef }) {
         </div>
       </div>
 
-      <aside className="flex w-[340px] shrink-0 flex-col gap-4 overflow-y-auto border-l border-line bg-window p-4" aria-label={t('Parameters')}>
+      <aside className="flex w-[300px] shrink-0 flex-col gap-4 overflow-x-hidden overflow-y-auto border-l xl:w-[360px] border-line bg-window p-4" aria-label={t('Parameters')}>
         <ParamsSection draft={draft} update={update} saved={saved} flush={flush} refreshSaved={refreshSaved} />
         <FilesSection draft={draft} update={update} />
         <Section title={t('Options')}>
-          <Field
-            label={t('Runs on')}
-            group
-            hint={
-              windows
-                ? t('Windows hosts of remote desktop sessions, over PowerShell Remoting (LinTerm on Windows) or as a copy on the remote desktop.')
-                : t('Linux, macOS and other Unix hosts of SSH sessions.')
-            }
-          >
-            <div data-testid="action-platform">
-              <Segmented
-                className="w-full"
-                value={platform}
-                onChange={(v: ActionPlatform) => update({ platform: v, params: syncParams(draft.script, draft.script, { ...draft, platform: v }) })}
-                options={[
-                  { value: 'unix', label: <span className="whitespace-nowrap">{t('Linux and Unix (shell script)')}</span> },
-                  { value: 'windows', label: <span className="whitespace-nowrap">{t('Windows (PowerShell)')}</span> }
-                ]}
-              />
-            </div>
-          </Field>
+          <PlatformPicker value={platform} onChange={(v) => update({ platform: v, params: syncParams(draft.script, draft.script, { ...draft, platform: v }) })} />
           {!windows && (
             <Switch
               label={t('Run with sudo')}
@@ -479,7 +463,9 @@ function ParamRow({
     <div className={cn('flex flex-col gap-1 border-b border-line py-2 first:pt-0 last:border-b-0', unused && 'opacity-60')} data-testid={`action-param-${p.name || index}`}>
       <div className="flex items-center gap-1.5">
         {shell ? (
-          <span className="rounded bg-segment px-1.5 font-mono text-[11.5px] font-semibold text-accent">{p.name}</span>
+          <span className="min-w-0 truncate rounded bg-segment px-1.5 font-mono text-[11.5px] font-semibold text-accent" title={p.name}>
+            {p.name}
+          </span>
         ) : (
           <Input
             className="h-6 w-36 font-mono text-xs"
@@ -490,7 +476,7 @@ function ParamRow({
             data-testid={`action-param-name-${index}`}
           />
         )}
-        <span className="truncate text-[11px] text-fg-3">
+        <span className="min-w-0 shrink-[2] truncate text-[11px] whitespace-nowrap text-fg-3">
           {unused
             ? t('Not used in the script')
             : lines.length > 0
@@ -499,7 +485,7 @@ function ParamRow({
                 : t('Lines {lines}', { lines: lines.slice(0, 4).join(', ') + (lines.length > 4 ? ' …' : '') })
               : ''}
         </span>
-        <div className="ml-auto flex items-center gap-1">
+        <div className="ml-auto flex shrink-0 items-center gap-1">
           <TypeToggle
             secret={!!p.secret}
             onChange={async (secret) => {
@@ -522,7 +508,7 @@ function ParamRow({
           </Tip>
         </div>
       </div>
-      <div className="grid grid-cols-[1.1fr_1fr] gap-1.5">
+      <div className="grid grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] gap-1.5">
         <Input
           className="h-[26px] text-[12.5px]"
           value={p.label}
@@ -576,6 +562,52 @@ function ParamRow({
           }}
         />
       )}
+    </div>
+  )
+}
+
+/** Where the action runs: one option per line, so that long labels and translations wrap instead of overflowing */
+function PlatformPicker({ value, onChange }: { value: ActionPlatform; onChange: (v: ActionPlatform) => void }) {
+  const options: { value: ActionPlatform; label: string; hint: string }[] = [
+    { value: 'unix', label: t('Linux and Unix (shell script)'), hint: t('Linux, macOS and other Unix hosts of SSH sessions.') },
+    {
+      value: 'windows',
+      label: t('Windows (PowerShell)'),
+      hint: t('Windows hosts of remote desktop sessions, over PowerShell Remoting (LinTerm on Windows) or as a copy on the remote desktop.')
+    }
+  ]
+  return (
+    <div className="flex flex-col gap-1.5">
+      <span className="text-xs font-medium text-fg-2" id="action-platform-label">
+        {t('Runs on')}
+      </span>
+      <div role="radiogroup" aria-labelledby="action-platform-label" className="flex flex-col gap-1.5" data-testid="action-platform">
+        {options.map((o) => {
+          const on = o.value === value
+          return (
+            <button
+              key={o.value}
+              type="button"
+              role="radio"
+              aria-checked={on}
+              aria-label={o.label}
+              onClick={() => !on && onChange(o.value)}
+              className={cn(
+                'flex items-start gap-2 rounded-lg px-2.5 py-2 text-left transition-colors',
+                on ? 'bg-segment ring-1 ring-accent/45 ring-inset' : 'ring-1 ring-line ring-inset hover:bg-hover'
+              )}
+            >
+              <span className={cn('mt-0.5 flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-full border', on ? 'border-accent' : 'border-line-strong')}>
+                {on && <span className="h-1.5 w-1.5 rounded-full bg-accent" />}
+              </span>
+              <span className="flex min-w-0 flex-col gap-0.5">
+                <span className={cn('text-xs font-medium', on ? 'text-accent' : 'text-fg')}>{o.label}</span>
+                <span className="text-[11.5px] leading-snug text-fg-3">{o.hint}</span>
+              </span>
+            </button>
+          )
+        })}
+      </div>
     </div>
   )
 }
