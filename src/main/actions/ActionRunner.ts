@@ -18,7 +18,8 @@ import {
   validateAction,
   WORKDIR_COMMAND,
   WORKDIR_PATTERN,
-  type ActionDef
+  type ActionDef,
+  missingParamsError
 } from '@shared/actions'
 import type { PromptRequest, PromptResponse, Result } from '@shared/types'
 import { expandHome, type ExecChannel, type ExecInTerminalOptions } from '../ssh/SshManager'
@@ -157,6 +158,8 @@ export class ActionRunner {
       if (v === undefined) return { ok: false, error: t('No value is available for the secret parameter “{name}”. Run the action again from the menu and enter the value.', { name: p.label || p.name }) }
       secretValues.push(v)
     }
+    const missing = missingParamsError(action.params, req.params)
+    if (missing) return { ok: false, error: missing }
     const target = this.deps.ssh.targetOf(connId)
     if (!target) return { ok: false, error: t('Not connected.') }
 

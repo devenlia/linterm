@@ -250,6 +250,20 @@ describe.skipIf(!powershell)('Windows actions: launcher with a real PowerShell',
     expect(r.output).toContain("server=srv'01.example.com port=8081 mode=keep force=False site=main env=main host=win-01.example.com")
   }, 60_000)
 
+  it('does not run without a value for a required parameter', async () => {
+    const action: ActionDef = {
+      id: 'a5',
+      name: 'Required',
+      description: '',
+      script: 'Write-Output "server=$Server"',
+      files: [],
+      params: [{ name: 'Server', label: 'Server', default: '', required: true }],
+      sudo: false,
+      platform: 'windows'
+    }
+    expect((await runAction(action, { params: { Server: '' } })).code).toBe(-1)
+  }, 60_000)
+
   it('shows errors of the script and returns 0 when it ends normally', async () => {
     const action: ActionDef = {
       id: 'a2',

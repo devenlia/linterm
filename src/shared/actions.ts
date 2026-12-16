@@ -31,9 +31,22 @@ export const ActionParamSchema = z.object({
    * Secret value (password, token): entered when running, never saved in the actions file,
    * optionally saved in the encrypted vault and masked in the output.
    */
-  secret: z.boolean().optional().catch(undefined)
+  secret: z.boolean().optional().catch(undefined),
+  /** A value must be entered before the action runs; otherwise an empty value leaves the variable unset */
+  required: z.boolean().optional().catch(undefined)
 })
 export type ActionParam = z.infer<typeof ActionParamSchema>
+
+/** Required parameters without a value (the entered value, else the default; secret parameters are checked separately) */
+export function missingParams(params: readonly ActionParam[], values: Record<string, string | undefined>): ActionParam[] {
+  return params.filter((p) => p.required && !p.secret && !(values[p.name] ?? p.default))
+}
+
+/** Error for a run without a value for a required parameter, or null */
+export function missingParamsError(params: readonly ActionParam[], values: Record<string, string | undefined>): string | null {
+  const p = missingParams(params, values)[0]
+  return p ? t('Enter a value for the required parameter “{name}”.', { name: p.label || p.name }) : null
+}
 
 export const ActionDefSchema = z.object({
   id: z.string().min(1).max(200),
@@ -232,6 +245,8 @@ export function detectScriptVars(script: string): ScriptVar[] {
   const guarded = new Map<string, number>()
   /** Offset of the first -z/-n test of a name ([ -z "$NAME" ]) */
   const tested = new Map<string, number>()
+  /** Offsets of all reads of a name */
+  const reads = new Map<string, number[]>()
   /**
    * Code outside of quotes, comments and here-documents, for finding assignments. Skipped text is replaced
    * by spaces so that offsets match the script.
@@ -243,6 +258,7 @@ export function detectScriptVars(script: string): ScriptVar[] {
   let quote: '"' | null = null
 
   const note = (name: string, def?: string, at?: number): void => {
+    if (at !== undefined) reads.set(name, [...(reads.get(name) ?? []), at])
     if (at !== undefined && !tested.has(name) && /-[zn]\s+"?$/.test(src.slice(Math.max(0, at - 8), at))) tested.set(name, at)
     if (!used.has(name)) used.set(name, { name, ...(def !== undefined ? { default: def } : {}) })
     else if (def !== undefined && used.get(name)!.default === undefined) used.get(name)!.default = def
@@ -348,23 +364,30 @@ export function detectScriptVars(script: string): ScriptVar[] {
   // Names that the script sets itself, with the offset from which on they are set
   const text = Array.from({ length: src.length }, (_, k) => code[k] ?? ' ').join('')
   const assigned = new Map<string, number>()
+  /** Offset of the first read of a name in the value of its own assignment */
+  const selfRead = new Map<string, number>()
   const assign = (name: string, at: number): void => {
     if (!assigned.has(name) || assigned.get(name)! > at) assigned.set(name, at)
   }
   for (const m of text.matchAll(/(?:^|[\s;&|(])([A-Za-z_][A-Za-z0-9_]*)(?:\[[^\]]*\])?\+?=/g)) {
     // NAME=value takes effect after the value, which may read the old value: NAME="${NAME:-default}"
-    const end = /[;&|\n]/.exec(text.slice(m.index + m[0].length))
-    assign(m[1]!, end ? m.index + m[0].length + end.index : text.length)
+    const valueAt = m.index + m[0].length
+    const end = /[;&|\n]/.exec(text.slice(valueAt))
+    const endAt = end ? valueAt + end.index : text.length
+    assign(m[1]!, endAt)
+    // The value reads the name itself (NAME="$NAME", export NAME=${NAME}): the name comes from outside
+    const self = (reads.get(m[1]!) ?? []).find((r) => r >= valueAt && r < endAt)
+    if (self !== undefined && !(selfRead.get(m[1]!)! <= self)) selfRead.set(m[1]!, self)
   }
   for (const m of text.matchAll(/\b(?:for|select)\s+([A-Za-z_][A-Za-z0-9_]*)/g)) assign(m[1]!, m.index)
   for (const m of text.matchAll(/\b(?:read|local|declare|typeset|readonly|getopts|unset|mapfile|readarray)\b([^;&|\n]*)/g)) {
     for (const w of m[1]!.split(/\s+/)) if (/^[A-Za-z_][A-Za-z0-9_]*$/.test(w)) assign(w, m.index)
   }
-  /** Set by the script before it reads the name with a default, a check or a -z/-n test? */
+  /** Set by the script before it reads the name with a default, a check, a -z/-n test or in its own value? */
   const setByScript = (name: string): boolean => {
     const at = assigned.get(name)
     if (at === undefined) return false
-    const expected = Math.min(guarded.get(name) ?? Infinity, tested.get(name) ?? Infinity)
+    const expected = Math.min(guarded.get(name) ?? Infinity, tested.get(name) ?? Infinity, selfRead.get(name) ?? Infinity)
     return !(expected < at)
   }
 
@@ -391,7 +414,7 @@ export function labelFromName(name: string): string {
 
 /** Is the parameter set up only with what detection would give it (label from the name, no secret)? */
 function isUntouched(p: ActionParam, detectedDefault: string | undefined): boolean {
-  return !p.secret && p.label === labelFromName(p.name) && (p.default === '' || p.default === (detectedDefault ?? ''))
+  return !p.secret && !p.required && p.label === labelFromName(p.name) && (p.default === '' || p.default === (detectedDefault ?? ''))
 }
 
 /** Does LinTerm detect the variables of this script (shell scripts and Windows actions)? */

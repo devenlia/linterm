@@ -319,3 +319,66 @@ test('Action: secret parameter is masked, saved encrypted and used again', async
     await server.close()
   }
 })
+
+test('Action: a required parameter blocks the run until it has a value, an empty one is passed as empty', async () => {
+  const server = await startTestServer({ root: mkdtempSync(join(tmpdir(), 'linterm-act-required-e2e-')), password: 'pw', realExec: {} })
+  const ud = tempUserData()
+  await fs.writeFile(
+    join(ud, 'sessions.json'),
+    JSON.stringify({
+      version: 1,
+      tree: [{ id: 's-web', kind: 'session', name: 'web-01', config: { host: '127.0.0.1', port: server.port, username: 'tester', auth: 'password', color: 'none', keepaliveSec: 30 } }]
+    })
+  )
+  await fs.writeFile(
+    join(ud, 'actions.json'),
+    JSON.stringify({
+      version: 1,
+      actions: [
+        {
+          id: 'a1',
+          name: 'Deploy',
+          description: '',
+          script: '#!/bin/sh\nFROM_HOST=from-host\nexport FROM_HOST\necho "target=$TARGET mode=[$MODE] host=$FROM_HOST"\n',
+          files: [],
+          params: [],
+          sudo: false
+        }
+      ]
+    })
+  )
+  const { app, page, errors } = await launch(ud)
+  try {
+    // The editor creates TARGET and MODE; TARGET becomes required
+    await page.getByTestId('new-menu').click()
+    await page.getByTestId('open-actions').click()
+    await expect(page.getByTestId('action-param-TARGET')).toBeVisible()
+    await expect(page.getByTestId('action-param-MODE')).toBeVisible()
+    await page.getByTestId('action-param-required-TARGET').click()
+    await expect(page.getByTestId('action-param-required-TARGET')).toHaveAttribute('aria-pressed', 'true')
+    await page.getByTestId('actions-done').click()
+    await expect
+      .poll(async () => (await readJsonFile<{ actions: { params: { name: string; required?: boolean }[] }[] }>(join(ud, 'actions.json')))?.actions[0]?.params)
+      .toEqual([expect.objectContaining({ name: 'TARGET', required: true }), expect.not.objectContaining({ required: true })])
+
+    await page.getByTestId('tree-item-web-01').click({ button: 'right' })
+    await page.getByTestId('action-submenu').click()
+    await page.getByTestId('run-action-Deploy').click()
+    await expect(page.getByTestId('run-action-submit')).toBeDisabled()
+    await page.getByTestId('run-param-TARGET').fill('web')
+    await expect(page.getByTestId('run-action-submit')).toBeEnabled()
+    // MODE stays empty on purpose: it is set to an empty value
+    await page.getByTestId('run-action-submit').click()
+    await answerConnectPrompts(page)
+    await expect(page.getByTestId('action-state-ok')).toBeVisible({ timeout: 15_000 })
+    expect(await paneText(page, await activePane(page))).toContain('target=web mode=[] host=from-host')
+    expect(errors).toEqual([])
+  } finally {
+    const closed = app.waitForEvent('close')
+    await page.evaluate(() => (globalThis as unknown as { close(): void }).close())
+    const ok = page.getByTestId('confirm-ok')
+    if (await ok.isVisible({ timeout: 3000 }).catch(() => false)) await ok.click()
+    await closed
+    await server.close()
+  }
+})
