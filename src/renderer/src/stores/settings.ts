@@ -50,14 +50,14 @@ function saveNow(): Promise<void> {
   window.clearTimeout(saveTimer)
   saveTimer = undefined
   const snapshot = useSettings.getState().settings
-  lastSave = lastSave.then(async () => {
-    try {
-      const r = await api.settings.save(snapshot)
+  // Sent right away (the main process handles the requests in order), so that it still arrives when the window closes
+  const saved = api.settings.save(snapshot).then(
+    (r) => {
       if (!r.ok) toast.error(t('Settings could not be saved'), r.error)
-    } catch (err) {
-      toast.error(t('Settings could not be saved'), String(err))
-    }
-  })
+    },
+    (err: unknown) => toast.error(t('Settings could not be saved'), String(err))
+  )
+  lastSave = Promise.all([lastSave, saved]).then(() => undefined)
   return lastSave
 }
 

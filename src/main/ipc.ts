@@ -128,8 +128,8 @@ const PromptResponseSchema: z.ZodType<PromptResponse> = z.union([
   z.object({ ok: z.literal(false) }),
   z.object({
     ok: z.literal(true),
-    value: z.string().optional(),
-    values: z.array(z.string()).optional(),
+    value: z.string().max(10_000).optional(),
+    values: z.array(z.string().max(10_000)).max(50).optional(),
     save: z.boolean().optional(),
     token: z.string().max(256).optional()
   })
@@ -417,7 +417,14 @@ export function registerIpc(deps: Deps): void {
   })
 
   handle(IPC.settingsLoad, [], () => deps.settings.current)
-  handle(IPC.settingsSave, [z.unknown()], async (raw) => {
+  // Saves run one after another: a save waits for secrets to be removed, and a newer one must not be overtaken by it
+  let settingsQueue: Promise<unknown> = Promise.resolve()
+  handle(IPC.settingsSave, [z.unknown()], (raw) => {
+    const run = settingsQueue.then(() => saveSettings(raw))
+    settingsQueue = run.catch(() => undefined) // the caller gets the result; the queue must go on
+    return run
+  })
+  const saveSettings = async (raw: unknown): Promise<Result> => {
     try {
       const parsed = SettingsSchema.parse(raw)
       if (parsed.appLogLevel !== deps.settings.current.appLogLevel) {
@@ -441,11 +448,11 @@ export function registerIpc(deps: Deps): void {
       setLocale(resolveLocale(parsed.language, app.getLocale()))
       await deps.settingsFile.save(parsed)
       void shared.setSources(parsed.sharedSources)
-      return { ok: true }
+      return { ok: true, value: undefined }
     } catch (err) {
       return { ok: false, error: errorText(err) }
     }
-  })
+  }
 
   /* ---------------- Passwörter ---------------- */
 
@@ -1021,7 +1028,7 @@ export function registerIpc(deps: Deps): void {
     if (local.has(paneId)) local.close(paneId)
     else ssh.closeShell(paneId)
   })
-  on(IPC.sshWrite, [Id, z.string()], (paneId, data) => {
+  on(IPC.sshWrite, [Id, z.string().max(50_000_000)], (paneId, data) => {
     if (local.has(paneId)) return local.write(paneId, data)
     if (remoting.has(paneId)) return remoting.write(paneId, data)
     const tracker = passwordPrompts.get(paneId)
@@ -1351,13 +1358,14 @@ export function registerIpc(deps: Deps): void {
   })
 
   const Path = z.string().min(1).max(4096)
+  const Paths = z.array(Path).min(1).max(10_000)
   handle(IPC.sftpHome, [Id], (connId) => sftp.home(connId))
   handle(IPC.sftpList, [Id, Path], (connId, path) => sftp.list(connId, path))
   handle(IPC.sftpMkdir, [Id, Path], (connId, path) => sftp.mkdir(connId, path))
   handle(IPC.sftpRename, [Id, Path, Path], (connId, from, to) => sftp.rename(connId, from, to))
-  handle(IPC.sftpRemove, [Id, z.array(Path).min(1)], (connId, paths) => sftp.remove(connId, paths))
-  handle(IPC.sftpUpload, [Id, z.array(Path).min(1), Path], (connId, local, dir) => sftp.upload(connId, local, dir))
-  handle(IPC.sftpDownload, [Id, z.array(Path).min(1), Path], (connId, remote, dir) =>
+  handle(IPC.sftpRemove, [Id, Paths], (connId, paths) => sftp.remove(connId, paths))
+  handle(IPC.sftpUpload, [Id, Paths, Path], (connId, local, dir) => sftp.upload(connId, local, dir))
+  handle(IPC.sftpDownload, [Id, Paths, Path], (connId, remote, dir) =>
     sftp.download(connId, remote, dir)
   )
   on(IPC.sftpCancel, [Id], (id) => sftp.cancel(id))

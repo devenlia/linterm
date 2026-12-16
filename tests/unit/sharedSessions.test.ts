@@ -84,6 +84,16 @@ describe('applySharedOp', () => {
     expect(applySharedOp(changed, { op: 'update', id: 's1', name: 'web', config, base })).toEqual({ ok: false, conflict: true })
   })
 
+  it('never writes a reference to a personal credential profile into the file', () => {
+    // e.g. a personal session that uses a credential profile, copied into the shared file
+    const own = { ...session('n1', '192.0.2.20'), config: { ...session('n1', '192.0.2.20').config, credential: 'default-ssh' } }
+    const added = applySharedOp(tree, { op: 'add', parentId: null, node: own })
+    expect(added.ok && (findNode(added.tree, 'n1') as SessionNode).config).not.toHaveProperty('credential')
+    const base = { name: 'web-01', config: (findNode(tree, 's1') as SessionNode).config }
+    const updated = applySharedOp(tree, { op: 'update', id: 's1', name: 'web-01', config: { ...base.config, credential: 'default-ssh' }, base })
+    expect(updated.ok && (findNode(updated.tree, 's1') as SessionNode).config).not.toHaveProperty('credential')
+  })
+
   it('renames only from the name the user saw', () => {
     expect(applySharedOp(tree, { op: 'rename', id: 'f1', name: 'Prod', baseName: 'Production' }).ok).toBe(true)
     expect(applySharedOp(tree, { op: 'rename', id: 'f1', name: 'Prod', baseName: 'Old' })).toEqual({ ok: false, conflict: true })

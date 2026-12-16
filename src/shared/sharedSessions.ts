@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { withoutCredential } from './sessionTransfer'
 import { findNode, findParentId, insertNode, isDescendant, moveNodes, removeNodes, updateNode } from './tree'
 import { SessionConfigSchema, type FolderNode, type SessionConfig, type SharedSource, type TreeNode } from './types'
 
@@ -147,13 +148,17 @@ export function applySharedOp(tree: readonly TreeNode[], op: SharedOp): ApplyRes
       if (!parentOk(op.parentId) || findNode(tree, op.node.id)) return conflict
       const parent = op.parentId ? (findNode(tree, op.parentId) as FolderNode) : null
       const index = parent ? parent.children.length : tree.length
-      const node: TreeNode = op.node.kind === 'folder' ? { ...op.node, children: [] } : op.node
+      // Credential profiles exist only in the settings of one user: a session copied from the personal tree loses its reference
+      const node: TreeNode = op.node.kind === 'folder' ? { ...op.node, children: [] } : { ...op.node, config: withoutCredential(op.node.config) }
       return { ok: true, tree: insertNode(tree, op.parentId, index, node) }
     }
     case 'update': {
       const node = findNode(tree, op.id)
       if (node?.kind !== 'session' || node.name !== op.base.name || !sameConfig(node.config, op.base.config)) return conflict
-      return { ok: true, tree: updateNode(tree, op.id, (n) => (n.kind === 'session' ? { ...n, name: op.name, config: op.config } : n)) }
+      return {
+        ok: true,
+        tree: updateNode(tree, op.id, (n) => (n.kind === 'session' ? { ...n, name: op.name, config: withoutCredential(op.config) } : n))
+      }
     }
     case 'rename': {
       const node = findNode(tree, op.id)

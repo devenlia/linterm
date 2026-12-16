@@ -98,19 +98,26 @@ async function main(): Promise<void> {
   win.webContents.on('did-finish-load', () => win.webContents.setZoomFactor(settings.current.uiScale / 100))
 
   let saveTimer: NodeJS.Timeout | null = null
+  const writeWindowState = (): void => {
+    if (saveTimer) clearTimeout(saveTimer)
+    saveTimer = null
+    if (win.isDestroyed()) return
+    const maximized = win.isMaximized()
+    const b = maximized ? win.getNormalBounds() : win.getBounds()
+    windowFile.save({ ...b, maximized }).catch((err: unknown) => log.warn('The window position could not be saved', errorFields(err)))
+  }
   const saveWindowState = (): void => {
     if (saveTimer) clearTimeout(saveTimer)
-    saveTimer = setTimeout(() => {
-      if (win.isDestroyed()) return
-      const maximized = win.isMaximized()
-      const b = maximized ? win.getNormalBounds() : win.getBounds()
-      void windowFile.save({ ...b, maximized }).catch(() => undefined)
-    }, 400)
+    saveTimer = setTimeout(writeWindowState, 400)
   }
   win.on('resize', saveWindowState)
   win.on('move', saveWindowState)
   win.on('maximize', saveWindowState)
   win.on('unmaximize', saveWindowState)
+  // A change of size or position right before closing is still saved
+  win.on('close', () => {
+    if (saveTimer) writeWindowState()
+  })
 
   app.on('second-instance', () => {
     if (win.isMinimized()) win.restore()
@@ -120,7 +127,21 @@ async function main(): Promise<void> {
   app.on('child-process-gone', (_e, details) => {
     log.warn('A helper process ended unexpectedly', { kind: details.type, reason: details.reason, exitCode: details.exitCode })
   })
-  app.on('will-quit', () => log.info('LinTerm is quitting'))
+  // Files still being written (e.g. a change made right before closing the window) are finished
+  // before the process exits, at most for a few seconds
+  let quitLogged = false
+  let filesWritten = false
+  app.on('will-quit', (e) => {
+    if (!quitLogged) log.info('LinTerm is quitting')
+    quitLogged = true
+    if (filesWritten || !JsonFile.writing()) return
+    e.preventDefault()
+    const timeout = new Promise<void>((done) => setTimeout(done, 5000))
+    void Promise.race([JsonFile.whenIdle(), timeout]).finally(() => {
+      filesWritten = true
+      app.quit()
+    })
+  })
   app.on('quit', () => appLog.close())
 }
 

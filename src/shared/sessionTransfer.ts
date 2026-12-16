@@ -39,7 +39,7 @@ function withoutNetworkKey(config: SessionConfig): SessionConfig {
 }
 
 /** Session settings without the reference to a credential profile: profiles exist only in the settings of one user */
-function withoutCredential(config: SessionConfig): SessionConfig {
+export function withoutCredential(config: SessionConfig): SessionConfig {
   if (config.credential === undefined) return config
   const rest = { ...config }
   delete rest.credential

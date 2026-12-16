@@ -17,6 +17,9 @@ describe('localChild', () => {
     expect(localChild('/dl', '12:30.log', 'linux')).toBe('/dl/12:30.log')
     expect(localChild('/dl', 'a\\b', 'darwin')).toBe('/dl/a\\b')
     expect(localChild('C:\\dl', 'bericht.txt', 'win32')).toBe('C:\\dl\\bericht.txt')
+    expect(localChild('C:\\dl', 'console.txt', 'win32')).toBe('C:\\dl\\console.txt')
+    // Device names only matter on Windows
+    expect(localChild('/dl', 'CON', 'linux')).toBe('/dl/CON')
   })
 
   it.each(['', '.', '..', '../x', '../../.bashrc', 'a/../../x', '/etc/passwd', 'a/b', 'x\0y'])(
@@ -36,7 +39,18 @@ describe('localChild', () => {
     '.. ',
     '...',
     'name.',
-    '../x'
+    '../x',
+    'CON',
+    'nul.txt',
+    'COM1.log',
+    'lpt9',
+    'aux .txt',
+    'a<b',
+    'a|b',
+    'a?b',
+    'a*b',
+    'a"b',
+    'a\u0001b'
   ])('lehnt %j unter Windows ab', (name) => {
     expect(() => localChild('C:\\dl', name, 'win32')).toThrow(/unsafe file name/)
   })

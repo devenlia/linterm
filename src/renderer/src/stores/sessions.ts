@@ -54,15 +54,16 @@ function persist(): void {
   const { tree, openFolders, loaded } = useSessions.getState()
   if (!loaded) return
   const snapshot = { version: 1 as const, tree, openFolders }
-  saveChain = saveChain.then(async () => {
-    // Fehler hier abfangen: Eine abgelehnte Kette würde sonst jedes spätere Verbinden blockieren.
-    try {
-      const r = await api.sessions.save(snapshot)
+  // Sent right away, not after the previous save: the main process handles the requests in order, and a
+  // change made right before the window closes must reach it. Errors are caught here, a rejected chain
+  // would block every later connection.
+  const saved = api.sessions.save(snapshot).then(
+    (r) => {
       if (!r.ok) toast.error(t('Sessions could not be saved'), r.error)
-    } catch (err) {
-      toast.error(t('Sessions could not be saved'), String(err))
-    }
-  })
+    },
+    (err: unknown) => toast.error(t('Sessions could not be saved'), String(err))
+  )
+  saveChain = Promise.all([saveChain, saved])
 }
 
 /** Waits until all changes, including those to shared files, have reached the main process (e.g. before connecting). */

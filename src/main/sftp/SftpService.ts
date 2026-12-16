@@ -7,6 +7,7 @@ import type { RemoteEntry, Result, TransferDirection, TransferEvent } from '@sha
 import { describeError } from '../ssh/SshManager'
 import type { SudoFs } from './SudoFs'
 import { t } from '@shared/i18n'
+import { isWindowsReservedName } from '@shared/sessionLog'
 
 const S_IFMT = 0o170000
 const S_IFDIR = 0o040000
@@ -54,9 +55,16 @@ export function localChild(dir: string, name: string, platform: NodeJS.Platform 
     name === '..' ||
     name.includes('\0') ||
     name.includes('/') ||
-    // Windows: Backslash trennt Pfade, ":" für Laufwerke/Datenströme,
-    // Punkte/Leerzeichen am Ende entfernt Windows (".. " würde zu "..")
-    (isWin && (name.includes('\\') || name.includes(':') || /[. ]$/.test(name)))
+    // Windows: backslash separates paths, ":" is for drives and data streams, Windows removes dots and
+    // spaces at the end (".. " would become ".."), device names such as "CON" or "COM1.txt" open a device,
+    // and some characters are not allowed in names
+    (isWin &&
+      (name.includes('\\') ||
+        name.includes(':') ||
+        /[. ]$/.test(name) ||
+        isWindowsReservedName(name) ||
+        /[<>"|?*]/.test(name) ||
+        [...name].some((c) => c.charCodeAt(0) < 0x20)))
   const target = path.join(dir, name)
   const rel = path.relative(path.resolve(dir), path.resolve(target))
   // Zusätzlich: Ziel muss genau eine Ebene unter `dir` liegen

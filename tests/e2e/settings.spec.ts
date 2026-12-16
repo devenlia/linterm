@@ -1,7 +1,7 @@
 import { promises as fs } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
-import { launch, SHOTS, tempUserData } from './helpers'
+import { launch, quitApp, readJsonFile, SHOTS, tempUserData } from './helpers'
 
 const mod = process.platform === 'darwin' ? 'Meta' : 'Control'
 
@@ -78,4 +78,18 @@ test('settings: pages in the sidebar, search across all pages, collapsed advance
 
   expect(errors).toEqual([])
   await app.close()
+})
+
+test('settings: a change made right before closing the window is saved', async () => {
+  const ud = tempUserData()
+  const { app, page, errors } = await launch(ud)
+  await expect(page.getByText('Welcome to LinTerm')).toBeVisible()
+  await page.keyboard.press(`${mod}+Comma`)
+  await page.getByTestId('settings-nav-terminal').click()
+  await page.getByTestId('settings-advanced-font').click()
+  await page.getByTestId('letter-spacing').getByRole('button', { name: 'Larger' }).click()
+  expect(errors).toEqual([])
+  // Closed at once, before the short delay after which settings are saved
+  await quitApp(app, page)
+  expect((await readJsonFile<{ letterSpacing?: number }>(join(ud, 'settings.json')))?.letterSpacing).toBe(1)
 })
