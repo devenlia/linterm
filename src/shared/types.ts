@@ -185,7 +185,13 @@ export const SharedSourceSchema = z.object({
   id: z.string().regex(/^[A-Za-z0-9-]{1,64}$/),
   path: z.string().trim().min(1).max(4096),
   /** Shown as the name of the top-level folder; empty: the file name */
-  name: z.string().trim().max(200).catch('')
+  name: z.string().trim().max(200).catch(''),
+  /**
+   * The user trusts everyone who can change the file: its sessions use the saved password of the default
+   * credentials, run their start commands without asking and may use key files on other computers, like the
+   * user's own sessions. Off by default (see isUntrustedShared).
+   */
+  trusted: z.boolean().optional().catch(undefined)
 })
 export type SharedSource = z.infer<typeof SharedSourceSchema>
 

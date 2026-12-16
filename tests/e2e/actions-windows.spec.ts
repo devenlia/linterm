@@ -99,12 +99,22 @@ test('Actions: a Windows action is offered on RDP sessions and copied to the rem
     await page.getByTestId('manage-actions').click()
     await page.getByTestId('action-new').click()
     await page.getByTestId('action-new-windows-info').click()
-    await expect(page.getByTestId('action-name')).toHaveValue('Show Windows system information')
+    await expect(page.getByTestId('action-details-name')).toHaveValue('Show Windows system information')
+    await page.getByTestId('action-details-submit').click()
+    await expect(page.getByTestId('action-title')).toHaveText('Show Windows system information')
     await expect(page.getByTestId('action-platform').getByRole('radio', { name: 'Windows (PowerShell)', exact: true })).toHaveAttribute('aria-checked', 'true')
+    await expect(page.getByTestId('action-language')).toHaveText('PowerShell')
+    // $env:NAME becomes a parameter automatically
+    const script = page.getByTestId('action-script')
+    await script.click()
+    await page.keyboard.press('ControlOrMeta+End')
+    await page.keyboard.insertText('Write-Output $env:SHARE_PATH\n')
+    await expect(page.getByTestId('action-param-SHARE_PATH')).toBeVisible()
+    await expect(page.getByTestId('action-param-COMPUTERNAME')).toHaveCount(0)
     await page.getByTestId('actions-done').click()
     await expect
-      .poll(async () => JSON.parse(await fs.readFile(join(ud, 'actions.json'), 'utf8')).actions.at(-1)?.platform)
-      .toBe('windows')
+      .poll(async () => JSON.parse(await fs.readFile(join(ud, 'actions.json'), 'utf8')).actions.at(-1))
+      .toMatchObject({ platform: 'windows', params: [{ name: 'SHARE_PATH', label: 'Share path', default: '' }] })
 
     expect(errors).toEqual([])
   } finally {

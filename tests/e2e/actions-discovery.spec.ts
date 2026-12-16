@@ -33,7 +33,7 @@ test('Actions: listed in the settings, which open the actions manager', async ()
 
     // An action opens the manager with that action selected; the settings close
     await page.getByTestId('settings-action').nth(1).click()
-    await expect(page.getByTestId('action-name')).toHaveValue('Collect diagnostics')
+    await expect(page.getByTestId('action-title')).toHaveText('Collect diagnostics')
     await expect(page.getByTestId('settings-page')).toHaveCount(0)
     await page.getByTestId('actions-done').click()
 
@@ -44,7 +44,7 @@ test('Actions: listed in the settings, which open the actions manager', async ()
     await page.getByTestId('settings-search').fill('')
     await page.getByTestId('settings-nav-actions').click()
     await page.getByTestId('settings-manage-actions').click()
-    await expect(page.getByTestId('action-name')).toHaveValue('Restart web server')
+    await expect(page.getByTestId('action-title')).toHaveText('Restart web server')
     await page.getByTestId('actions-done').click()
 
     expect(errors).toEqual([])

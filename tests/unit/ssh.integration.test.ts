@@ -991,6 +991,49 @@ describe('shared sessions', () => {
     h.ssh.disconnect('c1')
   })
 
+  it('uses the default credentials and runs start commands without asking for a trusted shared file', async () => {
+    server = await startTestServer({ root, password: 'pw' })
+    const trust = new StartCommandTrust(join(dir, 'trusted_commands.json'))
+    const settings = { ...profiles({ id: 'p1', username: 'tester' }), sharedSources: [{ id: 'src1', path: join(dir, 'team.json'), name: '', trusted: true }] }
+    const h = harness(server.port, { username: '', startCommand: 'echo trusted' }, undefined, settings, { id: SHARED, startCommands: trust })
+    await h.secrets.set(credentialSecretId('p1'), 'password', 'pw')
+    h.respond.fn = allow(false)
+    expect((await h.ssh.connect('c1', SHARED)).ok).toBe(true)
+    await h.ssh.openShell('c1', 'p1', 80, 24, true)
+    await waitFor(() => (h.data.get('p1') ?? '').includes('echo trusted\r\ntrusted\r\n'))
+    expect(h.prompts.map((p) => p.kind)).toEqual(['hostKey'])
+    h.ssh.disconnect('c1')
+  })
+
+  it('treats a shared file as untrusted unless the user trusts it', async () => {
+    server = await startTestServer({ root, password: 'pw' })
+    const settings = { ...profiles({ id: 'p1', username: 'tester' }), sharedSources: [{ id: 'src1', path: join(dir, 'team.json'), name: '', trusted: false }] }
+    const h = harness(server.port, { username: '', startCommand: 'echo untrusted' }, undefined, settings, { id: SHARED })
+    await h.secrets.set(credentialSecretId('p1'), 'password', 'pw')
+    h.respond.fn = allow(false)
+    expect((await h.ssh.connect('c1', SHARED)).ok).toBe(true)
+    await h.ssh.openShell('c1', 'p1', 80, 24, true)
+    expect(h.prompts.map((p) => p.kind)).toEqual(['hostKey', 'password', 'startCommand'])
+    h.ssh.disconnect('c1')
+  })
+
+  it('saves the password of a session of an untrusted shared file for that session', async () => {
+    server = await startTestServer({ root, password: 'pw' })
+    const h = harness(server.port, { username: '' }, undefined, profiles({ id: 'p1', username: 'tester' }), { id: SHARED })
+    h.respond.fn = trustAnd('pw', true)
+    expect((await h.ssh.connect('c1', SHARED)).ok).toBe(true)
+    expect(h.prompts.map((p) => p.kind)).toEqual(['hostKey', 'password'])
+    h.ssh.disconnect('c1')
+    expect(await h.secrets.get(SHARED, 'password')).toBe('pw')
+    expect(await h.secrets.isSaved(credentialSecretId('p1'), 'password')).toBe(false)
+
+    // The next connection uses the saved password without asking
+    h.prompts.length = 0
+    expect((await h.ssh.connect('c2', SHARED)).ok).toBe(true)
+    expect(h.prompts.some((p) => p.kind === 'password')).toBe(false)
+    h.ssh.disconnect('c2')
+  })
+
   it('refuses a key file of a shared session on another computer', async () => {
     server = await startTestServer({ root, password: 'pw' })
     const h = harness(server.port, { auth: 'key', keyPath: '//192.0.2.10/share/id_ed25519' }, undefined, {}, { id: SHARED })

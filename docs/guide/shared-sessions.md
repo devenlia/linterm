@@ -21,13 +21,23 @@ Each file appears as a top-level folder in the **Shared** section of the tree. T
 
 Shared files contain **no passwords**. Each user saves their own password for a shared session; it is stored encrypted on the user's computer like any other [saved password](./security). Leave the username empty in shared sessions to let each user connect with their own [default credentials](./credentials#default-credentials). Sessions in shared files cannot select saved credentials.
 
-For shared sessions, LinTerm uses the username of the default credentials but not their saved password: everyone who can change the file decides which host a session connects to. LinTerm asks for the password on the first connection; select **Save password** to save it for that session.
+Whether LinTerm uses the saved password of your default credentials and runs start commands without asking depends on whether you [trust the file](#trusted-and-untrusted-files).
 
-## Start commands and key files
+## Trusted and untrusted files
 
-Everyone with write permission on the file can change the start command of its sessions, which runs on the host with your login. LinTerm therefore shows the start command of a shared session before it runs for the first time, and again after it was changed. Select **Run** to run it; LinTerm remembers this until the command changes. **Do not run** opens the terminal without the command.
+Everyone with write permission on a shared file decides which host its sessions connect to, which start command runs there with your login and which key file is opened. You therefore decide per file whether you trust it. Open **Settings › Shared sessions** and turn on **Trust this file** for a file that only people you trust can change. New files are not trusted.
 
-Key files of shared sessions must be on your computer. A key path that points to another computer (for example `\\server\share\key`) is refused.
+| | Untrusted file (default) | Trusted file |
+| --- | --- | --- |
+| Saved password of the default credentials | Not used. LinTerm asks for the password; select **Save password** to save it for that session. | Used, like for your own sessions. |
+| Start commands | Shown before they run for the first time and again after a change. | Run without asking, like for your own sessions. |
+| Key files on another computer (for example `\\server\share\key`) | Refused. Copy the key to your computer. | Allowed. |
+
+In both cases the username of the default credentials is used for sessions without their own username, and a password saved for a single session is used.
+
+For an untrusted file, the start command dialog shows the command. Select **Run** to run it; LinTerm remembers this until the command changes. **Do not run** opens the terminal without the command.
+
+Trust only files whose write permission is limited to people you trust, for example administrators. If someone else can change the file, they can make LinTerm send your password to a host they control or run commands with your login.
 
 ## Changes and offline use
 

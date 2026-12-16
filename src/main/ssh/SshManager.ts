@@ -27,7 +27,7 @@ import type {
 import { agentKeySecretId, credentialSecretId, defaultKeySecretId, isNetworkPath, KEY_FILE_MAX_BYTES, resolveLogin } from '@shared/types'
 import type { Secrets } from '../store/Secrets'
 import type { StartCommandTrust } from '../store/StartCommandTrust'
-import { isSharedId } from '@shared/sharedSessions'
+import { isUntrustedShared } from '@shared/sharedSessions'
 import { defaultKeyPaths, resolveAgentSocket } from './agent'
 import { fingerprint, keyType, type KnownHosts } from './KnownHosts'
 import { t } from '@shared/i18n'
@@ -270,10 +270,12 @@ export class SshManager {
       }
       agentPlan = { socket, keys }
     }
-    // The saved password of a credential profile goes only to the user's own sessions: the host of a shared session
-    // is set by everyone who can write its file, so the password is asked for there (and can be saved for that session)
-    const profileSecret = login.profile && !isSharedId(session.id) ? credentialSecretId(login.profile.id) : null
-    const auth = new AuthFlow(this, conn, effective, username, agentPlan, ephemeral, profileSecret)
+    // The saved password of a credential profile goes only to the user's own sessions and to trusted shared files: the
+    // host of a shared session is set by everyone who can write its file, so for untrusted files the password is asked
+    // for (and can be saved for that session)
+    const untrustedShared = isUntrustedShared(session.id, settings.sharedSources)
+    const profileSecret = login.profile && !untrustedShared ? credentialSecretId(login.profile.id) : null
+    const auth = new AuthFlow(this, conn, effective, username, agentPlan, ephemeral, profileSecret, untrustedShared)
 
     try {
       if (cfg.auth === 'agent' && !agentPlan.socket && agentPlan.keys.length === 0) {
@@ -584,13 +586,13 @@ export class SshManager {
 
   /**
    * Whether the start command of the session may run. Everyone who can write a shared session file can change
-   * the start command of its sessions, so for shared sessions the user confirms it before the first run and after
-   * every change. Commands of the user's own sessions run as configured.
+   * the start command of its sessions, so for untrusted shared files the user confirms it before the first run and
+   * after every change. Commands of the user's own sessions and of trusted shared files run as configured.
    */
   private async startCommandAllowed(conn: Connection): Promise<boolean> {
     const command = conn.session?.config.startCommand?.trim()
     if (!conn.session || !command) return true
-    if (!isSharedId(conn.sessionId)) return true
+    if (!isUntrustedShared(conn.sessionId, this.deps.getSettings().sharedSources)) return true
     const trust = this.deps.startCommands
     const state = trust ? await trust.check(conn.sessionId, command).catch(() => 'unknown' as const) : 'unknown'
     if (state === 'trusted') return true
@@ -885,7 +887,9 @@ class AuthFlow {
     /** „Verbinden als …“: keine gespeicherten Passwörter der Session verwenden oder speichern */
     private readonly ephemeral = false,
     /** Saved password of the credential profile the login comes from; tried after the session's own one */
-    private readonly profileSecretId: string | null = null
+    private readonly profileSecretId: string | null = null,
+    /** Session of a shared file the user does not trust: key files on other computers are refused */
+    private readonly untrustedShared = false
   ) {}
 
   /** Username used for the login (may have been asked for) */
@@ -924,9 +928,9 @@ class AuthFlow {
       if (!this.primaryTried && (left === null || left.includes('publickey'))) {
         this.primaryTried = true
         const keyPath = this.session.config.keyPath?.trim() ?? ''
-        // A shared file must not make LinTerm open a file on another computer (Windows would sign in there)
-        if (isSharedId(this.session.id) && isNetworkPath(keyPath)) {
-          this.failure = t('The key file of this shared session is on another computer. Copy the key to this computer and connect with “Connect as …”.')
+        // An untrusted shared file must not make LinTerm open a file on another computer (Windows would sign in there)
+        if (this.untrustedShared && isNetworkPath(keyPath)) {
+          this.failure = t('The key file of this shared session is on another computer. Copy the key to this computer and connect with “Connect as …”, or trust the shared session file under Settings › Shared sessions.')
           return false
         }
         const loaded = await this.mgr.loadPrivateKey(

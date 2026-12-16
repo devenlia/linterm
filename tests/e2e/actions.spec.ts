@@ -131,38 +131,59 @@ test('Aktion: Skript mit Datei und sudo auf einem Host und auf einem ganzen Ordn
     expect(folderTexts.filter((t) => t.includes('folder=[Neue Hosts] session=neu-0'))).toHaveLength(2)
     await page.screenshot({ path: join(SHOTS, '22-aktion-ordner.png') })
 
-    // 3. Verwalten: Vorlage anlegen
+    // 3. Manage: create an action from the template (name and description first, then the editor)
     await page.getByTestId('tree-item-web-01').click({ button: 'right' })
     await page.getByTestId('action-submenu').click()
     await page.getByTestId('manage-actions').click()
     await page.getByTestId('action-new').click()
     await page.getByTestId('action-new-updates').click()
-    await expect(page.getByTestId('action-name')).toHaveValue('Install system updates')
+    await expect(page.getByTestId('action-details-name')).toHaveValue('Install system updates')
+    await page.getByTestId('action-details-submit').click()
+    await expect(page.getByTestId('action-title')).toHaveText('Install system updates')
     await expect(page.getByTestId('action-item')).toHaveCount(2)
-    // The template defines its only variable as a parameter
-    await expect(page.getByTestId('action-detected')).toHaveCount(0)
+    // The template's only variable is a parameter
+    await expect(page.getByTestId('action-params').locator('[data-testid^="action-param-label-"]')).toHaveCount(1)
+    await expect(page.getByTestId('action-param-REBOOT')).toBeVisible()
     await page.screenshot({ path: join(SHOTS, '23-aktionen-verwalten.png') })
 
-    // 4. Variables of the script are offered as parameters
+    // 4. A new action: every variable of the script becomes a parameter automatically
     await page.getByTestId('action-new').click()
-    await page.getByTestId('action-new-empty').click()
-    await page.getByTestId('action-script').fill('#!/bin/sh\necho "$LINTERM_HOST $TARGET_VERSION ${PORT:-8080}"\nOUT=x\necho "$OUT"\n')
-    await expect(page.getByTestId('action-detected-TARGET_VERSION')).toBeVisible()
-    await expect(page.getByTestId('action-detected-PORT')).toBeVisible()
-    await expect(page.getByTestId('action-detected').getByRole('button')).toHaveCount(3)
+    await page.getByTestId('action-details-name').fill('Deploy app')
+    await page.getByTestId('action-details-description').fill('Deploys the application.')
+    await page.getByTestId('action-details-submit').click()
+    await expect(page.getByTestId('action-title')).toHaveText('Deploy app')
+    await expect(page.getByTestId('action-description')).toHaveText('Deploys the application.')
+    const script = page.getByTestId('action-script')
+    await script.click()
+    await page.keyboard.press('ControlOrMeta+A')
+    await page.keyboard.press('Delete')
+    await script.fill('#!/bin/sh\necho "$LINTERM_HOST $TARGET_VERSION ${PORT:-8080}"\nOUT=x\necho "$OUT $OS_ID"\n')
+    await expect(page.getByTestId('action-language')).toHaveText('Shell')
+    await expect(page.getByTestId('action-param-TARGET_VERSION')).toBeVisible()
+    await expect(page.getByTestId('action-param-default-PORT')).toHaveValue('8080')
+    await expect(page.getByTestId('action-param-OUT')).toHaveCount(0)
+    await expect(page.getByTestId('action-param-LINTERM_HOST')).toHaveCount(0)
+    // A variable that is not a parameter (e.g. set by a sourced file) can be excluded and restored
+    await page.getByTestId('action-param-remove-OS_ID').click()
+    await expect(page.getByTestId('action-param-OS_ID')).toHaveCount(0)
+    await expect(page.getByTestId('action-restore-OS_ID')).toBeVisible()
     await page.screenshot({ path: join(SHOTS, '24-aktion-variablen-erkannt.png') })
-    await page.getByTestId('action-detected-add-all').click()
-    await expect(page.getByTestId('action-detected')).toHaveCount(0)
-    await expect(page.getByTestId('action-param-name-0')).toHaveValue('TARGET_VERSION')
-    await expect(page.getByTestId('action-param-name-1')).toHaveValue('PORT')
-    await expect(page.getByTestId('action-param-default-1')).toHaveValue('8080')
+    // Name and description are changed with the edit button
+    await page.getByTestId('action-edit').click()
+    await page.getByTestId('action-details-name').fill('Deploy application')
+    await page.getByTestId('action-details-submit').click()
+    await expect(page.getByTestId('action-title')).toHaveText('Deploy application')
     await page.getByTestId('actions-done').click()
     await expect
-      .poll(async () => (await readJsonFile<{ actions: { params: { name: string; label: string }[] }[] }>(join(ud, 'actions.json')))?.actions[2]?.params)
-      .toEqual([
-        { name: 'TARGET_VERSION', label: 'Target version', default: '' },
-        { name: 'PORT', label: 'Port', default: '8080' }
-      ])
+      .poll(async () => (await readJsonFile<{ actions: { name: string; params: unknown[]; ignoredVars?: string[] }[] }>(join(ud, 'actions.json')))?.actions[2])
+      .toMatchObject({
+        name: 'Deploy application',
+        params: [
+          { name: 'TARGET_VERSION', label: 'Target version', default: '' },
+          { name: 'PORT', label: 'Port', default: '8080' }
+        ],
+        ignoredVars: ['OS_ID']
+      })
 
     expect(errors).toEqual([])
   } catch (err) {
@@ -213,6 +234,7 @@ test('Action: secret parameter is masked, saved encrypted and used again', async
     })
   )
   const TOKEN = 'tok-9f8e7d6c5b'
+  const TOKEN2 = 'tok-1a2b3c4d5e'
   const { app, page, errors } = await launch(ud)
   try {
     await page.getByTestId('tree-item-web-01').click({ button: 'right' })
@@ -247,18 +269,43 @@ test('Action: secret parameter is masked, saved encrypted and used again', async
     await page.getByTestId('tree-item-web-01').click({ button: 'right' })
     await page.getByTestId('action-submenu').click()
     await page.getByTestId('run-action-Deploy').click()
-    await expect(page.getByTestId('run-param-forget-API_TOKEN')).toBeVisible()
+    await expect(page.getByTestId('run-param-saved-API_TOKEN')).toBeVisible()
+    await expect(page.getByTestId('run-param-API_TOKEN')).toHaveCount(0)
     await page.getByTestId('run-action-submit').click()
     await answerConnectPrompts(page)
     await expect(page.getByTestId('action-state-ok')).toBeVisible({ timeout: 15_000 })
     expect(await paneText(page, await activePane(page))).toContain('token=***')
+    await page.locator(`[data-testid="pane-${await activePane(page)}"] .xterm`).click()
+    await page.keyboard.press('Escape')
+    await expect(page.getByTestId('tab-0')).toHaveCount(0)
+
+    // The saved value is shown and replaced in the editor
+    await page.getByTestId('tree-item-web-01').click({ button: 'right' })
+    await page.getByTestId('action-submenu').click()
+    await page.getByTestId('manage-actions').click()
+    await expect(page.getByTestId('action-param-saved-API_TOKEN')).toBeVisible()
+    await page.getByTestId('action-param-change-API_TOKEN').click()
+    await page.getByTestId('secret-value-input').fill(TOKEN2)
+    await page.getByTestId('secret-value-save').click()
+    await expect(page.getByTestId('secret-value-input')).toHaveCount(0)
+    await page.screenshot({ path: join(SHOTS, '24-action-secret-editor.png') })
+    await page.getByTestId('actions-done').click()
+    await page.getByTestId('tree-item-web-01').click({ button: 'right' })
+    await page.getByTestId('action-submenu').click()
+    await page.getByTestId('run-action-Deploy').click()
+    await page.getByTestId('run-action-submit').click()
+    await answerConnectPrompts(page)
+    await expect(page.getByTestId('action-state-ok')).toBeVisible({ timeout: 15_000 })
 
     // The script received the real value each time; no file in the user data folder holds it in plain text
-    expect((await fs.readFile(out, 'utf8')).trim().split('\n')).toEqual([TOKEN, TOKEN, TOKEN])
+    expect((await fs.readFile(out, 'utf8')).trim().split('\n')).toEqual([TOKEN, TOKEN, TOKEN, TOKEN2])
     for (const name of await fs.readdir(ud)) {
       const p = join(ud, name)
       // Only regular files (Chromium keeps symlinks such as SingletonCookie here)
-      if ((await fs.lstat(p)).isFile()) expect(await fs.readFile(p, 'utf8'), name).not.toContain(TOKEN)
+      if ((await fs.lstat(p)).isFile()) {
+        expect(await fs.readFile(p, 'utf8'), name).not.toContain(TOKEN)
+        expect(await fs.readFile(p, 'utf8'), name).not.toContain(TOKEN2)
+      }
     }
     const actions = await readJsonFile<{ actions: { params: { secret?: boolean; default: string }[] }[] }>(join(ud, 'actions.json'))
     expect(actions?.actions[0]?.params[0]).toMatchObject({ secret: true, default: '' })

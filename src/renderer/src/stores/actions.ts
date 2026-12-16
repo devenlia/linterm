@@ -7,7 +7,7 @@ import { t } from '@shared/i18n'
 
 export type ActionTemplate = 'empty' | 'emptyWindows' | 'updates' | 'windowsInfo'
 
-const TEMPLATES: Record<ActionTemplate, (id: string) => ActionDef> = {
+export const TEMPLATES: Record<ActionTemplate, (id: string) => ActionDef> = {
   empty: emptyAction,
   emptyWindows: emptyWindowsAction,
   updates: systemUpdatesTemplate,
@@ -18,8 +18,8 @@ interface ActionsState {
   actions: ActionDef[]
   loaded: boolean
   load(): Promise<void>
-  /** Neue Aktion (leer oder aus einer Vorlage); liefert die ID */
-  create(template?: ActionTemplate): string
+  /** New action (empty or from a template), optionally with name and description; returns the ID */
+  create(template?: ActionTemplate, details?: { name: string; description: string }): string
   save(action: ActionDef): void
   remove(id: string): void
   duplicate(id: string): string | null
@@ -66,9 +66,9 @@ export const useActions = create<ActionsState>((set, get) => ({
     }
   },
 
-  create(template = 'empty') {
+  create(template = 'empty', details) {
     const id = newId()
-    const action = TEMPLATES[template](id)
+    const action = { ...TEMPLATES[template](id), ...details }
     setActions([...get().actions, action])
     return id
   },

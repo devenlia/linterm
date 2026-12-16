@@ -202,3 +202,51 @@ test('Shared session file: the start command runs only after the user allowed it
     await server.close()
   }
 })
+
+test('Shared session file: start commands of a trusted file run without asking', async () => {
+  const root = await fs.mkdtemp(join(tmpdir(), 'linterm-remote-'))
+  const server = await startTestServer({ root, password: 'pw' })
+  const ud = tempUserData()
+  const file = join(ud, 'team.linterm-sessions.json')
+  await fs.writeFile(join(ud, 'settings.json'), JSON.stringify({ updateCheck: 'off', sharedSources: [{ id: 'team', path: file, name: 'Team' }] }))
+  await fs.writeFile(
+    file,
+    sharedFile([{ id: 's1', kind: 'session', name: 'web-01', config: { ...ssh, host: '127.0.0.1', port: server.port, username: 'tester', startCommand: 'echo trusted-team' } }])
+  )
+
+  const { app, page, errors } = await launch(ud)
+  try {
+    await expect(page.getByTestId('tree-item-Team')).toBeVisible()
+    await page.keyboard.press(process.platform === 'darwin' ? 'Meta+Comma' : 'Control+Comma')
+    await page.getByTestId('settings-nav-sharing').click()
+    const trust = page.getByTestId('shared-source-trust').getByRole('switch')
+    await expect(trust).toHaveAttribute('aria-checked', 'false')
+
+    // Cancelling the confirmation keeps the file untrusted
+    await trust.click()
+    await expect(page.getByText('Trust this shared session file?')).toBeVisible()
+    await page.getByTestId('confirm-cancel').click()
+    await expect(trust).toHaveAttribute('aria-checked', 'false')
+
+    await trust.click()
+    await page.getByTestId('confirm-ok').click()
+    await expect(trust).toHaveAttribute('aria-checked', 'true')
+    await expect
+      .poll(async () => (JSON.parse(await fs.readFile(join(ud, 'settings.json'), 'utf8')) as { sharedSources: { trusted?: boolean }[] }).sharedSources[0]?.trusted)
+      .toBe(true)
+    await page.screenshot({ path: join(SHOTS, 'shared-trust.png') })
+    await page.getByRole('button', { name: 'Done' }).click()
+
+    await page.getByTestId('tree-item-Team').getByRole('button').click()
+    await page.getByTestId('tree-item-web-01').dblclick()
+    await page.getByTestId('hostkey-accept').click()
+    await page.getByTestId('prompt-password').fill('pw')
+    await page.getByTestId('prompt-submit').click()
+    await expect.poll(() => terminalText(page), { timeout: 10_000 }).toMatch(/^trusted-team\s*$/m)
+    await expect(page.getByText('Run start command?')).toHaveCount(0)
+    expect(errors).toEqual([])
+  } finally {
+    await quitApp(app, page)
+    await server.close()
+  }
+})

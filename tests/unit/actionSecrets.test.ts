@@ -169,6 +169,17 @@ describe('ActionSecrets', () => {
     expect((await s.resolve(other, r.ok ? r.value : null)).ok).toBe(false)
   })
 
+  it('saves a value from the editor only for secret parameters', async () => {
+    const vault = fakeVault()
+    const s = new ActionSecrets(vault)
+    expect(await s.save(a, 'PW', 'from-editor')).toEqual({ ok: true, value: undefined })
+    expect(await s.saved(a)).toEqual(['PW'])
+    expect(await s.resolve(a, null)).toEqual({ ok: false, error: expect.stringContaining('API token') })
+    expect((await s.save(a, 'HOST', 'x')).ok).toBe(false)
+    expect((await s.save(a, 'MISSING', 'x')).ok).toBe(false)
+    expect(vault.store.has('action:a1:HOST')).toBe(false)
+  })
+
   it('reports a failed save', async () => {
     const vault = fakeVault()
     vault.set = async () => {

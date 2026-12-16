@@ -13,6 +13,10 @@ import {
   isShellScript,
   labelFromName,
   undefinedScriptVars,
+  syncParams,
+  unusedParams,
+  varLines,
+  scriptLanguage,
   envFile,
   interpreterOf,
   launcherScript,
@@ -222,8 +226,42 @@ describe('Actions: detecting script variables', () => {
     expect(names(script)).toEqual(['KEEP'])
   })
 
-  it('leaves out built-ins, system variables, special parameters and lower-case names', () => {
-    expect(names('echo $LINTERM_HOST $HOME $PATH $USER $LC_ALL $SSH_CLIENT $1 $@ $? $$ $# $name $Mixed')).toEqual([])
+  it('keeps assigned names that the script expects from outside', () => {
+    const script = [
+      '#!/bin/bash',
+      'SERVER="${SERVER:-example.com}"',
+      'PORT=${PORT:-22}',
+      ': "${MODE:=fast}"',
+      ': "${TOKEN:?TOKEN is required}"',
+      'if [ -z "$NAME" ]; then',
+      '  read -r -p "Name: " NAME',
+      'fi',
+      '[ -n "$ZONE" ] || ZONE=eu',
+      'OUT=/tmp/out',
+      'echo "${OUT:-none}"',
+      'while read -r line; do [ -z "$line" ] && continue; done < "$OUT"',
+      'echo "$SERVER $PORT $MODE $TOKEN $NAME $ZONE"'
+    ].join('\n')
+    expect(detectScriptVars(script)).toEqual([
+      { name: 'SERVER', default: 'example.com' },
+      { name: 'PORT', default: '22' },
+      { name: 'MODE', default: 'fast' },
+      { name: 'TOKEN' },
+      { name: 'NAME' },
+      { name: 'ZONE' }
+    ])
+  })
+
+  it('does not take a shift in arithmetic for a here-document', () => {
+    expect(names('echo $(( 1 << 2 ))\necho $AFTER')).toEqual(['AFTER'])
+  })
+
+  it('leaves out built-ins, system variables and special parameters', () => {
+    expect(names('echo $LINTERM_HOST $HOME $PATH $USER $LC_ALL $SSH_CLIENT $http_proxy $1 $@ $? $$ $# $_')).toEqual([])
+  })
+
+  it('finds lower-case and mixed-case names that the script does not set', () => {
+    expect(names('server=x\nfor f in *; do echo "$f"; done\necho $server $site $Mixed')).toEqual(['site', 'Mixed'])
   })
 
   it('ignores single quotes, comments, escapes and quoted here-documents', () => {
@@ -262,9 +300,72 @@ describe('Actions: detecting script variables', () => {
     ])
     expect(labelFromName('TARGET_VERSION')).toBe('Target version')
     expect(labelFromName('_X')).toBe('X')
+    expect(labelFromName('AgentUser')).toBe('Agent user')
   })
 
   it('finds the parameter of the system updates template', () => {
     expect(names(systemUpdatesTemplate('x').script)).toEqual(['REBOOT'])
+  })
+})
+
+describe('Actions: parameters follow the script', () => {
+  const p = (name: string, extra: Partial<{ label: string; default: string; secret: boolean }> = {}) => ({ name, label: labelFromName(name), default: '', ...extra })
+
+  it('creates a parameter for every variable, with label and script default', () => {
+    expect(syncParams('', '#!/bin/bash\necho "$CMK_SERVER ${CMK_SITE:-main}"', { params: [] })).toEqual([
+      p('CMK_SERVER'),
+      p('CMK_SITE', { default: 'main' })
+    ])
+  })
+
+  it('drops parameters of half-typed names but keeps changed ones', () => {
+    let params = syncParams('', 'echo $CMK_S', { params: [] })
+    params = syncParams('echo $CMK_S', 'echo $CMK_SERVER', { params })
+    expect(params).toEqual([p('CMK_SERVER')])
+    const changed = [{ ...params[0]!, label: 'Checkmk server' }]
+    expect(syncParams('echo $CMK_SERVER', 'echo $SERVER', { params: changed })).toEqual([p('SERVER'), changed[0]])
+    const secret = [p('PW', { secret: true })]
+    expect(syncParams('echo $PW', 'echo', { params: secret })).toEqual(secret)
+  })
+
+  it('keeps an edited default but follows changes of the script default', () => {
+    const before = [p('SITE', { default: 'main' })]
+    expect(syncParams('echo ${SITE:-main}', 'echo ${SITE:-prod}', { params: before })).toEqual([p('SITE', { default: 'prod' })])
+    const edited = [p('SITE', { default: 'custom' })]
+    expect(syncParams('echo ${SITE:-main}', 'echo ${SITE:-prod}', { params: edited })).toEqual(edited)
+  })
+
+  it('leaves out ignored variables and scripts of other interpreters', () => {
+    expect(syncParams('', '. /etc/os-release\necho $ID $TARGET', { params: [], ignoredVars: ['ID'] })).toEqual([p('TARGET')])
+    const manual = [p('TOKEN')]
+    expect(syncParams('', '#!/usr/bin/env python3\nprint(1)', { params: manual })).toBe(manual)
+  })
+
+  it('keeps old parameters that the script does not use and reports them as unused', () => {
+    const old = [p('OLD', { default: 'x' })]
+    expect(syncParams('echo $NEW', 'echo $NEW', { params: old })).toEqual([p('NEW'), old[0]])
+    expect(unusedParams({ script: 'echo $NEW', params: [p('NEW'), old[0]!] })).toEqual(new Set(['OLD']))
+    expect(unusedParams({ script: '#!/usr/bin/python3\n', params: old })).toEqual(new Set())
+  })
+
+  it('detects $env:NAME in Windows actions', () => {
+    const a = { params: [], platform: 'windows' as const }
+    expect(syncParams('', 'Write-Output $env:SHARE ${env:Mode} $env:COMPUTERNAME $env:LINTERM_HOST', a)).toEqual([p('SHARE'), p('Mode')])
+    expect(varLines('$x = 1\nWrite-Output ${env:SHARE}', 'SHARE', 'windows')).toEqual([2])
+    expect(scriptLanguage('Write-Output 1', 'windows')).toBe('powershell')
+  })
+
+  it('finds the lines that read a variable', () => {
+    expect(varLines('echo $A\necho ${A:-x} $AB\necho $AB\necho ${#A}', 'A')).toEqual([1, 2, 4])
+  })
+
+  it('picks the highlighting language from the first line', () => {
+    expect(scriptLanguage('echo')).toBe('shell')
+    expect(scriptLanguage('#!/usr/bin/env bash\n')).toBe('shell')
+    expect(scriptLanguage('#!/usr/bin/env pwsh\n')).toBe('powershell')
+    expect(scriptLanguage('#!C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe\n')).toBe('powershell')
+    expect(scriptLanguage('#!/usr/bin/python3.12\n')).toBe('python')
+    expect(scriptLanguage('#!/usr/bin/perl -w\n')).toBe('perl')
+    expect(scriptLanguage('#!/usr/bin/ruby\n')).toBe('plain')
   })
 })

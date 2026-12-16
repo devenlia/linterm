@@ -252,6 +252,8 @@ export interface LinTermApi {
     releaseSecrets(token: string): void
     /** Removes the saved value of a secret parameter */
     forgetSecret(actionId: string, name: string): Promise<Result>
+    /** Saves the value of a secret parameter in the encrypted vault (the action must be saved first) */
+    saveSecret(actionId: string, name: string, value: string): Promise<Result>
     /** Lokale Dateien zum Mitschicken auswählen */
     pickFiles(): Promise<string[] | null>
     /** Aktion beendet (Exit-Code; null = durch Signal beendet) */
@@ -404,6 +406,7 @@ export const IPC = {
   actionsPrepareSecrets: 'actions:prepareSecrets',
   actionsReleaseSecrets: 'actions:releaseSecrets',
   actionsForgetSecret: 'actions:forgetSecret',
+  actionsSaveSecret: 'actions:saveSecret',
   actionsPickFiles: 'actions:pickFiles',
   actionsExit: 'actions:exit',
   rdpPrepare: 'rdp:prepare',

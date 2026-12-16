@@ -1,4 +1,4 @@
-import { AlertTriangle, ClipboardCopy, Play, ShieldCheck } from 'lucide-react'
+import { AlertTriangle, ClipboardCopy, Lock, Play, ShieldCheck } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { api } from '@/lib/util'
 import { rdpFiles } from '@/lib/rdp'
@@ -52,6 +52,8 @@ function RunActionForm({ req }: { req: RunActionRequest }) {
   const [saved, setSaved] = useState<string[] | null>(null)
   const [save, setSave] = useState<string[]>([])
   const [secretError, setSecretError] = useState<string | null>(null)
+  // Saved secret parameters for which the user enters a different value this time
+  const [override, setOverride] = useState<string[]>([])
   const [busy, setBusy] = useState(false)
   const [mode, setMode] = useState<'remoting' | 'desktop'>('remoting')
   const hasSecrets = !!action?.params.some((p) => p.secret)
@@ -133,12 +135,6 @@ function RunActionForm({ req }: { req: RunActionRequest }) {
     const params = Object.fromEntries(action.params.filter((p) => !p.secret).map((p) => [p.name, values[p.name] ?? '']))
     if (req.target.kind === 'sessions') useTabs.getState().runAction(action.id, req.target.sessionIds, params, token)
     else useTabs.getState().runActionOnTerm(req.target.termId, action.id, params, token)
-  }
-
-  const forget = async (name: string): Promise<void> => {
-    const r = await api.actions.forgetSecret(action.id, name)
-    if (!r.ok) setSecretError(r.error)
-    else setSaved((s) => (s ?? []).filter((n) => n !== name))
   }
 
   return (
@@ -246,39 +242,39 @@ function RunActionForm({ req }: { req: RunActionRequest }) {
             )
           }
           const isSaved = !!saved?.includes(p.name)
+          const hint = (p.label ? `$${p.name} · ` : '') + t('Masked in the output.')
+          if (isSaved && !override.includes(p.name)) {
+            return (
+              <Field key={p.name} label={p.label || p.name} hint={hint} group>
+                <div className="flex h-8 items-center gap-2 rounded-md bg-success/10 pr-1 pl-2.5 text-[13px] text-success" data-testid={`run-param-saved-${p.name}`}>
+                  <Lock size={13} className="shrink-0" />
+                  {t('The saved value is used.')}
+                  <Button size="sm" variant="ghost" className="ml-auto" onClick={() => setOverride((o) => [...o, p.name])} data-testid={`run-param-override-${p.name}`}>
+                    {t('Enter another value')}
+                  </Button>
+                </div>
+              </Field>
+            )
+          }
           return (
-            <Field
-              key={p.name}
-              label={p.label || p.name}
-              hint={
-                (p.label ? `$${p.name} · ` : '') +
-                (isSaved ? t('Saved encrypted with the master password. Leave empty to use the saved value.') : t('Secret value. It is masked in the output.'))
-              }
-            >
+            <Field key={p.name} label={p.label || p.name} hint={hint}>
               <div className="flex flex-col gap-1.5">
                 <Input
                   type="password"
                   autoComplete="off"
-                  autoFocus={i === 0}
+                  autoFocus={i === 0 || override.includes(p.name)}
                   value={values[p.name] ?? ''}
-                  placeholder={isSaved ? t('Saved value') : undefined}
+                  placeholder={isSaved ? t('Leave empty to use the saved value') : undefined}
                   onChange={(e) => setValues((v) => ({ ...v, [p.name]: e.target.value }))}
                   data-testid={`run-param-${p.name}`}
                 />
-                <div className="flex items-center justify-between gap-3">
-                  <span data-testid={`run-param-save-${p.name}`}>
-                    <Checkbox
-                      checked={save.includes(p.name)}
-                      onChange={(on) => setSave((s) => (on ? [...s, p.name] : s.filter((n) => n !== p.name)))}
-                      label={isSaved ? t('Replace the saved value') : t('Save value')}
-                    />
-                  </span>
-                  {isSaved && (
-                    <Button size="sm" variant="ghost" onClick={() => void forget(p.name)} data-testid={`run-param-forget-${p.name}`}>
-                      {t('Remove saved value')}
-                    </Button>
-                  )}
-                </div>
+                <span data-testid={`run-param-save-${p.name}`}>
+                  <Checkbox
+                    checked={save.includes(p.name)}
+                    onChange={(on) => setSave((s) => (on ? [...s, p.name] : s.filter((n) => n !== p.name)))}
+                    label={isSaved ? t('Replace the saved value') : t('Save value for later runs')}
+                  />
+                </span>
               </div>
             </Field>
           )

@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { withoutCredential } from './sessionTransfer'
 import { findNode, findParentId, insertNode, isDescendant, moveNodes, removeNodes, updateNode } from './tree'
-import { SessionConfigSchema, type FolderNode, type SessionConfig, type TreeNode } from './types'
+import { SessionConfigSchema, type FolderNode, type SessionConfig, type SharedSource, type TreeNode } from './types'
 
 export { SHARED_SOURCES_MAX, SharedSourceSchema, type SharedSource } from './types'
 
@@ -40,6 +40,18 @@ export function sharedRootId(sourceId: string): string {
 
 export function isSharedId(id: string): boolean {
   return id.startsWith(PREFIX)
+}
+
+/**
+ * A session from a shared file that the user does not trust (see SharedSource.trusted). Everyone who can write such a
+ * file decides the host and start command of its sessions, so LinTerm does not send the saved password of the default
+ * credentials there, asks before a start command runs and refuses key files on other computers. A session of a file
+ * that is no longer in the settings counts as untrusted.
+ */
+export function isUntrustedShared(id: string, sources: readonly SharedSource[]): boolean {
+  const parsed = parseSharedId(id)
+  if (!parsed) return isSharedId(id)
+  return sources.find((s) => s.id === parsed.sourceId)?.trusted !== true
 }
 
 /** Splits a prefixed ID: node null for the top-level folder of the source */

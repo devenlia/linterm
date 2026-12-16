@@ -44,6 +44,8 @@ export const ActionDefSchema = z.object({
   files: z.array(z.string().min(1).max(4096)).max(50).catch([]),
   params: z.array(ActionParamSchema).max(30).catch([]),
   sudo: z.boolean().catch(false),
+  /** Script variables that are not parameters, although the script reads them (e.g. set by a sourced file) */
+  ignoredVars: z.array(z.string().max(64)).max(100).optional().catch(undefined),
   /** Where the action runs; missing in files from before Windows actions (= 'unix') */
   platform: z.enum(['unix', 'windows']).optional().catch(undefined)
 })
@@ -197,7 +199,8 @@ const ENVIRONMENT_VARS = new Set([
   'TERM', 'LANG', 'LANGUAGE', 'TMPDIR', 'TZ', 'EDITOR', 'VISUAL', 'PAGER', 'MAIL', 'OPTARG', 'OPTIND', 'OPTERR',
   'REPLY', 'COLUMNS', 'LINES', 'DISPLAY', 'HISTFILE', 'HISTSIZE', 'FUNCNAME', 'PIPESTATUS', 'EPOCHSECONDS',
   'EPOCHREALTIME', 'SUDO_USER', 'SUDO_UID', 'SUDO_GID', 'SUDO_COMMAND', 'DEBIAN_FRONTEND', 'CDPATH', 'ENV',
-  'POSIXLY_CORRECT', 'NO_COLOR', 'HTTP_PROXY', 'HTTPS_PROXY', 'NO_PROXY', 'FTP_PROXY', 'ALL_PROXY'
+  'POSIXLY_CORRECT', 'NO_COLOR', 'HTTP_PROXY', 'HTTPS_PROXY', 'NO_PROXY', 'FTP_PROXY', 'ALL_PROXY',
+  'http_proxy', 'https_proxy', 'no_proxy', 'ftp_proxy', 'all_proxy'
 ])
 const ENVIRONMENT_PREFIXES = ['LINTERM_', 'LC_', 'BASH_', 'BASH', 'XDG_', 'SSH_', 'ZSH_']
 
@@ -209,28 +212,38 @@ export interface ScriptVar {
 }
 
 const NAME_AT = /^[A-Za-z_][A-Za-z0-9_]*/
-/** Parameters are environment variables; by convention they are upper case */
-const PARAM_CANDIDATE = /^[A-Z_][A-Z0-9_]*$/
+/** Names that can be parameters (environment variables) */
+const PARAM_CANDIDATE = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/
 
 /**
- * Finds variables that a shell script reads ($NAME, ${NAME}, ${NAME:-default}) but never assigns, so the
- * editor can offer them as parameters. This is a heuristic, not a shell parser: text in single quotes,
+ * Finds variables that a shell script reads ($NAME, ${NAME}, ${NAME:-default}) but does not set itself, so
+ * the editor can offer them as parameters. This is a heuristic, not a shell parser: text in single quotes,
  * comments and quoted here-documents is ignored, and names that the script assigns (NAME=…, read NAME,
- * for NAME in, local NAME …) or that the system usually sets (HOME, PATH …) are left out. Only upper-case
- * names are reported. Scripts for other interpreters (e.g. Python) return an empty list.
+ * for NAME in, local NAME …) or that the system usually sets (HOME, PATH …) are left out. Assigned names
+ * still count when the script expects them from outside: it reads them with a default or check
+ * (NAME="${NAME:-value}", : "${NAME:?}") or tests them with -z/-n before it first assigns them
+ * ([ -z "$NAME" ] && read NAME). Scripts for other interpreters (e.g. Python) return an empty list.
  */
 export function detectScriptVars(script: string): ScriptVar[] {
   if (!isShellScript(script)) return []
   const src = script.replace(/\r\n/g, '\n')
   const used = new Map<string, ScriptVar>()
-  /** Code outside of quotes, comments and here-documents, for finding assignments */
-  let code = ''
+  /** Offset of the first read with a default or check operator (${NAME:-…}, ${NAME:=…}, ${NAME:?…}) */
+  const guarded = new Map<string, number>()
+  /** Offset of the first -z/-n test of a name ([ -z "$NAME" ]) */
+  const tested = new Map<string, number>()
+  /**
+   * Code outside of quotes, comments and here-documents, for finding assignments. Skipped text is replaced
+   * by spaces so that offsets match the script.
+   */
+  const code: string[] = []
   /** Here-documents that start on the next line */
   let heredocs: { delim: string; strip: boolean; quoted: boolean }[] = []
   let i = 0
   let quote: '"' | null = null
 
-  const note = (name: string, def?: string): void => {
+  const note = (name: string, def?: string, at?: number): void => {
+    if (at !== undefined && !tested.has(name) && /-[zn]\s+"?$/.test(src.slice(Math.max(0, at - 8), at))) tested.set(name, at)
     if (!used.has(name)) used.set(name, { name, ...(def !== undefined ? { default: def } : {}) })
     else if (def !== undefined && used.get(name)!.default === undefined) used.get(name)!.default = def
   }
@@ -245,20 +258,21 @@ export function detectScriptVars(script: string): ScriptVar[] {
       if (!m) return at + 2
       const name = m[0]
       j += name.length
-      const op = /^(:?[-=])/.exec(src.slice(j, j + 2))
+      const op = /^(:?[-=?])/.exec(src.slice(j, j + 2))
       let def: string | undefined
-      if (op) {
+      if (op && !guarded.has(name)) guarded.set(name, at)
+      if (op && !op[1]!.endsWith('?')) {
         const end = src.indexOf('}', j)
         const raw = end === -1 ? '' : src.slice(j + op[1]!.length, end)
         // Only plain literals; anything with expansions or quotes is left to the user
         if (end !== -1 && !/[$`{"'\\\n]/.test(raw)) def = raw
       }
-      note(name, def)
+      note(name, def, at)
       return j
     }
     const m = NAME_AT.exec(src.slice(at + 1, at + 65))
     if (!m) return at + 1
-    note(m[0])
+    note(m[0], undefined, at)
     return at + 1 + m[0].length
   }
 
@@ -287,7 +301,6 @@ export function detectScriptVars(script: string): ScriptVar[] {
       if (c === '\\') i += 2
       else if (c === '"') {
         quote = null
-        code += ' '
         i++
       } else if (c === '$') i = readRef(i)
       else i++
@@ -295,14 +308,11 @@ export function detectScriptVars(script: string): ScriptVar[] {
     }
     if (c === '\\') {
       i += 2
-      code += '  '
     } else if (c === "'") {
       const end = src.indexOf("'", i + 1)
       i = end === -1 ? src.length : end + 1
-      code += ' '
     } else if (c === '"') {
       quote = '"'
-      code += ' '
       i++
     } else if (c === '#' && (i === 0 || /[\s;&|()]/.test(src[i - 1]!))) {
       const eol = src.indexOf('\n', i)
@@ -314,50 +324,146 @@ export function detectScriptVars(script: string): ScriptVar[] {
         while (j < src.length && src[j] !== "'") j += src[j] === '\\' ? 2 : 1
         i = j + 1
       } else i = readRef(i)
-      code += ' '
     } else if (c === '<' && src[i + 1] === '<' && src[i + 2] !== '<') {
-      const m = /^<<(-?)[ \t]*(?:'([^'\n]+)'|"([^"\n]+)"|\\?([A-Za-z0-9_.-]+))/.exec(src.slice(i, i + 200))
+      const m = /^<<(-?)[ \t]*(?:'([^'\n]+)'|"([^"\n]+)"|\\?([A-Za-z_][A-Za-z0-9_.-]*))/.exec(src.slice(i, i + 200))
       if (m) {
+        // A delimiter starts with a letter; $(( 1 << 2 )) is a shift
         heredocs.push({ delim: m[2] ?? m[3] ?? m[4]!, strip: m[1] === '-', quoted: m[4] === undefined || m[0].includes('\\') })
         i += m[0].length
-        code += ' '
       } else {
-        code += '<<'
+        code[i] = code[i + 1] = '<'
         i += 2
       }
     } else if (c === '\n') {
-      code += '\n'
+      code[i] = '\n'
       i++
       for (const h of heredocs) i = readHeredoc(i, h)
       heredocs = []
     } else {
-      code += c
+      code[i] = c
       i++
     }
   }
 
-  // Names that the script sets itself
-  const assigned = new Set<string>()
-  for (const m of code.matchAll(/(?:^|[\s;&|(])([A-Za-z_][A-Za-z0-9_]*)(?:\[[^\]]*\])?\+?=/g)) assigned.add(m[1]!)
-  for (const m of code.matchAll(/\b(?:for|select)\s+([A-Za-z_][A-Za-z0-9_]*)/g)) assigned.add(m[1]!)
-  for (const m of code.matchAll(/\b(?:read|local|declare|typeset|readonly|getopts|unset|mapfile|readarray)\b([^;&|\n]*)/g)) {
-    for (const w of m[1]!.split(/\s+/)) if (/^[A-Za-z_][A-Za-z0-9_]*$/.test(w)) assigned.add(w)
+  // Names that the script sets itself, with the offset from which on they are set
+  const text = Array.from({ length: src.length }, (_, k) => code[k] ?? ' ').join('')
+  const assigned = new Map<string, number>()
+  const assign = (name: string, at: number): void => {
+    if (!assigned.has(name) || assigned.get(name)! > at) assigned.set(name, at)
+  }
+  for (const m of text.matchAll(/(?:^|[\s;&|(])([A-Za-z_][A-Za-z0-9_]*)(?:\[[^\]]*\])?\+?=/g)) {
+    // NAME=value takes effect after the value, which may read the old value: NAME="${NAME:-default}"
+    const end = /[;&|\n]/.exec(text.slice(m.index + m[0].length))
+    assign(m[1]!, end ? m.index + m[0].length + end.index : text.length)
+  }
+  for (const m of text.matchAll(/\b(?:for|select)\s+([A-Za-z_][A-Za-z0-9_]*)/g)) assign(m[1]!, m.index)
+  for (const m of text.matchAll(/\b(?:read|local|declare|typeset|readonly|getopts|unset|mapfile|readarray)\b([^;&|\n]*)/g)) {
+    for (const w of m[1]!.split(/\s+/)) if (/^[A-Za-z_][A-Za-z0-9_]*$/.test(w)) assign(w, m.index)
+  }
+  /** Set by the script before it reads the name with a default, a check or a -z/-n test? */
+  const setByScript = (name: string): boolean => {
+    const at = assigned.get(name)
+    if (at === undefined) return false
+    const expected = Math.min(guarded.get(name) ?? Infinity, tested.get(name) ?? Infinity)
+    return !(expected < at)
   }
 
   return [...used.values()].filter(
     (v) =>
       PARAM_CANDIDATE.test(v.name) &&
-      /[A-Z]/.test(v.name) &&
-      !assigned.has(v.name) &&
+      /[A-Za-z]/.test(v.name) &&
+      !setByScript(v.name) &&
       !ENVIRONMENT_VARS.has(v.name) &&
       !ENVIRONMENT_PREFIXES.some((p) => v.name.startsWith(p))
   )
 }
 
-/** Readable label for a parameter name, e.g. TARGET_VERSION → "Target version" */
+/** Readable label for a parameter name, e.g. TARGET_VERSION or TargetVersion → "Target version" */
 export function labelFromName(name: string): string {
-  const words = name.toLowerCase().split('_').filter(Boolean).join(' ')
+  const words = name
+    .replace(/([a-z0-9])([A-Z])/g, '$1_$2')
+    .toLowerCase()
+    .split('_')
+    .filter(Boolean)
+    .join(' ')
   return words ? words[0]!.toUpperCase() + words.slice(1) : ''
+}
+
+/** Is the parameter set up only with what detection would give it (label from the name, no secret)? */
+function isUntouched(p: ActionParam, detectedDefault: string | undefined): boolean {
+  return !p.secret && p.label === labelFromName(p.name) && (p.default === '' || p.default === (detectedDefault ?? ''))
+}
+
+/** Does LinTerm detect the variables of this script (shell scripts and Windows actions)? */
+export function detectsVars(a: Pick<ActionDef, 'script' | 'platform'>): boolean {
+  return actionPlatform(a) === 'windows' || isShellScript(a.script)
+}
+
+/** Variables that the script reads: $NAME in shell scripts, $env:NAME in Windows actions */
+export function scriptVars(a: Pick<ActionDef, 'script' | 'platform'>): ScriptVar[] {
+  return actionPlatform(a) === 'windows' ? detectPowerShellVars(a.script) : detectScriptVars(a.script)
+}
+
+/**
+ * Parameters after the script changed from `prev` to `next`: every variable the script reads gets a
+ * parameter (in the order of first use), with a label from its name and the literal default from the
+ * script. Parameters of variables that the script no longer reads are dropped when the user has not
+ * changed them, so that half-typed names do not stay behind; changed ones are kept (see `unusedParams`).
+ * A default that still matches the previous script default follows changes of the script default.
+ * Scripts without variable detection (e.g. Python) keep their parameters unchanged.
+ */
+export function syncParams(prev: string, next: string, a: Pick<ActionDef, 'params' | 'ignoredVars' | 'platform'>): ActionParam[] {
+  if (!detectsVars({ script: next, platform: a.platform })) return a.params
+  const ignored = new Set(a.ignoredVars ?? [])
+  const before = new Map(scriptVars({ script: prev, platform: a.platform }).map((v) => [v.name, v.default]))
+  const now = scriptVars({ script: next, platform: a.platform }).filter((v) => !ignored.has(v.name) && !v.name.startsWith('LINTERM_'))
+  const existing = new Map(a.params.map((p) => [p.name, p]))
+  const out: ActionParam[] = []
+  for (const v of now) {
+    const p = existing.get(v.name)
+    if (!p) out.push({ name: v.name, label: labelFromName(v.name), default: v.default ?? '' })
+    else if (!p.secret && p.default === (before.get(v.name) ?? '') && v.default !== undefined) out.push({ ...p, default: v.default })
+    else out.push(p)
+  }
+  const used = new Set(now.map((v) => v.name))
+  for (const p of a.params) {
+    if (used.has(p.name)) continue
+    if (ignored.has(p.name) || (before.has(p.name) && isUntouched(p, before.get(p.name)))) continue
+    out.push(p)
+  }
+  return out.slice(0, 30)
+}
+
+/** Names of parameters that the script does not read (only where variables are detected) */
+export function unusedParams(a: Pick<ActionDef, 'script' | 'params' | 'platform'>): Set<string> {
+  if (!detectsVars(a)) return new Set()
+  const used = new Set(scriptVars(a).map((v) => v.name))
+  return new Set(a.params.filter((p) => !used.has(p.name)).map((p) => p.name))
+}
+
+/** Lines (1-based) in which the script reads the variable, for showing where a parameter is used */
+export function varLines(script: string, name: string, platform?: ActionPlatform): number[] {
+  const re = platform === 'windows' ? new RegExp(`\\$\\{?(?:env:)?${name}(?![A-Za-z0-9_])`, 'i') : new RegExp(`\\$\\{?[#!]?${name}(?![A-Za-z0-9_])`)
+  const lines: number[] = []
+  script.split('\n').forEach((line, i) => {
+    if (re.test(line)) lines.push(i + 1)
+  })
+  return lines
+}
+
+/** Language of the script for syntax highlighting: PowerShell for Windows actions, else from the first line */
+export type ScriptLanguage = 'shell' | 'powershell' | 'python' | 'perl' | 'plain'
+export function scriptLanguage(script: string, platform?: ActionPlatform): ScriptLanguage {
+  if (platform === 'windows') return 'powershell'
+  if (isShellScript(script)) return 'shell'
+  const parts = interpreterOf(script)
+  let cmd = baseName(parts[0] ?? '')
+  if (cmd === 'env') cmd = baseName(parts.slice(1).find((p) => !p.startsWith('-') && !p.includes('=')) ?? '')
+  cmd = cmd.toLowerCase().replace(/\.exe$/, '')
+  if (cmd === 'pwsh' || cmd === 'powershell') return 'powershell'
+  if (/^python[0-9.]*$/.test(cmd)) return 'python'
+  if (cmd === 'perl') return 'perl'
+  return 'plain'
 }
 
 /** Variables of the script that are neither built in nor parameters of the action */
@@ -376,25 +482,171 @@ const WINDOWS_ENVIRONMENT_VARS = new Set([
 ])
 
 /**
- * Environment variables that a PowerShell script reads ($env:NAME, ${env:NAME}) and never assigns.
- * A heuristic like `detectScriptVars`: comments are ignored, only upper-case names are reported.
+ * Variables that PowerShell sets itself (automatic and preference variables); scripts read them without them
+ * being parameters. Lower case; names ending in "preference" are left out as well.
+ */
+const POWERSHELL_AUTOMATIC_VARS = new Set([
+  '_', 'psitem', 'args', 'input', 'this', 'true', 'false', 'null', 'error', 'host', 'home', 'pid', 'pwd', 'profile',
+  'pshome', 'psscriptroot', 'pscommandpath', 'psversiontable', 'psculture', 'psuiculture', 'psboundparameters',
+  'myinvocation', 'lastexitcode', 'matches', 'executioncontext', 'shellid', 'stacktrace', 'foreach', 'switch',
+  'sender', 'eventargs', 'event', 'eventsubscriber', 'ofs', 'nestedpromptlevel', 'consolefilename', 'iscoreclr',
+  'islinux', 'ismacos', 'iswindows', 'enabledexperimentalfeatures', 'psdebugcontext', 'pscmdlet',
+  'psdefaultparametervalues', 'pssenderinfo', 'psemailserver', 'maximumhistorycount', 'psstyle',
+  'formatenumerationlimit', 'outputencoding', 'psnativecommandargumentpassing', 'pssessionapplicationname',
+  'pssessionconfigurationname', 'pssessionoption', 'transcript', 'lastexitcode'
+])
+
+/** Literal default of a parameter in a param() block: 'text', "text" without expansions or a number */
+const PS_DEFAULT = /^\s*=\s*(?:'((?:[^']|'')*)'|"([^"$`]*)"|(-?\d+(?:\.\d+)?)(?![\w.]))/
+
+/** Is the text only whitespace and attributes in brackets, e.g. [CmdletBinding()]? (No regex: linear time.) */
+function onlyAttributes(text: string): boolean {
+  let depth = 0
+  for (const c of text) {
+    if (c === '[') depth++
+    else if (c === ']') {
+      if (--depth < 0) return false
+    } else if (depth === 0 && !/\s/.test(c)) return false
+  }
+  return depth === 0
+}
+
+/**
+ * Variables that a PowerShell script expects from outside, so the editor can offer them as parameters:
+ * environment variables it reads ($env:NAME, ${env:NAME}), parameters of its param() block and variables
+ * it reads but never sets ($Server). Assigned names still count when the script checks them before it
+ * first sets them (if (-not $Server) { $Server = Read-Host }). A heuristic like `detectScriptVars`:
+ * comments and single-quoted strings are ignored.
  */
 export function detectPowerShellVars(script: string): ScriptVar[] {
-  const code = script
-    .replace(/<#[\s\S]*?#>/g, '')
-    .split(/\r?\n/)
-    .map((line) => line.replace(/(^|\s)#.*$/, '$1'))
-    .join('\n')
-  const assigned = new Set<string>()
-  for (const m of code.matchAll(/\$\{?env:([A-Za-z_][A-Za-z0-9_]*)\}?\s*=(?!=)/gi)) assigned.add(m[1]!.toUpperCase())
-  const used = new Map<string, ScriptVar>()
-  for (const m of code.matchAll(/\$\{?env:([A-Za-z_][A-Za-z0-9_]*)/gi)) {
-    const name = m[1]!
-    const upper = name.toUpperCase()
-    if (!PARAM_CANDIDATE.test(name) || name.length > 64 || assigned.has(upper) || WINDOWS_ENVIRONMENT_VARS.has(upper) || upper.startsWith('LINTERM_')) continue
-    if (!used.has(name)) used.set(name, { name })
+  const src = script.replace(/\r\n/g, '\n')
+  /** Code without comments and strings (same offsets), for assignments and param() blocks */
+  const code: string[] = []
+  /** Variable references: name, offset, in the environment drive or not */
+  const refs: { name: string; at: number; env: boolean }[] = []
+
+  const readRef = (at: number): number => {
+    const m = /^\$(?:\{([^}\n]{1,80})\}|((?:[A-Za-z]+:)?[A-Za-z_][A-Za-z0-9_]*))/.exec(src.slice(at, at + 90))
+    if (!m) return at + 1
+    const full = (m[1] ?? m[2])!
+    const scoped = /^([A-Za-z]+):(.*)$/.exec(full)
+    if (scoped) {
+      if (scoped[1]!.toLowerCase() === 'env' && PARAM_CANDIDATE.test(scoped[2]!)) refs.push({ name: scoped[2]!, at, env: true })
+    } else if (PARAM_CANDIDATE.test(full)) refs.push({ name: full, at, env: false })
+    return at + m[0].length
   }
-  return [...used.values()]
+  /** Reads a double-quoted string or here-string body for references; returns the index after it */
+  const readExpandable = (from: number, here: boolean): number => {
+    let i = from
+    while (i < src.length) {
+      const c = src[i]!
+      if (c === '`') i += 2
+      else if (here ? c === '\n' && src.startsWith('"@', i + 1) : c === '"' && src[i + 1] !== '"') return here ? i + 3 : i + 1
+      else if (!here && c === '"') i += 2
+      else if (c === '$') i = readRef(i)
+      else i++
+    }
+    return i
+  }
+
+  let i = 0
+  while (i < src.length) {
+    const c = src[i]!
+    if (c === '<' && src[i + 1] === '#') {
+      const end = src.indexOf('#>', i + 2)
+      i = end === -1 ? src.length : end + 2
+    } else if (c === '#') {
+      const eol = src.indexOf('\n', i)
+      i = eol === -1 ? src.length : eol
+    } else if (c === '@' && src[i + 1] === "'" && src[i + 2] === '\n') {
+      const end = src.indexOf("\n'@", i + 3)
+      i = end === -1 ? src.length : end + 3
+    } else if (c === '@' && src[i + 1] === '"' && src[i + 2] === '\n') {
+      i = readExpandable(i + 3, true)
+    } else if (c === "'") {
+      let j = i + 1
+      while (j < src.length && !(src[j] === "'" && src[j + 1] !== "'")) j += src[j] === "'" ? 2 : 1
+      i = j + 1
+    } else if (c === '"') {
+      i = readExpandable(i + 1, false)
+    } else if (c === '`') {
+      i += 2
+    } else if (c === '$') {
+      const next = readRef(i)
+      for (let k = i; k < next; k++) code[k] = src[k]!
+      i = next
+    } else {
+      code[i] = c
+      i++
+    }
+  }
+  const text = Array.from({ length: src.length }, (_, k) => code[k] ?? (src[k] === '\n' ? '\n' : ' ')).join('')
+
+  // param() blocks: the one at the start of the script declares its parameters, all others (functions,
+  // script blocks) declare local variables
+  const params = new Map<string, ScriptVar>()
+  const assigned = new Map<string, number>()
+  const assign = (name: string, at: number): void => {
+    const key = name.toLowerCase()
+    if (!assigned.has(key) || assigned.get(key)! > at) assigned.set(key, at)
+  }
+  for (const m of text.matchAll(/\bparam\s*\(/gi)) {
+    let depth = 0
+    let end = m.index + m[0].length - 1
+    for (; end < text.length; end++) {
+      if (text[end] === '(') depth++
+      else if (text[end] === ')' && --depth === 0) break
+    }
+    const body = text.slice(m.index + m[0].length, end)
+    const top = onlyAttributes(text.slice(0, m.index))
+    for (const v of body.matchAll(/\$([A-Za-z_][A-Za-z0-9_]*)/g)) {
+      if (POWERSHELL_AUTOMATIC_VARS.has(v[1]!.toLowerCase())) continue
+      if (!top) assign(v[1]!, m.index)
+      else if (PARAM_CANDIDATE.test(v[1]!) && !params.has(v[1]!.toLowerCase())) {
+        const at = m.index + m[0].length + v.index + v[0].length
+        const d = PS_DEFAULT.exec(src.slice(at, at + 200))
+        const def = d ? (d[1]?.replace(/''/g, "'") ?? d[2] ?? d[3]) : undefined
+        params.set(v[1]!.toLowerCase(), { name: v[1]!, ...(def !== undefined ? { default: def } : {}) })
+      }
+    }
+  }
+  for (const m of text.matchAll(/\bfunction\s+[\w-]+\s*\(([^)]*)\)/gi)) for (const v of m[1]!.matchAll(/\$([A-Za-z_]\w*)/g)) assign(v[1]!, m.index)
+  for (const m of text.matchAll(/\$([A-Za-z_][A-Za-z0-9_]*)(?:\s*\[[^\]\n]*\])?\s*(?:(?:[-+*/%]|\?\?)?=(?!=)|\+\+|--)/g)) assign(m[1]!, m.index)
+  for (const m of text.matchAll(/\bforeach\s*\(\s*\$([A-Za-z_]\w*)\s+in\b/gi)) assign(m[1]!, m.index)
+  for (const m of text.matchAll(/-(?:OutVariable|ov|ErrorVariable|ev|WarningVariable|wv|InformationVariable|iv|PipelineVariable|pv)\s+[+]?([A-Za-z_]\w*)/gi)) assign(m[1]!, m.index)
+  for (const m of text.matchAll(/\b(?:Set-Variable|New-Variable|sv)\s+(?:-Name\s+)?([A-Za-z_]\w*)/gi)) assign(m[1]!, m.index)
+  // Environment variables are only set by assigning $env:NAME
+  const envAssigned = new Set<string>()
+  for (const m of src.matchAll(/\$\{?env:([A-Za-z_][A-Za-z0-9_]*)\}?\s*=(?!=)/gi)) envAssigned.add(m[1]!.toUpperCase())
+
+  /** Is the variable read in a check for an empty value before it is first set? */
+  const checkedBefore = (name: string, before: number): boolean =>
+    refs.some((r) => !r.env && r.name.toLowerCase() === name.toLowerCase() && r.at < before && isCheck(r.at, r.name.length))
+  const isCheck = (at: number, len: number): boolean =>
+    /(?:-not\s*\(?\s*|!\s*\(?\s*|IsNullOr(?:White[Ss]pace|Empty)\(\s*|\$null\s+-eq\s+)$/i.test(src.slice(Math.max(0, at - 30), at)) ||
+    /^\s*-eq\s+\$null/i.test(src.slice(at + len + 1, at + len + 20))
+
+  const used = new Map<string, ScriptVar>()
+  const add = (v: ScriptVar): void => {
+    const key = v.name.toUpperCase()
+    if (!used.has(key)) used.set(key, v)
+  }
+  for (const p of params.values()) add(p)
+  for (const r of refs) {
+    const upper = r.name.toUpperCase()
+    const lower = r.name.toLowerCase()
+    if (upper.startsWith('LINTERM_')) continue
+    if (r.env) {
+      if (envAssigned.has(upper) || WINDOWS_ENVIRONMENT_VARS.has(upper)) continue
+      add({ name: r.name })
+      continue
+    }
+    if (params.has(lower) || POWERSHELL_AUTOMATIC_VARS.has(lower) || lower.endsWith('preference')) continue
+    const at = assigned.get(lower)
+    if (at !== undefined && !checkedBefore(r.name, at)) continue
+    add({ name: r.name })
+  }
+  return [...used.values()].filter((v) => v.name.length <= 64)
 }
 
 /** Dateiname (ohne Ordner), plattformunabhängig */
