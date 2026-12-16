@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowUp, Asterisk, Copy, EyeOff, FilePlus2, FileText, Info, KeyRound, Lock, Pencil, Plus, Trash2, Undo2, X, Zap } from 'lucide-react'
+import { ArrowDown, ArrowUp, Asterisk, Check, Copy, EyeOff, FilePlus2, FileText, Info, KeyRound, Lock, Maximize2, Minimize2, Pencil, Plus, SlidersHorizontal, Trash2, Undo2, X, Zap } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
   actionPlatform,
@@ -17,11 +17,14 @@ import {
   type ActionPlatform,
   type ScriptLanguage
 } from '@shared/actions'
+import { editorEscapeStep } from '@shared/fullscreen'
+import { fullScreenShortcut } from '@/lib/fullscreen'
 import { api, cn } from '@/lib/util'
 import { TEMPLATES, useActions, whenActionsSaved, type ActionTemplate } from '@/stores/actions'
 import { confirmDialog, useDialogs } from '@/stores/dialogs'
 import { toast } from '@/stores/toasts'
-import { ScriptEditor, type EditorVars, type ScriptEditorHandle } from '../ScriptEditor'
+import { closeEditorPopup, ScriptEditor, type EditorVars, type ScriptEditorHandle } from '../ScriptEditor'
+import { WindowControls, WindowsControlsSpacer } from '../WindowControls'
 import { Button, Field, IconButton, Input, Modal, Switch, Tip } from '../ui'
 import { t, tk } from '@shared/i18n'
 
@@ -40,6 +43,22 @@ function ActionsManager({ initial }: { initial: string | null }) {
   const close = (): void => useDialogs.getState().closeActionsManager()
   const current = actions.find((a) => a.id === selected) ?? null
   const shown = filter.trim() ? actions.filter((a) => a.name.toLowerCase().includes(filter.trim().toLowerCase())) : actions
+  // Full screen: the editor fills the app window; the parameters open as a panel over it
+  const fullscreen = useDialogs((s) => s.actionsFullscreen) && !!current
+  const setFullscreen = (on: boolean): void => useDialogs.getState().setActionsFullscreen(on)
+  const [drawer, setDrawer] = useState(false)
+  useEffect(() => {
+    if (!fullscreen) setDrawer(false)
+  }, [fullscreen])
+
+  /** Escape steps back: autocompletion or search, then the parameter panel, then full screen, then the dialog */
+  const onEscape = (e: KeyboardEvent): boolean => {
+    if (closeEditorPopup(e.target)) return true
+    const step = editorEscapeStep({ drawer, fullscreen })
+    if (step === 'drawer') setDrawer(false)
+    else if (step === 'fullscreen') setFullscreen(false)
+    return step !== 'close'
+  }
 
   useEffect(() => {
     if (selected && !actions.some((a) => a.id === selected)) setSelected(actions[0]?.id ?? null)
@@ -52,6 +71,8 @@ function ActionsManager({ initial }: { initial: string | null }) {
       width={1320}
       height={900}
       flush
+      fill={fullscreen}
+      onEscape={onEscape}
       noInitialFocus
       icon={<Zap size={22} className="text-accent" />}
       title={t('Actions')}
@@ -62,7 +83,7 @@ function ActionsManager({ initial }: { initial: string | null }) {
         </Button>
       }
     >
-      <div className="flex w-48 shrink-0 flex-col gap-2 border-t border-r xl:w-56 border-line bg-window p-2">
+      <div className={cn('w-48 shrink-0 flex-col gap-2 border-t border-r xl:w-56 border-line bg-window p-2', fullscreen ? 'hidden' : 'flex')}>
         <Input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder={t('Search actions')} data-clear-on-escape aria-label={t('Search actions')} />
         <div className="min-h-0 flex-1 overflow-y-auto" role="listbox" aria-label={t('Actions')}>
           {actions.length === 0 && <div className="p-2 text-xs text-fg-3">{t('No actions have been created.')}</div>}
@@ -88,9 +109,16 @@ function ActionsManager({ initial }: { initial: string | null }) {
           <Plus size={13} /> {t('New action …')}
         </Button>
       </div>
-      <div className="flex min-w-0 flex-1 border-t border-line" data-testid="action-editor">
+      <div className={cn('flex min-w-0 flex-1 border-line', !fullscreen && 'border-t')} data-testid="action-editor" data-fullscreen={fullscreen ? 'true' : undefined}>
         {current ? (
-          <ActionEditor key={current.id} action={current} />
+          <ActionEditor
+            key={current.id}
+            action={current}
+            fullscreen={fullscreen}
+            setFullscreen={setFullscreen}
+            drawer={drawer}
+            setDrawer={setDrawer}
+          />
         ) : (
           <div className="flex flex-1 flex-col items-center justify-center gap-3 text-center text-[13px] text-fg-3">
             <Zap size={28} />
@@ -118,8 +146,21 @@ function ActionsManager({ initial }: { initial: string | null }) {
 
 const LANGUAGE_NAMES: Record<ScriptLanguage, string> = { shell: 'Shell', powershell: 'PowerShell', python: 'Python', perl: 'Perl', plain: '' }
 
-function ActionEditor({ action }: { action: ActionDef }) {
+function ActionEditor({
+  action,
+  fullscreen,
+  setFullscreen,
+  drawer,
+  setDrawer
+}: {
+  action: ActionDef
+  fullscreen: boolean
+  setFullscreen: (on: boolean) => void
+  drawer: boolean
+  setDrawer: (open: boolean) => void
+}) {
   const [draft, setDraft] = useState(action)
+  const [pending, setPending] = useState(false)
   const [editing, setEditing] = useState(false)
   const [cursor, setCursor] = useState({ line: 1, col: 1 })
   const [saved, setSaved] = useState<string[]>([])
@@ -153,12 +194,17 @@ function ActionEditor({ action }: { action: ActionDef }) {
     latest.current = next
     setDraft(next)
     window.clearTimeout(timer.current)
-    timer.current = window.setTimeout(() => save(next), 400)
+    setPending(true)
+    timer.current = window.setTimeout(() => {
+      save(next)
+      setPending(false)
+    }, 400)
   }
   /** Saves a pending change right away and waits until the main process has it */
   const flush = async (): Promise<void> => {
     window.clearTimeout(timer.current)
     if (latest.current !== useActions.getState().actions.find((a) => a.id === action.id)) save(latest.current)
+    setPending(false)
     await whenActionsSaved()
   }
 
@@ -191,122 +237,163 @@ function ActionEditor({ action }: { action: ActionDef }) {
     }
   }
 
+  // One tree for both layouts, so the editor keeps its undo history, cursor and scroll position
   return (
-    <>
-      <div className="flex min-w-0 flex-1 flex-col gap-3 p-4">
-        <div className="flex items-start gap-1">
-          <div className="min-w-0 flex-1">
-            <h2 className="truncate text-[17px] font-semibold" data-testid="action-title">
-              {draft.name || t('Untitled')}
-            </h2>
-            <p className={cn('mt-0.5 line-clamp-2 text-[13px]', draft.description ? 'text-fg-2' : 'text-fg-3')} data-testid="action-description">
-              {draft.description || t('No description')}
-            </p>
+    <div className="relative flex min-w-0 flex-1 flex-col">
+      {fullscreen && (
+        <FullscreenHeader
+          action={draft}
+          pending={pending}
+          drawer={drawer}
+          setDrawer={setDrawer}
+          exit={() => {
+            setFullscreen(false)
+            editor.current?.focus()
+          }}
+        />
+      )}
+      <div className="relative flex min-h-0 flex-1">
+        <div className={cn('flex min-w-0 flex-1 flex-col', !fullscreen && 'gap-3 p-4')}>
+          {!fullscreen && (
+          <div className="flex items-start gap-1">
+            <div className="min-w-0 flex-1">
+              <h2 className="truncate text-[17px] font-semibold" data-testid="action-title">
+                {draft.name || t('Untitled')}
+              </h2>
+              <p className={cn('mt-0.5 line-clamp-2 text-[13px]', draft.description ? 'text-fg-2' : 'text-fg-3')} data-testid="action-description">
+                {draft.description || t('No description')}
+              </p>
+            </div>
+            <IconButton
+              label={t('Full screen')}
+              shortcut={fullScreenShortcut()}
+              onClick={() => {
+                setFullscreen(true)
+                editor.current?.focus()
+              }}
+              data-testid="action-fullscreen"
+            >
+              <Maximize2 size={14} />
+            </IconButton>
+            <IconButton label={t('Edit name and description')} onClick={() => setEditing(true)} data-testid="action-edit">
+              <Pencil size={14} />
+            </IconButton>
+            <IconButton
+              label={t('Duplicate')}
+              onClick={() => {
+                void flush()
+                useActions.getState().duplicate(action.id)
+              }}
+            >
+              <Copy size={14} />
+            </IconButton>
+            <IconButton
+              label={t('Move up')}
+              disabled={index <= 0}
+              onClick={() => {
+                void flush()
+                useActions.getState().move(action.id, -1)
+              }}
+            >
+              <ArrowUp size={14} />
+            </IconButton>
+            <IconButton
+              label={t('Move down')}
+              disabled={index === -1 || index >= list.length - 1}
+              onClick={() => {
+                void flush()
+                useActions.getState().move(action.id, 1)
+              }}
+            >
+              <ArrowDown size={14} />
+            </IconButton>
+            <IconButton label={t('Delete')} onClick={() => void remove()} data-testid="action-delete">
+              <Trash2 size={14} />
+            </IconButton>
           </div>
-          <IconButton label={t('Edit name and description')} onClick={() => setEditing(true)} data-testid="action-edit">
-            <Pencil size={14} />
-          </IconButton>
-          <IconButton
-            label={t('Duplicate')}
-            onClick={() => {
-              void flush()
-              useActions.getState().duplicate(action.id)
-            }}
-          >
-            <Copy size={14} />
-          </IconButton>
-          <IconButton
-            label={t('Move up')}
-            disabled={index <= 0}
-            onClick={() => {
-              void flush()
-              useActions.getState().move(action.id, -1)
-            }}
-          >
-            <ArrowUp size={14} />
-          </IconButton>
-          <IconButton
-            label={t('Move down')}
-            disabled={index === -1 || index >= list.length - 1}
-            onClick={() => {
-              void flush()
-              useActions.getState().move(action.id, 1)
-            }}
-          >
-            <ArrowDown size={14} />
-          </IconButton>
-          <IconButton label={t('Delete')} onClick={() => void remove()} data-testid="action-delete">
-            <Trash2 size={14} />
-          </IconButton>
-        </div>
-
-        <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-line-strong">
-          <div className="min-h-0 flex-1">
-            <ScriptEditor
-              ref={editor}
-              value={draft.script}
-              onChange={setScript}
-              vars={vars}
-              label={t('Script')}
-              platform={platform}
-              onCursor={(line, col) => setCursor({ line, col })}
-            />
-          </div>
-          <div className="flex h-6 shrink-0 items-center gap-3 border-t border-line bg-window px-2.5 text-[11.5px] text-fg-3">
-            <span className="shrink-0 whitespace-nowrap">{t('Ln {line}, Col {col}', { line: cursor.line, col: cursor.col })}</span>
-            {language !== 'plain' && (
-              <span className="shrink-0" data-testid="action-language">
-                {LANGUAGE_NAMES[language]}
-              </span>
-            )}
-            <span className="min-w-0 truncate">
-              {windows
-                ? t('Runs with Windows PowerShell in a temporary working folder alongside the attached files. Parameters and variables are environment variables and PowerShell variables, e.g. $env:LINTERM_HOST or $LINTERM_HOST.')
-                : t('The interpreter is taken from the first line (e.g. #!/bin/bash); the default is sh.')}
-            </span>
-            {error && (
-              <span className="ml-auto truncate text-warning" data-testid="action-error">
-                {error}
-              </span>
-            )}
-          </div>
-        </div>
-      </div>
-
-      <aside className="flex w-[300px] shrink-0 flex-col gap-4 overflow-x-hidden overflow-y-auto border-l xl:w-[360px] border-line bg-window p-4" aria-label={t('Parameters')}>
-        <ParamsSection draft={draft} update={update} saved={saved} flush={flush} refreshSaved={refreshSaved} />
-        <FilesSection draft={draft} update={update} />
-        <Section title={t('Options')}>
-          <PlatformPicker value={platform} onChange={(v) => update({ platform: v, params: syncParams(draft.script, draft.script, { ...draft, platform: v }) })} />
-          {!windows && (
-            <Switch
-              label={t('Run with sudo')}
-              description={t('Runs as root. The sudo password is requested when required; sudo is not used when logged in as root.')}
-              checked={draft.sudo}
-              onChange={(v) => update({ sudo: v })}
-            />
           )}
-        </Section>
-        <div className="mt-auto flex flex-col gap-1.5 border-t border-line pt-3">
-          <span className="flex items-center gap-1.5 text-xs text-fg-3">
-            <Info size={12} /> {t('Always available, set by LinTerm (select to insert):')}
-          </span>
-          <div className="flex flex-wrap gap-1" data-testid="action-vars">
-            {BUILTIN_VARS.map((v) => (
-              <Tip key={v} label={builtinVarDescription(v)} side="top">
-                <button
-                  type="button"
-                  onClick={() => editor.current?.insertVar(v)}
-                  aria-label={t('Insert {name}: {description}', { name: v, description: builtinVarDescription(v) })}
-                  className="h-5 rounded bg-hover px-1.5 font-mono text-[10.5px] text-fg-2 hover:bg-active hover:text-fg"
-                >
-                  {v}
-                </button>
-              </Tip>
-            ))}
+
+          <div className={cn('flex min-h-0 flex-1 flex-col overflow-hidden', !fullscreen && 'rounded-lg border border-line-strong')}>
+            <div className="min-h-0 flex-1">
+              <ScriptEditor
+                ref={editor}
+                value={draft.script}
+                onChange={setScript}
+                vars={vars}
+                label={t('Script')}
+                platform={platform}
+                onCursor={(line, col) => setCursor({ line, col })}
+              />
+            </div>
+            <div className="flex h-6 shrink-0 items-center gap-3 border-t border-line bg-window px-2.5 text-[11.5px] text-fg-3">
+              <span className="shrink-0 whitespace-nowrap">{t('Ln {line}, Col {col}', { line: cursor.line, col: cursor.col })}</span>
+              {language !== 'plain' && (
+                <span className="shrink-0" data-testid="action-language">
+                  {LANGUAGE_NAMES[language]}
+                </span>
+              )}
+              <span className="min-w-0 truncate">
+                {windows
+                  ? t('Runs with Windows PowerShell in a temporary working folder alongside the attached files. Parameters and variables are environment variables and PowerShell variables, e.g. $env:LINTERM_HOST or $LINTERM_HOST.')
+                  : t('The interpreter is taken from the first line (e.g. #!/bin/bash); the default is sh.')}
+              </span>
+              {error && (
+                <span className="ml-auto truncate text-warning" data-testid="action-error">
+                  {error}
+                </span>
+              )}
+              {fullscreen && (
+                <span className={cn('shrink-0 whitespace-nowrap', !error && 'ml-auto')} data-testid="action-fullscreen-hint">
+                  {t('Press Esc or {key} to exit full screen.', { key: fullScreenShortcut() })}
+                </span>
+              )}
+            </div>
           </div>
         </div>
-      </aside>
+
+        <aside
+          className={cn(
+            'shrink-0 flex-col gap-4 overflow-x-hidden overflow-y-auto border-l border-line bg-window p-4',
+            fullscreen ? 'absolute top-0 right-0 bottom-0 z-10 w-[360px] max-w-full shadow-[var(--shadow-pop)]' : 'w-[300px] xl:w-[360px]',
+            fullscreen && !drawer ? 'hidden' : 'flex'
+          )}
+          aria-label={t('Parameters')}
+          data-testid="action-aside"
+        >
+          <ParamsSection draft={draft} update={update} saved={saved} flush={flush} refreshSaved={refreshSaved} />
+          <FilesSection draft={draft} update={update} />
+          <Section title={t('Options')}>
+            <PlatformPicker value={platform} onChange={(v) => update({ platform: v, params: syncParams(draft.script, draft.script, { ...draft, platform: v }) })} />
+            {!windows && (
+              <Switch
+                label={t('Run with sudo')}
+                description={t('Runs as root. The sudo password is requested when required; sudo is not used when logged in as root.')}
+                checked={draft.sudo}
+                onChange={(v) => update({ sudo: v })}
+              />
+            )}
+          </Section>
+          <div className="mt-auto flex flex-col gap-1.5 border-t border-line pt-3">
+            <span className="flex items-center gap-1.5 text-xs text-fg-3">
+              <Info size={12} /> {t('Always available, set by LinTerm (select to insert):')}
+            </span>
+            <div className="flex flex-wrap gap-1" data-testid="action-vars">
+              {BUILTIN_VARS.map((v) => (
+                <Tip key={v} label={builtinVarDescription(v)} side="top">
+                  <button
+                    type="button"
+                    onClick={() => editor.current?.insertVar(v)}
+                    aria-label={t('Insert {name}: {description}', { name: v, description: builtinVarDescription(v) })}
+                    className="h-5 rounded bg-hover px-1.5 font-mono text-[10.5px] text-fg-2 hover:bg-active hover:text-fg"
+                  >
+                    {v}
+                  </button>
+                </Tip>
+              ))}
+            </div>
+          </div>
+        </aside>
+      </div>
 
       {editing && (
         <ActionDetailsDialog
@@ -319,7 +406,59 @@ function ActionEditor({ action }: { action: ActionDef }) {
           }}
         />
       )}
-    </>
+    </div>
+  )
+}
+
+/** Narrow header of the editor in full screen: name, short summary, save state, parameters and exit */
+function FullscreenHeader({
+  action,
+  pending,
+  drawer,
+  setDrawer,
+  exit
+}: {
+  action: ActionDef
+  pending: boolean
+  drawer: boolean
+  setDrawer: (open: boolean) => void
+  exit: () => void
+}) {
+  const windows = actionPlatform(action) === 'windows'
+  const language = scriptLanguage(action.script, actionPlatform(action))
+  const summary = [
+    LANGUAGE_NAMES[language],
+    windows ? t('Windows') : t('Linux and Unix'),
+    !windows && action.sudo ? t('with sudo') : ''
+  ].filter(Boolean)
+  return (
+    <div className="drag flex h-10 shrink-0 items-center gap-2 border-b border-line bg-window pr-2 pl-3" data-testid="action-fullscreen-header">
+      <WindowControls />
+      <Zap size={15} className="shrink-0 text-accent" />
+      <span className="min-w-0 truncate text-[13px] font-semibold" data-testid="action-fullscreen-title">
+        {action.name || t('Untitled')}
+      </span>
+      {summary.length > 0 && <span className="min-w-0 truncate text-xs text-fg-3">{summary.join(' · ')}</span>}
+      <span className="ml-auto flex shrink-0 items-center gap-1 text-xs text-fg-3" role="status" data-testid="action-save-state">
+        {pending ? (
+          t('Saving …')
+        ) : (
+          <>
+            <Check size={12} /> {t('Saved')}
+          </>
+        )}
+      </span>
+      <div className="no-drag flex shrink-0 items-center gap-1.5 pl-2">
+        <Button size="sm" variant={drawer ? 'primary' : 'secondary'} aria-pressed={drawer} onClick={() => setDrawer(!drawer)} data-testid="action-params-toggle">
+          <SlidersHorizontal size={12} /> {t('Parameters')}
+          {action.params.length > 0 && <span className="tabular-nums opacity-80">({action.params.length})</span>}
+        </Button>
+        <Button size="sm" onClick={exit} data-testid="action-fullscreen-exit">
+          <Minimize2 size={12} /> {t('Exit full screen')}
+        </Button>
+      </div>
+      <WindowsControlsSpacer />
+    </div>
   )
 }
 

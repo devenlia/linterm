@@ -1,3 +1,4 @@
+import { isFullScreenKey } from '@shared/fullscreen'
 import { isMac } from './util'
 
 export type ShortcutAction =
@@ -19,6 +20,7 @@ export type ShortcutAction =
   | 'zoomIn'
   | 'zoomOut'
   | 'zoomReset'
+  | 'fullscreen'
   | { tabIndex: number }
 
 /**
@@ -26,6 +28,7 @@ export type ShortcutAction =
  * macOS: ⌘+Taste.
  */
 export function matchShortcut(e: KeyboardEvent): ShortcutAction | null {
+  if (isFullScreenKey(e, isMac)) return 'fullscreen'
   // Tabs wechseln: Strg+Tab / Strg+Umschalt+Tab (überall)
   if (e.ctrlKey && !e.altKey && !e.metaKey && e.key === 'Tab') return e.shiftKey ? 'prevTab' : 'nextTab'
   if (!isMac && e.ctrlKey && !e.shiftKey && !e.altKey && e.key === 'PageDown') return 'nextTab'

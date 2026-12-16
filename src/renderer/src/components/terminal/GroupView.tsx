@@ -3,6 +3,7 @@ import { Check, ChevronDown, Copy, FilePen, Loader2, Plus, Server, SquareTermina
 import { useEffect, useRef, useState } from 'react'
 import { create } from 'zustand'
 import { useShallow } from 'zustand/react/shallow'
+import { useFullscreen } from '@/lib/fullscreen'
 import { cn, SESSION_COLOR_HEX } from '@/lib/util'
 import { useDialogs } from '@/stores/dialogs'
 import { useSettings } from '@/stores/settings'
@@ -123,6 +124,8 @@ export function GroupView({ group, multi }: { group: Group; multi: boolean }) {
   const activeGroupId = useTabs((s) => s.activeGroupId)
   const target = useDrag((s) => (s.termId && s.target?.groupId === group.id ? s.target : null))
   const isActive = activeGroupId === group.id
+  // In full screen the tabs are shown only when the view is split, to tell the parts apart
+  const strip = useFullscreen((s) => !s.on || multi)
   // Art der Verbindung je Tab (RDP wird anders dargestellt als Terminals)
   const kinds = useTabs(
     useShallow((s) => Object.fromEntries(group.tabs.map((id) => [id, connOfTerm(id, s)?.kind ?? 'ssh'])))
@@ -130,7 +133,7 @@ export function GroupView({ group, multi }: { group: Group; multi: boolean }) {
 
   return (
     <div className="flex h-full w-full flex-col bg-content" data-testid="group">
-      <TabStrip group={group} active={isActive} dropIndex={target?.zone === 'strip' ? target.index : null} />
+      {strip && <TabStrip group={group} active={isActive} dropIndex={target?.zone === 'strip' ? target.index : null} />}
       <div className="relative min-h-0 flex-1" data-group-body={group.id}>
         {group.tabs.map((id) => (
           <div key={id} className={cn('absolute inset-0', id !== group.active && 'invisible pointer-events-none')}>

@@ -1,6 +1,7 @@
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
-import { Columns2, FolderTree, Keyboard, KeyRound, PanelLeftOpen, Plus, Rows2, Settings2, SquareTerminal, Zap } from 'lucide-react'
+import { Columns2, FolderTree, Keyboard, KeyRound, Maximize2, PanelLeftOpen, Plus, Rows2, Settings2, SquareTerminal, Zap } from 'lucide-react'
 import type { SplitDirection } from '@shared/layout'
+import { enterFullscreen, fullScreenShortcut } from '@/lib/fullscreen'
 import { sendCtrlAltDel, sendSavedPassword } from '@/lib/sessionActions'
 import { cn, shortcutLabel } from '@/lib/util'
 import { usePasswordPrompts } from '@/stores/passwordPrompts'
@@ -68,6 +69,9 @@ export function Toolbar() {
               data-testid="toggle-sftp"
             >
               <FolderTree size={16} />
+            </IconButton>
+            <IconButton label={t('Full screen')} shortcut={fullScreenShortcut()} onClick={() => void enterFullscreen()} data-testid="enter-fullscreen">
+              <Maximize2 size={16} />
             </IconButton>
           </>
         )}

@@ -80,6 +80,12 @@ export interface LinTermApi {
   window: {
     close(): void
     setTheme(theme: 'system' | 'light' | 'dark'): void
+    /** Puts the app window into full screen or back; resolves with the state afterwards */
+    setFullScreen(on: boolean): Promise<boolean>
+    /** Whether the app window is in full screen */
+    isFullScreen(): Promise<boolean>
+    /** The window entered or left full screen (also through the system, e.g. the macOS window button) */
+    onFullScreenChange(cb: (on: boolean) => void): Unsubscribe
   }
 
   clipboard: {
@@ -332,6 +338,9 @@ export const IPC = {
   appResumed: 'app:resumed',
   winClose: 'win:close',
   winSetTheme: 'win:setTheme',
+  winSetFullScreen: 'win:setFullScreen',
+  winIsFullScreen: 'win:isFullScreen',
+  winFullScreenChanged: 'win:fullScreenChanged',
   clipRead: 'clip:read',
   clipWrite: 'clip:write',
   clipReadRich: 'clip:readRich',

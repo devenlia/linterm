@@ -1,8 +1,9 @@
 import * as Dialog from '@radix-ui/react-dialog'
-import { Columns2, FolderTree, PanelLeft, Plus, Rows2, Search, Settings as SettingsIcon, Settings2, SquareTerminal, Zap, Link2, KeyRound, Keyboard } from 'lucide-react'
+import { Columns2, FolderTree, PanelLeft, Plus, Rows2, Search, Settings as SettingsIcon, Settings2, SquareTerminal, Zap, Link2, KeyRound, Keyboard, Maximize2 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { allSessions, folderPath } from '@shared/tree'
 import { restoreFocusAfterDialog } from '@/lib/focus'
+import { enterFullscreen, fullScreenShortcut } from '@/lib/fullscreen'
 import { sendCtrlAltDel, sendSavedPassword } from '@/lib/sessionActions'
 import { cn, fuzzyScore, SESSION_COLOR_HEX, shortcutLabel } from '@/lib/util'
 import { useActions } from '@/stores/actions'
@@ -117,6 +118,7 @@ function PaletteBody({ onClose }: { onClose: () => void }) {
         ? [
             { id: 'split-h', title: t('Split right (same connection)'), icon: <Columns2 size={15} />, hint: shortcutLabel('D'), run: run(() => useTabs.getState().split('horizontal')) },
             { id: 'split-v', title: t('Split down (same connection)'), icon: <Rows2 size={15} />, hint: shortcutLabel('E'), run: run(() => useTabs.getState().split('vertical')) },
+            { id: 'fullscreen', title: t('Full screen'), icon: <Maximize2 size={15} />, hint: fullScreenShortcut(), run: run(() => void enterFullscreen()) },
             ...(activeConn()?.kind === 'ssh'
               ? [
                   { id: 'sftp', title: t('Toggle files (SFTP)'), icon: <FolderTree size={15} />, hint: shortcutLabel('O'), run: run(() => useTabs.getState().toggleSftp()) },

@@ -36,6 +36,7 @@ Files work the same way:
 
 - While the remote desktop has the focus, system keys such as the Windows key, `Alt+Tab` and `Alt+F4` go to the remote computer (Windows and Linux). This can be turned off under **Settings › RDP › Keyboard**. On macOS, `⌘Tab` stays with the local computer.
 - `Ctrl+Alt+Del`: use the button in the top bar or press `Ctrl+Alt+End`.
+- `F11` (`⌃⌘F` on macOS) switches LinTerm to [full screen](./sessions#full-screen) and back; it is not sent to the remote computer. With the resolution **Fit to tab**, the remote desktop then uses the whole screen.
 
 ## Two-factor tokens
 
