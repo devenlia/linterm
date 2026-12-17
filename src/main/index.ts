@@ -101,7 +101,8 @@ async function main(): Promise<void> {
   const writeWindowState = (): void => {
     if (saveTimer) clearTimeout(saveTimer)
     saveTimer = null
-    if (win.isDestroyed()) return
+    // The size in full screen is not the size to restore
+    if (win.isDestroyed() || win.isFullScreen()) return
     const maximized = win.isMaximized()
     const b = maximized ? win.getNormalBounds() : win.getBounds()
     windowFile.save({ ...b, maximized }).catch((err: unknown) => log.warn('The window position could not be saved', errorFields(err)))

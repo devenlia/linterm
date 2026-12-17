@@ -38,6 +38,8 @@ An action has:
 
 The editor supports undo, search (Ctrl+F) and suggestions for variables: type `$` or press Ctrl+Space.
 
+For longer scripts, select the **Full screen** button next to the name or press `F11` (`⌃⌘F` on macOS). The editor then fills the LinTerm window, and a narrow bar at the top shows the name of the action and whether the changes are saved. Select **Parameters** to show the parameters, attached files and options as a panel over the editor. `Esc` closes the panel first, then ends full screen. `F11` and **Exit full screen** end it as well. The cursor position and the undo history stay the same.
+
 ### Parameters
 
 In a shell script, every variable that the script reads but does not set itself becomes a parameter automatically, for example `$SERVER` or `${PORT:-8080}`; in a Windows action, every variable that the script reads but does not set, such as `$Server` or `$env:SERVER`, and every parameter of its `param()` block. A variable that the script sets only after checking it, for example `if (-not $Server) { $Server = Read-Host }`, or `SERVER="${SERVER:-example.com}"` in a shell script, is a parameter as well. The label is derived from the name, and a default written as `${PORT:-8080}` is taken over. The parameters are highlighted in the script, and each entry shows the lines that use it.

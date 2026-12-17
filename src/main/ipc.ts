@@ -239,6 +239,30 @@ export function registerIpc(deps: Deps): void {
     }
   })
   on(IPC.winClose, [], () => win.close())
+  // Full screen for the sessions (the renderer hides its own controls meanwhile)
+  handle(IPC.winSetFullScreen, [z.boolean()], async (on) => {
+    if (win.isFullScreen() === on) return on
+    const changed = new Promise<void>((resolve) => {
+      const done = (): void => {
+        clearTimeout(timer)
+        win.off('enter-full-screen', done)
+        win.off('leave-full-screen', done)
+        resolve()
+      }
+      // Some window managers ignore the request: do not wait forever
+      const timer = setTimeout(done, 1500)
+      if (on) win.once('enter-full-screen', done)
+      else win.once('leave-full-screen', done)
+    })
+    win.setFullScreen(on)
+    await changed
+    return win.isFullScreen()
+  })
+  handle(IPC.winIsFullScreen, [], () => win.isFullScreen())
+  const enterFullScreen = (): void => send(IPC.winFullScreenChanged, true)
+  const leaveFullScreen = (): void => send(IPC.winFullScreenChanged, false)
+  win.on('enter-full-screen', enterFullScreen)
+  win.on('leave-full-screen', leaveFullScreen)
   // Native Fensterelemente (Titelleiste, Knöpfe, Dialoge) passend zum Erscheinungsbild der App
   on(IPC.winSetTheme, [z.enum(['system', 'light', 'dark'])], (theme) => {
     nativeTheme.themeSource = theme

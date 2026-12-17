@@ -33,6 +33,15 @@ RDP sessions have further options, see [Remote desktop](./rdp#session-options).
 - **Connect as …** connects once with another username or login method without changing the session.
 - Right-click a folder and select **Run action** to run a script on all its hosts, see [Actions](./actions).
 
+## Full screen
+
+Full screen shows only the open sessions (SSH, RDP and local terminals) on the whole screen: the window goes into full screen, and the sidebar, the top bar, the status bar and the tab bar are hidden. When the view is split, each part keeps its tab bar.
+
+- Start it with the **Full screen** button in the top bar, with `F11` (`⌃⌘F` on macOS) or from the command palette.
+- End it with the same shortcut or with **Exit full screen**. The bar with this button appears for a moment when full screen starts and whenever you move the pointer to the top edge of the screen.
+- `Esc` is not used to end full screen, because terminal programs and remote desktops need it.
+- All other shortcuts keep working, for example `Ctrl+Tab` to switch tabs. Full screen ends when the last tab is closed.
+
 ## Search
 
 The search field above the tree filters sessions by name, host and username. `Ctrl+⇧+P` searches all sessions from anywhere in the app.

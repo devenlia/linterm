@@ -80,6 +80,8 @@ interface DialogState {
   searchPaneId: string | null
   /** Aktionen verwalten (true = offen; Zeichenkette = diese Aktion auswählen) */
   actionsManager: true | string | null
+  /** The script editor of the action manager fills the app window (until the manager closes) */
+  actionsFullscreen: boolean
   /** Rückfrage vor dem Ausführen einer Aktion */
   runAction: RunActionRequest | null
   sessionImport: SessionImportRequest | null
@@ -92,6 +94,7 @@ interface DialogState {
   setSearchPane(paneId: string | null): void
   openActionsManager(selectId?: string): void
   closeActionsManager(): void
+  setActionsFullscreen(on: boolean): void
   setRunAction(req: RunActionRequest | null): void
   setSessionImport(req: SessionImportRequest | null): void
 
@@ -111,6 +114,7 @@ export const useDialogs = create<DialogState>((set, get) => ({
   paletteSplit: null,
   searchPaneId: null,
   actionsManager: null,
+  actionsFullscreen: false,
   runAction: null,
   sessionImport: null,
 
@@ -121,7 +125,8 @@ export const useDialogs = create<DialogState>((set, get) => ({
   setConnectAs: (sessionId) => set({ connectAs: sessionId, paletteOpen: false }),
   setSearchPane: (paneId) => set({ searchPaneId: paneId }),
   openActionsManager: (selectId) => set({ actionsManager: selectId ?? true, paletteOpen: false }),
-  closeActionsManager: () => set({ actionsManager: null }),
+  closeActionsManager: () => set({ actionsManager: null, actionsFullscreen: false }),
+  setActionsFullscreen: (on) => set({ actionsFullscreen: on }),
   setRunAction: (req) => set({ runAction: req, paletteOpen: false }),
   setSessionImport: (req) => set({ sessionImport: req, paletteOpen: false }),
 

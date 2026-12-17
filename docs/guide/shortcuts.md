@@ -13,6 +13,7 @@ On Linux and Windows, most shortcuts use `Ctrl+⇧` (Ctrl+Shift), so they do not
 | Find in terminal | `Ctrl+⇧+F` | `⌘F` |
 | Show or hide the sidebar | `Ctrl+⇧+B` | `⌘B` |
 | Show or hide the file browser | `Ctrl+⇧+O` | `⌘O` |
+| Full screen (sessions; the script editor in **Manage actions …**) | `F11` | `⌃⌘F` |
 | Send saved password | `Ctrl+⇧+S` | `⌘S` |
 | Settings | `Ctrl+,` | `⌘,` |
 | Next and previous tab | `Ctrl+Tab`, `Ctrl+⇧+Tab`, `Ctrl+PageDown`, `Ctrl+PageUp` | `Ctrl+Tab`, `Ctrl+⇧+Tab`, `⌘⇧]`, `⌘⇧[` |

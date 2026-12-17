@@ -236,7 +236,9 @@ export function Modal({
   dismissable = true,
   noInitialFocus = false,
   height,
-  flush = false
+  flush = false,
+  fill = false,
+  onEscape
 }: {
   open: boolean
   onClose: () => void
@@ -253,6 +255,10 @@ export function Modal({
   height?: number
   /** Children fill the space between title and footer without padding or scrolling; they handle both themselves */
   flush?: boolean
+  /** Fills the whole app window; title (only for screen readers) and footer are hidden. Use with `flush`. */
+  fill?: boolean
+  /** Runs first when Escape is pressed; returns true if it handled the key, so the dialog stays open */
+  onEscape?: (e: KeyboardEvent) => boolean
 }) {
   return (
     <Dialog.Root open={open} onOpenChange={(o) => !o && onClose()}>
@@ -263,7 +269,7 @@ export function Modal({
             // A field marked with data-clear-on-escape clears its text first instead of closing the dialog
             const target = e.target
             const clears = target instanceof HTMLInputElement && target.dataset.clearOnEscape !== undefined && target.value !== ''
-            if (!dismissable || clears) e.preventDefault()
+            if (!dismissable || clears || onEscape?.(e)) e.preventDefault()
           }}
           onPointerDownOutside={(e) => e.preventDefault()}
           onCloseAutoFocus={restoreFocusAfterDialog}
@@ -273,16 +279,22 @@ export function Modal({
             ;(e.currentTarget as HTMLElement | null)?.focus()
           }}
           aria-describedby={undefined}
-          className="animate-sheet fixed top-1/2 left-1/2 z-50 flex max-h-[85vh] -translate-x-1/2 -translate-y-1/2 flex-col rounded-xl bg-elevated text-fg shadow-[var(--shadow-sheet)]"
-          style={{ width: `min(${width}px, calc(100vw - 32px))`, height: height ? `min(${height}px, 85vh)` : undefined }}
+          className={cn(
+            'fixed z-50 flex flex-col bg-elevated text-fg',
+            fill
+              ? 'inset-0'
+              : 'animate-sheet top-1/2 left-1/2 max-h-[85vh] -translate-x-1/2 -translate-y-1/2 rounded-xl shadow-[var(--shadow-sheet)]'
+          )}
+          style={fill ? undefined : { width: `min(${width}px, calc(100vw - 32px))`, height: height ? `min(${height}px, 85vh)` : undefined }}
+          data-fill={fill ? 'true' : undefined}
         >
-          <div className="flex items-start gap-3 px-5 pt-5 pb-2">
+          <div className={cn('flex items-start gap-3 px-5 pt-5 pb-2', fill && 'sr-only')}>
             {icon && <div className="mt-0.5 shrink-0">{icon}</div>}
             <div className="min-w-0 flex-1">
               <Dialog.Title className="text-[15px] font-semibold">{title}</Dialog.Title>
               {description && <Dialog.Description className="mt-1 text-[13px] text-fg-2">{description}</Dialog.Description>}
             </div>
-            {dismissable && (
+            {dismissable && !fill && (
               <Dialog.Close
                 aria-label={t('Close')}
                 className="-mt-1 -mr-2 inline-flex h-7 w-7 items-center justify-center rounded-md text-fg-3 hover:bg-hover hover:text-fg"
@@ -294,7 +306,7 @@ export function Modal({
           {/* pt-1: Platz für den Fokusrahmen des ersten Feldes (sonst oben abgeschnitten) */}
           {children && flush && <div className="flex min-h-0 flex-1">{children}</div>}
           {children && !flush && <div className="min-h-0 overflow-y-auto px-5 pt-1 pb-4">{children}</div>}
-          {footer && <div className="flex items-center justify-end gap-2 border-t border-line px-5 py-3">{footer}</div>}
+          {footer && !fill && <div className="flex items-center justify-end gap-2 border-t border-line px-5 py-3">{footer}</div>}
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>

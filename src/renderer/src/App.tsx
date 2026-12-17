@@ -2,6 +2,7 @@ import { useShared } from './stores/shared'
 import * as Tooltip from '@radix-ui/react-tooltip'
 import { Fragment, useEffect, useState } from 'react'
 import { matchShortcut, type ShortcutAction } from '@/lib/shortcuts'
+import { exitFullscreen, toggleFullscreen, useFullscreen } from '@/lib/fullscreen'
 import { sendSavedPassword } from '@/lib/sessionActions'
 import { setShortcutFilter, zoomTerminals } from '@/lib/terminals'
 import { api } from '@/lib/util'
@@ -25,6 +26,7 @@ import { MasterPasswordDialog } from './components/dialogs/MasterPasswordDialog'
 import { Sidebar } from './components/sidebar/Sidebar'
 import { Toolbar } from './components/tabs/Toolbar'
 import { Workspace } from './components/terminal/Workspace'
+import { FullscreenBar } from './components/FullscreenBar'
 import { StatusBar } from './components/StatusBar'
 import { Toasts } from './components/Toasts'
 import { t } from '@shared/i18n'
@@ -107,6 +109,10 @@ function runShortcut(action: ShortcutAction): void {
     case 'zoomReset':
       zoomTerminals(0)
       break
+    case 'fullscreen':
+      // Only with open sessions; leaving always works
+      if (tabs.layout || useFullscreen.getState().on) toggleFullscreen()
+      break
   }
 }
 
@@ -122,7 +128,10 @@ function useGlobalShortcuts(): void {
       // Holding a zoom key keeps zooming; other shortcuts run once
       if (e.repeat && !(typeof action === 'string' && action.startsWith('zoom'))) return
       if (anyModalOpen()) {
-        if (action === 'palette' && useDialogs.getState().paletteOpen) useDialogs.getState().setPaletteOpen(false)
+        const dialogs = useDialogs.getState()
+        if (action === 'palette' && dialogs.paletteOpen) dialogs.setPaletteOpen(false)
+        // In the action manager the shortcut switches the editor to full screen instead
+        if (action === 'fullscreen' && dialogs.actionsManager && !dialogs.pending) dialogs.setActionsFullscreen(!dialogs.actionsFullscreen)
         return
       }
       runShortcut(action)
@@ -169,6 +178,13 @@ export function App() {
   const [ready, setReady] = useState(false)
   const sidebarVisible = useSettings((s) => s.settings.sidebarVisible)
   const locale = useLocale()
+  const fullscreen = useFullscreen((s) => s.on)
+  const hasTerms = useTabs((s) => s.layout !== null)
+
+  // Full screen ends with the last session
+  useEffect(() => {
+    if (fullscreen && !hasTerms) void exitFullscreen()
+  }, [fullscreen, hasTerms])
 
   useEffect(() => {
     // Not awaited: detecting WSL distributions can take a moment and is only needed for the shell menus
@@ -188,14 +204,24 @@ export function App() {
     <Tooltip.Provider delayDuration={500} skipDelayDuration={200}>
       {/* Sprachwechsel: alles außer dem Einstellungsdialog neu aufbauen (Terminals bleiben erhalten) */}
       <Fragment key={locale}>
-        <div className="flex h-full">
-          {sidebarVisible && <Sidebar />}
+        {/* Full screen only hides the controls, so the sidebar and status bar keep their state */}
+        <div className="flex h-full" data-fullscreen={fullscreen ? 'true' : undefined}>
+          {sidebarVisible && (
+            <div className={fullscreen ? 'hidden' : 'contents'}>
+              <Sidebar />
+            </div>
+          )}
           <div className="flex min-w-0 flex-1 flex-col bg-content">
-            <Toolbar />
+            <div className={fullscreen ? 'hidden' : 'contents'}>
+              <Toolbar />
+            </div>
             <Workspace />
-            <StatusBar />
+            <div className={fullscreen ? 'hidden' : 'contents'}>
+              <StatusBar />
+            </div>
           </div>
         </div>
+        {fullscreen && <FullscreenBar />}
         <SessionEditor />
         <ConnectAsDialog />
         <SessionImportDialog />

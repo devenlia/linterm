@@ -1,11 +1,11 @@
-import { autocompletion, type CompletionContext, type CompletionResult } from '@codemirror/autocomplete'
+import { autocompletion, closeCompletion, completionStatus, type CompletionContext, type CompletionResult } from '@codemirror/autocomplete'
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands'
 import { bracketMatching, HighlightStyle, indentUnit, StreamLanguage, syntaxHighlighting } from '@codemirror/language'
 import { perl } from '@codemirror/legacy-modes/mode/perl'
 import { powerShell } from '@codemirror/legacy-modes/mode/powershell'
 import { python } from '@codemirror/legacy-modes/mode/python'
 import { shell } from '@codemirror/legacy-modes/mode/shell'
-import { highlightSelectionMatches, search, searchKeymap } from '@codemirror/search'
+import { closeSearchPanel, highlightSelectionMatches, search, searchKeymap, searchPanelOpen } from '@codemirror/search'
 import { Compartment, EditorState, type Extension } from '@codemirror/state'
 import {
   Decoration,
@@ -34,6 +34,24 @@ export interface ScriptEditorHandle {
   /** Inserts `${NAME}` at the cursor and focuses the editor */
   insertVar(name: string): void
   focus(): void
+}
+
+/**
+ * Closes the autocompletion or the search panel of the editor that contains `target`, if one is open.
+ * Dialogs see Escape before the editor does, so they call this first to let Escape close those.
+ */
+export function closeEditorPopup(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false
+  const dom = target.closest<HTMLElement>('.cm-editor')
+  const view = dom ? EditorView.findFromDOM(dom) : null
+  if (!view) return false
+  if (completionStatus(view.state) !== null) return closeCompletion(view)
+  if (searchPanelOpen(view.state)) {
+    closeSearchPanel(view)
+    view.focus()
+    return true
+  }
+  return false
 }
 
 const LANGUAGES: Record<ScriptLanguage, Extension> = {

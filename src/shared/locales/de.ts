@@ -1148,4 +1148,12 @@ export const de: Record<string, string> = {
     'Sitzungen dieser Datei fragen nach dem Passwort und lassen Startbefehle vor der Ausführung bestätigen, da andere Personen die Datei ändern können.',
   'To run start commands of a shared session file without asking, trust the file under Settings › Shared sessions.':
     'Um Startbefehle einer gemeinsamen Sitzungsdatei ohne Nachfrage auszuführen, vertrauen Sie der Datei unter Einstellungen › Gemeinsame Sitzungen.',
+  'Full screen': 'Vollbild',
+  'Exit full screen': 'Vollbild beenden',
+  'Press {key} to exit full screen.': 'Drücken Sie {key}, um das Vollbild zu beenden.',
+  'Press Esc or {key} to exit full screen.': 'Drücken Sie Esc oder {key}, um das Vollbild zu beenden.',
+  'Saving …': 'Wird gespeichert …',
+  'Saved': 'Gespeichert',
+  'Windows': 'Windows',
+  'Linux and Unix': 'Linux und Unix',
 }
