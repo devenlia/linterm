@@ -69,12 +69,12 @@ test('session list: section "Private" and one section per shared session file on
     await expect(page.getByTestId('tree-item-Web')).toBeVisible()
     await expect(page.getByTestId('tree-item-web-01')).toBeVisible()
     await expect(page.getByTestId('tree-item-db-01')).toBeVisible()
-    // Contents of a section start at the left edge, as without sections
-    const header = await page.getByTestId('section-private').boundingBox()
-    const row = await page.getByTestId('tree-item-my-host').boundingBox()
-    const sharedRow = await page.getByTestId('tree-item-web-01').boundingBox()
-    expect(Math.abs(row!.x - header!.x)).toBeLessThan(2)
-    expect(Math.abs(sharedRow!.x - header!.x)).toBeLessThan(2)
+    // Contents of a section are indented below its header
+    const headerLabel = await page.getByTestId('section-private').getByText('Private').boundingBox()
+    const label = await page.getByTestId('tree-item-my-host').getByText('my-host').boundingBox()
+    const sharedLabel = await page.getByTestId('tree-item-web-01').getByText('web-01').boundingBox()
+    expect(label!.x - headerLabel!.x).toBeGreaterThan(8)
+    expect(Math.abs(sharedLabel!.x - label!.x)).toBeLessThan(2)
     await page.screenshot({ path: join(SHOTS, '41-session-sections.png') })
 
     // A session moved to the top level stays a personal session

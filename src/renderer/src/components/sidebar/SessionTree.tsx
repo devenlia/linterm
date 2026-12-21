@@ -322,7 +322,7 @@ function SectionHeader({
 
 function Row({
   node,
-  style: arboristStyle,
+  style,
   dragHandle,
   sectioned,
   status,
@@ -335,9 +335,7 @@ function Row({
   onMenu: (id: string | null) => void
 }) {
   const d = node.data
-  if (sectioned && isSectionHeaderId(d.id)) return <SectionHeader node={node} style={arboristStyle} onMenu={onMenu} />
-  // The contents of a section are indented by one level below its header
-  const style = arboristStyle
+  if (sectioned && isSectionHeaderId(d.id)) return <SectionHeader node={node} style={style} onMenu={onMenu} />
   const isFolder = d.kind === 'folder'
   const color = d.kind === 'session' ? SESSION_COLOR_HEX[d.config.color] : null
   const sessionStatus = d.kind === 'session' ? status.get(d.id) : undefined

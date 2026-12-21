@@ -9,11 +9,11 @@ Open **Settings › Shared sessions** (also from the tree: **Shared session file
 - **Add file …** selects an existing file, for example one created by a colleague or an [export](./import-export).
 - **Create new file …** creates an empty shared file at a location you select.
 
-Each file appears as a top-level folder in the **Shared** section of the tree. The name can be changed in the settings; it is stored only on your computer.
+Each file appears as a section of its own in the tree, below **Private**. The section header shows the name of the file; the name can be changed in the settings and is stored only on your computer. Right-click the header for the commands of the file, for example **Refresh**.
 
 ## Editing and permissions
 
-- Editing is offered only if you have **write permission on the file**. Access is controlled with the permissions of the file share, for example read access for the whole team and write access for administrators. Without write permission, the folder is marked **Read only**.
+- Editing is offered only if you have **write permission on the file**. Access is controlled with the permissions of the file share, for example read access for the whole team and write access for administrators. Without write permission, the section of the file is marked **Read only**.
 - Several people can edit the same file. Every change is applied to the current content of the file, so changes of others are kept. A change to a session that someone else changed in the meantime is refused, and the tree shows the current state.
 - Before each change, LinTerm writes a backup next to the file (`<file>.bak`) if the folder allows it. The file is written in place so that owner, permissions and ACLs set by an administrator are kept.
 

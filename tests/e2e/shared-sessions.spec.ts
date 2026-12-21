@@ -31,8 +31,7 @@ test('Shared session file: shown next to the own sessions, edited without overwr
 
   const { app, page, errors } = await launch(ud)
   try {
-    await expect(page.getByTestId('tree-item-Team')).toBeVisible()
-    await page.getByTestId('tree-item-Team').getByRole('button').click()
+    await expect(page.getByTestId('section-shared-Team')).toBeVisible()
     await page.getByTestId('tree-item-Linux').getByRole('button').click()
     await expect(page.getByTestId('tree-item-web-01')).toHaveAttribute('title', 'alice@192.0.2.10:22')
     await page.screenshot({ path: join(SHOTS, 'shared-tree.png') })
@@ -41,7 +40,7 @@ test('Shared session file: shown next to the own sessions, edited without overwr
     const current = JSON.parse(await fs.readFile(file, 'utf8')) as { tree: unknown[] }
     current.tree.push({ id: 's3', kind: 'session', name: 'backup', config: { ...ssh, host: '192.0.2.12' } })
     await fs.writeFile(file, sharedFile(current.tree))
-    await page.getByTestId('tree-item-Team').click({ button: 'right' })
+    await page.getByTestId('section-shared-Team').click({ button: 'right' })
     await page.getByTestId('shared-refresh').click()
     await expect(page.getByTestId('tree-item-backup')).toBeVisible()
 
@@ -85,7 +84,7 @@ test('Shared session file: shown next to the own sessions, edited without overwr
 
     // The file becomes unreachable: the last copy stays visible and is marked
     await fs.rename(file, `${file}.moved`)
-    await page.getByTestId('tree-item-Team').click({ button: 'right' })
+    await page.getByTestId('section-shared-Team').click({ button: 'right' })
     await page.getByTestId('shared-refresh').click()
     await expect(page.getByTestId('shared-offline')).toBeVisible()
     await expect(page.getByTestId('tree-item-db-primary')).toBeVisible()
@@ -113,7 +112,6 @@ test('Shared session file without write permission is read only', async () => {
   const { app, page, errors } = await launch(ud)
   try {
     await expect(page.getByTestId('shared-readonly')).toBeVisible()
-    await page.getByTestId('tree-item-team').getByRole('button').click()
     await page.getByTestId('tree-item-web-01').click({ button: 'right' })
     await expect(page.getByRole('menuitem', { name: 'Rename' })).toHaveCount(0)
     await expect(page.getByRole('menuitem', { name: 'Delete' })).toHaveCount(0)
@@ -140,7 +138,6 @@ test('Shared session file: "Save and connect" uses the changed host', async () =
 
   const { app, page, errors } = await launch(ud)
   try {
-    await page.getByTestId('tree-item-Team').getByRole('button').click()
     await expect(page.getByTestId('tree-item-web-01')).toBeVisible()
     // Writing to the shared file is slow, as on a network drive
     await app.evaluate(async (_electron, path) => {
@@ -186,7 +183,6 @@ test('Shared session file: the start command runs only after the user allowed it
 
   const { app, page, errors } = await launch(ud)
   try {
-    await page.getByTestId('tree-item-Team').getByRole('button').click()
     await page.getByTestId('tree-item-web-01').dblclick()
     await page.getByTestId('hostkey-accept').click()
     await page.getByTestId('prompt-password').fill('pw')
@@ -216,7 +212,7 @@ test('Shared session file: start commands of a trusted file run without asking',
 
   const { app, page, errors } = await launch(ud)
   try {
-    await expect(page.getByTestId('tree-item-Team')).toBeVisible()
+    await expect(page.getByTestId('section-shared-Team')).toBeVisible()
     await page.keyboard.press(process.platform === 'darwin' ? 'Meta+Comma' : 'Control+Comma')
     await page.getByTestId('settings-nav-sharing').click()
     const trust = page.getByTestId('shared-source-trust').getByRole('switch')
@@ -237,7 +233,6 @@ test('Shared session file: start commands of a trusted file run without asking',
     await page.screenshot({ path: join(SHOTS, 'shared-trust.png') })
     await page.getByRole('button', { name: 'Done' }).click()
 
-    await page.getByTestId('tree-item-Team').getByRole('button').click()
     await page.getByTestId('tree-item-web-01').dblclick()
     await page.getByTestId('hostkey-accept').click()
     await page.getByTestId('prompt-password').fill('pw')
