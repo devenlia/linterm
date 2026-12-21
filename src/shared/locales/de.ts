@@ -562,6 +562,13 @@ export const de: Record<string, string> = {
   'Parameters': 'Parameter',
   'Variable': 'Variable',
   'Secret': 'Geheim',
+  'Copy the action without secret values?': 'Aktion ohne geheime Werte kopieren?',
+  'The values of the secret parameters {names} are not copied, also not saved ones. When the action starts on the remote desktop, its window asks for them with hidden input. The values are not stored on the remote computer, and the output there is not masked.':
+    'Die Werte der geheimen Parameter {names} werden nicht mitkopiert, auch keine gespeicherten. Beim Start der Aktion auf dem Remotedesktop fragt ihr Fenster sie mit verdeckter Eingabe ab. Die Werte werden auf dem Remotecomputer nicht gespeichert, und die Ausgabe dort wird nicht maskiert.',
+  'Copy without secret values': 'Ohne geheime Werte kopieren',
+  'Secret values are not copied to the remote desktop. The action asks for them there when it starts.': 'Geheime Werte werden nicht auf den Remotedesktop kopiert. Die Aktion fragt sie dort beim Start ab.',
+  'Requested on the remote desktop when the action starts.': 'Wird beim Start auf dem Remotedesktop abgefragt.',
+  '“{name}”': '„{name}“',
   'Secret: saved encrypted and masked in the output': 'Geheim: wird verschlüsselt gespeichert und in der Ausgabe maskiert',
   'Make secret, e.g. for passwords and tokens': 'Als geheim kennzeichnen, z. B. für Passwörter und Tokens',
   'Optional: the action also runs without a value': 'Optional: die Aktion wird auch ohne Wert ausgeführt',

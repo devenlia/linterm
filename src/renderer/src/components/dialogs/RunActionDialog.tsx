@@ -4,7 +4,7 @@ import { api } from '@/lib/util'
 import { rdpFiles } from '@/lib/rdp'
 import { offerGeneratedFiles } from '@/lib/rdpFiles'
 import { getAction, useActions } from '@/stores/actions'
-import { useDialogs, type RunActionRequest } from '@/stores/dialogs'
+import { confirmDialog, useDialogs, type RunActionRequest } from '@/stores/dialogs'
 import { getSession } from '@/stores/sessions'
 import { connOfTerm, rdpTermWithFiles, useTabs } from '@/stores/tabs'
 import { toast } from '@/stores/toasts'
@@ -98,9 +98,7 @@ function RunActionForm({ req }: { req: RunActionRequest }) {
   const desktopProblem =
     effectiveMode !== 'desktop' || !windows
       ? null
-      : hasSecrets
-        ? t('Actions with secret parameters cannot be copied to the remote desktop, because the values would be stored there as plain text. Run the action over PowerShell Remoting instead.')
-        : targetIds.length > 1
+      : targetIds.length > 1
           ? t('The action can be copied to one remote desktop at a time. Select a single session.')
           : targetIds.length === 1 && !desktopTerm
             ? t('Connect to the remote desktop of the session first. Clipboard sharing must be enabled for the session.')
@@ -114,6 +112,16 @@ function RunActionForm({ req }: { req: RunActionRequest }) {
     if (viaEnter && Date.now() - openedAt.current < 400) return
     if (!ready || !getAction(action.id)) return
     if (effectiveMode === 'desktop' && desktopTerm) {
+      const secretNames = action.params.filter((p) => p.secret).map((p) => t('“{name}”', { name: p.label || p.name }))
+      if (
+        secretNames.length > 0 &&
+        !(await confirmDialog({
+          title: t('Copy the action without secret values?'),
+          message: t('The values of the secret parameters {names} are not copied, also not saved ones. When the action starts on the remote desktop, its window asks for them with hidden input. The values are not stored on the remote computer, and the output there is not masked.', { names: secretNames.join(', ') }),
+          confirmLabel: t('Copy without secret values')
+        }))
+      )
+        return
       close()
       const params = Object.fromEntries(action.params.map((p) => [p.name, values[p.name] ?? '']))
       return copyToDesktop(desktopTerm, action.id, targetIds[0]!, params)
@@ -217,6 +225,12 @@ function RunActionForm({ req }: { req: RunActionRequest }) {
             )}
           </Field>
         )}
+        {effectiveMode === 'desktop' && windows && hasSecrets && !desktopProblem && (
+          <div className="flex items-start gap-2 rounded-lg bg-warning/10 px-3 py-2 text-[13px] text-warning" data-testid="run-action-desktop-secrets">
+            <AlertTriangle size={15} className="mt-0.5 shrink-0" />
+            <span>{t('Secret values are not copied to the remote desktop. The action asks for them there when it starts.')}</span>
+          </div>
+        )}
         {desktopProblem && (
           <div className="flex items-start gap-2 rounded-lg bg-danger/10 px-3 py-2 text-[13px] text-danger" data-testid="run-action-desktop-error">
             <AlertTriangle size={15} className="mt-0.5 shrink-0" />
@@ -239,6 +253,16 @@ function RunActionForm({ req }: { req: RunActionRequest }) {
                   onChange={(e) => setValues((v) => ({ ...v, [p.name]: e.target.value }))}
                   data-testid={`run-param-${p.name}`}
                 />
+              </Field>
+            )
+          }
+          if (effectiveMode === 'desktop' && windows) {
+            return (
+              <Field key={p.name} label={p.label || p.name} hint={p.label ? `$${p.name}` : undefined} group>
+                <div className="flex h-8 items-center gap-2 rounded-md bg-hover px-2.5 text-[13px] text-fg-2" data-testid={`run-param-remote-${p.name}`}>
+                  <Lock size={13} className="shrink-0" />
+                  {t('Requested on the remote desktop when the action starts.')}
+                </div>
               </Field>
             )
           }
