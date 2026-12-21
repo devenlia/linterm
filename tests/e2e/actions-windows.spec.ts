@@ -97,6 +97,10 @@ test('Actions: a Windows action is offered on RDP sessions and copied to the rem
     await page.getByTestId('tree-item-Windows').click({ button: 'right' })
     await page.getByTestId('action-submenu').click()
     await page.getByTestId('manage-actions').click()
+    // The list is grouped by platform, so actions with the same name can be told apart
+    await expect(page.getByTestId('action-group-unix')).toContainText('Linux and Unix')
+    await expect(page.getByTestId('action-group-unix')).toContainText('Shell only')
+    await expect(page.getByTestId('action-group-windows')).toContainText('Restart service')
     await page.getByTestId('action-new').click()
     await page.getByTestId('action-new-windows-info').click()
     await expect(page.getByTestId('action-details-name')).toHaveValue('Show Windows system information')
@@ -104,6 +108,13 @@ test('Actions: a Windows action is offered on RDP sessions and copied to the rem
     await expect(page.getByTestId('action-title')).toHaveText('Show Windows system information')
     await expect(page.getByTestId('action-platform').getByRole('radio', { name: 'Windows (PowerShell)', exact: true })).toHaveAttribute('aria-checked', 'true')
     await expect(page.getByTestId('action-language')).toHaveText('PowerShell')
+    // A new Windows action is listed under Windows, and moving it up stays inside the group
+    await expect(page.getByTestId('action-group-windows').getByTestId('action-item')).toHaveText(['Restart service', 'Show Windows system information'])
+    await page.getByRole('button', { name: 'Move up' }).click()
+    await expect(page.getByTestId('action-group-windows').getByTestId('action-item')).toHaveText(['Show Windows system information', 'Restart service'])
+    await expect(page.getByRole('button', { name: 'Move up' })).toBeDisabled()
+    await page.getByRole('button', { name: 'Move down' }).click()
+    await expect(page.getByRole('button', { name: 'Move down' })).toBeDisabled()
     // $env:NAME becomes a parameter automatically
     const script = page.getByTestId('action-script')
     await script.click()

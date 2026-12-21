@@ -1,5 +1,5 @@
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
-import { ArrowDown, ArrowUp, Asterisk, Braces, Check, Copy, EyeOff, FilePlus2, FileText, Info, KeyRound, Lock, Maximize2, Minimize2, Pencil, Plus, SlidersHorizontal, Trash2, Undo2, X, Zap } from 'lucide-react'
+import { AppWindow, ArrowDown, ArrowUp, Asterisk, Braces, Check, Copy, EyeOff, FilePlus2, FileText, Info, KeyRound, Lock, Maximize2, Minimize2, Pencil, Plus, SlidersHorizontal, SquareTerminal, Trash2, Undo2, X, Zap } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
   actionPlatform,
@@ -7,6 +7,7 @@ import {
   BUILTIN_VARS,
   builtinVarDescription,
   isRequired,
+  moveTarget,
   detectsVars,
   scriptLanguage,
   scriptVars,
@@ -38,6 +39,13 @@ export function ActionsDialog() {
   return <ActionsManager initial={typeof open === 'string' ? open : null} />
 }
 
+/** Actions grouped by platform, in the order of the list: Linux and Unix first, then Windows */
+function platformGroups(list: readonly ActionDef[]): { platform: ActionPlatform; items: ActionDef[] }[] {
+  return (['unix', 'windows'] as const)
+    .map((platform) => ({ platform, items: list.filter((a) => actionPlatform(a) === platform) }))
+    .filter((g) => g.items.length > 0)
+}
+
 function ActionsManager({ initial }: { initial: string | null }) {
   const actions = useActions((s) => s.actions)
   const [selected, setSelected] = useState<string | null>(initial ?? actions[0]?.id ?? null)
@@ -46,6 +54,8 @@ function ActionsManager({ initial }: { initial: string | null }) {
   const close = (): void => useDialogs.getState().closeActionsManager()
   const current = actions.find((a) => a.id === selected) ?? null
   const shown = filter.trim() ? actions.filter((a) => a.name.toLowerCase().includes(filter.trim().toLowerCase())) : actions
+  // Headings only when there are actions for both platforms
+  const grouped = new Set(actions.map(actionPlatform)).size > 1
   // Full screen: the editor fills the app window; the parameters open as a panel over it
   const fullscreen = useDialogs((s) => s.actionsFullscreen) && !!current
   const setFullscreen = (on: boolean): void => useDialogs.getState().setActionsFullscreen(on)
@@ -90,22 +100,33 @@ function ActionsManager({ initial }: { initial: string | null }) {
         <Input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder={t('Search actions')} data-clear-on-escape aria-label={t('Search actions')} />
         <div className="min-h-0 flex-1 overflow-y-auto" role="listbox" aria-label={t('Actions')}>
           {actions.length === 0 && <div className="p-2 text-xs text-fg-3">{t('No actions have been created.')}</div>}
-          {shown.map((a) => (
-            <button
-              key={a.id}
-              type="button"
-              role="option"
-              aria-selected={a.id === selected}
-              onClick={() => setSelected(a.id)}
-              data-testid="action-item"
-              className={cn(
-                'flex h-7 w-full items-center gap-2 rounded-md px-2 text-left text-[13px]',
-                a.id === selected ? 'bg-accent text-accent-fg' : 'hover:bg-hover'
+          {platformGroups(shown).map(({ platform, items }) => (
+            <div key={platform} role="group" aria-label={platform === 'windows' ? t('Windows') : t('Linux and Unix')} className="mb-2 last:mb-0" data-testid={`action-group-${platform}`}>
+              {grouped && (
+                <div className="flex items-center gap-1.5 px-2 pt-1 pb-1 text-[11px] font-semibold tracking-wide text-fg-3 uppercase">
+                  {platform === 'windows' ? <AppWindow size={12} /> : <SquareTerminal size={12} />}
+                  <span className="truncate">{platform === 'windows' ? t('Windows') : t('Linux and Unix')}</span>
+                  <span className="ml-auto font-normal">{items.length}</span>
+                </div>
               )}
-            >
-              <Zap size={13} className="shrink-0 opacity-70" />
-              <span className="truncate">{a.name || t('Untitled')}</span>
-            </button>
+              {items.map((a) => (
+                <button
+                  key={a.id}
+                  type="button"
+                  role="option"
+                  aria-selected={a.id === selected}
+                  onClick={() => setSelected(a.id)}
+                  data-testid="action-item"
+                  className={cn(
+                    'flex h-7 w-full items-center gap-2 rounded-md px-2 text-left text-[13px]',
+                    a.id === selected ? 'bg-accent text-accent-fg' : 'hover:bg-hover'
+                  )}
+                >
+                  <Zap size={13} className="shrink-0 opacity-70" />
+                  <span className="truncate">{a.name || t('Untitled')}</span>
+                </button>
+              ))}
+            </div>
           ))}
         </div>
         <Button onClick={() => setCreating(true)} data-testid="action-new">
@@ -220,7 +241,6 @@ function ActionEditor({
   const windows = platform === 'windows'
   const error = validateAction(draft)
   const list = useActions((s) => s.actions)
-  const index = list.findIndex((a) => a.id === action.id)
   const language = scriptLanguage(draft.script, platform)
 
   const vars: EditorVars = useMemo(
@@ -292,7 +312,7 @@ function ActionEditor({
             </IconButton>
             <IconButton
               label={t('Move up')}
-              disabled={index <= 0}
+              disabled={moveTarget(list, action.id, -1) === -1}
               onClick={() => {
                 void flush()
                 useActions.getState().move(action.id, -1)
@@ -302,7 +322,7 @@ function ActionEditor({
             </IconButton>
             <IconButton
               label={t('Move down')}
-              disabled={index === -1 || index >= list.length - 1}
+              disabled={moveTarget(list, action.id, 1) === -1}
               onClick={() => {
                 void flush()
                 useActions.getState().move(action.id, 1)

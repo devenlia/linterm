@@ -79,6 +79,18 @@ export function actionPlatform(a: Pick<ActionDef, 'platform'>): ActionPlatform {
 }
 
 /** Protocol of the sessions an action runs on */
+/**
+ * Index of the action that `move` swaps with: the next one in that direction that runs on the same platform,
+ * because the editor lists the actions grouped by platform. -1 if there is none.
+ */
+export function moveTarget(list: readonly Pick<ActionDef, 'id' | 'platform'>[], id: string, delta: -1 | 1): number {
+  const i = list.findIndex((a) => a.id === id)
+  if (i === -1) return -1
+  const platform = actionPlatform(list[i]!)
+  for (let j = i + delta; j >= 0 && j < list.length; j += delta) if (actionPlatform(list[j]!) === platform) return j
+  return -1
+}
+
 export function protocolForPlatform(platform: ActionPlatform): 'ssh' | 'rdp' {
   return platform === 'windows' ? 'rdp' : 'ssh'
 }

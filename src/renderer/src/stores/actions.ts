@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import { emptyAction, emptyWindowsAction, systemUpdatesTemplate, windowsSystemInfoTemplate, type ActionDef } from '@shared/actions'
+import { emptyAction, moveTarget, emptyWindowsAction, systemUpdatesTemplate, windowsSystemInfoTemplate, type ActionDef } from '@shared/actions'
 import { newId } from '@shared/tree'
 import { api } from '@/lib/util'
 import { toast } from './toasts'
@@ -23,7 +23,7 @@ interface ActionsState {
   save(action: ActionDef): void
   remove(id: string): void
   duplicate(id: string): string | null
-  move(id: string, delta: number): void
+  move(id: string, delta: -1 | 1): void
 }
 
 let saveChain: Promise<unknown> = Promise.resolve()
@@ -94,8 +94,8 @@ export const useActions = create<ActionsState>((set, get) => ({
   move(id, delta) {
     const list = [...get().actions]
     const i = list.findIndex((a) => a.id === id)
-    const j = i + delta
-    if (i === -1 || j < 0 || j >= list.length) return
+    const j = moveTarget(list, id, delta)
+    if (i === -1 || j === -1) return
     ;[list[i], list[j]] = [list[j]!, list[i]!]
     setActions(list)
   }

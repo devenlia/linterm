@@ -11,6 +11,7 @@ import {
   cleanupCommand,
   detectScriptVars,
   missingParams,
+  moveTarget,
   expandBuiltins,
   hasBuiltinRef,
   isRequired,
@@ -224,6 +225,18 @@ describe('Actions: built-in variables', () => {
   })
 
   const base = () => ({ session: '', sessionId: '', folder: [], protocol: 'ssh', host: '', port: 22, user: '', action: '', workdir: '' })
+})
+
+describe('Actions: order', () => {
+  it('moves an action past the next one of the same platform, because the list is grouped by platform', () => {
+    const list = [{ id: 'u1' }, { id: 'w1', platform: 'windows' as const }, { id: 'u2', platform: 'unix' as const }, { id: 'w2', platform: 'windows' as const }]
+    expect(moveTarget(list, 'u1', 1)).toBe(2)
+    expect(moveTarget(list, 'u2', -1)).toBe(0)
+    expect(moveTarget(list, 'w1', 1)).toBe(3)
+    expect(moveTarget(list, 'w1', -1)).toBe(-1)
+    expect(moveTarget(list, 'u2', 1)).toBe(-1)
+    expect(moveTarget(list, 'missing', 1)).toBe(-1)
+  })
 })
 
 describe('Actions: detecting script variables', () => {
