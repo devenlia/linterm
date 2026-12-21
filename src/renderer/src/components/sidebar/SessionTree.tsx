@@ -336,8 +336,8 @@ function Row({
 }) {
   const d = node.data
   if (sectioned && isSectionHeaderId(d.id)) return <SectionHeader node={node} style={arboristStyle} onMenu={onMenu} />
-  // The contents of a section start at the left edge, as without sections
-  const style = sectioned ? { ...arboristStyle, paddingLeft: Math.max(0, node.level - 1) * node.tree.indent } : arboristStyle
+  // The contents of a section are indented by one level below its header
+  const style = arboristStyle
   const isFolder = d.kind === 'folder'
   const color = d.kind === 'session' ? SESSION_COLOR_HEX[d.config.color] : null
   const sessionStatus = d.kind === 'session' ? status.get(d.id) : undefined
