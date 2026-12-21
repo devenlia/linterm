@@ -255,7 +255,7 @@ export function Modal({
   height?: number
   /** Children fill the space between title and footer without padding or scrolling; they handle both themselves */
   flush?: boolean
-  /** Fills the whole app window; title (only for screen readers) and footer are hidden. Use with `flush`. */
+  /** Fills the whole app window; the title is only for screen readers, the footer stays. Use with `flush`. */
   fill?: boolean
   /** Runs first when Escape is pressed; returns true if it handled the key, so the dialog stays open */
   onEscape?: (e: KeyboardEvent) => boolean
@@ -306,7 +306,7 @@ export function Modal({
           {/* pt-1: Platz für den Fokusrahmen des ersten Feldes (sonst oben abgeschnitten) */}
           {children && flush && <div className="flex min-h-0 flex-1">{children}</div>}
           {children && !flush && <div className="min-h-0 overflow-y-auto px-5 pt-1 pb-4">{children}</div>}
-          {footer && !fill && <div className="flex items-center justify-end gap-2 border-t border-line px-5 py-3">{footer}</div>}
+          {footer && <div className="flex items-center justify-end gap-2 border-t border-line px-5 py-3">{footer}</div>}
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>
