@@ -238,6 +238,7 @@ export function Modal({
   height,
   flush = false,
   fill = false,
+  large = false,
   onEscape
 }: {
   open: boolean
@@ -257,6 +258,8 @@ export function Modal({
   flush?: boolean
   /** Fills the whole app window; title (only for screen readers) and footer are hidden. Use with `flush`. */
   fill?: boolean
+  /** Large window: `width` and `height` are upper limits, on smaller app windows it keeps a 24 px margin */
+  large?: boolean
   /** Runs first when Escape is pressed; returns true if it handled the key, so the dialog stays open */
   onEscape?: (e: KeyboardEvent) => boolean
 }) {
@@ -283,9 +286,15 @@ export function Modal({
             'fixed z-50 flex flex-col bg-elevated text-fg',
             fill
               ? 'inset-0'
-              : 'animate-sheet top-1/2 left-1/2 max-h-[85vh] -translate-x-1/2 -translate-y-1/2 rounded-xl shadow-[var(--shadow-sheet)]'
+              : cn('animate-sheet top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 rounded-xl shadow-[var(--shadow-sheet)]', large ? 'max-h-[calc(100vh-48px)]' : 'max-h-[85vh]')
           )}
-          style={fill ? undefined : { width: `min(${width}px, calc(100vw - 32px))`, height: height ? `min(${height}px, 85vh)` : undefined }}
+          style={
+            fill
+              ? undefined
+              : large
+                ? { width: `min(${width}px, calc(100vw - 48px))`, height: height ? `min(${height}px, calc(100vh - 48px))` : undefined }
+                : { width: `min(${width}px, calc(100vw - 32px))`, height: height ? `min(${height}px, 85vh)` : undefined }
+          }
           data-fill={fill ? 'true' : undefined}
         >
           <div className={cn('flex items-start gap-3 px-5 pt-5 pb-2', fill && 'sr-only')}>

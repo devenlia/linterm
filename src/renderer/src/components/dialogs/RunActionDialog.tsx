@@ -123,7 +123,7 @@ function RunActionForm({ req }: { req: RunActionRequest }) {
       )
         return
       close()
-      const params = Object.fromEntries(action.params.map((p) => [p.name, values[p.name] ?? '']))
+      const params = Object.fromEntries(action.params.filter((p) => !p.secret).map((p) => [p.name, values[p.name] ?? '']))
       return copyToDesktop(desktopTerm, action.id, targetIds[0]!, params)
     }
     // Secret values go to the main process right away and are not kept in the tab

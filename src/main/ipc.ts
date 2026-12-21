@@ -14,6 +14,7 @@ import {
   PARAM_NAME,
   withoutSecretDefaults,
   type ActionsFile,
+  isRequired,
   missingParamsError,
   runVars
 } from '@shared/actions'
@@ -1203,12 +1204,6 @@ export function registerIpc(deps: Deps): void {
     const action = findAction(actionId)
     if (!action) return { ok: false, error: t('The action no longer exists.') }
     if (actionPlatform(action) !== 'windows') return { ok: false, error: t('This action is not a Windows action.') }
-    if (action.params.some((p) => p.secret)) {
-      return {
-        ok: false,
-        error: t('Actions with secret parameters cannot be copied to the remote desktop, because the values would be stored there as plain text. Run the action over PowerShell Remoting instead.')
-      }
-    }
     const missing = missingParamsError(action.params, params)
     if (missing) return { ok: false, error: missing }
     const session = findSession(sessionId)
@@ -1227,13 +1222,26 @@ export function registerIpc(deps: Deps): void {
       action: action.name,
       workdir: '.'
     })
-    const vars = runVars(action.params, builtins, params, {})
+    // Secret values are never copied: the copied action asks for them when it starts on the remote desktop
+    const vars = runVars(action.params.filter((p) => !p.secret), builtins, params, {})
+    const secrets = action.params
+      .filter((p) => p.secret)
+      .map((p) => ({
+        name: p.name,
+        prompt: [p.label ? `${p.label} ($${p.name})` : `$${p.name}`, isRequired(p) ? '' : t('optional, leave empty to skip')].filter(Boolean).join(', '),
+        required: isRequired(p)
+      }))
+    const messages = {
+      intro: t('LinTerm action “{name}”: enter the secret values. The input is hidden and not saved.', { name: action.name }),
+      required: t('A value is required.'),
+      noConsole: t('The secret values cannot be entered, because the action does not run in a console window. Start it by double-clicking run.cmd.')
+    }
     return {
       ok: true,
       value: {
         folder: desktopFolderName(action.name),
         files: [
-          ...desktopFiles(action.script, vars).map((f) => ({ name: f.name, data: new Uint8Array(Buffer.from(f.text, 'utf8')) })),
+          ...desktopFiles(action.script, vars, secrets, messages).map((f) => ({ name: f.name, data: new Uint8Array(Buffer.from(f.text, 'utf8')) })),
           ...files.value.map((f) => ({ name: f.name, data: new Uint8Array(f.data) }))
         ]
       }

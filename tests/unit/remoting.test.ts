@@ -138,7 +138,20 @@ describe('Windows actions: launcher and desktop copy', () => {
     expect(files.find((f) => f.name === REMOTING_SCRIPT_FILE)!.text).toBe('\uFEFFWrite-Output $env:MODE\r\nexit 3')
     expect(files.find((f) => f.name === DESKTOP_START_FILE)!.text).toContain(`-File "%~dp0${DESKTOP_RUN_FILE}"`)
   })
+
+  it('asks for secret values on the remote desktop instead of copying them', () => {
+    const files = desktopFiles('Write-Output $env:TOKEN', { MODE: 'a' }, [{ name: 'TOKEN', prompt: "Token ($TOKEN) it's", required: true }], desktopMessages)
+    const run = files.find((f) => f.name === DESKTOP_RUN_FILE)!.text
+    expect(run).toContain('Read-Host -AsSecureString')
+    expect(run).toContain("[Environment]::SetEnvironmentVariable('TOKEN', (__ltReadSecret 'Token ($TOKEN) it''s' $true), 'Process')")
+    expect(run).toContain("$__ltNames = @('MODE', 'TOKEN')")
+    // The prompt comes before the script runs
+    expect(run.indexOf('__ltReadSecret')).toBeLessThan(run.indexOf('& $__ltFile'))
+    expect(() => desktopFiles('x', {}, [{ name: 'TOKEN', prompt: 'T', required: true }])).toThrow()
+  })
 })
+
+const desktopMessages = { intro: 'Enter the secret values.', required: 'A value is required.', noConsole: 'No console window.' }
 
 /** PowerShell to run the launcher with: Windows PowerShell on Windows, otherwise PowerShell 7 if installed */
 const powershell = isWindows
@@ -295,6 +308,27 @@ describe('Windows actions: without PowerShell Remoting', () => {
     const action = windowsSystemInfoTemplate('x')
     const r = await runner.run({ paneId: 'p', action, params: {}, session: { id: 's', name: 'n', host: 'h' }, login: async () => ({ ok: true, value: { username: '', password: '' } }) })
     expect(r).toEqual({ ok: false, error: expect.stringMatching(/only use on Windows/) })
+  })
+
+  it('stops the copied action before the script runs when secret values cannot be entered', () => {
+    if (!powershell) return
+    const files = desktopFiles('Write-Output "script ran"', { MODE: 'a' }, [{ name: 'TOKEN', prompt: 'Token', required: true }], desktopMessages)
+    const dir = mkdtempSync(join(tmpdir(), 'linterm-desktop-'))
+    for (const f of files) writeFileSync(join(dir, f.name), f.text)
+    // Redirected input stands for a run without a console window
+    let code = 0
+    let out: string
+    try {
+      out = execFileSync(powershell, ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', join(dir, DESKTOP_RUN_FILE)], { input: 'secret\n', stdio: 'pipe', env: { ...process.env, POWERSHELL_TELEMETRY_OPTOUT: '1' } }).toString()
+    } catch (err) {
+      const e = err as { status: number; stdout: Buffer; stderr: Buffer }
+      code = e.status
+      out = e.stdout.toString() + e.stderr.toString()
+    }
+    rmSync(dir, { recursive: true, force: true })
+    expect(code).toBe(1)
+    expect(out).toContain('No console window.')
+    expect(out).not.toContain('script ran')
   })
 
   it('has a launcher that the installed PowerShell can parse', () => {

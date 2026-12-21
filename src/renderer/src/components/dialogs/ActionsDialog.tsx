@@ -81,8 +81,9 @@ function ActionsManager({ initial }: { initial: string | null }) {
     <Modal
       open
       onClose={close}
-      width={1320}
-      height={900}
+      width={1800}
+      height={1200}
+      large
       flush
       fill={fullscreen}
       onEscape={onEscape}

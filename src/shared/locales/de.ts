@@ -562,6 +562,11 @@ export const de: Record<string, string> = {
   'Parameters': 'Parameter',
   'Variable': 'Variable',
   'Secret': 'Geheim',
+  'optional, leave empty to skip': 'optional, leer lassen zum Überspringen',
+  'LinTerm action “{name}”: enter the secret values. The input is hidden and not saved.': 'LinTerm-Aktion „{name}“: Geben Sie die geheimen Werte ein. Die Eingabe ist verdeckt und wird nicht gespeichert.',
+  'A value is required.': 'Ein Wert ist erforderlich.',
+  'The secret values cannot be entered, because the action does not run in a console window. Start it by double-clicking run.cmd.':
+    'Die geheimen Werte können nicht eingegeben werden, da die Aktion nicht in einem Konsolenfenster läuft. Starten Sie sie per Doppelklick auf run.cmd.',
   'Copy the action without secret values?': 'Aktion ohne geheime Werte kopieren?',
   'The values of the secret parameters {names} are not copied, also not saved ones. When the action starts on the remote desktop, its window asks for them with hidden input. The values are not stored on the remote computer, and the output there is not masked.':
     'Die Werte der geheimen Parameter {names} werden nicht mitkopiert, auch keine gespeicherten. Beim Start der Aktion auf dem Remotedesktop fragt ihr Fenster sie mit verdeckter Eingabe ab. Die Werte werden auf dem Remotecomputer nicht gespeichert, und die Ausgabe dort wird nicht maskiert.',
@@ -1106,8 +1111,6 @@ export const de: Record<string, string> = {
   'PowerShell could not be started: {msg}': 'PowerShell konnte nicht gestartet werden: {msg}',
   'This action is not a Windows action.': 'Diese Aktion ist keine Windows-Aktion.',
   'Windows actions run on remote desktop sessions only.': 'Windows-Aktionen werden nur auf Remotedesktop-Sitzungen ausgeführt.',
-  'Actions with secret parameters cannot be copied to the remote desktop, because the values would be stored there as plain text. Run the action over PowerShell Remoting instead.':
-    'Aktionen mit geheimen Parametern können nicht auf den Remotedesktop kopiert werden, da die Werte dort im Klartext gespeichert würden. Führen Sie die Aktion stattdessen über PowerShell Remoting aus.',
   'PowerShell Remoting': 'PowerShell Remoting',
   'Template: show Windows system information': 'Vorlage: Windows-Systeminformationen anzeigen',
   'Runs on': 'Ausführung auf',
