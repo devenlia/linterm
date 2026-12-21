@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import {
+  isSectionHeaderId,
   isSectionId,
+  isSharedRootId,
   SECTION_PRIVATE,
-  SECTION_SHARED,
   sectionCollapsedKey,
   storedParentId,
   withoutSections,
@@ -11,7 +12,7 @@ import {
 import type { TreeNode } from '@shared/types'
 
 const folder = (id: string, children: TreeNode[] = []): TreeNode => ({ id, kind: 'folder', name: id, children })
-const labels = { private: 'Private', shared: 'Shared' }
+const labels = { private: 'Private' }
 
 describe('session list sections', () => {
   it('shows no sections without shared files', () => {
@@ -19,16 +20,17 @@ describe('session list sections', () => {
     expect(withSections(personal, [], labels)).toBe(personal)
   })
 
-  it('puts personal sessions and shared files into the sections "Private" and "Shared"', () => {
+  it('shows "Private" followed by one section per shared file', () => {
     const personal = [folder('a')]
-    const shared = [folder('shared:team')]
+    const shared = [folder('shared:team'), folder('shared:ops')]
     const tree = withSections(personal, shared, labels)
     expect(tree.map((n) => [n.id, n.name])).toEqual([
       [SECTION_PRIVATE, 'Private'],
-      [SECTION_SHARED, 'Shared']
+      ['shared:team', 'shared:team'],
+      ['shared:ops', 'shared:ops']
     ])
     expect(tree[0]!.kind === 'folder' && tree[0]!.children).toEqual(personal)
-    expect(tree[1]!.kind === 'folder' && tree[1]!.children).toEqual(shared)
+    expect(tree.slice(1)).toEqual(shared)
   })
 
   it('removes the section level again', () => {
@@ -44,11 +46,17 @@ describe('session list sections', () => {
     expect(storedParentId('folder-1')).toBe('folder-1')
   })
 
-  it('recognizes section IDs and keeps the collapsed marker apart from folder IDs', () => {
+  it('recognizes section headers and keeps the collapsed marker apart from folder IDs', () => {
     expect(isSectionId(SECTION_PRIVATE)).toBe(true)
-    expect(isSectionId(SECTION_SHARED)).toBe(true)
     expect(isSectionId('shared:team')).toBe(false)
     expect(isSectionId(null)).toBe(false)
-    expect(sectionCollapsedKey(SECTION_SHARED)).not.toBe(SECTION_SHARED)
+    expect(isSharedRootId('shared:team')).toBe(true)
+    expect(isSharedRootId('shared:team:folder-1')).toBe(false)
+    expect(isSharedRootId('folder-1')).toBe(false)
+    expect(isSectionHeaderId(SECTION_PRIVATE)).toBe(true)
+    expect(isSectionHeaderId('shared:team')).toBe(true)
+    expect(isSectionHeaderId('shared:team:folder-1')).toBe(false)
+    expect(isSectionHeaderId(sectionCollapsedKey('shared:team'))).toBe(false)
+    expect(sectionCollapsedKey(SECTION_PRIVATE)).not.toBe(SECTION_PRIVATE)
   })
 })

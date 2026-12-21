@@ -4,9 +4,10 @@ import { expect, launch, quitApp, readJsonFile, SHOTS, tempUserData, test } from
 
 const ssh = { protocol: 'ssh', port: 22, auth: 'password', username: 'demo' }
 
-test('session list: sections "Private" and "Shared" once a shared session file is set up', async () => {
+test('session list: section "Private" and one section per shared session file once shared files are set up', async () => {
   const ud = tempUserData()
   const file = join(ud, 'team.linterm-sessions.json')
+  const opsFile = join(ud, 'ops.linterm-sessions.json')
   await fs.writeFile(
     join(ud, 'sessions.json'),
     JSON.stringify({
@@ -31,23 +32,49 @@ test('session list: sections "Private" and "Shared" once a shared session file i
     JSON.stringify({
       format: 'linterm-sessions',
       version: 1,
-      tree: [{ id: 's1', kind: 'session', name: 'web-01', config: { ...ssh, host: '192.0.2.10' } }]
+      tree: [
+        { id: 'f1', kind: 'folder', name: 'Web', children: [{ id: 's2', kind: 'session', name: 'web-02', config: { ...ssh, host: '192.0.2.11' } }] },
+        { id: 's1', kind: 'session', name: 'web-01', config: { ...ssh, host: '192.0.2.10' } }
+      ]
     })
   )
-  await fs.writeFile(join(ud, 'settings.json'), JSON.stringify({ updateCheck: 'off', sharedSources: [{ id: 'team', path: file, name: 'Team' }] }))
+  await fs.writeFile(
+    opsFile,
+    JSON.stringify({
+      format: 'linterm-sessions',
+      version: 1,
+      tree: [{ id: 'o1', kind: 'session', name: 'db-01', config: { ...ssh, host: '192.0.2.20' } }]
+    })
+  )
+  await fs.writeFile(
+    join(ud, 'settings.json'),
+    JSON.stringify({
+      updateCheck: 'off',
+      sharedSources: [
+        { id: 'team', path: file, name: 'Team' },
+        { id: 'ops', path: opsFile, name: 'Ops' }
+      ]
+    })
+  )
   ;({ app, page, errors } = await launch(ud))
   try {
     await expect(page.getByTestId('section-private')).toContainText('Private')
     await expect(page.getByTestId('section-private')).toContainText('1')
-    await expect(page.getByTestId('section-shared')).toContainText('Shared')
+    // Each shared file is a section of its own, its contents directly below without a folder for the file
+    await expect(page.getByTestId('section-shared-Team')).toContainText('Team')
+    await expect(page.getByTestId('section-shared-Team')).toContainText('2')
+    await expect(page.getByTestId('section-shared-Ops')).toContainText('Ops')
+    await expect(page.getByTestId('tree-item-Team')).toHaveCount(0)
     await expect(page.getByTestId('tree-item-my-host')).toBeVisible()
-    await expect(page.getByTestId('tree-item-Team')).toBeVisible()
+    await expect(page.getByTestId('tree-item-Web')).toBeVisible()
+    await expect(page.getByTestId('tree-item-web-01')).toBeVisible()
+    await expect(page.getByTestId('tree-item-db-01')).toBeVisible()
     // Contents of a section start at the left edge, as without sections
     const header = await page.getByTestId('section-private').boundingBox()
     const row = await page.getByTestId('tree-item-my-host').boundingBox()
+    const sharedRow = await page.getByTestId('tree-item-web-01').boundingBox()
     expect(Math.abs(row!.x - header!.x)).toBeLessThan(2)
-    await page.getByTestId('tree-item-Team').getByRole('button').click()
-    await expect(page.getByTestId('tree-item-web-01')).toBeVisible()
+    expect(Math.abs(sharedRow!.x - header!.x)).toBeLessThan(2)
     await page.screenshot({ path: join(SHOTS, '41-session-sections.png') })
 
     // A session moved to the top level stays a personal session
@@ -75,9 +102,16 @@ test('session list: sections "Private" and "Shared" once a shared session file i
     await page.keyboard.press('Escape')
     await expect(page.getByRole('dialog')).toHaveCount(0)
 
+    // Right click on the header of a shared file offers the commands for that file
+    await page.getByTestId('section-shared-Team').click({ button: 'right' })
+    await expect(page.getByTestId('tree-menu')).toContainText('Connect all (2)')
+    await expect(page.getByTestId('shared-refresh')).toBeVisible()
+    await page.keyboard.press('Escape')
+
     // A collapsed section stays collapsed after a restart
-    await page.getByTestId('section-shared').click()
-    await expect(page.getByTestId('tree-item-Team')).toHaveCount(0)
+    await page.getByTestId('section-shared-Team').click()
+    await expect(page.getByTestId('tree-item-web-01')).toHaveCount(0)
+    await expect(page.getByTestId('tree-item-db-01')).toBeVisible()
     await expect(page.getByTestId('tree-item-my-host')).toBeVisible()
     expect(errors).toEqual([])
   } finally {
@@ -85,11 +119,12 @@ test('session list: sections "Private" and "Shared" once a shared session file i
   }
   ;({ app, page, errors } = await launch(ud))
   try {
-    await expect(page.getByTestId('section-shared')).toBeVisible()
+    await expect(page.getByTestId('section-shared-Team')).toBeVisible()
     await expect(page.getByTestId('tree-item-my-host')).toBeVisible()
-    await expect(page.getByTestId('tree-item-Team')).toHaveCount(0)
-    await page.getByTestId('section-shared').click()
-    await expect(page.getByTestId('tree-item-Team')).toBeVisible()
+    await expect(page.getByTestId('tree-item-db-01')).toBeVisible()
+    await expect(page.getByTestId('tree-item-web-01')).toHaveCount(0)
+    await page.getByTestId('section-shared-Team').click()
+    await expect(page.getByTestId('tree-item-web-01')).toBeVisible()
     expect(errors).toEqual([])
   } finally {
     await quitApp(app, page)
