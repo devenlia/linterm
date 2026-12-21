@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { actionSecretId, type ActionDef } from '@shared/actions'
+import { actionSecretId, isRequired, type ActionDef } from '@shared/actions'
 import type { Result } from '@shared/types'
 import { t } from '@shared/i18n'
 
@@ -68,7 +68,7 @@ export class ActionSecrets {
     this.staged.delete(token)
   }
 
-  /** Values of all secret parameters of the action: entered ones first, else saved ones. */
+  /** Values of all secret parameters of the action: entered ones first, else saved ones, else empty for optional ones. */
   async resolve(action: ActionDef, token: string | null): Promise<Result<Record<string, string>>> {
     const staged = token ? this.staged.get(token) : undefined
     const entered = staged?.actionId === action.id ? staged.values : undefined
@@ -76,6 +76,10 @@ export class ActionSecrets {
     for (const p of action.params) {
       if (!p.secret) continue
       const value = entered?.get(p.name) ?? (await this.vault.get(actionSecretId(action.id, p.name)))
+      if (value === undefined && !isRequired(p)) {
+        out[p.name] = ''
+        continue
+      }
       if (value === undefined) {
         return {
           ok: false,

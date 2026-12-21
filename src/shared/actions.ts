@@ -32,14 +32,22 @@ export const ActionParamSchema = z.object({
    * optionally saved in the encrypted vault and masked in the output.
    */
   secret: z.boolean().optional().catch(undefined),
-  /** A value must be entered before the action runs; otherwise an empty value leaves the variable unset */
+  /**
+   * A value must be entered before the action runs. Text parameters are optional unless this is true;
+   * secret parameters are required unless this is false (older files have no value here).
+   */
   required: z.boolean().optional().catch(undefined)
 })
 export type ActionParam = z.infer<typeof ActionParamSchema>
 
+/** Must the parameter have a value before the action runs? */
+export function isRequired(p: ActionParam): boolean {
+  return p.secret ? p.required !== false : p.required === true
+}
+
 /** Required parameters without a value (the entered value, else the default; secret parameters are checked separately) */
 export function missingParams(params: readonly ActionParam[], values: Record<string, string | undefined>): ActionParam[] {
-  return params.filter((p) => p.required && !p.secret && !(values[p.name] ?? p.default))
+  return params.filter((p) => !p.secret && isRequired(p) && !(values[p.name] ?? p.default))
 }
 
 /** Error for a run without a value for a required parameter, or null */
@@ -71,6 +79,18 @@ export function actionPlatform(a: Pick<ActionDef, 'platform'>): ActionPlatform {
 }
 
 /** Protocol of the sessions an action runs on */
+/**
+ * Index of the action that `move` swaps with: the next one in that direction that runs on the same platform,
+ * because the editor lists the actions grouped by platform. -1 if there is none.
+ */
+export function moveTarget(list: readonly Pick<ActionDef, 'id' | 'platform'>[], id: string, delta: -1 | 1): number {
+  const i = list.findIndex((a) => a.id === id)
+  if (i === -1) return -1
+  const platform = actionPlatform(list[i]!)
+  for (let j = i + delta; j >= 0 && j < list.length; j += delta) if (actionPlatform(list[j]!) === platform) return j
+  return -1
+}
+
 export function protocolForPlatform(platform: ActionPlatform): 'ssh' | 'rdp' {
   return platform === 'windows' ? 'rdp' : 'ssh'
 }
@@ -189,6 +209,41 @@ export function builtinVars(c: RunContext): Record<BuiltinVar, string> {
     LINTERM_ACTION: c.action,
     LINTERM_WORKDIR: c.workdir
   }
+}
+
+const BUILTIN_REF = /\$\{(LINTERM_[A-Za-z0-9_]*)\}|\$(LINTERM_[A-Za-z0-9_]*)/g
+
+/** Does the value refer to a built-in variable, e.g. `${LINTERM_HOST}` or `$LINTERM_HOST`? */
+export function hasBuiltinRef(value: string): boolean {
+  for (const m of value.matchAll(BUILTIN_REF)) if ((BUILTIN_VARS as readonly string[]).includes(m[1] ?? m[2] ?? '')) return true
+  return false
+}
+
+/**
+ * Replaces references to built-in variables (`${LINTERM_HOST}` or `$LINTERM_HOST`) in a parameter value
+ * with their values for this run. Everything else, including unknown LINTERM_ names, stays as it is.
+ */
+export function expandBuiltins(value: string, builtins: Readonly<Record<BuiltinVar, string>>): string {
+  return value.replace(BUILTIN_REF, (all, braced: string | undefined, bare: string | undefined) => {
+    const name = braced ?? bare ?? ''
+    return (BUILTIN_VARS as readonly string[]).includes(name) ? builtins[name as BuiltinVar] : all
+  })
+}
+
+/**
+ * Environment of a run: the built-in variables and the parameters. Text parameters get the entered value,
+ * else the default, with references to built-in variables replaced. Secret parameters get their value
+ * as it is, or an empty value when an optional secret has none.
+ */
+export function runVars(
+  params: readonly ActionParam[],
+  builtins: Record<BuiltinVar, string>,
+  entered: Readonly<Record<string, string | undefined>>,
+  secrets: Readonly<Record<string, string | undefined>>
+): Record<string, string> {
+  const vars: Record<string, string> = { ...builtins }
+  for (const p of params) vars[p.name] = p.secret ? (secrets[p.name] ?? '') : expandBuiltins(entered[p.name] ?? p.default, builtins)
+  return vars
 }
 
 /** Shells whose variable syntax `detectScriptVars` understands */

@@ -50,6 +50,16 @@ test('Actions: a Windows action is offered on RDP sessions and copied to the rem
           params: [{ name: 'SERVICE', label: 'Service', default: 'Spooler' }],
           sudo: false,
           platform: 'windows'
+        },
+        {
+          id: 'w2',
+          name: 'Register agent',
+          description: '',
+          script: 'Write-Output $env:TOKEN',
+          files: [],
+          params: [{ name: 'TOKEN', label: 'Token', default: '', secret: true }],
+          sudo: false,
+          platform: 'windows'
         }
       ]
     })
@@ -93,10 +103,29 @@ test('Actions: a Windows action is offered on RDP sessions and copied to the rem
       .toEqual([`upload:${folder},${folder}\\run.cmd,${folder}\\run.ps1,${folder}\\linterm-action.ps1`])
     await expect(page.getByText(`The folder “${folder}” is on the clipboard of the remote computer.`)).toBeVisible()
 
+    // An action with a secret parameter is copied without the value, after a confirmation
+    await page.getByTestId('tree-item-Windows').click({ button: 'right' })
+    await page.getByTestId('action-submenu').click()
+    await page.getByTestId('run-action-Register agent').click()
+    if (process.platform === 'win32') await page.getByTestId('run-action-mode').getByRole('radio', { name: 'Copy to remote desktop', exact: true }).click()
+    await expect(page.getByTestId('run-action-desktop-secrets')).toBeVisible()
+    await expect(page.getByTestId('run-param-remote-TOKEN')).toContainText('Requested on the remote desktop when the action starts.')
+    await page.getByTestId('run-action-submit').click()
+    await expect(page.getByTestId('confirm-ok')).toHaveText('Copy without secret values')
+    await page.getByTestId('confirm-ok').click()
+    const folder2 = 'LinTerm-Register-agent'
+    await expect
+      .poll(async () => (await rdpLog(page)).at(-1))
+      .toBe(`upload:${folder2},${folder2}\\run.cmd,${folder2}\\run.ps1,${folder2}\\linterm-action.ps1`)
+
     // The action editor: Windows template with the platform selected
     await page.getByTestId('tree-item-Windows').click({ button: 'right' })
     await page.getByTestId('action-submenu').click()
     await page.getByTestId('manage-actions').click()
+    // The list is grouped by platform, so actions with the same name can be told apart
+    await expect(page.getByTestId('action-group-unix')).toContainText('Linux and Unix')
+    await expect(page.getByTestId('action-group-unix')).toContainText('Shell only')
+    await expect(page.getByTestId('action-group-windows')).toContainText('Restart service')
     await page.getByTestId('action-new').click()
     await page.getByTestId('action-new-windows-info').click()
     await expect(page.getByTestId('action-details-name')).toHaveValue('Show Windows system information')
@@ -104,6 +133,12 @@ test('Actions: a Windows action is offered on RDP sessions and copied to the rem
     await expect(page.getByTestId('action-title')).toHaveText('Show Windows system information')
     await expect(page.getByTestId('action-platform').getByRole('radio', { name: 'Windows (PowerShell)', exact: true })).toHaveAttribute('aria-checked', 'true')
     await expect(page.getByTestId('action-language')).toHaveText('PowerShell')
+    // A new Windows action is listed under Windows, and moving it up stays inside the group
+    await expect(page.getByTestId('action-group-windows').getByTestId('action-item')).toHaveText(['Restart service', 'Register agent', 'Show Windows system information'])
+    await page.getByRole('button', { name: 'Move up' }).click()
+    await expect(page.getByTestId('action-group-windows').getByTestId('action-item')).toHaveText(['Restart service', 'Show Windows system information', 'Register agent'])
+    await page.getByRole('button', { name: 'Move down' }).click()
+    await expect(page.getByRole('button', { name: 'Move down' })).toBeDisabled()
     // $env:NAME becomes a parameter automatically
     const script = page.getByTestId('action-script')
     await script.click()

@@ -382,3 +382,66 @@ test('Action: a required parameter blocks the run until it has a value, an empty
     await server.close()
   }
 })
+
+test('Action: a default can use session variables, and a secret parameter can be optional', async () => {
+  const server = await startTestServer({ root: mkdtempSync(join(tmpdir(), 'linterm-act-builtin-e2e-')), password: 'pw', realExec: {} })
+  const ud = tempUserData()
+  await fs.writeFile(
+    join(ud, 'sessions.json'),
+    JSON.stringify({
+      version: 1,
+      tree: [{ id: 's-web', kind: 'session', name: 'web-01', config: { host: '127.0.0.1', port: server.port, username: 'tester', auth: 'password', color: 'none', keepaliveSec: 30 } }]
+    })
+  )
+  await fs.writeFile(
+    join(ud, 'actions.json'),
+    JSON.stringify({
+      version: 1,
+      actions: [{ id: 'a1', name: 'Register', description: '', script: '#!/bin/sh\necho "name=[$AGENT_NAME] pw=[$PROXY_PW]"\n', files: [], params: [], sudo: false }]
+    })
+  )
+  const { app, page, errors } = await launch(ud)
+  try {
+    await page.getByTestId('new-menu').click()
+    await page.getByTestId('open-actions').click()
+    // The full name stays visible in the row
+    await expect(page.getByTestId('action-param-title-AGENT_NAME')).toHaveText('AGENT_NAME')
+    await page.getByTestId('action-param-default-AGENT_NAME').fill('agent-')
+    await page.getByTestId('action-param-var-AGENT_NAME').click()
+    await page.getByTestId('builtin-var-LINTERM_SESSION').click()
+    await expect(page.getByTestId('action-param-default-AGENT_NAME')).toHaveValue('agent-${LINTERM_SESSION}')
+
+    // A new secret parameter is required; it can be made optional
+    await page.getByTestId('action-param-secret-PROXY_PW').click()
+    await expect(page.getByTestId('action-param-secret-PROXY_PW')).toHaveAttribute('aria-pressed', 'true')
+    await expect(page.getByTestId('action-param-required-PROXY_PW')).toHaveAttribute('aria-pressed', 'true')
+    await page.getByTestId('action-param-required-PROXY_PW').click()
+    await expect(page.getByTestId('action-param-required-PROXY_PW')).toHaveAttribute('aria-pressed', 'false')
+    await page.getByTestId('actions-done').click()
+    await expect
+      .poll(async () => (await readJsonFile<{ actions: { params: object[] }[] }>(join(ud, 'actions.json')))?.actions[0]?.params)
+      .toEqual([
+        expect.objectContaining({ name: 'AGENT_NAME', default: 'agent-${LINTERM_SESSION}' }),
+        expect.objectContaining({ name: 'PROXY_PW', secret: true, required: false })
+      ])
+
+    await page.getByTestId('tree-item-web-01').click({ button: 'right' })
+    await page.getByTestId('action-submenu').click()
+    await page.getByTestId('run-action-Register').click()
+    await expect(page.getByTestId('run-param-AGENT_NAME')).toHaveValue('agent-${LINTERM_SESSION}')
+    // The optional secret may stay empty
+    await expect(page.getByTestId('run-action-submit')).toBeEnabled()
+    await page.getByTestId('run-action-submit').click()
+    await answerConnectPrompts(page)
+    await expect(page.getByTestId('action-state-ok')).toBeVisible({ timeout: 15_000 })
+    expect(await paneText(page, await activePane(page))).toContain('name=[agent-web-01] pw=[]')
+    expect(errors).toEqual([])
+  } finally {
+    const closed = app.waitForEvent('close')
+    await page.evaluate(() => (globalThis as unknown as { close(): void }).close())
+    const ok = page.getByTestId('confirm-ok')
+    if (await ok.isVisible({ timeout: 3000 }).catch(() => false)) await ok.click()
+    await closed
+    await server.close()
+  }
+})
