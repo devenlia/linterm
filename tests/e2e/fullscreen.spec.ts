@@ -231,6 +231,54 @@ test('Full screen: the action editor fills the window, Escape steps back', async
   }
 })
 
+test('Full screen: Done in the action editor saves and closes the actions window', async () => {
+  const ud = tempUserData()
+  await fs.writeFile(
+    join(ud, 'actions.json'),
+    JSON.stringify({ version: 1, actions: [{ id: 'a1', name: 'Deploy', description: '', script: 'echo one\n', files: [], params: [], sudo: false }] })
+  )
+  const { app, page, errors } = await launch(ud)
+  try {
+    await expect(page.getByTestId('empty-local')).toBeVisible()
+    await page.keyboard.press(`${settingsMod}+Comma`)
+    await page.getByTestId('settings-nav-actions').click()
+    await page.getByTestId('settings-manage-actions').click()
+    await page.getByTestId('action-fullscreen').click()
+    await expect(page.locator('[role="dialog"][data-fill="true"]')).toBeVisible()
+
+    // The footer with Done stays visible in full screen, at the bottom right as in the normal view
+    const done = page.getByTestId('actions-done')
+    await expect(done).toBeVisible()
+    const box = await done.boundingBox()
+    const dialog = await page.locator('[role="dialog"][data-fill="true"]').boundingBox()
+    if (!box || !dialog) throw new Error('Done button or dialog has no size')
+    expect(box.x + box.width).toBeGreaterThan(dialog.x + dialog.width - 60)
+    expect(box.y + box.height).toBeGreaterThan(dialog.y + dialog.height - 60)
+
+    // Done saves a pending change right away and closes the window
+    const editor = page.locator('.cm-content')
+    await editor.click()
+    await page.keyboard.press(process.platform === 'darwin' ? 'Meta+ArrowDown' : 'Control+End')
+    await page.keyboard.type('echo two')
+    await done.click()
+    await expect(page.getByTestId('action-editor')).toHaveCount(0)
+    await expect
+      .poll(async () => JSON.parse(await fs.readFile(join(ud, 'actions.json'), 'utf8')).actions[0].script as string)
+      .toContain('echo two')
+
+    // Opened again, it starts in the normal view
+    await page.keyboard.press(`${settingsMod}+Comma`)
+    await page.getByTestId('settings-nav-actions').click()
+    await page.getByTestId('settings-manage-actions').click()
+    await expect(page.getByTestId('action-title')).toHaveText('Deploy')
+    await expect(page.locator('[role="dialog"][data-fill="true"]')).toHaveCount(0)
+
+    expect(errors).toEqual([])
+  } finally {
+    await quitApp(app, page)
+  }
+})
+
 test('Full screen: a remote desktop keeps it while the system keys are captured and released', async () => {
   test.skip(!onPath('openssl'), 'needs openssl for the test certificate')
   const { key, cert } = selfSignedCert('fullscreen')
