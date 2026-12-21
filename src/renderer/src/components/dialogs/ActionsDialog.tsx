@@ -1,10 +1,12 @@
-import { ArrowDown, ArrowUp, Asterisk, Check, Copy, EyeOff, FilePlus2, FileText, Info, KeyRound, Lock, Maximize2, Minimize2, Pencil, Plus, SlidersHorizontal, Trash2, Undo2, X, Zap } from 'lucide-react'
+import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
+import { ArrowDown, ArrowUp, Asterisk, Braces, Check, Copy, EyeOff, FilePlus2, FileText, Info, KeyRound, Lock, Maximize2, Minimize2, Pencil, Plus, SlidersHorizontal, Trash2, Undo2, X, Zap } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
   actionPlatform,
   baseName,
   BUILTIN_VARS,
   builtinVarDescription,
+  isRequired,
   detectsVars,
   scriptLanguage,
   scriptVars,
@@ -15,6 +17,7 @@ import {
   type ActionDef,
   type ActionParam,
   type ActionPlatform,
+  type BuiltinVar,
   type ScriptLanguage
 } from '@shared/actions'
 import { editorEscapeStep } from '@shared/fullscreen'
@@ -25,7 +28,7 @@ import { confirmDialog, useDialogs } from '@/stores/dialogs'
 import { toast } from '@/stores/toasts'
 import { closeEditorPopup, ScriptEditor, type EditorVars, type ScriptEditorHandle } from '../ScriptEditor'
 import { WindowControls, WindowsControlsSpacer } from '../WindowControls'
-import { Button, Field, IconButton, Input, Modal, Switch, Tip } from '../ui'
+import { Button, Field, IconButton, Input, menuContentClass, menuItemClass, Modal, Switch, Tip } from '../ui'
 import { t, tk } from '@shared/i18n'
 
 /** Manage actions: list, script editor and parameters. Changes are saved automatically. */
@@ -592,6 +595,7 @@ function ParamRow({
   refreshSaved: () => Promise<void>
 }) {
   const [setting, setSetting] = useState(false)
+  const required = isRequired(p)
   const removeLabel = shell && !unused ? t('Ignore: LinTerm does not set this variable') : t('Remove parameter')
   const forget = async (): Promise<void> => {
     const r = await api.actions.forgetSecret(actionId, p.name)
@@ -600,57 +604,55 @@ function ParamRow({
   }
   return (
     <div className={cn('flex flex-col gap-1 border-b border-line py-2 first:pt-0 last:border-b-0', unused && 'opacity-60')} data-testid={`action-param-${p.name || index}`}>
-      <div className="flex items-center gap-1.5">
-        {shell ? (
-          <span className="min-w-0 truncate rounded bg-segment px-1.5 font-mono text-[11.5px] font-semibold text-accent" title={p.name}>
-            {p.name}
-          </span>
-        ) : (
-          <Input
-            className="h-6 w-36 font-mono text-xs"
-            value={p.name}
-            placeholder="NAME"
-            aria-label={t('Variable')}
-            onChange={(e) => onChange({ name: e.target.value.replace(/[^A-Za-z0-9_]/g, '_') })}
-            data-testid={`action-param-name-${index}`}
-          />
-        )}
-        <span className="min-w-0 shrink-[2] truncate text-[11px] whitespace-nowrap text-fg-3">
-          {unused
-            ? t('Not used in the script')
-            : lines.length > 0
-              ? lines.length === 1
-                ? t('Line {lines}', { lines: lines[0]! })
-                : t('Lines {lines}', { lines: lines.slice(0, 4).join(', ') + (lines.length > 4 ? ' …' : '') })
-              : ''}
-        </span>
-        <div className="ml-auto flex shrink-0 items-center gap-1">
-          <TypeToggle
-            secret={!!p.secret}
-            onChange={async (secret) => {
-              onChange(secret ? { secret: true, default: '', required: undefined } : { secret: false })
+      <div className="flex items-start gap-1.5">
+        <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
+          {shell ? (
+            <span className="min-w-0 rounded bg-segment px-1.5 font-mono text-[11.5px] font-semibold break-all text-accent" data-testid={`action-param-title-${p.name}`}>
+              {p.name}
+            </span>
+          ) : (
+            <Input
+              className="h-6 w-full font-mono text-xs"
+              value={p.name}
+              placeholder="NAME"
+              aria-label={t('Variable')}
+              onChange={(e) => onChange({ name: e.target.value.replace(/[^A-Za-z0-9_]/g, '_') })}
+              data-testid={`action-param-name-${index}`}
+            />
+          )}
+          {(unused || lines.length > 0) && (
+            <span className="text-[11px] whitespace-nowrap text-fg-3">
+              {unused
+                ? t('Not used in the script')
+                : lines.length === 1
+                  ? t('Line {lines}', { lines: lines[0]! })
+                  : t('Lines {lines}', { lines: lines.slice(0, 4).join(', ') + (lines.length > 4 ? ' …' : '') })}
+            </span>
+          )}
+        </div>
+        <div className="flex shrink-0 items-center gap-1">
+          <RowToggle
+            on={!!p.secret}
+            label={t('Secret')}
+            tip={p.secret ? t('Secret: saved encrypted and masked in the output') : t('Make secret, e.g. for passwords and tokens')}
+            onClick={async () => {
+              onChange(p.secret ? { secret: false, required: undefined } : { secret: true, default: '', required: undefined })
               await flush()
               await refreshSaved()
             }}
             testId={`action-param-secret-${p.name || index}`}
-          />
-          {!p.secret && (
-            <Tip label={t('Required: a value must be entered before the action runs')} side="top">
-              <button
-                type="button"
-                aria-label={t('Required')}
-                aria-pressed={!!p.required}
-                onClick={() => onChange({ required: p.required ? undefined : true })}
-                className={cn(
-                  'flex h-5 w-5 items-center justify-center rounded',
-                  p.required ? 'bg-segment text-accent ring-1 ring-accent/45 ring-inset' : 'text-fg-3 hover:bg-hover hover:text-fg'
-                )}
-                data-testid={`action-param-required-${p.name || index}`}
-              >
-                <Asterisk size={12} />
-              </button>
-            </Tip>
-          )}
+          >
+            <Lock size={12} />
+          </RowToggle>
+          <RowToggle
+            on={required}
+            label={t('Required')}
+            tip={required ? t('Required: a value must be entered before the action runs') : t('Optional: the action also runs without a value')}
+            onClick={() => onChange(p.secret ? { required: required ? false : undefined } : { required: required ? undefined : true })}
+            testId={`action-param-required-${p.name || index}`}
+          >
+            <Asterisk size={12} />
+          </RowToggle>
           <Tip label={removeLabel} side="top">
             <button
               type="button"
@@ -664,47 +666,48 @@ function ParamRow({
           </Tip>
         </div>
       </div>
-      <div className="grid grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] gap-1.5">
-        <Input
-          className="h-[26px] text-[12.5px]"
-          value={p.label}
-          placeholder={t('Label')}
-          aria-label={t('Label of {name}', { name: p.name })}
-          onChange={(e) => onChange({ label: e.target.value })}
-          data-testid={`action-param-label-${p.name || index}`}
-        />
-        {p.secret ? (
-          saved ? (
-            <div className="flex h-[26px] items-center gap-1 rounded-md bg-success/10 pr-0.5 pl-2 text-success" data-testid={`action-param-saved-${p.name}`}>
-              <Lock size={11} className="shrink-0" />
-              <span className="tracking-widest">••••••</span>
-              <Tip label={t('Change …')} side="top">
-                <button type="button" aria-label={t('Change …')} onClick={() => setSetting(true)} className="ml-auto flex h-5 w-5 items-center justify-center rounded text-fg-3 hover:bg-hover hover:text-fg" data-testid={`action-param-change-${p.name}`}>
-                  <Pencil size={11} />
-                </button>
-              </Tip>
-              <Tip label={t('Remove saved value')} side="top">
-                <button type="button" aria-label={t('Remove saved value')} onClick={() => void forget()} className="flex h-5 w-5 items-center justify-center rounded text-fg-3 hover:bg-hover hover:text-fg" data-testid={`action-param-forget-${p.name}`}>
-                  <X size={11} />
-                </button>
-              </Tip>
-            </div>
-          ) : (
-            <Button size="sm" className="h-[26px]" onClick={() => setSetting(true)} disabled={!p.name} data-testid={`action-param-set-${p.name}`}>
-              <KeyRound size={12} /> {t('Save value …')}
-            </Button>
-          )
+      <Input
+        className="h-[26px] text-[12.5px]"
+        value={p.label}
+        placeholder={t('Label')}
+        aria-label={t('Label of {name}', { name: p.name })}
+        onChange={(e) => onChange({ label: e.target.value })}
+        data-testid={`action-param-label-${p.name || index}`}
+      />
+      {p.secret ? (
+        saved ? (
+          <div className="flex h-[26px] items-center gap-1 rounded-md bg-success/10 pr-0.5 pl-2 text-success" data-testid={`action-param-saved-${p.name}`}>
+            <Lock size={11} className="shrink-0" />
+            <span className="tracking-widest">••••••</span>
+            <Tip label={t('Change …')} side="top">
+              <button type="button" aria-label={t('Change …')} onClick={() => setSetting(true)} className="ml-auto flex h-5 w-5 items-center justify-center rounded text-fg-3 hover:bg-hover hover:text-fg" data-testid={`action-param-change-${p.name}`}>
+                <Pencil size={11} />
+              </button>
+            </Tip>
+            <Tip label={t('Remove saved value')} side="top">
+              <button type="button" aria-label={t('Remove saved value')} onClick={() => void forget()} className="flex h-5 w-5 items-center justify-center rounded text-fg-3 hover:bg-hover hover:text-fg" data-testid={`action-param-forget-${p.name}`}>
+                <X size={11} />
+              </button>
+            </Tip>
+          </div>
         ) : (
+          <Button size="sm" className="h-[26px]" onClick={() => setSetting(true)} disabled={!p.name} data-testid={`action-param-set-${p.name}`}>
+            <KeyRound size={12} /> {t('Save value …')}
+          </Button>
+        )
+      ) : (
+        <div className="relative">
           <Input
-            className={cn('h-[26px] text-[12px]', p.default && 'font-mono')}
+            className={cn('h-[26px] pr-7 text-[12px]', p.default && 'font-mono')}
             value={p.default}
-            placeholder={scriptDefault !== undefined ? scriptDefault : p.required ? t('Required when running') : t('Ask when running')}
+            placeholder={scriptDefault !== undefined ? scriptDefault : required ? t('Required when running') : t('Ask when running')}
             aria-label={t('Default value of {name}', { name: p.name })}
             onChange={(e) => onChange({ default: e.target.value })}
             data-testid={`action-param-default-${p.name || index}`}
           />
-        )}
-      </div>
+          <BuiltinVarMenu onPick={(name) => onChange({ default: p.default + '${' + name + '}' })} testId={`action-param-var-${p.name || index}`} />
+        </div>
+      )}
       {setting && (
         <SecretValueDialog
           label={p.label || p.name}
@@ -769,25 +772,80 @@ function PlatformPicker({ value, onChange }: { value: ActionPlatform; onChange: 
 }
 
 /** Small switch between a normal and a secret parameter */
-function TypeToggle({ secret, onChange, testId }: { secret: boolean; onChange: (secret: boolean) => void | Promise<void>; testId: string }) {
-  const item = (on: boolean, label: ReactNode, value: boolean, aria: string): ReactNode => (
-    <button
-      type="button"
-      role="radio"
-      aria-checked={on}
-      aria-label={aria}
-      onClick={() => !on && void onChange(value)}
-      className={cn('flex h-[18px] items-center gap-1 rounded px-1.5 text-[11px]', on ? 'bg-elevated text-fg shadow-[0_0_0_0.5px_var(--border-strong)]' : 'text-fg-3 hover:text-fg')}
-    >
-      {label}
-    </button>
-  )
+/** Small on/off icon button in the header of a parameter row */
+function RowToggle({ on, label, tip, onClick, testId, children }: { on: boolean; label: string; tip: string; onClick: () => void | Promise<void>; testId: string; children: ReactNode }) {
   return (
-    <div role="radiogroup" className="flex rounded-md bg-hover p-px" data-testid={testId}>
-      {item(!secret, t('Text'), false, t('Text'))}
-      {item(secret, <><Lock size={10} /> {t('Secret')}</>, true, t('Secret'))}
-    </div>
+    <Tip label={tip} side="top">
+      <button
+        type="button"
+        aria-label={label}
+        aria-pressed={on}
+        onClick={() => void onClick()}
+        className={cn('flex h-5 w-5 items-center justify-center rounded', on ? 'bg-segment text-accent ring-1 ring-accent/45 ring-inset' : 'text-fg-3 hover:bg-hover hover:text-fg')}
+        data-testid={testId}
+      >
+        {children}
+      </button>
+    </Tip>
   )
+}
+
+/** Built-in variables that make sense in a default value (the working folder and the action name do not) */
+const DEFAULT_VARS = BUILTIN_VARS.filter((v) => v !== 'LINTERM_WORKDIR' && v !== 'LINTERM_ACTION')
+
+/** Menu in the default value field that inserts a reference to a built-in variable */
+function BuiltinVarMenu({ onPick, testId }: { onPick: (name: BuiltinVar) => void; testId: string }) {
+  return (
+    <DropdownMenu.Root>
+      <Tip label={t('Insert session variable')} side="top">
+        <DropdownMenu.Trigger asChild>
+          <button
+            type="button"
+            aria-label={t('Insert session variable')}
+            className="absolute top-1/2 right-0.5 flex h-[22px] w-[22px] -translate-y-1/2 items-center justify-center rounded text-fg-3 hover:bg-hover hover:text-fg"
+            data-testid={testId}
+          >
+            <Braces size={12} />
+          </button>
+        </DropdownMenu.Trigger>
+      </Tip>
+      <DropdownMenu.Portal>
+        <DropdownMenu.Content align="end" sideOffset={4} className={cn(menuContentClass, 'max-w-[380px]')}>
+          <div className="px-2 pt-1 pb-1.5 text-[11px] text-fg-3">{t('Replaced with the value of each session when the action runs.')}</div>
+          {DEFAULT_VARS.map((v) => (
+            <DropdownMenu.Item key={v} className={menuItemClass} onSelect={() => onPick(v)} data-testid={`builtin-var-${v}`}>
+              <span className="font-mono text-[11.5px]">{v}</span>
+              <span className="ml-auto truncate pl-4 text-[11px] opacity-70">{builtinVarShort(v)}</span>
+            </DropdownMenu.Item>
+          ))}
+        </DropdownMenu.Content>
+      </DropdownMenu.Portal>
+    </DropdownMenu.Root>
+  )
+}
+
+/** Short description for the menu; the full one is too long for a menu entry */
+function builtinVarShort(name: BuiltinVar): string {
+  switch (name) {
+    case 'LINTERM_SESSION':
+      return t('Name of the session')
+    case 'LINTERM_SESSION_ID':
+      return t('Internal ID of the session')
+    case 'LINTERM_FOLDER':
+      return t('Folder in the session list')
+    case 'LINTERM_PROTOCOL':
+      return t('Protocol of the connection')
+    case 'LINTERM_HOST':
+      return t('Host name or IP address')
+    case 'LINTERM_PORT':
+      return t('Port from the session')
+    case 'LINTERM_USER':
+      return t('Logged-in username')
+    case 'LINTERM_ACTION':
+      return t('Name of the action')
+    case 'LINTERM_WORKDIR':
+      return t('Working folder')
+  }
 }
 
 function SecretValueDialog({ label, replacing, onClose, onSave }: { label: string; replacing: boolean; onClose: () => void; onSave: (value: string) => Promise<string | null> }) {

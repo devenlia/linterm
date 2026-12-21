@@ -11,6 +11,10 @@ import {
   cleanupCommand,
   detectScriptVars,
   missingParams,
+  expandBuiltins,
+  hasBuiltinRef,
+  isRequired,
+  runVars,
   missingParamsError,
   isShellScript,
   labelFromName,
@@ -193,6 +197,32 @@ describe('Actions: built-in variables', () => {
     for (const n of BUILTIN_VARS) expect(validateAction({ name: 'A', script: 'x', files: [], params: [{ name: n, label: '', default: '' }] })).toMatch(/reserved/)
   })
 
+  it('replaces references to built-in variables in parameter values', () => {
+    const b = builtinVars({ ...base(), session: 'web-01', sessionId: 's1', host: '192.0.2.10' })
+    expect(expandBuiltins('$LINTERM_SESSION', b)).toBe('web-01')
+    expect(expandBuiltins('${LINTERM_HOST}', b)).toBe('192.0.2.10')
+    expect(expandBuiltins('agent-${LINTERM_SESSION}.example.com:$LINTERM_PORT', b)).toBe('agent-web-01.example.com:22')
+    // the longest name wins; unknown names, other variables and a single $ stay as they are
+    expect(expandBuiltins('$LINTERM_SESSION_ID', b)).toBe('s1')
+    expect(expandBuiltins('$LINTERM_SESSIONX ${LINTERM_NOPE} $HOME $ 5$', b)).toBe('$LINTERM_SESSIONX ${LINTERM_NOPE} $HOME $ 5$')
+    // values are not expanded again
+    expect(expandBuiltins('$LINTERM_SESSION', { ...b, LINTERM_SESSION: '$LINTERM_HOST' })).toBe('$LINTERM_HOST')
+    expect(hasBuiltinRef('x-${LINTERM_HOST}')).toBe(true)
+    expect(hasBuiltinRef('$LINTERM_NOPE $HOME')).toBe(false)
+  })
+
+  it('builds the environment of a run from parameters, defaults and built-in variables', () => {
+    const b = builtinVars({ ...base(), session: 'web-01', host: '192.0.2.10' })
+    const params = [
+      { name: 'NAME', label: '', default: '${LINTERM_SESSION}' },
+      { name: 'URL', label: '', default: 'https://example.com' },
+      { name: 'TOKEN', label: '', default: '', secret: true },
+      { name: 'PROXY_PW', label: '', default: '', secret: true, required: false }
+    ]
+    const vars = runVars(params, b, { URL: 'https://$LINTERM_HOST/x' }, { TOKEN: '$LINTERM_HOST' })
+    expect(vars).toMatchObject({ NAME: 'web-01', URL: 'https://192.0.2.10/x', TOKEN: '$LINTERM_HOST', PROXY_PW: '', LINTERM_HOST: '192.0.2.10' })
+  })
+
   const base = () => ({ session: '', sessionId: '', folder: [], protocol: 'ssh', host: '', port: 22, user: '', action: '', workdir: '' })
 })
 
@@ -280,6 +310,13 @@ describe('Actions: detecting script variables', () => {
     expect(missingParams(params, { TARGET: 'web', PORT: '' }).map((p) => p.name)).toEqual(['PORT'])
     expect(missingParams(params, { TARGET: 'web' })).toEqual([])
     expect(missingParamsError(params, {})).toBe('Enter a value for the required parameter “Target”.')
+  })
+
+  it('treats secret parameters as required unless they are marked optional', () => {
+    expect(isRequired({ name: 'A', label: '', default: '' })).toBe(false)
+    expect(isRequired({ name: 'A', label: '', default: '', required: true })).toBe(true)
+    expect(isRequired({ name: 'S', label: '', default: '', secret: true })).toBe(true)
+    expect(isRequired({ name: 'S', label: '', default: '', secret: true, required: false })).toBe(false)
   })
 
   it('keeps a required parameter that the script no longer reads', () => {

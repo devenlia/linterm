@@ -52,9 +52,9 @@ Each parameter has these settings:
 | Setting | Effect |
 |---|---|
 | Label | Name of the field in the run dialog. |
-| Default value | Pre-filled in the run dialog. A value entered there replaces it for this run. |
-| **Text** / **Secret** | See [Secret parameters](#secret-parameters). |
-| **Required** (asterisk button) | The action runs only after a value is entered. The run dialog marks the field as required and keeps **Run** disabled while it is empty. Secret parameters always need a value. |
+| Default value | Pre-filled in the run dialog. A value entered there replaces it for this run. It can contain [session variables](#session-variables-in-values), for example `${LINTERM_SESSION}`; select the **{}** button in the field to insert one. |
+| **Secret** (lock button) | See [Secret parameters](#secret-parameters). |
+| **Required** (asterisk button) | The action runs only after a value is entered. The run dialog marks the field as required and keeps **Run** disabled while it is empty. Secret parameters are required when they are created; turn the button off to allow a run without a value. |
 | **Ignore** (crossed-out eye button) | LinTerm does not set the variable at all, so the script uses the value that the host environment or a sourced file provides. Ignored variables are listed below the parameters and can be made parameters again there. |
 
 A parameter that is not required and left empty in the run dialog is passed as an empty value. It replaces a variable of the same name in the environment of the host; ignore the variable instead to keep that value. In shell scripts, `${NAME:-default}` uses the default for an empty value, `${NAME-default}` only when the variable is not set.
@@ -74,10 +74,11 @@ In the editor, mark a parameter as **Required** instead of checking it in the sc
 
 ### Secret parameters
 
-Switch a parameter from **Text** to **Secret** for passwords and tokens, for example the password for registering a monitoring agent:
+Select the lock button of a parameter to make it secret, for passwords and tokens, for example the password for registering a monitoring agent:
 
 - Select **Save value …** to save the value encrypted with the [master password](./security). It is then used on every run without being requested, and the run dialog shows **The saved value is used.** Use **Enter another value** there for a single run with a different value.
 - Without a saved value, the value is requested in a hidden field before each run and can be saved there with **Save value for later runs**.
+- A secret parameter that is not **Required** may stay empty; the script then receives an empty value.
 - The value is never stored in the action. Change or remove a saved value with the buttons next to it in the editor.
 - Before output reaches the terminal, every occurrence of the value is replaced with `***`. A script that transforms the value, for example with base64, can still print it in another form.
 
@@ -98,6 +99,10 @@ Every run receives the details of the session as environment variables, in addit
 | `LINTERM_WORKDIR` | Temporary working folder with the script and the attached files |
 
 Select a variable at the bottom of the right column to insert it at the cursor.
+
+#### Session variables in values
+
+The default value of a text parameter, and the value entered in the run dialog, can refer to session variables as `${LINTERM_HOST}` or `$LINTERM_HOST`. LinTerm replaces them with the value of each session before the script starts, also when the action runs on a whole folder. For example, the default `${LINTERM_SESSION}` passes the session name, and `agent-${LINTERM_HOST}` passes `agent-` followed by the host. Other text, other variables and unknown `LINTERM_` names are passed unchanged. Values of secret parameters are never changed.
 
 ## How actions run on the host
 

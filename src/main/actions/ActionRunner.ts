@@ -19,7 +19,8 @@ import {
   WORKDIR_COMMAND,
   WORKDIR_PATTERN,
   type ActionDef,
-  missingParamsError
+  missingParamsError,
+  runVars
 } from '@shared/actions'
 import type { PromptRequest, PromptResponse, Result } from '@shared/types'
 import { expandHome, type ExecChannel, type ExecInTerminalOptions } from '../ssh/SshManager'
@@ -186,7 +187,7 @@ export class ActionRunner {
     // 2. Dateien übertragen
     const startedMarker = `[[linterm-started:${randomTag()}]]`
     const sudoMarker = `[[linterm-sudo:${randomTag()}]]`
-    const vars: Record<string, string> = builtinVars({
+    const builtins = builtinVars({
       session: target.name,
       sessionId: target.sessionId,
       folder: req.folder ?? [],
@@ -197,7 +198,7 @@ export class ActionRunner {
       action: action.name,
       workdir: dir
     })
-    for (const p of action.params) vars[p.name] = p.secret ? req.secrets![p.name]! : (req.params[p.name] ?? p.default)
+    const vars = runVars(action.params, builtins, req.params, req.secrets ?? {})
     const uploads: LocalFile[] = [
       ...files.value,
       ...[

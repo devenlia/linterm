@@ -162,6 +162,17 @@ describe('ActionSecrets', () => {
     expect(JSON.stringify(missing)).not.toContain('secret-')
   })
 
+  it('uses an empty value for an optional secret without a value, but not for a required one', async () => {
+    const optional = action([
+      { name: 'TOKEN', label: 'API token', default: '', secret: true },
+      { name: 'PROXY_PW', label: 'Proxy password', default: '', secret: true, required: false }
+    ])
+    const s = new ActionSecrets(fakeVault({ 'action:a1:TOKEN': 't' }))
+    expect(await s.resolve(optional, null)).toEqual({ ok: true, value: { TOKEN: 't', PROXY_PW: '' } })
+    const s2 = new ActionSecrets(fakeVault({ 'action:a1:PROXY_PW': 'p' }))
+    expect(await s2.resolve(optional, null)).toEqual({ ok: false, error: expect.stringContaining('API token') })
+  })
+
   it('does not use a token of another action', async () => {
     const s = new ActionSecrets(fakeVault())
     const r = await s.stage(a, { TOKEN: 'x', PW: 'y' }, [])

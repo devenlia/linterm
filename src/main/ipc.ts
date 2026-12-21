@@ -14,7 +14,8 @@ import {
   PARAM_NAME,
   withoutSecretDefaults,
   type ActionsFile,
-  missingParamsError
+  missingParamsError,
+  runVars
 } from '@shared/actions'
 import { desktopFiles, desktopFolderName } from '@shared/remoting'
 import { allSessions, folderPath } from '@shared/tree'
@@ -1215,7 +1216,7 @@ export function registerIpc(deps: Deps): void {
     const files = await readActionFiles(action)
     if (!files.ok) return files
     const c = session.config
-    const vars: Record<string, string> = builtinVars({
+    const builtins = builtinVars({
       session: session.name,
       sessionId,
       folder: sessionFolder(sessionId),
@@ -1226,7 +1227,7 @@ export function registerIpc(deps: Deps): void {
       action: action.name,
       workdir: '.'
     })
-    for (const p of action.params) vars[p.name] = params[p.name] ?? p.default
+    const vars = runVars(action.params, builtins, params, {})
     return {
       ok: true,
       value: {

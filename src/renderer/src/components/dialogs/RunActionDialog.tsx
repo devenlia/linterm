@@ -9,7 +9,7 @@ import { getSession } from '@/stores/sessions'
 import { connOfTerm, rdpTermWithFiles, useTabs } from '@/stores/tabs'
 import { toast } from '@/stores/toasts'
 import { Button, Checkbox, Field, Input, Modal, Segmented } from '../ui'
-import { actionPlatform, missingParams, protocolForPlatform } from '@shared/actions'
+import { actionPlatform, hasBuiltinRef, isRequired, missingParams, protocolForPlatform } from '@shared/actions'
 import { DESKTOP_START_FILE } from '@shared/remoting'
 import { formatNumber, t } from '@shared/i18n'
 
@@ -106,7 +106,7 @@ function RunActionForm({ req }: { req: RunActionRequest }) {
             ? t('Connect to the remote desktop of the session first. Clipboard sharing must be enabled for the session.')
             : null
 
-  const secretMissing = effectiveMode !== 'desktop' && action.params.some((p) => p.secret && !values[p.name] && !saved?.includes(p.name))
+  const secretMissing = effectiveMode !== 'desktop' && action.params.some((p) => p.secret && isRequired(p) && !values[p.name] && !saved?.includes(p.name))
   const requiredMissing = missingParams(action.params, values).length > 0
   const ready = !!check?.ok && targets.length > 0 && (!hasSecrets || saved !== null) && !secretMissing && !requiredMissing && !desktopProblem && !busy
 
@@ -232,7 +232,7 @@ function RunActionForm({ req }: { req: RunActionRequest }) {
         {action.params.map((p, i) => {
           if (!p.secret) {
             return (
-              <Field key={p.name} label={p.label || p.name} hint={[p.label ? `$${p.name}` : '', p.required ? t('Required.') : ''].filter(Boolean).join(' · ') || undefined}>
+              <Field key={p.name} label={p.label || p.name} hint={[p.label ? `$${p.name}` : '', isRequired(p) ? t('Required.') : '', hasBuiltinRef(values[p.name] ?? '') ? t('Session variables are replaced for each host.') : ''].filter(Boolean).join(' · ') || undefined}>
                 <Input
                   autoFocus={i === 0}
                   value={values[p.name] ?? ''}
@@ -243,7 +243,7 @@ function RunActionForm({ req }: { req: RunActionRequest }) {
             )
           }
           const isSaved = !!saved?.includes(p.name)
-          const hint = (p.label ? `$${p.name} · ` : '') + t('Masked in the output.')
+          const hint = [p.label ? `$${p.name}` : '', isRequired(p) ? t('Required.') : t('Optional.'), t('Masked in the output.')].filter(Boolean).join(' · ')
           if (isSaved && !override.includes(p.name)) {
             return (
               <Field key={p.name} label={p.label || p.name} hint={hint} group>

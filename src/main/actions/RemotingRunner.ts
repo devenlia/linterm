@@ -1,6 +1,6 @@
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
 import { StringDecoder } from 'node:string_decoder'
-import { builtinVars, MarkerFilter, missingParamsError, randomTag, SecretMasker, type ActionDef } from '@shared/actions'
+import { builtinVars, MarkerFilter, missingParamsError, randomTag, runVars, SecretMasker, type ActionDef } from '@shared/actions'
 import { ClixmlFilter, remotingLauncherArgs, remotingMarkers, remotingRequest } from '@shared/remoting'
 import type { Result } from '@shared/types'
 import { t } from '@shared/i18n'
@@ -89,7 +89,7 @@ export class RemotingRunner {
       return login
     }
 
-    const vars: Record<string, string> = builtinVars({
+    const builtins = builtinVars({
       session: req.session.name,
       sessionId: req.session.id,
       folder: req.folder ?? [],
@@ -101,7 +101,7 @@ export class RemotingRunner {
       // Not known before the run; the script runs inside it, so it is the current directory
       workdir: '.'
     })
-    for (const p of action.params) vars[p.name] = p.secret ? req.secrets![p.name]! : (req.params[p.name] ?? p.default)
+    const vars = runVars(action.params, builtins, req.params, req.secrets ?? {})
     const tag = randomTag()
     const request = remotingRequest({
       host: req.session.host,
