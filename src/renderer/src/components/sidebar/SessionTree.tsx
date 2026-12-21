@@ -17,8 +17,8 @@ import { Kbd, menuContentClass, menuDangerClass, menuItemClass, menuSeparatorCla
 import { ActionSubmenu } from '../ActionSubmenu'
 import { exportSessions, importSessions } from '../dialogs/SessionImportDialog'
 import { isReadOnlyShared, sharedRoots, sharedViewFor, useShared } from '@/stores/shared'
-import { isSharedId, parseSharedId } from '@shared/sharedSessions'
-import { isSectionId, SECTION_PRIVATE, SECTION_SHARED, sectionCollapsedKey, storedParentId, withoutSections, withSections } from '@shared/treeSections'
+import { sharedRootId } from '@shared/sharedSessions'
+import { isSectionHeaderId, isSectionId, isSharedRootId, SECTION_PRIVATE, sectionCollapsedKey, storedParentId, withoutSections, withSections } from '@shared/treeSections'
 import { api } from '@/lib/util'
 import { t } from '@shared/i18n'
 
@@ -70,7 +70,7 @@ function matches(node: NodeApi<TreeNode>, term: string): boolean {
   const q = term.toLowerCase()
   const d = node.data
   // Section headers are shown for their matching contents only
-  if (isSectionId(d.id)) return false
+  if (isSectionHeaderId(d.id)) return false
   if (d.name.toLowerCase().includes(q)) return true
   if (d.kind === 'session') {
     const { host, username, protocol, credential } = d.config
@@ -87,7 +87,7 @@ function useSessionStatus(): Map<string, string> {
 
 /**
  * Tree as shown: personal sessions followed by the shared files, each sorted as set in the settings.
- * With shared files, both are put into the sections "Private" and "Shared" (see shared/treeSections.ts).
+ * With shared files, the list has the section "Private" and one section per shared file (see shared/treeSections.ts).
  * Only the display is sorted; the saved order stays as it is.
  */
 function useDisplayTree(): TreeNode[] {
@@ -100,16 +100,14 @@ function useDisplayTree(): TreeNode[] {
       withSections(
         sortTree(personal, mode, locale),
         sharedRoots(views).map((root) => (root.kind === 'folder' ? { ...root, children: sortTree(root.children, mode, locale) } : root)),
-        { private: t('Private'), shared: t('Shared') }
+        { private: t('Private') }
       ),
     [personal, views, mode, locale]
   )
 }
 
 /** Top-level folder of a shared file (not renamed, moved or deleted in the tree) */
-function isSharedRoot(id: string): boolean {
-  return isSharedId(id) && !parseSharedId(id)?.node
-}
+const isSharedRoot = isSharedRootId
 
 export function SessionTree({ search, treeRef }: { search: string; treeRef: React.RefObject<TreeApi<TreeNode> | null> }) {
   const tree = useDisplayTree()
@@ -117,28 +115,40 @@ export function SessionTree({ search, treeRef }: { search: string; treeRef: Reac
   // Re-render rows when the state of a shared file changes (read-only, offline)
   useShared((s) => s.views)
   const openFolders = useSessions((s) => s.openFolders)
+  const sharedSourceIds = useShared((s) => s.views.map((v) => v.id).join('\n'))
   const containerRef = useRef<HTMLDivElement>(null)
   const { width, height } = useElementSize(containerRef)
   const [menuTarget, setMenuTarget] = useState<string | null>(null)
   const status = useSessionStatus()
 
-  // Anfangszustand der Ordner nur einmal setzen (danach verwaltet der Baum selbst).
+  // Set the initial state of the folders only once (afterwards the tree manages it)
   const initialOpenState = useMemo(
     () => ({
-      ...Object.fromEntries(openFolders.map((id) => [id, true])),
+      ...Object.fromEntries(openFolders.filter((id) => !isSectionHeaderId(id)).map((id) => [id, true])),
       // Sections are open unless the user collapsed them
-      [SECTION_PRIVATE]: !openFolders.includes(sectionCollapsedKey(SECTION_PRIVATE)),
-      [SECTION_SHARED]: !openFolders.includes(sectionCollapsedKey(SECTION_SHARED))
+      [SECTION_PRIVATE]: !openFolders.includes(sectionCollapsedKey(SECTION_PRIVATE))
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     []
   )
 
-  // Wenn ein Ordner von außen geöffnet werden soll (z. B. neue Session darin) → im Baum öffnen.
+  // Sections of shared files are open unless the user collapsed them, also for files added later
+  useEffect(() => {
+    const api = treeRef.current
+    if (!api) return
+    for (const id of sharedSourceIds ? sharedSourceIds.split('\n') : []) {
+      const n = api.get(sharedRootId(id))
+      if (n && !n.isOpen && !useSessions.getState().openFolders.includes(sectionCollapsedKey(n.id))) n.open()
+    }
+  }, [sharedSourceIds, treeRef, width, height])
+
+  // Open a folder in the tree when it is opened from elsewhere (e.g. a new session in it)
   useEffect(() => {
     const api = treeRef.current
     if (!api) return
     for (const id of openFolders) {
+      // Sections use their own key; IDs of shared files from older versions are ignored
+      if (isSectionHeaderId(id)) continue
       const n = api.get(id)
       if (n && !n.isOpen) n.open()
     }
@@ -213,8 +223,8 @@ export function SessionTree({ search, treeRef }: { search: string; treeRef: Reac
                 searchMatch={matches}
                 disableDrop={({ parentNode, dragNodes }) =>
                   parentNode?.data?.kind === 'session' ||
-                  // With sections, the top level holds only the sections, and "Shared" only the shared files
-                  (sectioned && (parentNode?.isRoot || parentNode?.id === SECTION_SHARED)) ||
+                  // With sections, the top level holds only the sections
+                  (sectioned && parentNode?.isRoot) ||
                   isReadOnlyShared(parentNode?.id) ||
                   // Sorted list: moving within the same folder would not change what is shown
                   (sorted && dragNodes.every((n) => n.parent?.id === parentNode?.id))
@@ -229,7 +239,7 @@ export function SessionTree({ search, treeRef }: { search: string; treeRef: Reac
                 onToggle={(id) => {
                   const n = treeRef.current?.get(id)
                   if (!n) return
-                  if (isSectionId(id)) useSessions.getState().setFolderOpen(sectionCollapsedKey(id), !n.isOpen)
+                  if (isSectionHeaderId(id)) useSessions.getState().setFolderOpen(sectionCollapsedKey(id), !n.isOpen)
                   else useSessions.getState().setFolderOpen(id, n.isOpen)
                 }}
                 rowClassName="outline-none"
@@ -251,7 +261,10 @@ export function SessionTree({ search, treeRef }: { search: string; treeRef: Reac
   )
 }
 
-/** Header of the "Private" or "Shared" section: folds the section, with a button for its main command */
+/**
+ * Header of a section: "Private" or a shared file. Folds the section, shows the number of sessions
+ * and offers the main command: a new session for "Private", refreshing for a shared file.
+ */
 function SectionHeader({
   node,
   style,
@@ -262,15 +275,16 @@ function SectionHeader({
   onMenu: (id: string | null) => void
 }) {
   const d = node.data
-  const shared = d.id === SECTION_SHARED
+  const shared = isSharedRoot(d.id)
+  const view = shared ? sharedViewFor(d.id) : undefined
   const children = d.kind === 'folder' ? d.children : []
-  // Private: number of sessions; Shared: number of shared files
-  const count = shared ? children.length : allSessions(children).length
+  const count = allSessions(children).length
   return (
     <div
       style={style}
-      data-testid={shared ? 'section-shared' : 'section-private'}
+      data-testid={shared ? `section-shared-${d.name}` : 'section-private'}
       aria-label={d.name}
+      title={view?.path}
       className={cn(
         'mx-2 flex h-full items-center gap-1.5 rounded-md pr-1 pl-0.5 text-[11px] font-semibold tracking-wide text-fg-3 uppercase select-none',
         node.isFocused ? 'bg-hover' : 'hover:bg-hover',
@@ -280,18 +294,19 @@ function SectionHeader({
         if ((e.target as HTMLElement).closest('button')) return
         node.toggle()
       }}
-      onContextMenu={() => onMenu(shared ? SECTION_SHARED : null)}
+      onContextMenu={() => onMenu(shared ? d.id : null)}
     >
       <ChevronRight size={13} className={cn('shrink-0 transition-transform duration-150', node.isOpen && 'rotate-90')} />
       {shared ? <Users size={13} className="shrink-0" /> : <Lock size={13} className="shrink-0" />}
       <span className="min-w-0 flex-1 truncate">{d.name}</span>
+      {shared && <SharedBadge id={d.id} />}
       <span className="font-normal tracking-normal tabular-nums">{count || ''}</span>
       <button
         type="button"
         tabIndex={-1}
         aria-label={shared ? t('Refresh') : t('New session …')}
         title={shared ? t('Refresh') : t('New session …')}
-        data-testid={shared ? 'section-shared-refresh' : 'section-private-new'}
+        data-testid={shared ? `section-shared-${d.name}-refresh` : 'section-private-new'}
         className="flex h-5 w-5 shrink-0 items-center justify-center rounded text-fg-3 hover:bg-active hover:text-fg"
         onClick={(e) => {
           e.stopPropagation()
@@ -307,7 +322,7 @@ function SectionHeader({
 
 function Row({
   node,
-  style: arboristStyle,
+  style,
   dragHandle,
   sectioned,
   status,
@@ -320,9 +335,7 @@ function Row({
   onMenu: (id: string | null) => void
 }) {
   const d = node.data
-  if (isSectionId(d.id)) return <SectionHeader node={node} style={arboristStyle} onMenu={onMenu} />
-  // The contents of a section start at the left edge, as without sections
-  const style = sectioned ? { ...arboristStyle, paddingLeft: Math.max(0, node.level - 1) * node.tree.indent } : arboristStyle
+  if (sectioned && isSectionHeaderId(d.id)) return <SectionHeader node={node} style={style} onMenu={onMenu} />
   const isFolder = d.kind === 'folder'
   const color = d.kind === 'session' ? SESSION_COLOR_HEX[d.config.color] : null
   const sessionStatus = d.kind === 'session' ? status.get(d.id) : undefined
@@ -474,18 +487,6 @@ function EmptyTree() {
 
 function TreeMenu({ targetId, treeRef }: { targetId: string | null; treeRef: React.RefObject<TreeApi<TreeNode> | null> }) {
   const tree = withoutSections(useDisplayTree())
-  if (targetId === SECTION_SHARED) {
-    return (
-      <ContextMenu.Content className={menuContentClass} data-testid="tree-menu" onCloseAutoFocus={(e) => e.preventDefault()}>
-        <ContextMenu.Item className={menuItemClass} onSelect={() => void api.shared.refresh()} data-testid="shared-refresh-all">
-          <RefreshCw size={14} /> {t('Refresh')}
-        </ContextMenu.Item>
-        <ContextMenu.Item className={menuItemClass} onSelect={() => useDialogs.getState().setSettingsOpen(true, 'sharing')}>
-          <Settings2 size={14} /> {t('Shared session files …')}
-        </ContextMenu.Item>
-      </ContextMenu.Content>
-    )
-  }
   return <ItemMenu tree={tree} targetId={targetId} treeRef={treeRef} />
 }
 

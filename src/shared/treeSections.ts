@@ -1,40 +1,46 @@
-import type { FolderNode, TreeNode } from './types'
+import type { TreeNode } from './types'
+import { isSharedId, parseSharedId } from './sharedSessions'
 
 /**
  * Sections of the session list: once shared session files are set up, the list is split into
- * "Private" (the personal sessions) and "Shared" (one folder per shared file). The sections are
- * folder nodes with fixed IDs that exist only in the displayed tree, never in sessions.json.
+ * "Private" (the personal sessions) and one section per shared file, each showing the contents of
+ * the file directly. The "Private" section is a folder node with a fixed ID that exists only in the
+ * displayed tree, never in sessions.json; the section of a shared file is the file's top-level folder.
  * Without shared files the list has no sections.
  */
 
 export const SECTION_PRIVATE = 'section:private'
-export const SECTION_SHARED = 'section:shared'
-export type SectionId = typeof SECTION_PRIVATE | typeof SECTION_SHARED
 
-export function isSectionId(id: string | null | undefined): id is SectionId {
-  return id === SECTION_PRIVATE || id === SECTION_SHARED
+/** The "Private" section (a node that exists only in the displayed tree) */
+export function isSectionId(id: string | null | undefined): id is typeof SECTION_PRIVATE {
+  return id === SECTION_PRIVATE
+}
+
+/** Top-level folder of a shared file, shown as a section header */
+export function isSharedRootId(id: string | null | undefined): boolean {
+  return !!id && isSharedId(id) && !parseSharedId(id)?.node
+}
+
+/** Node shown as a section header: "Private" or a shared file */
+export function isSectionHeaderId(id: string | null | undefined): boolean {
+  return isSectionId(id) || isSharedRootId(id)
 }
 
 /**
  * Entry in the list of open folders (sessions.json) that marks a section as collapsed.
  * Sections are open unless the user collapsed them.
  */
-export function sectionCollapsedKey(id: SectionId): string {
+export function sectionCollapsedKey(id: string): string {
   return `${id}:collapsed`
 }
 
-/** Tree as shown: personal sessions and shared files in sections, or only the personal sessions */
-export function withSections(
-  personal: TreeNode[],
-  sharedRoots: TreeNode[],
-  labels: { private: string; shared: string }
-): TreeNode[] {
+/** Tree as shown: "Private" followed by one section per shared file, or only the personal sessions */
+export function withSections(personal: TreeNode[], sharedRoots: TreeNode[], labels: { private: string }): TreeNode[] {
   if (sharedRoots.length === 0) return personal
-  const section = (id: SectionId, name: string, children: TreeNode[]): FolderNode => ({ id, kind: 'folder', name, children })
-  return [section(SECTION_PRIVATE, labels.private, personal), section(SECTION_SHARED, labels.shared, sharedRoots)]
+  return [{ id: SECTION_PRIVATE, kind: 'folder', name: labels.private, children: personal }, ...sharedRoots]
 }
 
-/** The tree without the section level: personal sessions followed by the shared files */
+/** The tree without the "Private" level: personal sessions followed by the shared files */
 export function withoutSections(tree: readonly TreeNode[]): TreeNode[] {
   return tree.flatMap((n) => (isSectionId(n.id) && n.kind === 'folder' ? n.children : [n]))
 }
