@@ -4,7 +4,7 @@ import net from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import tls from 'node:tls'
-import { afterEach, beforeAll, describe, expect, it } from 'vitest'
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import WebSocket from 'ws'
 import {
   decodeRequest,
@@ -16,6 +16,7 @@ import {
   selectedProtocol
 } from '../../src/main/rdp/rdcleanpath'
 import { certFingerprint, isKeyUsageError, parseDestination, RdpProxy, tlsOptions } from '../../src/main/rdp/RdpProxy'
+import { recordingLogger } from '../support/logger'
 import { onPath } from '../support/platform'
 
 /* X.224 Connection Request / Confirm (wie von RDP-Clients/-Servern gesendet) */
@@ -234,6 +235,69 @@ describe.skipIf(!hasOpenssl)('RDP-Proxy', () => {
     proxy.close('tab-x')
     await closed
     server.close()
+  })
+
+  it('logs who or what ended a tunnel, with duration and amount of data', async () => {
+    const rec = recordingLogger()
+    const ended = () => rec.entries.filter((e) => e.msg === 'Remote desktop tunnel ended').map((e) => e.data!)
+    proxy = new RdpProxy(rec.log)
+    let mode: 'end' | 'reset' | 'keep' = 'keep'
+    const srv = net.createServer((sock) => {
+      sock.on('error', () => undefined)
+      sock.once('data', () => {
+        sock.write(x224Confirm(2))
+        const s = new tls.TLSSocket(sock, { isServer: true, key, cert })
+        s.on('error', () => undefined)
+        s.on('data', () => {
+          if (mode === 'end') s.end('bye')
+          else if (mode === 'reset') sock.resetAndDestroy()
+        })
+      })
+    })
+    await new Promise<void>((r) => srv.listen(0, '127.0.0.1', r))
+    const port = (srv.address() as net.AddressInfo).port
+    const connect = async (connId: string) => {
+      const c = await open({ connId, host: '127.0.0.1', port, verifyCertificate: async () => true }, `127.0.0.1:${port}`)
+      expect(decodeResponse(await c.next()).errorCode).toBeUndefined()
+      return c.ws
+    }
+    try {
+      mode = 'end'
+      ;(await connect('by-server')).send(Buffer.from('hello'))
+      await vi.waitFor(() => expect(ended()).toHaveLength(1))
+      expect(ended()[0]).toMatchObject({ connId: 'by-server', reason: 'server', bytesOut: 5, bytesIn: 3 })
+      expect(ended()[0]!.durationMs).toBeGreaterThanOrEqual(0)
+      expect(ended()[0]!.idleMs).toBeGreaterThanOrEqual(0)
+
+      mode = 'reset'
+      ;(await connect('reset')).send(Buffer.from('x'))
+      await vi.waitFor(() => expect(ended()).toHaveLength(2))
+      expect(ended()[1]).toMatchObject({ connId: 'reset', reason: 'error', code: 'ECONNRESET' })
+
+      mode = 'keep'
+      ;(await connect('viewer')).close()
+      await vi.waitFor(() => expect(ended()).toHaveLength(3))
+      expect(ended()[2]).toMatchObject({ connId: 'viewer', reason: 'viewer' })
+
+      await connect('app')
+      expect(proxy.openCount).toBe(1)
+      proxy.close('app')
+      expect(ended()[3]).toMatchObject({ connId: 'app', reason: 'app' })
+      expect(proxy.openCount).toBe(0)
+
+      const stages = rec.entries.filter((e) => e.msg === 'Connection stage' && e.data!.connId === 'app')
+      expect(stages.map((e) => [e.level, e.data!.stage])).toEqual(['tcp', 'negotiated', 'tls', 'certificate'].map((x) => ['debug', x]))
+    } finally {
+      srv.close()
+    }
+  })
+
+  it('logs the cause and the step when a connection cannot be established', async () => {
+    const rec = recordingLogger()
+    proxy = new RdpProxy(rec.log)
+    const { next } = await open({ connId: 'c1', host: '127.0.0.1', port: 1, verifyCertificate: async () => true }, '127.0.0.1:1')
+    await next()
+    expect(rec.entries).toMatchObject([{ level: 'debug', msg: 'Remote desktop connection was not established', data: { connId: 'c1', reason: 'error', stage: 'connecting', code: 'ECONNREFUSED' } }])
   })
 
   it('explains that the server requires NLA when connecting without CredSSP', async () => {

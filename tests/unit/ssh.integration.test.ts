@@ -11,6 +11,7 @@ import { StartCommandTrust } from '../../src/main/store/StartCommandTrust'
 import { agentSocketPath, hasGnuFind, isWindows, onPath } from '../support/platform'
 import { autoUnlock } from '../support/vault'
 import { genKey } from '../support/keys'
+import { recordingLogger } from '../support/logger'
 import { startRefusingAgent } from '../support/refusingAgent'
 import { startTestServer, type TestServer } from '../support/testServer'
 
@@ -34,6 +35,7 @@ interface Harness {
   transfers: TransferEvent[]
   respond: { fn: Responder }
   knownHosts: KnownHosts
+  logged: ReturnType<typeof recordingLogger>['entries']
   setSession(config: Partial<SessionConfig>): void
 }
 
@@ -78,11 +80,13 @@ function harness(
   const settings: Settings = { ...DEFAULT_SETTINGS, agentUseSystem: false, ...settingsPatch }
   const secrets = new Secrets(join(dir, 'secrets.json'), enc, autoUnlock())
   const knownHosts = new KnownHosts(join(dir, 'known_hosts.json'))
+  const rec = recordingLogger()
   const ssh = new SshManager({
     getSession: async (id) => (id === session.id ? session : undefined),
     getSettings: () => settings,
     secrets,
     knownHosts,
+    log: rec.log,
     handshakeTimeoutMs,
     ...(opts.startCommands ? { startCommands: opts.startCommands } : {}),
     events: {
@@ -111,6 +115,7 @@ function harness(
     transfers,
     respond,
     knownHosts,
+    logged: rec.entries,
     setSession: (c) => {
       session = { ...session, config: { ...session.config, ...c } }
     }
@@ -143,6 +148,34 @@ async function waitFor(fn: () => boolean, ms = 4000): Promise<void> {
     await new Promise((r) => setTimeout(r, 20))
   }
 }
+
+describe('Connection log', () => {
+  it('logs the steps with timings and why the connection ended, without the password', async () => {
+    server = await startTestServer({ root, password: 'pw-Secret-1' })
+    const h = harness(server.port)
+    h.respond.fn = trustAnd('pw-Secret-1')
+    const ended = () => h.logged.filter((e) => e.msg === 'Connection ended')
+
+    expect((await h.ssh.connect('a', 'sess-1')).ok).toBe(true)
+    const stages = h.logged.filter((e) => e.msg === 'Connection stage')
+    expect(stages.every((e) => e.level === 'debug' && typeof e.data!.durationMs === 'number')).toBe(true)
+    const names = stages.map((e) => e.data!.stage)
+    expect(names.slice(0, 3)).toEqual(['tcp', 'handshake', 'auth'])
+    expect(names.at(-1)).toBe('ready')
+    expect(h.ssh.openCount).toBe(1)
+    h.ssh.disconnect('a')
+    expect(ended()).toMatchObject([{ level: 'info', data: { connId: 'a', host: '127.0.0.1', port: server.port, reason: 'app' } }])
+    expect(h.ssh.openCount).toBe(0)
+
+    expect((await h.ssh.connect('b', 'sess-1')).ok).toBe(true)
+    await server.close()
+    server = null
+    await waitFor(() => ended().length === 2)
+    expect(ended()[1]!.data).toMatchObject({ connId: 'b' })
+    expect(['server', 'lost', 'error']).toContain(ended()[1]!.data!.reason)
+    expect(JSON.stringify(h.logged)).not.toContain('pw-Secret-1')
+  })
+})
 
 describe('SSH-Verbindung', () => {
   it('fragt bei unbekanntem Host nach und bricht bei Ablehnung ab', async () => {

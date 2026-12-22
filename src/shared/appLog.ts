@@ -104,11 +104,29 @@ export function errorFields(err: unknown, withStack = false): LogFields {
   if (err instanceof Error) {
     const fields: LogFields = { error: err.message || err.name }
     const code = (err as { code?: unknown }).code
-    if (typeof code === 'string' && /^[A-Z0-9_]{1,40}$/.test(code)) fields.code = code
+    if ((typeof code === 'string' || typeof code === 'number') && /^[A-Z0-9_]{1,40}$/.test(String(code))) fields.code = String(code)
     if (withStack && err.stack) fields.stack = err.stack
     return fields
   }
   return { error: String(err) }
+}
+
+/**
+ * How a request that returned an error to the window is logged. Cancelled dialogs are a decision of
+ * the user, and the file browser asking for a closed connection is expected; neither is a problem.
+ */
+export function failedRequest(channel: string, error: string, texts: { cancelled: string; notConnected: string }): { level: LogLevel; msg: string } {
+  if (error === texts.cancelled) return { level: 'info', msg: 'A request was cancelled by the user' }
+  if (error === texts.notConnected && channel.startsWith('sftp:')) return { level: 'debug', msg: 'A file browser request had no connection' }
+  return { level: 'warn', msg: 'A request failed' }
+}
+
+/** Requests handled faster than this are not logged: they say nothing about a problem and hide the rest */
+export const SLOW_REQUEST_MS = 200
+
+/** Level of an error on the console of the window. IronRDP polls the clipboard and reports every failed attempt, e.g. without focus. */
+export function consoleErrorLevel(message: string): LogLevel {
+  return message.startsWith('Clipboard monitoring error:') ? 'debug' : 'error'
 }
 
 /* ------------------------------------------------------------------ */
@@ -128,8 +146,11 @@ const SAFE_KEYS = new Set([
   'arch',
   'backend',
   'bytes',
+  'bytesIn',
+  'bytesOut',
   'channel',
   'chrome',
+  'cipher',
   'code',
   'cols',
   'column',
@@ -139,23 +160,28 @@ const SAFE_KEYS = new Set([
   'electron',
   'exitCode',
   'format',
+  'idleMs',
+  'kex',
   'keyType',
   'kind',
   'level',
   'line',
   'locale',
   'method',
+  'methods',
   'node',
   'osRelease',
   'paneId',
   'platform',
   'port',
   'protocol',
+  'rdpCount',
   'reason',
   'requestId',
   'retry',
   'rows',
   'signal',
+  'sshCount',
   'stage',
   'state',
   'status',
@@ -169,6 +195,7 @@ const SAFE_VALUE_RE = /^[\w.:+-]{0,64}$/
 const PSEUDONYM_KEYS: Record<string, RedactCategory> = {
   host: 'host',
   domain: 'host',
+  address: 'ip',
   user: 'user',
   username: 'user',
   session: 'session',
@@ -245,8 +272,11 @@ export class Redactor {
     return token
   }
 
-  /** Removes private data from free text; `code` keeps names such as Object.keys (for stack traces) */
-  scrubText(text: string, code = false): string {
+  /**
+   * Removes private data from free text; `code` keeps names such as Object.keys (for stack traces).
+   * `known: false` leaves known values alone, for the fixed message texts: a folder named "Windows" must not change them.
+   */
+  scrubText(text: string, code = false, known = true): string {
     let s = text
     // Whole URLs and paths first, so that known values inside them do not split them
     s = s.replace(URL_RE, (m) => this.pseudonym('url', m))
@@ -255,7 +285,7 @@ export class Redactor {
     s = s.replace(WINDOWS_PATH_RE, (m) => this.pseudonym('path', m))
     s = s.replace(UNC_PATH_RE, (m) => this.pseudonym('path', m))
     s = s.replace(POSIX_PATH_RE, (_m, before: string, path: string) => before + this.pseudonym('path', path))
-    if (this.knownRe) s = s.replace(this.knownRe, (m) => this.pseudonym(this.known.get(m.toLowerCase()) ?? 'name', m))
+    if (known && this.knownRe) s = s.replace(this.knownRe, (m) => this.pseudonym(this.known.get(m.toLowerCase()) ?? 'name', m))
     s = s.replace(USER_AT_HOST_RE, (m, user: string, host: string) => {
       const u = user.startsWith('<') ? user : this.pseudonym('user', user)
       const h = host.startsWith('<') ? host : this.pseudonym(/^[\d.]+$/.test(host) ? 'ip' : 'host', host)
@@ -283,7 +313,7 @@ export class Redactor {
   }
 
   redactEntry(entry: LogEntry): LogEntry {
-    const out: LogEntry = { t: entry.t, level: entry.level, scope: entry.scope, msg: this.scrubText(entry.msg) }
+    const out: LogEntry = { t: entry.t, level: entry.level, scope: entry.scope, msg: this.scrubText(entry.msg, false, false) }
     if (entry.data) {
       out.data = {}
       for (const [key, value] of Object.entries(entry.data)) out.data[key] = this.field(key, value)

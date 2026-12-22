@@ -4,8 +4,10 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { z } from 'zod'
 import {
+  consoleErrorLevel,
   errorFields,
   exportLogFileName,
+  failedRequest,
   knownValuesOfTree,
   levelEnabled,
   LOG_MESSAGE_MAX,
@@ -20,6 +22,8 @@ import {
 } from '@shared/appLog'
 import { SettingsObjectSchema, SessionConfigSchema, DEFAULT_SETTINGS, type TreeNode } from '@shared/types'
 import { AppLog, KEPT_FILES, LOG_FILE, logger, MAX_FILE_BYTES } from '../../src/main/log/AppLog'
+import { PowerLog } from '../../src/main/log/PowerLog'
+import { recordingLogger } from '../support/logger'
 
 const NOW = new Date('2026-12-09T10:00:00.000Z')
 const entry = (msg: string, data?: LogEntry['data']): LogEntry => makeEntry('info', 'ssh', msg, data, NOW)
@@ -75,6 +79,47 @@ describe('errorFields()', () => {
   })
 })
 
+describe('failedRequest()', () => {
+  const texts = { cancelled: 'Cancelled', notConnected: 'Not connected.' }
+
+  it('logs only real failures as warnings', () => {
+    expect(failedRequest('ssh:connect', 'Cancelled', texts).level).toBe('info')
+    expect(failedRequest('sftp:home', 'Not connected.', texts).level).toBe('debug')
+    expect(failedRequest('actions:run', 'Not connected.', texts).level).toBe('warn')
+    expect(failedRequest('sftp:list', 'Permission denied', texts)).toEqual({ level: 'warn', msg: 'A request failed' })
+  })
+})
+
+describe('consoleErrorLevel()', () => {
+  it('treats failed clipboard polling as debug information', () => {
+    expect(consoleErrorLevel('Clipboard monitoring error: NotAllowedError: Document is not focused.')).toBe('debug')
+    expect(consoleErrorLevel('Uncaught TypeError: x')).toBe('error')
+  })
+})
+
+describe('PowerLog', () => {
+  it('logs each event once with the open connections and the time away', () => {
+    let now = 1_000_000
+    const rec = recordingLogger()
+    const power = new PowerLog(rec.log, () => ({ sshCount: 2, rdpCount: 1 }), () => now)
+    power.record('lock-screen')
+    now += 60_000
+    power.record('unlock-screen')
+    now += 300
+    power.record('unlock-screen') // Windows reports events more than once
+    now += 5_000
+    power.record('suspend')
+    now += 7_000
+    power.record('resume')
+    expect(rec.entries.map((e) => [e.level, e.msg, e.data])).toEqual([
+      ['info', 'The screen was locked', { sshCount: 2, rdpCount: 1 }],
+      ['info', 'The screen was unlocked', { sshCount: 2, rdpCount: 1, durationMs: 60_000 }],
+      ['info', 'The system is going to sleep', { sshCount: 2, rdpCount: 1 }],
+      ['info', 'The system resumed', { sshCount: 2, rdpCount: 1, durationMs: 7_000 }]
+    ])
+  })
+})
+
 describe('Redactor', () => {
   const known = [
     { category: 'host' as const, value: 'db-prod.example.com' },
@@ -92,6 +137,18 @@ describe('Redactor', () => {
     expect(a.data).toEqual({ connId: 'c-1', status: 'ready', host: '<host-1>', port: 22 })
     expect(b.data).toEqual({ host: '<host-1>', user: '<user-1>', session: '<session-1>' })
     expect(c.data).toEqual({ host: '<host-2>' })
+  })
+
+  it('keeps the fixed message text when a folder or session has the name of a word in it', () => {
+    const r = new Redactor([{ category: 'name', value: 'Windows' }])
+    const e = r.redactEntry(entry('Windows action ended', { error: 'Windows failed' }))
+    expect(e).toMatchObject({ msg: 'Windows action ended', data: { error: '<name-1> failed' } })
+  })
+
+  it('keeps the technical fields of connection entries and replaces addresses', () => {
+    const r = new Redactor([])
+    const data = { reason: 'error', code: 'ECONNRESET', durationMs: 5, idleMs: 4, bytesIn: 3, bytesOut: 2, sshCount: 1, rdpCount: 1, kex: 'curve25519-sha256', cipher: 'aes128-gcm', methods: 'publickey+password' }
+    expect(r.redactEntry(entry('x', { ...data, address: '192.0.2.10' })).data).toEqual({ ...data, address: '<ip-1>' })
   })
 
   it('redacts unknown fields and odd values of technical fields', () => {

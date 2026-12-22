@@ -63,8 +63,14 @@ test('application log: records connections without secrets and exports them reda
     }, exported)
     await page.getByTestId('app-log-export').click()
     await expect(page.getByText('Redacted logs exported.')).toBeVisible()
-    // Debug entries are written from now on
-    await expect.poll(() => fs.readFile(logFile, 'utf8')).toContain('Request handled')
+    // Debug entries are written from now on, e.g. the steps of a second connection
+    expect(raw).not.toContain('Connection stage')
+    await page.keyboard.press('Escape')
+    await page.getByTestId('tree-item-Payroll').dblclick()
+    await page.getByTestId('prompt-password').fill(PASSWORD)
+    await page.getByTestId('prompt-submit').click()
+    await expect.poll(() => fs.readFile(logFile, 'utf8')).toMatch(/"msg":"Connection stage".*"stage":"ready"/)
+    expect(await fs.readFile(logFile, 'utf8')).not.toContain(PASSWORD)
 
     const text = await fs.readFile(exported, 'utf8')
     const [header, ...lines] = text.trim().split('\n').map((l) => JSON.parse(l) as Record<string, unknown>)
