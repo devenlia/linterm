@@ -176,6 +176,7 @@ function useCloseGuard(): void {
 
 export function App() {
   const [ready, setReady] = useState(false)
+  const [startUnlockDone, setStartUnlockDone] = useState(false)
   const sidebarVisible = useSettings((s) => s.settings.sidebarVisible)
   const locale = useLocale()
   const fullscreen = useFullscreen((s) => s.on)
@@ -194,9 +195,15 @@ export function App() {
     )
   }, [])
 
+  // The settings and the window are ready before the master password is requested
+  useEffect(() => {
+    if (ready) void api.vault.unlockAtStart().finally(() => setStartUnlockDone(true))
+  }, [ready])
+
   useGlobalShortcuts()
   useCloseGuard()
-  useUpdateCheck(ready)
+  // The question about update checks follows after the master password, so two dialogs never overlap
+  useUpdateCheck(ready && startUnlockDone)
 
   if (!ready) return <div className="h-full bg-window" />
 

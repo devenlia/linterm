@@ -310,6 +310,8 @@ export const SettingsObjectSchema = z.object({
   sessionLogMaxSizeMb: z.number().int().min(0).max(100_000).catch(DEFAULT_LOG_SIZE_MB),
   /** Application log (what LinTerm does, for troubleshooting): most detailed level written, or 'off' */
   appLogLevel: z.enum(LOG_LEVELS).catch(DEFAULT_LOG_LEVEL),
+  /** Ask for the master password when the app starts instead of when a saved password is first used */
+  masterPasswordAtStart: z.boolean().catch(true),
   /** Lock saved passwords again after this many minutes without use; 0 = only when the app quits */
   masterPasswordAutoLock: z.number().int().min(0).max(1440).catch(0),
   /** Shared session files shown next to the personal sessions; invalid entries are left out */
@@ -509,12 +511,12 @@ export const MASTER_PASSWORD_MIN_LENGTH = 8
 
 /**
  * - `setup`: no master password exists yet; `migrate` = number of sessions with passwords saved by an older version
- * - `unlock`: the saved passwords are locked
+ * - `unlock`: the saved passwords are locked; `atStart` = requested when the app starts, not because a password is needed
  * - `unreadable`: the saved passwords are bound to a keyring that is not available on this system
  */
 export type MasterPasswordRequest =
   | { mode: 'setup'; migrate: number }
-  | { mode: 'unlock'; retry: boolean }
+  | { mode: 'unlock'; retry: boolean; atStart?: boolean }
   | { mode: 'unreadable' }
 
 /** `reset` deletes all saved passwords (forgotten master password or discarding old entries). */

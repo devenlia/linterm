@@ -262,6 +262,13 @@ export class Secrets {
     this.setKey(await this.unwrap(data.vault, master))
   }
 
+  /** Asks for the master password when the app starts, but only if saved passwords are locked and can be unlocked. */
+  async unlockAtStart(): Promise<void> {
+    if ((await this.state()) !== 'locked') return
+    if (Object.keys((await this.getData()).entries).length === 0) return
+    await this.acquire('read', true)
+  }
+
   /** Forgets the data key; the master password is requested again on the next use. */
   lock(): void {
     if (this.lockTimer) clearTimeout(this.lockTimer)
@@ -338,18 +345,18 @@ export class Secrets {
    * Returns the data key and asks for the master password if needed.
    * Parallel callers (several connections at once) share one prompt.
    */
-  private async acquire(purpose: 'read' | 'write'): Promise<Buffer | null> {
+  private async acquire(purpose: 'read' | 'write', atStart = false): Promise<Buffer | null> {
     if (this.dataKey) {
       this.touch()
       return this.dataKey
     }
-    this.acquiring ??= this.ask(purpose).finally(() => {
+    this.acquiring ??= this.ask(purpose, atStart).finally(() => {
       this.acquiring = null
     })
     return this.acquiring
   }
 
-  private async ask(purpose: 'read' | 'write'): Promise<Buffer | null> {
+  private async ask(purpose: 'read' | 'write', atStart: boolean): Promise<Buffer | null> {
     for (let attempt = 0; attempt < MAX_ATTEMPTS; ) {
       const data = await this.getData()
       if (data.version === 2 && data.vault) {
@@ -357,7 +364,7 @@ export class Secrets {
           await this.opts.prompt({ mode: 'unreadable' })
           return null
         }
-        const r = await this.opts.prompt({ mode: 'unlock', retry: attempt > 0 })
+        const r = await this.opts.prompt({ mode: 'unlock', retry: attempt > 0, ...(atStart ? { atStart } : {}) })
         if (r.action === 'cancel') return null
         if (r.action === 'reset') {
           await this.reset()
