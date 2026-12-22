@@ -690,8 +690,7 @@ export const de: Record<string, string> = {
   'Send saved password': 'Gespeichertes Passwort senden',
   'Send saved password to the password prompt': 'Gespeichertes Passwort an die Passwortabfrage senden',
   'The password was not sent.': 'Das Passwort wurde nicht gesendet.',
-  'The saved password was not accepted. Enter the password in the terminal.':
-    'Das gespeicherte Passwort wurde nicht akzeptiert. Geben Sie das Passwort im Terminal ein.',
+  'The saved password was already sent to this password prompt.': 'Das gespeicherte Passwort wurde bereits an diese Passwortabfrage gesendet.',
   'The terminal does not show a password prompt.': 'Das Terminal zeigt keine Passwortabfrage an.',
   'The password was not sent because the master password was not entered.':
     'Das Passwort wurde nicht gesendet, da das Master-Passwort nicht eingegeben wurde.',

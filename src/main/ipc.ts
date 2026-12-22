@@ -1474,7 +1474,7 @@ export function registerIpc(deps: Deps): void {
     const connId = ssh.connIdOfPane(paneId)
     const tracker = passwordPrompts.get(paneId)
     if (!connId || !tracker) return { ok: false, error: t('Not connected.') }
-    if (tracker.rejected) return { ok: false, error: t('The saved password was not accepted. Enter the password in the terminal.') }
+    if (tracker.answered) return { ok: false, error: t('The saved password was already sent to this password prompt.') }
     if (!tracker.active) return { ok: false, error: t('The terminal does not show a password prompt.') }
     const password = await terminalPassword(connId)
     if (password === null) return { ok: false, error: t('The password was not sent because the master password was not entered.') }

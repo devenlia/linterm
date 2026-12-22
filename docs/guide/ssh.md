@@ -53,6 +53,7 @@ The key button in the top bar (`Ctrl+⇧+S`) sends a saved password to a passwor
 - The button is highlighted when the terminal shows a password prompt.
 - LinTerm uses the password of the file browser's sudo mode, the saved sudo password or the saved login password, in this order.
 - Nothing is sent automatically. The password is sent only when the terminal shows a prompt, only once per prompt and never to the login prompt of a nested SSH connection.
+- If the password is not accepted and the prompt appears again, the saved password can be sent again. Characters typed before are part of the input; delete them first, in most prompts with `Ctrl+U`.
 
 Any program on the server can print text that looks like a password prompt. Use the button only for commands that you started yourself.
 

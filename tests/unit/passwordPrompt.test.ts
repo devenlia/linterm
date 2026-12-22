@@ -41,18 +41,33 @@ describe('PasswordPromptTracker', () => {
     expect(t.active).toBe(false)
   })
 
-  it('offers the saved password once per prompt and not again after it was rejected', () => {
+  it('offers the saved password once per prompt and again when a new prompt appears', () => {
     const t = new PasswordPromptTracker()
     t.output('[sudo] password for alice: ')
+    // typed characters are sent together with the saved password: sudo rejects the input
+    t.input()
     expect(t.markSent()).toBe(false)
     expect(t.active).toBe(false)
-    // sudo asks again: the password was not accepted
-    expect(t.output('\r\nSorry, try again.\r\n[sudo] password for alice: ')).toBeNull()
+    expect(t.answered).toBe(true)
+    // sudo asks again, in several chunks
+    expect(t.output('\r\n')).toBeNull()
+    expect(t.output('Sorry, try again.\r\n')).toBeNull()
+    expect(t.output('[sudo] password for alice: ')).toBe(true)
+    expect(t.answered).toBe(false)
+    // the new prompt is answered once, too
+    expect(t.markSent()).toBe(false)
+    expect(t.output('***')).toBeNull()
     expect(t.active).toBe(false)
-    expect(t.rejected).toBe(true)
-    // the user types: offered again
-    expect(t.input()).toBe(true)
-    expect(t.rejected).toBe(false)
+  })
+
+  it('detects a new prompt that arrives in a single chunk', () => {
+    const t = new PasswordPromptTracker()
+    t.output('[sudo] password for alice: ')
+    t.markSent()
+    expect(t.output('\r\nSorry, try again.\r\n[sudo] password for alice: ')).toBe(true)
+    t.markSent()
+    expect(t.output('\r\nuid=0(root)\r\n$ ')).toBeNull()
+    expect(t.active).toBe(false)
   })
 
   it('handles prompts split across chunks and keeps only a bounded tail', () => {

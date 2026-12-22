@@ -67,11 +67,11 @@ test('Session actions: send the saved password to a sudo prompt in the terminal'
   }
 })
 
-test('Session actions: a rejected saved password is not sent again', async () => {
+test('Session actions: the saved password can be sent again when sudo repeats the prompt', async () => {
   const server = await startTestServer({
     root: mkdtempSync(join(tmpdir(), 'linterm-remote-')),
     password: 'login-pw',
-    sudoPassword: 'other-sudo-pw'
+    sudoPassword: 'login-pw'
   })
   const { app, page } = await launch(tempUserData())
   try {
@@ -95,16 +95,14 @@ test('Session actions: a rejected saved password is not sent again', async () =>
     await page.keyboard.type('sudo id')
     await page.keyboard.press('Enter')
     await expect(button).toHaveAttribute('data-prompt', 'true')
+    // Typed characters are sent together with the saved password: sudo rejects the input
+    await page.keyboard.type('xy')
     await button.click()
     await waitForText(page, 'Sorry, try again.')
-    await expect(button).toHaveAttribute('data-prompt', 'false')
-    await button.click()
-    await expect(page.getByText('The saved password was not accepted. Enter the password in the terminal.')).toBeVisible()
-
-    // The user types the password: accepted
-    await page.locator('textarea.xterm-helper-textarea').first().focus()
-    await page.keyboard.type('other-sudo-pw')
-    await page.keyboard.press('Enter')
+    // The new prompt can be answered with the saved password again
+    await expect(button).toHaveAttribute('data-prompt', 'true')
+    await expectTerminalFocus(page)
+    await page.keyboard.press(process.platform === 'darwin' ? 'Meta+S' : 'Control+Shift+S')
     await waitForText(page, 'sudo ok: id')
   } finally {
     await quitApp(app, page)

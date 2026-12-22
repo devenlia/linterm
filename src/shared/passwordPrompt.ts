@@ -65,8 +65,8 @@ export function isPasswordPrompt(line: string): boolean {
  * Tracks the output of one terminal and decides whether the saved password may be sent.
  *
  * - Offered only while the last output line looks like a password prompt.
- * - Sent at most once per prompt: after a send, it is not offered again until the user types
- *   something. A new prompt right after a send means that the password was not accepted.
+ * - Sent at most once per prompt: after a send, it is offered again when a prompt appears on a new
+ *   line (e.g. sudo asks again after an incorrect password) or when the user types something.
  */
 export class PasswordPromptTracker {
   private tail = ''
@@ -75,6 +75,8 @@ export class PasswordPromptTracker {
 
   /** Adds output; returns the new state when it changed, otherwise null. */
   output(data: string): boolean | null {
+    // The line with the answered prompt is finished: a prompt after it is a new one
+    if (data.includes('\n')) this.sent = false
     this.tail = (this.tail + data).slice(-TAIL_LENGTH)
     return this.changed()
   }
@@ -96,8 +98,8 @@ export class PasswordPromptTracker {
     return !this.sent && isPasswordPrompt(lastLine(this.tail))
   }
 
-  /** Whether the terminal shows a prompt again after the saved password was sent. */
-  get rejected(): boolean {
+  /** Whether the saved password was already sent to the prompt that the terminal shows. */
+  get answered(): boolean {
     return this.sent && isPasswordPrompt(lastLine(this.tail))
   }
 
