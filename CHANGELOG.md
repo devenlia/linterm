@@ -1,5 +1,49 @@
 # Changelog
 
+## 1.3.0
+
+### Upgrade notes
+
+- **Default usernames are now saved credentials.** The default usernames for SSH and RDP are converted to entries under Settings › Credentials. Sessions are unchanged.
+- **Session list order:** the session list is now sorted by name, with sessions before folders. The order set by drag and drop is kept and can be selected again under Settings › Appearance › Session list.
+- **Shared session files are not trusted by default.** LinTerm shows the start command of a shared session before it runs for the first time and after a change, and refuses key files on other computers. To turn this off for a file, select "Trust this file" under Settings › Shared sessions.
+- **Windows taskbar:** installing this version over an older one can remove the pinned taskbar icon one last time. Later versions keep it.
+- **Downgrade:** version 1.2.0 ignores saved credentials, the target system of Windows actions and the "Secret" mark of action parameters. Back up the user data folder before you install an older version.
+
+### Added
+
+- **Saved credentials** (Settings › Credentials): named entries with a username, an optional password and, for RDP, an optional Windows domain, for example for a domain account that many hosts share. SSH and RDP each have their own default; a session can also select an entry. Passwords are encrypted with the master password and are never written to settings, exports or shared session files.
+- **Windows actions:** actions can run PowerShell scripts on the hosts of RDP sessions. With LinTerm on Windows they run over PowerShell Remoting (WinRM, port 5985). On every platform, an action can instead be copied to a connected remote desktop and started there.
+- **New action editor:** a large window with syntax highlighting, search, undo and suggestions. Parameters are created automatically from the variables that the script reads, and the action list is grouped by platform.
+- **Action parameters:** parameters can be secret (hidden input, masked in the output, optionally saved encrypted) or required. Values can refer to session variables such as `${LINTERM_HOST}`, which are also available in every script.
+- **Actions are easier to find:** a new page under Settings › Actions and an actions button in the top bar for SSH sessions. A new template, "Install system updates", replaces the Salt minion template; existing actions are unchanged.
+- **Full screen** for SSH, RDP and local terminals (`F11`, `⌃⌘F` on macOS) and for the script editor. `F11` is no longer sent to terminal programs or the remote computer.
+- **Copy files in RDP sessions:** paste local files into the remote desktop with Ctrl+V or drop them onto it, and save files copied on the remote computer to a local folder. Existing files are never overwritten.
+- **Send saved password** (`Ctrl+Shift+S`, `⌘S` on macOS): answers a sudo or other password prompt in an SSH terminal with the saved password. Nothing is sent automatically.
+- **Application logs** (Settings › Logging) for troubleshooting, with a selectable level. They record, for example, why a connection ended. The logs stay on this computer and contain no passwords or terminal output. An export replaces host names, usernames, paths and similar data with placeholders.
+- **Trust setting per shared session file** (Settings › Shared sessions).
+- **Documentation site** with a user guide: https://devenlia.github.io/linterm/
+
+### Changed
+
+- Session list: with shared session files, the list has a "Private" section and one section for each shared file. Sections can be collapsed.
+- Shared session files that are not trusted: the saved password of the default credentials is not used. LinTerm asks for the password and can save it for the session.
+- RDP: "Send Ctrl+Alt+Del" moved from the remote desktop to the top bar. `Ctrl+Alt+End` sends it as well.
+- Terminal: right and middle clicks stay in LinTerm while a program such as vim or tmux uses the mouse. On macOS, Option+drag selects text in such programs.
+- Security: release builds turn off Electron options that other programs could use to run code as LinTerm. Electron is updated to 45.7.0.
+
+### Fixed
+
+- RDP: text copied on this computer now reliably reaches the remote desktop, also right after switching to LinTerm.
+- Terminal: garbled characters after sleep or a lost graphics context are redrawn.
+- Terminal: after a session ends, Enter and Esc work without clicking into the terminal first.
+- Settings, collapsed folders and the window size changed right before closing the window are no longer lost.
+- File browser: a saved sudo password is only deleted when sudo rejects it, not after other errors.
+- File browser: downloads on Windows reject file names that Windows does not allow or maps to devices.
+- Windows: the setup window closes right away when LinTerm is started from the last page, and later updates keep shortcuts and taskbar pins.
+- Some RDP error messages appeared in German in the English interface.
+- Development builds now show the update notice for newer regular releases.
+
 ## 1.2.0
 
 ### Upgrade notes
