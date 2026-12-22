@@ -17,6 +17,10 @@ Only output is logged, never keyboard input. Passwords entered at prompts that d
 
 Application logs record what LinTerm does, for example connections, failed requests and errors. They help to find the cause of a problem. Set the **Log level** under **Settings › Logging › Application logs**, from off to debug.
 
+- **Info** (default) records when connections start and end. The end of an SSH or RDP connection includes the reason (`server`, `lost`, `error`, `viewer` or `app`), the error code and the duration. Sleep, resume, screen lock and unlock are recorded with the number of open connections, if the operating system reports them.
+- **Debug** also records the steps of establishing a connection with their timings, for example TCP, handshake, certificate and login.
+
+
 - They never contain passwords, passphrases, tokens or terminal output.
 - They are kept in the `logs` folder of the user data folder, at most 10 MB (five files of 2 MB), readable only by your user.
 

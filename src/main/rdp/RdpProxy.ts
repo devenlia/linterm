@@ -13,6 +13,8 @@ import {
   tpktLength
 } from './rdcleanpath'
 import { t } from '@shared/i18n'
+import { errorFields, type LogFields } from '@shared/appLog'
+import { logger, type Logger } from '../log/AppLog'
 
 /**
  * Lokaler RDCleanPath-Proxy für IronRDP.
@@ -31,6 +33,9 @@ export interface RdpTicket {
   /** Fehler beim Aufbau (für verständliche Meldungen) */
   onError?(message: string): void
 }
+
+/** Who or what ended a tunnel: the server, an error, the viewer in the window, or LinTerm (e.g. a closed tab) */
+type EndReason = 'server' | 'error' | 'viewer' | 'app'
 
 const CONNECT_TIMEOUT_MS = 15_000
 const TICKET_TTL_MS = 60_000
@@ -54,6 +59,15 @@ export class RdpProxy {
   private readonly tickets = new Map<string, RdpTicket & { expires: number }>()
   /** Offene Tunnel je Verbindung (zum Beenden beim Schließen des Tabs) */
   private readonly active = new Map<string, Set<() => void>>()
+
+  constructor(private readonly log: Logger = logger('rdp')) {}
+
+  /** Number of open tunnels (including those being set up) */
+  get openCount(): number {
+    let n = 0
+    for (const set of this.active.values()) n += set.size
+    return n
+  }
 
   /** Startet den Proxy bei Bedarf und liefert den Port. */
   start(): Promise<number> {
@@ -144,18 +158,37 @@ export class RdpProxy {
     let tcp: net.Socket | null = null
     let secure: tls.TLSSocket | null = null
     let ended = false
-    const end = (): void => {
+    const startedAt = Date.now()
+    let stage = 'connecting'
+    let connectedAt = 0
+    let lastDataAt = 0
+    let bytesIn = 0
+    let bytesOut = 0
+    const reached = (name: string, fields: LogFields = {}): void => {
+      stage = name
+      this.log.debug('Connection stage', { connId: ticket.connId, stage, durationMs: Date.now() - startedAt, ...fields })
+    }
+    const end = (reason: EndReason, err?: unknown): void => {
       if (ended) return
       ended = true
+      const now = Date.now()
+      const cause = { connId: ticket.connId, reason, ...(err === undefined ? {} : errorFields(err)) }
+      if (connectedAt) {
+        // idleMs: time without data from the server, long if the connection was already dead before it ended
+        this.log.info('Remote desktop tunnel ended', { ...cause, durationMs: now - connectedAt, idleMs: now - lastDataAt, bytesIn, bytesOut })
+      } else {
+        this.log.debug('Remote desktop connection was not established', { ...cause, stage, durationMs: now - startedAt })
+      }
       secure?.destroy()
       tcp?.destroy()
       if (ws.readyState === ws.OPEN || ws.readyState === ws.CONNECTING) ws.close()
-      this.active.get(ticket.connId)?.delete(end)
+      this.active.get(ticket.connId)?.delete(endByApp)
     }
+    const endByApp = (): void => end('app')
     const set = this.active.get(ticket.connId) ?? new Set()
-    set.add(end)
+    set.add(endByApp)
     this.active.set(ticket.connId, set)
-    ws.on('close', end)
+    ws.on('close', () => end('viewer'))
 
     /** Steps 1 to 3. Returns null if the server refused the negotiation (already reported) or the tunnel was closed. */
     const open = async (rsaKeyExchange: boolean): Promise<{ x224Response: Buffer; serverAddr: string; secure: tls.TLSSocket } | null> => {
@@ -180,6 +213,7 @@ export class RdpProxy {
         sock.destroy()
         return null
       }
+      reached('tcp', { address: sock.remoteAddress ?? null })
 
       // 2) X.224-Aushandlung durchreichen (optional mit Preconnection-Blob)
       if (preconnectionBlob) sock.write(preconnectionPdu(preconnectionBlob))
@@ -194,6 +228,8 @@ export class RdpProxy {
         fail(NEGOTIATION_ERROR, t('The server only supports legacy RDP encryption without TLS. Enable TLS or NLA on the server.'), {}, ticket)
         return null
       }
+
+      reached('negotiated', { protocol: sel.protocol })
 
       // 3) TLS-Handshake (die eigentliche Prüfung erfolgt per Fingerprint, s. u.)
       const secureSock = await new Promise<tls.TLSSocket>((resolve, reject) => {
@@ -215,6 +251,7 @@ export class RdpProxy {
         secureSock.destroy()
         return null
       }
+      reached('tls', { protocol: secureSock.getProtocol(), cipher: secureSock.getCipher().name })
       return { x224Response, serverAddr: sock.remoteAddress ?? ticket.host, secure: secureSock }
     }
 
@@ -224,6 +261,7 @@ export class RdpProxy {
         opened = await open(false)
       } catch (err) {
         if (ended || !isKeyUsageError(err)) throw err
+        this.log.debug('Connecting again with RSA key exchange because of the key usage of the certificate', { connId: ticket.connId })
         // The certificate allows neither ECDHE nor TLS 1.3 (see tlsOptions): connect again with RSA key exchange.
         opened = await open(true).catch((retryErr: NodeJS.ErrnoException) => {
           if (typeof retryErr.code !== 'string' || !retryErr.code.startsWith('ERR_SSL_')) throw retryErr
@@ -244,13 +282,18 @@ export class RdpProxy {
         return fail(GENERAL_ERROR, t('Certificate was not accepted. Connection aborted.'), {}, ticket)
       }
       if (ended) return
+      reached('certificate')
 
       // 4) Antwort an IronRDP, danach Daten tunneln
       ws.send(encodeResponse(x224Response, chain, serverAddr))
+      connectedAt = lastDataAt = Date.now()
       ws.on('message', (data: Buffer) => {
+        bytesOut += data.length
         if (!sock.destroyed) sock.write(data)
       })
       sock.on('data', (d: Buffer) => {
+        bytesIn += d.length
+        lastDataAt = Date.now()
         if (ws.readyState !== ws.OPEN) return
         ws.send(d)
         // Gegendruck: bei großem Puffer kurz pausieren
@@ -264,12 +307,12 @@ export class RdpProxy {
           }, 20)
         }
       })
-      sock.on('close', end)
-      sock.on('error', end)
+      sock.on('close', () => end('server'))
+      sock.on('error', (err) => end('error', err))
     } catch (err) {
       const e = err as NodeJS.ErrnoException
       fail(GENERAL_ERROR, connectMessage(e, ticket.host, ticket.port), wsaCode(e.code), ticket)
-      end()
+      end('error', err)
     }
   }
 }

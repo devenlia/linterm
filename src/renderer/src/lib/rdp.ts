@@ -142,10 +142,14 @@ export async function rdpConnect(
   shutdownViewer(e)
   lastProxyError.delete(connId)
   cb.status('connecting')
+  const startedAt = Date.now()
+  let connectedAt = 0
+  const stage = (name: string): void => log.debug('Connection stage', { connId, stage: name, durationMs: Date.now() - startedAt })
 
   const prep = await api.rdp.prepare(connId, sessionId, opts.retryAuth)
   if (gen !== e.generation) return
   if (!prep.ok) return cb.status('error', prep.error)
+  stage('prepared')
   let iron: IronRdp
   try {
     iron = await ensureWasm()
@@ -177,6 +181,7 @@ export async function rdpConnect(
       )
     })
     if (gen !== e.generation) return void ui.shutdown()
+    stage('viewer')
     e.ui = ui
     e.dynamic = opts.resolution === 'dynamic' || opts.resolution === 'fullscreen'
     ui.setEnableClipboard(opts.clipboard)
@@ -201,6 +206,8 @@ export async function rdpConnect(
     if (e.dynamic) builder = builder.withExtension(iron.displayControl(true))
     const info = await ui.connect(builder.build())
     if (gen !== e.generation) return void ui.shutdown()
+    connectedAt = Date.now()
+    stage('ready')
     api.rdp.connected(connId)
     if (provider) {
       e.synced.text = null // a new session starts with the remote clipboard of the server
@@ -212,12 +219,19 @@ export async function rdpConnect(
     scheduleResize(e)
     const end = await info.run()
     if (gen !== e.generation) return
-    log.info('Remote desktop session ended', { connId })
-    cb.status('closed', describeEnd(end.reason()))
+    const reason = end.reason()
+    log.info('Remote desktop session ended', { connId, detail: reason.slice(0, 500), durationMs: Date.now() - connectedAt })
+    cb.status('closed', describeEnd(reason))
   } catch (err) {
     if (gen !== e.generation) return
     const { message, auth } = describeError(err, lastProxyError.get(connId))
-    log.warn('Remote desktop session ended with an error', { connId, auth, error: message })
+    log.warn(connectedAt ? 'Remote desktop session ended with an error' : 'Remote desktop connection failed', {
+      connId,
+      auth,
+      error: message,
+      detail: ironErrorDetail(err),
+      durationMs: Date.now() - (connectedAt || startedAt)
+    })
     if (auth) {
       api.rdp.authFailed(connId)
       cb.authFailed()
@@ -309,6 +323,13 @@ export function rdpFocus(termId: string): void {
 function describeEnd(reason: string): string {
   if (!reason || /graceful|user|disconnect/i.test(reason)) return t('RDP session ended.')
   return t('RDP session ended: {reason}', { reason })
+}
+
+/** The error as IronRDP reports it, for the log: the message shown to the user leaves out most of it */
+function ironErrorDetail(err: unknown): string {
+  const e = err as { kind?: () => number; backtrace?: () => string; message?: string }
+  const text = typeof e?.backtrace === 'function' ? e.backtrace() : (e?.message ?? String(err))
+  return (typeof e?.kind === 'function' ? `kind ${e.kind()}: ` : '') + text.slice(0, 2000)
 }
 
 /** IronRDP-Fehler verständlich machen. */

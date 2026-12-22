@@ -96,9 +96,13 @@ import {
   redactLogText,
   Redactor,
   settingsSummary,
+  consoleErrorLevel,
+  failedRequest,
+  SLOW_REQUEST_MS,
   type KnownValue
 } from '@shared/appLog'
 import { appLog, logger as makeLogger } from './log/AppLog'
+import { PowerLog, type PowerEvent } from './log/PowerLog'
 import { release } from 'node:os'
 
 const log = makeLogger('app')
@@ -156,9 +160,6 @@ function isFailure(value: unknown): value is { ok: false; error: string } {
   return typeof value === 'object' && value !== null && (value as { ok?: unknown }).ok === false && typeof (value as { error?: unknown }).error === 'string'
 }
 
-/** Channels the renderer polls several times a second: not logged when handled, to keep the log readable */
-const POLLED = new Set<string>([IPC.clipReadRich])
-
 function errorText(err: unknown): string {
   return err instanceof Error ? err.message : String(err)
 }
@@ -187,8 +188,11 @@ export function registerIpc(deps: Deps): void {
       try {
         const args = schemas.map((s, i) => s.parse(raw[i])) as { [K in keyof A]: z.infer<A[K]> }
         const result = await fn(...args)
-        if (isFailure(result)) ipcLog.warn('A request failed', { channel, error: result.error })
-        else if (!POLLED.has(channel)) ipcLog.debug('Request handled', { channel, durationMs: Date.now() - started })
+        const durationMs = Date.now() - started
+        if (isFailure(result)) {
+          const { level, msg } = failedRequest(channel, result.error, { cancelled: t('Cancelled'), notConnected: t('Not connected.') })
+          ipcLog[level](msg, { channel, error: result.error })
+        } else if (durationMs >= SLOW_REQUEST_MS) ipcLog.debug('Slow request handled', { channel, durationMs })
         return result
       } catch (err) {
         ipcLog.error('A request ended with an error', { channel, ...errorFields(err) })
@@ -221,15 +225,24 @@ export function registerIpc(deps: Deps): void {
     if (/^https?:\/\//i.test(url)) await shell.openExternal(url)
   })
   // GPU resources (e.g. the terminal glyph textures) may be invalid after sleep; let the renderer redraw
-  const resumed = (): void => {
-    log.info('The system resumed or the screen was unlocked')
-    send(IPC.appResumed)
+  const powerLog = new PowerLog(log, () => ({ sshCount: ssh.openCount, rdpCount: rdpProxy.openCount }))
+  const onPower = (event: PowerEvent, redraw: boolean) => (): void => {
+    powerLog.record(event)
+    if (redraw) send(IPC.appResumed)
   }
+  const suspended = onPower('suspend', false)
+  const resumed = onPower('resume', true)
+  const locked = onPower('lock-screen', false)
+  const unlocked = onPower('unlock-screen', true)
+  powerMonitor.on('suspend', suspended)
   powerMonitor.on('resume', resumed)
-  powerMonitor.on('unlock-screen', resumed)
+  powerMonitor.on('lock-screen', locked)
+  powerMonitor.on('unlock-screen', unlocked)
   win.once('closed', () => {
+    powerMonitor.off('suspend', suspended)
     powerMonitor.off('resume', resumed)
-    powerMonitor.off('unlock-screen', resumed)
+    powerMonitor.off('lock-screen', locked)
+    powerMonitor.off('unlock-screen', unlocked)
   })
   // Update check: only the end-to-end tests may point it at a local test server
   const updateUrl = (process.env.LINTERM_E2E && process.env.LINTERM_UPDATE_URL) || RELEASES_API_URL
@@ -785,7 +798,7 @@ export function registerIpc(deps: Deps): void {
   /* Problems of the window */
   const uiLog = makeLogger('renderer')
   win.webContents.on('console-message', (e) => {
-    if (e.level === 'error') uiLog.error('Error in the window', { message: e.message, source: e.sourceId, line: e.lineNumber })
+    if (e.level === 'error') uiLog[consoleErrorLevel(e.message)]('Error in the window', { message: e.message, source: e.sourceId, line: e.lineNumber })
   })
   win.webContents.on('render-process-gone', (_e, details) => {
     uiLog.error('The window process ended unexpectedly', { reason: details.reason, exitCode: details.exitCode })
@@ -811,8 +824,10 @@ export function registerIpc(deps: Deps): void {
       status: (e) => {
         const target = ssh.targetOf(e.connId)
         const fields = { connId: e.connId, status: e.status, host: target?.host ?? null, port: target?.port ?? null }
-        if (e.status === 'error') sshLog.warn('Connection failed or was lost', { ...fields, error: e.message ?? null })
-        else sshLog.info('Connection status', fields)
+        if (e.status === 'error' && e.message === t('Cancelled')) sshLog.info('Connecting was cancelled by the user', fields)
+        else if (e.status === 'error') sshLog.warn('Connection failed or was lost', { ...fields, error: e.message ?? null })
+        // The start and the end are logged with more details elsewhere ("Connecting", "Connection ended")
+        else sshLog[e.status === 'ready' ? 'info' : 'debug']('Connection status', fields)
         if (e.status !== 'ready') {
           logger.stopConnection(e.connId)
           sudoPasswords.delete(e.connId)
@@ -821,7 +836,6 @@ export function registerIpc(deps: Deps): void {
         send(IPC.sshStatus, e)
       },
       stage: (e) => {
-        sshLog.debug('Connection stage', { connId: e.connId, stage: e.stage, detail: e.detail ?? null })
         send(IPC.sshStage, e)
       },
       data: (paneId, data) => {

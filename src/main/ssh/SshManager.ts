@@ -31,6 +31,8 @@ import { isUntrustedShared } from '@shared/sharedSessions'
 import { defaultKeyPaths, resolveAgentSocket } from './agent'
 import { fingerprint, keyType, type KnownHosts } from './KnownHosts'
 import { t } from '@shared/i18n'
+import { errorFields, type LogFields } from '@shared/appLog'
+import { logger, type Logger } from '../log/AppLog'
 import { posixQuote } from '@shared/shellQuote'
 
 export interface SshEvents {
@@ -80,7 +82,12 @@ interface Connection {
   timer: HandshakeTimer | null
   /** Username of the successful login */
   username?: string
+  /** Start of the connection attempt and time of the successful login (0 = not yet), for the application log */
+  startedAt: number
+  readyAt: number
 }
+
+const sshLog = logger('ssh')
 
 const MAX_AUTH_ATTEMPTS = 3
 const HANDSHAKE_TIMEOUT_MS = 20_000
@@ -125,6 +132,12 @@ class HandshakeTimer {
     if (this.handle) clearTimeout(this.handle)
     this.handle = null
   }
+}
+
+/** Error of ssh2 with the part of the protocol it comes from (`level`, e.g. client-socket) */
+function sshErrorFields(err: unknown): LogFields {
+  const level = (err as { level?: unknown } | null)?.level
+  return { ...errorFields(err), ...(typeof level === 'string' ? { level } : {}) }
 }
 
 export function expandHome(p: string): string {
@@ -182,6 +195,8 @@ export class SshManager {
       getSettings(): Settings
       secrets: Secrets
       knownHosts: KnownHosts
+      /** Where connection steps and ends are logged (tests pass their own) */
+      log?: Logger
       events: SshEvents
       /** Zeitlimit für den Verbindungsaufbau (ohne Zeit in Dialogen). */
       handshakeTimeoutMs?: number
@@ -215,7 +230,9 @@ export class SshManager {
       override,
       stage: 'none',
       asks: new Set(),
-      timer: null
+      timer: null,
+      startedAt: Date.now(),
+      readyAt: 0
     }
     this.conns.set(connId, conn)
     conn.connecting = this.doConnect(conn).finally(() => {
@@ -307,9 +324,12 @@ export class SshManager {
       }
       await auth.persist()
       conn.username = auth.user
+      conn.readyAt = Date.now()
+      this.logStage(conn, 'ready')
       this.setStatus(conn, 'ready')
       return { ok: true, value: undefined }
     } catch (err) {
+      this.log.debug('Connection attempt ended', { connId: conn.id, stage: conn.stage, durationMs: Date.now() - conn.startedAt, ...sshErrorFields(err) })
       this.cancelAsks(conn)
       try {
         conn.client?.destroy()
@@ -379,6 +399,22 @@ export class SshManager {
     throw new Error(t('Incorrect passphrase.'))
   }
 
+  private get log(): Logger {
+    return this.deps.log ?? sshLog
+  }
+
+  /** Progress of a connection attempt with the time since its start (debug level) */
+  logStage(conn: Connection, stage: string, fields: LogFields = {}): void {
+    this.log.debug('Connection stage', { connId: conn.id, stage, durationMs: Date.now() - conn.startedAt, ...fields })
+  }
+
+  /** Number of established connections */
+  get openCount(): number {
+    let n = 0
+    for (const conn of this.conns.values()) if (conn.status === 'ready') n++
+    return n
+  }
+
   stage(conn: Connection, stage: ConnStage, detail?: string): void {
     if (!conn.cancelled) this.deps.events.stage?.({ connId: conn.id, stage, detail })
   }
@@ -406,10 +442,14 @@ export class SshManager {
       client.on('connect', () => {
         conn.stage = 'tcp'
         this.stage(conn, 'tcp')
+        this.logStage(conn, 'tcp')
       })
-      client.on('handshake', () => {
+      client.on('handshake', (negotiated) => {
         conn.stage = 'handshake'
         this.stage(conn, 'handshake')
+        // Some names have a suffix such as @openssh.com
+        const plain = (name: string): string => name.replace(/@.*$/, '')
+        this.logStage(conn, 'handshake', { kex: plain(negotiated.kex), keyType: plain(negotiated.serverHostKey), cipher: plain(negotiated.cs.cipher) })
       })
       client.on('ready', () => {
         if (settled) return
@@ -423,12 +463,18 @@ export class SshManager {
         if ((err as { level?: string }).level === 'agent') {
           auth.agentRefused = true
           this.stage(conn, 'agentRefused', err.message)
+          this.logStage(conn, 'agentRefused', errorFields(err))
           return
         }
         if (!settled) return fail(err)
         if (conn.client === client && conn.status === 'ready') {
-          this.connectionLost(conn, describeError(err, config.host, config.port))
+          this.connectionLost(conn, describeError(err, config.host, config.port), 'error', err)
         }
+      })
+      // The server ended the connection in an orderly way; without it, only the socket closed
+      let serverEnded = false
+      client.on('end', () => {
+        serverEnded = true
       })
       client.on('close', () => {
         if (!settled) {
@@ -438,7 +484,7 @@ export class SshManager {
           return fail(err)
         }
         if (conn.client === client && conn.status === 'ready') {
-          this.connectionLost(conn, t('Disconnected.'))
+          this.connectionLost(conn, t('Disconnected.'), serverEnded ? 'server' : 'lost')
         }
       })
 
@@ -525,8 +571,21 @@ export class SshManager {
   /* Verbindungsabbruch / Trennen                                     */
   /* ---------------------------------------------------------------- */
 
-  private connectionLost(conn: Connection, message: string): void {
+  private logEnd(conn: Connection, reason: 'server' | 'lost' | 'error' | 'app', err?: unknown): void {
+    const target = this.targetOf(conn.id)
+    this.log.info('Connection ended', {
+      connId: conn.id,
+      host: target?.host ?? null,
+      port: target?.port ?? null,
+      reason,
+      ...(err === undefined ? {} : sshErrorFields(err)),
+      durationMs: Date.now() - conn.readyAt
+    })
+  }
+
+  private connectionLost(conn: Connection, message: string, reason: 'server' | 'lost' | 'error', err?: unknown): void {
     if (conn.status !== 'ready') return
+    this.logEnd(conn, reason, err)
     conn.client = null
     conn.sftp = null
     for (const shell of conn.shells.values()) this.paneConn.delete(shell.paneId)
@@ -535,6 +594,7 @@ export class SshManager {
   }
 
   private teardown(conn: Connection): void {
+    if (conn.status === 'ready') this.logEnd(conn, 'app')
     conn.cancelled = true
     this.cancelAsks(conn)
     conn.timer?.stop()
@@ -909,6 +969,8 @@ class AuthFlow {
       this.username = name
     }
     this.mgr.stage(this.conn, 'auth', this.session.config.auth)
+    // `methods`: what the server still accepts, unknown before the first attempt
+    this.mgr.logStage(this.conn, 'auth', { method: this.session.config.auth, methods: authsLeft?.join('+') ?? null })
     const left = authsLeft ?? null
     const method = this.session.config.auth
 
