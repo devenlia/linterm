@@ -26,9 +26,11 @@ const ROW_HEIGHT = 28
 /** Height of a section header; all but the first have a line and some space above */
 const SECTION_HEIGHT = 32
 const SECTION_GAP = 16
-const INDENT = 18
-/** Space left of the symbols at the top level */
-const ROW_PADDING = 8
+const INDENT = 16
+/** Space left of the arrows at the top level */
+const ROW_PADDING = 4
+/** Column of the folder arrows; empty for sessions, so all symbols and names line up */
+const ARROW_WIDTH = 14
 
 function rowHeight(node: NodeApi<TreeNode>): number {
   if (!isSectionHeaderId(node.data.id)) return ROW_HEIGHT
@@ -37,7 +39,7 @@ function rowHeight(node: NodeApi<TreeNode>): number {
 
 /** Line that shows where dragged entries are dropped */
 function DropCursor({ top, left }: CursorProps) {
-  return <div className="pointer-events-none absolute right-2 z-10 h-0.5 rounded-full bg-accent" style={{ top: top - 1, left: left + ROW_PADDING }} />
+  return <div className="pointer-events-none absolute right-2 z-10 h-0.5 rounded-full bg-accent" style={{ top: top - 1, left: left + ROW_PADDING + ARROW_WIDTH }} />
 }
 
 /** The contents of a section start at the left edge like the header, so sections do not add a level */
@@ -349,7 +351,7 @@ function SectionHeader({
   )
 }
 
-/** Folder symbol that folds the folder; under the pointer it turns into an arrow */
+/** Arrow and folder symbol in front of the name of a folder; a click on either folds the folder */
 function FolderToggle({ node }: { node: NodeApi<TreeNode> }) {
   const Icon = node.isOpen ? FolderOpen : Folder
   return (
@@ -358,14 +360,18 @@ function FolderToggle({ node }: { node: NodeApi<TreeNode> }) {
       tabIndex={-1}
       aria-label={node.isOpen ? t('Collapse') : t('Expand')}
       data-testid="folder-toggle"
-      className="flex h-5 w-4 shrink-0 items-center justify-center text-folder"
+      className="flex h-5 shrink-0 items-center text-fg-2 hover:text-fg"
       onClick={(e) => {
         e.stopPropagation()
         node.toggle()
       }}
     >
-      <Icon size={16} fill="currentColor" fillOpacity={node.isOpen ? 0.35 : 1} className="group-hover:hidden" />
-      <ChevronRight size={15} className={cn('hidden transition-transform duration-150 group-hover:block', node.isOpen && 'rotate-90')} />
+      <span className="flex shrink-0 justify-center text-fg-3" style={{ width: ARROW_WIDTH }}>
+        <ChevronRight size={12} className={cn('shrink-0 transition-transform duration-150', node.isOpen && 'rotate-90')} />
+      </span>
+      <span className="flex w-4 shrink-0 justify-center">
+        <Icon size={15} />
+      </span>
     </button>
   )
 }
@@ -375,7 +381,7 @@ function SessionIcon({ config }: { config: SessionConfig }) {
   const rdp = config.protocol === 'rdp'
   const Icon = rdp ? Monitor : Terminal
   return (
-    <span className="flex w-4 shrink-0 justify-center" title={rdp ? 'RDP' : 'SSH'} data-testid={rdp ? 'tree-type-rdp' : 'tree-type-ssh'}>
+    <span className="flex w-4 shrink-0 justify-center" style={{ marginLeft: ARROW_WIDTH }} title={rdp ? 'RDP' : 'SSH'} data-testid={rdp ? 'tree-type-rdp' : 'tree-type-ssh'}>
       <Icon size={15} strokeWidth={2.25} style={{ color: SESSION_COLOR_HEX[config.color] ?? 'var(--text-2)' }} />
     </span>
   )
@@ -408,7 +414,7 @@ function Row({
       data-testid={`tree-item-${d.name}`}
       title={d.kind === 'session' ? `${userAtHost(d.config.username, d.config.host, d.config.protocol, d.config.credential)}:${d.config.port}` : undefined}
       className={cn(
-        'group relative mx-2 flex h-full items-center gap-2 rounded-md pr-2 text-[13px]',
+        'relative mx-2 flex h-full items-center gap-1.5 rounded-md pr-2 text-[13px]',
         node.isSelected ? 'bg-selected' : 'hover:bg-hover',
         node.willReceiveDrop && 'bg-accent/15 ring-1 ring-accent ring-inset'
       )}
@@ -424,13 +430,13 @@ function Row({
     >
       {/* Lines that connect the contents of the open folders above */}
       {Array.from({ length: depth }, (_, i) => (
-        <span key={i} className="absolute inset-y-0 w-px bg-line-strong" style={{ left: ROW_PADDING + 7 + i * INDENT }} />
+        <span key={i} className="absolute inset-y-0 w-px bg-line-strong" style={{ left: ROW_PADDING + ARROW_WIDTH / 2 + i * INDENT }} />
       ))}
       {d.kind === 'folder' ? <FolderToggle node={node} /> : <SessionIcon config={d.config} />}
       {node.isEditing ? (
         <RenameInput node={node} />
       ) : (
-        <span className={cn('min-w-0 flex-1 truncate', sessionStatus === 'ready' && 'font-semibold')}>{d.name}</span>
+        <span className={cn('min-w-0 flex-1 truncate', d.kind === 'folder' && 'font-semibold')}>{d.name}</span>
       )}
       {count > 0 && !node.isEditing && <span className="text-[11px] text-fg-3 tabular-nums">{count}</span>}
       {sessionStatus && (

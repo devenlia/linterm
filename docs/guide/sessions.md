@@ -6,9 +6,9 @@ The session tree in the sidebar holds all saved connections. Sessions can be org
 
 ## Folders and symbols
 
-- Click the folder symbol or double-click the folder to open or close it. A closed folder shows the number of sessions in it, including its subfolders.
+- Click the arrow or the folder symbol, or double-click the folder, to open or close it. A closed folder shows the number of sessions in it, including its subfolders.
 - The symbol of a session shows its type, a prompt for SSH and a monitor for RDP, in the color of the session.
-- Connected sessions are shown in bold with a green dot.
+- Connected sessions are marked with a green dot.
 
 ## Create and edit sessions
 
