@@ -38,6 +38,25 @@ describe('JsonFile', () => {
     expect((await fs.readdir(dir)).sort()).toEqual(['a.json', 'a.json.bak'])
   })
 
+  it('waits until the file can be replaced when another program has it open', async () => {
+    const f = new JsonFile(join(dir, 'a.json'), Schema, () => ({ n: 0 }))
+    await f.save({ n: 1 })
+    const inUse = (code: string): Error => Object.assign(new Error('operation not permitted'), { code })
+    const rename = vi.spyOn(fs, 'rename').mockRejectedValueOnce(inUse('EPERM')).mockRejectedValueOnce(inUse('EBUSY'))
+    try {
+      await f.save({ n: 2 })
+      expect(rename).toHaveBeenCalledTimes(3)
+      // Other errors are reported right away
+      rename.mockClear()
+      rename.mockRejectedValueOnce(inUse('ENOSPC'))
+      await expect(f.save({ n: 3 })).rejects.toThrow()
+      expect(rename).toHaveBeenCalledTimes(1)
+    } finally {
+      rename.mockRestore()
+    }
+    expect(await f.load()).toEqual({ n: 2 })
+  })
+
   it('verwendet bei kaputter Datei das Backup', async () => {
     const f = new JsonFile(join(dir, 'a.json'), Schema, () => ({ n: 0 }))
     await f.save({ n: 1 })
