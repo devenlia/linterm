@@ -10,6 +10,8 @@
 - **Top bar**: buttons for the active tab, for example the file browser, splitting and [session actions](./ssh#send-saved-password).
 - **Status bar** at the bottom: CPU, memory, disk, load, uptime and network of the active Linux server. It can be turned off under **Settings › General › Status bar**.
 
+![Start page with the recently used sessions](../screenshots/start-page.png)
+
 ## Connect to a server
 
 1. Select **+ › New session …** or press `Ctrl+⇧+N` (`⌘N` on macOS).
@@ -19,6 +21,8 @@
 On the first connection to an SSH host, LinTerm shows the host key fingerprint and asks you to confirm it. See [Host keys](./ssh#host-keys).
 
 If a username, password, passphrase or one-time token is required, LinTerm asks for it at the top of the tab. Press Enter to connect or Esc to cancel. The other tabs stay usable in the meantime. When several connections wait for a login, LinTerm opens the next waiting tab after each login.
+
+![Login in the tab](../screenshots/login.png)
 
 After connecting, the name, address and folder of a session stay at the top of the terminal, with shortcuts for splitting, files (SSH) and the search. This header scrolls with the output and disappears when the terminal is cleared, for example with `clear`. It can be turned off under **Settings › Terminal › Session header**.
 
@@ -32,7 +36,7 @@ For a one-off connection without a saved session, open the command palette with 
 
 ### Symbols on tabs
 
-The symbol on the left of a tab shows the type of the session: a terminal prompt for SSH, a monitor for remote desktops and a laptop for local terminals. It is replaced while there is something to report:
+The symbol on the left of a tab shows the type of the session: a terminal prompt for SSH, sheets of paper for SFTP, a monitor for remote desktops and a laptop for local terminals. The other [connection types](./sessions#create-and-edit-sessions) have a symbol of their own, the same as in the session tree. It is replaced while there is something to report:
 
 | Symbol | Meaning |
 |---|---|
