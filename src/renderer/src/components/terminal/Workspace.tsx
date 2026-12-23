@@ -1,19 +1,23 @@
 import { Group as PanelGroup, Panel, Separator } from 'react-resizable-panels'
-import { Plus, RadioTower, SquareTerminal } from 'lucide-react'
+import { Laptop, Plus, RadioTower, Search, SquareTerminal } from 'lucide-react'
 import logo from '@/assets/logo.png'
 import { useState } from 'react'
 import { paneIds, type PaneLayout } from '@shared/layout'
-import { allSessions } from '@shared/tree'
+import { formatAgo } from '@shared/relativeTime'
+import { allSessions, folderPath } from '@shared/tree'
+import { RECENT_MAX } from '@shared/workspace'
 import { startHorizontalDrag } from '@/lib/hooks'
-import { cn, SESSION_COLOR_HEX, shortcutLabel } from '@/lib/util'
+import { cn, shortcutLabel } from '@/lib/util'
 import { useBroadcast, visibleShells } from '@/stores/broadcast'
 import { useDialogs } from '@/stores/dialogs'
 import { useCombinedTree } from '@/stores/shared'
 import { useSessions } from '@/stores/sessions'
 import { useUserAtHost, useSettings } from '@/stores/settings'
 import { activeConn, useTabs } from '@/stores/tabs'
+import { useWorkspace } from '@/stores/workspace'
 import { SftpPanel } from '../sftp/SftpPanel'
 import { Button } from '../ui'
+import { SessionIcon } from '../ui/SessionIcon'
 import { DragGhost, GroupView } from './GroupView'
 import { t } from '@shared/i18n'
 
@@ -106,13 +110,18 @@ function LayoutNode({ node, multi }: { node: PaneLayout; multi: boolean }) {
 
 function EmptyState() {
   const tree = useCombinedTree(useSessions((s) => s.tree))
-  const sessions = allSessions(tree).slice(0, 6)
+  const recent = useWorkspace((s) => s.data.recent)
+  const recentAt = useWorkspace((s) => s.data.recentAt)
+  const all = allSessions(tree)
+  const used = recent.flatMap((id) => all.filter((s) => s.id === id)).slice(0, RECENT_MAX)
+  // Nothing opened yet: the first sessions of the tree
+  const sessions = used.length > 0 ? used : all.slice(0, RECENT_MAX)
   const userAt = useUserAtHost()
   const { openSessionEditor, setPaletteOpen } = useDialogs.getState()
 
   return (
     <div className="flex h-full items-center justify-center bg-content p-8" data-testid="empty-state">
-      <div className="flex max-w-md flex-col items-center text-center">
+      <div className={cn('flex w-full flex-col items-center text-center', sessions.length === 0 ? 'max-w-md' : 'max-w-[540px]')}>
         <img src={logo} alt="" width={88} height={88} className="mb-3 select-none" draggable={false} />
         {sessions.length === 0 ? (
           <>
@@ -129,34 +138,43 @@ function EmptyState() {
           </>
         ) : (
           <>
-            <h1 className="text-lg font-semibold">{t('No active connection')}</h1>
-            <p className="mt-1 text-[13px] text-fg-2">
-              {t('Double-click a session in the sidebar or press')} <span className="font-medium text-fg">{shortcutLabel('T')}</span>.
-            </p>
-            <div className="mt-5 grid w-full grid-cols-2 gap-2">
-              {sessions.map((s) => (
-                <button
-                  key={s.id}
-                  type="button"
-                  onClick={() => useTabs.getState().openSession(s.id)}
-                  className="flex items-center gap-2.5 rounded-lg bg-elevated p-2.5 text-left shadow-[0_0_0_0.5px_var(--border-strong)] transition-colors hover:bg-hover"
-                >
-                  <span className="h-8 w-1 shrink-0 rounded-full" style={{ background: SESSION_COLOR_HEX[s.config.color] ?? 'var(--text-3)' }} />
-                  <span className="min-w-0">
-                    <span className="block truncate text-[13px] font-medium">{s.name}</span>
-                    <span className="block truncate text-xs text-fg-3">
-                      {userAt(s.config.username, s.config.host, s.config.protocol, s.config.credential)}
-                    </span>
-                  </span>
-                </button>
-              ))}
+            <button
+              type="button"
+              onClick={() => setPaletteOpen(true)}
+              data-testid="empty-search"
+              className="mt-4 flex h-11 w-full items-center gap-2.5 rounded-xl border border-line-strong bg-elevated px-3.5 text-left text-sm text-fg-3 transition-colors hover:border-accent"
+            >
+              <Search size={16} className="shrink-0" />
+              <span className="min-w-0 flex-1 truncate">{t('Search sessions or enter user@host …')}</span>
+              <span className="shrink-0 text-xs">{shortcutLabel('T')}</span>
+            </button>
+            <h2 className="mt-6 mb-1 w-full px-3 text-left text-xs font-semibold text-fg-2">{used.length > 0 ? t('Recently used') : t('Sessions')}</h2>
+            <div className="flex w-full flex-col" data-testid="empty-sessions">
+              {sessions.map((s) => {
+                const target = userAt(s.config.username, s.config.host, s.config.protocol, s.config.credential)
+                const at = recentAt?.[s.id]
+                return (
+                  <button
+                    key={s.id}
+                    type="button"
+                    title={target}
+                    onClick={() => useTabs.getState().openSession(s.id)}
+                    className="flex h-10 items-center gap-3 rounded-lg px-3 text-left transition-colors hover:bg-hover"
+                  >
+                    <SessionIcon config={s.config} size={16} />
+                    <span className="max-w-[60%] shrink-0 truncate text-[13px] font-medium">{s.name}</span>
+                    <span className="min-w-0 flex-1 truncate text-xs text-fg-3">{folderPath(tree, s.id).join(' / ') || target}</span>
+                    {used.length > 0 && at !== undefined && <span className="shrink-0 text-xs text-fg-3">{formatAgo(at)}</span>}
+                  </button>
+                )
+              })}
             </div>
-            <div className="mt-3 flex gap-2">
-              <Button variant="ghost" onClick={() => setPaletteOpen(true)}>
-                {t('Search all sessions …')}
+            <div className="mt-4 flex w-full gap-1">
+              <Button variant="ghost" onClick={() => openSessionEditor({ mode: 'create', parentId: null })}>
+                <Plus size={14} /> {t('New session …')}
               </Button>
               <Button variant="ghost" onClick={() => useTabs.getState().openLocal()} data-testid="empty-local">
-                <SquareTerminal size={14} /> {t('Local terminal')}
+                <Laptop size={14} /> {t('Local terminal')}
               </Button>
             </div>
           </>

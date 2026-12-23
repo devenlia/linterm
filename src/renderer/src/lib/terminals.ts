@@ -356,7 +356,21 @@ function refreshRenderers(): void {
   }
 }
 
+let fitHolds = 0
+
+/** Keeps the size of the terminals while the space around them moves, and fits them once at the end */
+export function holdFit(): () => void {
+  fitHolds++
+  let held = true
+  return () => {
+    if (!held) return
+    held = false
+    if (--fitHolds === 0) for (const entry of entries.values()) if (entry.resizeObserver) scheduleFit(entry)
+  }
+}
+
 function scheduleFit(entry: TermEntry): void {
+  if (fitHolds) return
   cancelAnimationFrame(entry.fitFrame)
   entry.fitFrame = requestAnimationFrame(() => fitNow(entry))
 }

@@ -115,6 +115,15 @@
   --radius-xl: 8px;
 }
 
+/* Controls shown only under the pointer; always visible where pointing is not possible (touch screens) */
+@layer components {
+  @media (hover: hover) {
+    .reveal {
+      opacity: 0;
+    }
+  }
+}
+
 /* ------------------------------------------------------------------ */
 /* Grundlagen                                                          */
 /* ------------------------------------------------------------------ */

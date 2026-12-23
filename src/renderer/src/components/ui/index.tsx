@@ -3,12 +3,15 @@ import * as Tooltip from '@radix-ui/react-tooltip'
 import { X } from 'lucide-react'
 import {
   forwardRef,
+  useLayoutEffect,
+  useRef,
   type ButtonHTMLAttributes,
   type InputHTMLAttributes,
   type ReactNode,
   type SelectHTMLAttributes
 } from 'react'
 import { restoreFocusAfterDialog } from '@/lib/focus'
+import { fadeOutDialog } from '@/lib/motion'
 import { cn } from '@/lib/util'
 import { t } from '@shared/i18n'
 
@@ -224,6 +227,19 @@ export function Segmented<T extends string>({
 /* Modales Fenster ("Sheet")                                           */
 /* ------------------------------------------------------------------ */
 
+/** Placed inside the content of a dialog: lets the dialog fade out when it is closed */
+export function DialogExit() {
+  const ref = useRef<HTMLSpanElement>(null)
+  useLayoutEffect(() => {
+    const content = ref.current?.closest<HTMLElement>('[role="dialog"]')
+    const overlay = content?.previousElementSibling
+    return () => {
+      if (content) fadeOutDialog(content, overlay instanceof HTMLElement && overlay.dataset.dialogOverlay !== undefined ? overlay : null)
+    }
+  }, [])
+  return <span ref={ref} hidden />
+}
+
 export function Modal({
   open,
   onClose,
@@ -266,7 +282,7 @@ export function Modal({
   return (
     <Dialog.Root open={open} onOpenChange={(o) => !o && onClose()}>
       <Dialog.Portal>
-        <Dialog.Overlay className="animate-fade fixed inset-0 z-50 bg-[var(--backdrop)]" />
+        <Dialog.Overlay data-dialog-overlay className="animate-fade fixed inset-0 z-50 bg-[var(--backdrop)]" />
         <Dialog.Content
           onEscapeKeyDown={(e) => {
             // A field marked with data-clear-on-escape clears its text first instead of closing the dialog
@@ -297,6 +313,7 @@ export function Modal({
           }
           data-fill={fill ? 'true' : undefined}
         >
+          <DialogExit />
           <div className={cn('flex items-start gap-3 px-5 pt-5 pb-2', fill && 'sr-only')}>
             {icon && <div className="mt-0.5 shrink-0">{icon}</div>}
             <div className="min-w-0 flex-1">

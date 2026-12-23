@@ -5,6 +5,7 @@
 ## The window
 
 - **Sidebar** on the left: the local terminal at the top, below it the [session tree](./sessions) with a search field. **+** creates sessions and folders and opens import and export.
+- **Start page** in the main area while no tab is open: a search field for sessions and connections and the recently used sessions.
 - **Tabs** in the main area: every tab has its own connection, and SSH, RDP and local terminals can be mixed freely.
 - **Top bar**: buttons for the active tab, for example the file browser, splitting and [session actions](./ssh#send-saved-password).
 - **Status bar** at the bottom: CPU, memory, disk, load, uptime and network of the active Linux server. It can be turned off under **Settings › General › Status bar**.
@@ -16,6 +17,8 @@
 3. Select **Save and connect**, or double-click the session in the tree later.
 
 On the first connection to an SSH host, LinTerm shows the host key fingerprint and asks you to confirm it. See [Host keys](./ssh#host-keys).
+
+If a username, password, passphrase or one-time token is required, LinTerm asks for it in the tab of the connection. The other tabs stay usable in the meantime. When several connections wait for a login, LinTerm opens the next waiting tab after each login.
 
 For a one-off connection without a saved session, open the command palette with `Ctrl+⇧+P`, type `user@host` or `user@host:port` and press Enter. LinTerm uses the SSH agent and the default keys, and otherwise asks for the password. Neither the connection nor the password is saved.
 
@@ -33,6 +36,7 @@ The symbol on the left of a tab shows the type of the session: a terminal prompt
 |---|---|
 | Dot | New output since the tab was last opened. |
 | Unplugged connector | Disconnected. It is red when the connection failed or ended. |
+| Key | The connection waits for the login. |
 | Rotating circle | The connection is being established or an action is running. |
 | Check mark, cross | The action succeeded or failed. |
 
@@ -66,7 +70,7 @@ Under **Settings › General › Startup**, select which tabs LinTerm opens when
 
 ## Command palette
 
-`Ctrl+⇧+P` (`⌘P` on macOS) opens the command palette. It lists the recently used sessions first and finds sessions and commands, for example “Open local terminal”, “Toggle files (SFTP)” or “New session …”.
+`Ctrl+⇧+P` (`⌘P` on macOS) opens the command palette. It lists the recently used sessions first, marks sessions that are connected, and finds sessions and commands, for example “Open local terminal”, “Toggle files (SFTP)” or “New session …”.
 
 ![Command palette](../screenshots/palette.png)
 

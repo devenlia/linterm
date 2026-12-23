@@ -2,6 +2,7 @@ import * as ContextMenu from '@radix-ui/react-context-menu'
 import { ArrowDown, ArrowUp, CaseSensitive, ChevronRight, ClipboardPaste, Columns2, Copy, Eraser, Rows2, Search, SquareTerminal, SquareX, TextSelect, X } from 'lucide-react'
 import { ActionSubmenu } from '../ActionSubmenu'
 import type { SplitDirection } from '@shared/layout'
+import { LoginForm } from './LoginForm'
 import { SplitTargetItems } from './SplitTargetItems'
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { attach, detach, focusPane, getEntry, terminalActions } from '@/lib/terminals'
@@ -44,6 +45,7 @@ export function TerminalPane({ paneId, active, dimmed }: { paneId: string; activ
         {receives && <div className="pointer-events-none absolute inset-0 z-[5] border-2 border-warning" data-testid="broadcast-frame" />}
         {dimmed && !receives && <div className="pointer-events-none absolute inset-0 bg-black/[0.12]" />}
         {searchOpen && <SearchBar paneId={paneId} />}
+        <LoginForm termId={paneId} background={background} />
       </div>
     </TerminalMenu>
   )

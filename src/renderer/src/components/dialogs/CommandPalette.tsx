@@ -2,13 +2,14 @@ import * as Dialog from '@radix-ui/react-dialog'
 import { Columns2, FolderTree, PanelLeft, Plus, Rows2, Search, Settings as SettingsIcon, Settings2, SquareTerminal, Zap, Link2, KeyRound, Keyboard, Maximize2, PlugZap, RadioTower, Undo2 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { allSessions, folderPath } from '@shared/tree'
+import { sessionStatuses } from '@shared/connStatus'
 import { oneOffId, parseTarget } from '@shared/oneOff'
 import { RECENT_MAX } from '@shared/workspace'
 import { restoreFocusAfterDialog } from '@/lib/focus'
 import { enterFullscreen, fullScreenShortcut } from '@/lib/fullscreen'
 import { reopenTabShortcut } from '@/lib/shortcuts'
 import { sendCtrlAltDel, sendSavedPassword } from '@/lib/sessionActions'
-import { cn, fuzzyScore, SESSION_COLOR_HEX, shortcutLabel } from '@/lib/util'
+import { cn, fuzzyScore, shortcutLabel } from '@/lib/util'
 import { useActions } from '@/stores/actions'
 import { useDialogs } from '@/stores/dialogs'
 import { useLocalShells } from '@/stores/localShells'
@@ -18,6 +19,8 @@ import { userAtHost, useSettings } from '@/stores/settings'
 import { canBroadcast, useBroadcast } from '@/stores/broadcast'
 import { activeConn, activeTermId, useTabs } from '@/stores/tabs'
 import { useWorkspace } from '@/stores/workspace'
+import { DialogExit, StatusDot } from '../ui'
+import { SessionIcon } from '../ui/SessionIcon'
 import { t, tk } from '@shared/i18n'
 
 interface Item {
@@ -26,6 +29,8 @@ interface Item {
   subtitle?: string
   icon: ReactNode
   hint?: string
+  /** Session with an open connection */
+  connected?: boolean
   run: () => void
   score: number
   section: 'Recent' | 'Sessions' | 'Commands' | 'Actions'
@@ -39,12 +44,13 @@ export function CommandPalette() {
   return (
     <Dialog.Root open={open} onOpenChange={setOpen}>
       <Dialog.Portal>
-        <Dialog.Overlay className="animate-fade fixed inset-0 z-50 bg-[var(--backdrop)]" />
+        <Dialog.Overlay data-dialog-overlay className="animate-fade fixed inset-0 z-50 bg-[var(--backdrop)]" />
         <Dialog.Content
           aria-describedby={undefined}
           onCloseAutoFocus={restoreFocusAfterDialog}
           className="animate-pop fixed top-[14vh] left-1/2 z-50 flex max-h-[60vh] w-[min(560px,calc(100vw-32px))] -translate-x-1/2 flex-col overflow-hidden rounded-xl bg-elevated shadow-[var(--shadow-sheet)]"
         >
+          <DialogExit />
           <Dialog.Title className="sr-only">{t('Command palette')}</Dialog.Title>
           {open && <PaletteBody onClose={() => setOpen(false)} />}
         </Dialog.Content>
@@ -62,6 +68,8 @@ function PaletteBody({ onClose }: { onClose: () => void }) {
   const split = useDialogs((s) => s.paletteSplit)
   const actionDefs = useActions((s) => s.actions)
   const shells = useLocalShells((s) => s.shells)
+  const conns = useTabs((s) => s.conns)
+  const connected = useMemo(() => new Set([...sessionStatuses(Object.values(conns))].filter(([, status]) => status === 'ready').map(([id]) => id)), [conns])
 
   const items = useMemo(() => {
     const run = (fn: () => void) => () => {
@@ -77,7 +85,8 @@ function PaletteBody({ onClose }: { onClose: () => void }) {
         section: 'Sessions',
         title: s.name,
         subtitle: [path.join(' / '), target].filter(Boolean).join('  ·  '),
-        icon: <span className="h-3 w-3 rounded-full" style={{ background: SESSION_COLOR_HEX[s.config.color] ?? 'var(--text-3)' }} />,
+        icon: <SessionIcon config={s.config} size={16} />,
+        connected: connected.has(s.id),
         run: run(() => (split ? useTabs.getState().split(split, { type: 'session', sessionId: s.id }) : useTabs.getState().openSession(s.id))),
         score
       }
@@ -202,7 +211,7 @@ function PaletteBody({ onClose }: { onClose: () => void }) {
     const all = [...sessionItems, ...actionItems, ...actions, ...quickItems]
     if (!query) return [...sessionItems.slice(0, 50), ...actionItems, ...actions]
     return all.filter((i) => i.score >= 0).sort((a, b) => b.score - a.score).slice(0, 50)
-  }, [tree, query, onClose, split, actionDefs, shells, recent])
+  }, [tree, query, onClose, split, actionDefs, shells, recent, connected])
 
   useEffect(() => setIndex(0), [query])
   useEffect(() => {
@@ -241,20 +250,25 @@ function PaletteBody({ onClose }: { onClose: () => void }) {
           const showHeader = i === 0 || items[i - 1]!.section !== item.section
           return (
             <div key={item.id}>
-              {showHeader && <div className="px-3 pt-2 pb-1 text-[11px] font-semibold tracking-wide text-fg-3 uppercase">{t(SECTION_LABEL[item.section])}</div>}
+              {showHeader && <div className="px-3 pt-2 pb-1 text-xs font-semibold text-fg-2">{t(SECTION_LABEL[item.section])}</div>}
               <button
                 type="button"
                 data-index={i}
                 onMouseMove={() => setIndex(i)}
                 onClick={item.run}
-                className={cn('flex w-full items-center gap-3 rounded-lg px-3 py-1.5 text-left', i === index ? 'bg-accent text-accent-fg' : '')}
+                className={cn('flex w-full items-center gap-3 rounded-lg px-3 py-1.5 text-left', i === index && 'bg-selected')}
               >
-                <span className={cn('flex w-4 shrink-0 justify-center', i === index ? 'text-accent-fg' : 'text-fg-2')}>{item.icon}</span>
+                <span className="flex w-4 shrink-0 justify-center text-fg-2">{item.icon}</span>
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-[13px]">{item.title}</span>
-                  {item.subtitle && <span className={cn('block truncate text-xs', i === index ? 'text-accent-fg/80' : 'text-fg-3')}>{item.subtitle}</span>}
+                  {item.subtitle && <span className="block truncate text-xs text-fg-3">{item.subtitle}</span>}
                 </span>
-                {item.hint && <span className={cn('text-xs', i === index ? 'text-accent-fg/80' : 'text-fg-3')}>{item.hint}</span>}
+                {item.connected && (
+                  <span className="flex shrink-0 items-center gap-1.5 text-xs text-fg-3">
+                    {t('Connected')} <StatusDot status="ready" />
+                  </span>
+                )}
+                {item.hint && <span className="text-xs text-fg-3">{item.hint}</span>}
               </button>
             </div>
           )

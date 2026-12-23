@@ -56,7 +56,9 @@ export const WorkspaceFileSchema = z.object({
   version: z.literal(1),
   tabs: SavedTabsSchema.nullable().catch(null),
   /** IDs of the sessions opened last, newest first */
-  recent: z.array(IdSchema).max(50).catch([])
+  recent: z.array(IdSchema).max(50).catch([]),
+  /** When these sessions were opened last (milliseconds since 1970) */
+  recentAt: z.record(IdSchema, z.number().int().min(0)).optional().catch(undefined)
 })
 export type WorkspaceFile = z.infer<typeof WorkspaceFileSchema>
 

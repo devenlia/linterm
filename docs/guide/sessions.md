@@ -4,6 +4,12 @@ The session tree in the sidebar holds all saved connections. Sessions can be org
 
 ![Session tree with private sessions and shared session files](../screenshots/session-sections.png)
 
+## Folders and symbols
+
+- Click the arrow or the folder symbol, or double-click the folder, to open or close it. A closed folder shows the number of sessions in it, including its subfolders.
+- The symbol of a session shows its type, a prompt for SSH and a monitor for RDP, in the color of the session.
+- Connected sessions are marked with a green dot.
+
 ## Create and edit sessions
 
 **+ › New session …** (`Ctrl+⇧+N`) opens the session editor. Right-click a session or folder for **Edit …**, **Duplicate**, **Rename**, **Move to**, **Delete** and **Connect as …**.
@@ -52,6 +58,6 @@ By default the tree is sorted by name with sessions before folders. Under **Sett
 
 ## Private and shared sessions
 
-When [shared session files](./shared-sessions) are added, the tree is divided into sections: **Private** for your own sessions, followed by one section per shared file, named after the file. Each section shows its folders and sessions directly below the header. The header shows the number of sessions; for a shared file it also shows whether the file is read only or not reachable, and the file path as a tooltip. Click a header to collapse or expand the section. Without shared files, the tree shows your sessions without sections.
+When [shared session files](./shared-sessions) are added, the tree is divided into sections: **Private** for your own sessions, followed by one section per shared file, named after the file. Each section shows its folders and sessions directly below the header. Click a header to collapse or expand the section; a collapsed section shows its number of sessions. Point to the header of **Private** to create a session, or to the header of a shared file to refresh it. The header of a shared file also shows whether the file is read only or not reachable, and the file path as a tooltip. Without shared files, the tree shows your sessions without sections.
 
 Dragging a session between your own sessions and a shared file, or using **Copy to**, copies it. Sessions are never moved out of a shared file by accident.
