@@ -12,6 +12,7 @@ import { useDialogs } from '@/stores/dialogs'
 import { useSessions } from '@/stores/sessions'
 import { useSettings } from '@/stores/settings'
 import { activeConn, activeIsFiles, useTabs } from '@/stores/tabs'
+import { useBlocked } from '@/stores/policy'
 import { useVault } from '@/stores/vault'
 import { IconButton, menuContentClass, menuItemClass, menuSeparatorClass, Segmented, Tip } from '../ui'
 import { LocalShellSubmenu } from '../LocalShellSubmenu'
@@ -32,6 +33,7 @@ export function Sidebar() {
   const treeRef = useRef<TreeApi<TreeNode> | null>(null)
   const searchRef = useRef<HTMLInputElement>(null)
   const vaultUnlocked = useVault((s) => s.status?.state === 'unlocked')
+  const exportBlocked = useBlocked('sessionExport')
   const sftpInSidebar = useSettings((s) => s.settings.sftpPosition === 'sidebar')
   const showFiles = useTabs((s) => s.sftpOpen) && sftpInSidebar
 
@@ -158,7 +160,7 @@ export function Sidebar() {
                   <DropdownMenu.Item className={menuItemClass} data-testid="import-ssh-config" onSelect={() => void importSessions(null, 'sshConfig')}>
                     <FileInput size={14} /> {t('Import from SSH configuration …')}
                   </DropdownMenu.Item>
-                  <DropdownMenu.Item className={menuItemClass} data-testid="export-sessions" onSelect={() => void exportSessions(null)}>
+                  <DropdownMenu.Item className={menuItemClass} disabled={exportBlocked} data-testid="export-sessions" onSelect={() => void exportSessions(null)}>
                     <FileOutput size={14} /> {t('Export all sessions …')}
                   </DropdownMenu.Item>
                 </DropdownMenu.Content>

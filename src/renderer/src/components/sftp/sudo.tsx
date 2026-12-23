@@ -4,6 +4,8 @@ import { create } from 'zustand'
 import { t } from '@shared/i18n'
 import type { Result } from '@shared/types'
 import { api } from '@/lib/util'
+import { isBlocked } from '@/stores/policy'
+import { toast } from '@/stores/toasts'
 import { useSettings } from '@/stores/settings'
 import { useTabs } from '@/stores/tabs'
 import { Button, Checkbox, Field, Input, Modal } from '../ui'
@@ -47,6 +49,10 @@ export function useSudo(connId: string): SudoControl {
   }, [connId, ready])
 
   const askNow = useCallback(async (): Promise<boolean> => {
+    if (isBlocked('sudoMode')) {
+      toast.info(t('Sudo mode was turned off by your administrator.'))
+      return false
+    }
     const state = await api.sftp.sudoState(connId)
     if (state.active) return true
     // Name the risks first (also when a saved password would turn sudo on without asking)

@@ -11,6 +11,8 @@ import { Secrets, type MasterPasswordPrompt } from './store/Secrets'
 import type { VaultState } from '@shared/types'
 import { KnownHosts } from './ssh/KnownHosts'
 import { registerIpc } from './ipc'
+import { allowAll, isBlocked, type Policy } from './policy'
+import { applyPolicy } from '@shared/policy'
 import { titleBarOverlay } from './windowStyle'
 import { appLog, logger } from './log/AppLog'
 import { errorFields } from '@shared/appLog'
@@ -23,6 +25,8 @@ export interface AppInfo {
   /** Title of the window */
   name: string
   version: string
+  /** Restrictions set by an administrator; without it, everything is allowed */
+  policy?: Policy
 }
 
 /** Starts the application: one instance per user data folder, services, window and IPC. */
@@ -60,7 +64,10 @@ async function main(info: AppInfo): Promise<void> {
     prompt: () => Promise.resolve({ action: 'cancel' }),
     changed: () => undefined
   }
-  const settings = { current: await settingsFile.load() }
+  const policy = info.policy ?? allowAll
+  // The settings in effect, and those of the user as they are saved
+  const userSettings = { current: await settingsFile.load() }
+  const settings = { current: applyPolicy(userSettings.current, policy.state()) }
   appLog.init(join(dir, 'logs'), settings.current.appLogLevel)
   log.info('LinTerm started', {
     version: info.version,
@@ -86,7 +93,8 @@ async function main(info: AppInfo): Promise<void> {
     {
       prompt: (request) => vaultHooks.prompt(request),
       onChange: (state) => vaultHooks.changed(state),
-      autoLockMinutes: () => settings.current.masterPasswordAutoLock
+      autoLockMinutes: () => settings.current.masterPasswordAutoLock,
+      allowed: () => !isBlocked(policy, 'savedPasswords')
     }
   )
   const knownHosts = new KnownHosts(join(dir, 'known_hosts.json'))
@@ -101,7 +109,7 @@ async function main(info: AppInfo): Promise<void> {
   const winState = await windowFile.load()
   const win = createWindow(winState, info.name)
 
-  registerIpc({ win, version: info.version, sessionsFile, sessions, settingsFile, settings, workspaceFile, actionsFile, actions, secrets, vaultHooks, knownHosts })
+  registerIpc({ win, version: info.version, policy, sessionsFile, sessions, settingsFile, userSettings, settings, workspaceFile, actionsFile, actions, secrets, vaultHooks, knownHosts })
   // Scale of the user interface; applied after every load because a reload resets it
   win.webContents.on('did-finish-load', () => win.webContents.setZoomFactor(settings.current.uiScale / 100))
 

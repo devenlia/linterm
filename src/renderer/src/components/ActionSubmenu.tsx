@@ -2,6 +2,7 @@ import * as ContextMenu from '@radix-ui/react-context-menu'
 import { ChevronRight, Settings2, Zap } from 'lucide-react'
 import { cn } from '@/lib/util'
 import { useActions } from '@/stores/actions'
+import { useBlocked } from '@/stores/policy'
 import { useDialogs, type ActionTarget } from '@/stores/dialogs'
 import { getSession } from '@/stores/sessions'
 import { connOfTerm } from '@/stores/tabs'
@@ -12,6 +13,7 @@ import { t } from '@shared/i18n'
 /** Untermenü „Aktion ausführen“ (Session-Baum, Terminal). */
 export function ActionSubmenu({ target, disabled }: { target: ActionTarget; disabled?: boolean }) {
   const all = useActions((s) => s.actions)
+  const blocked = useBlocked('actions')
   // Only actions that can run on the target: shell scripts on SSH sessions, Windows actions on RDP sessions
   const protocols = new Set<string>(
     target.kind === 'sessions'
@@ -23,7 +25,7 @@ export function ActionSubmenu({ target, disabled }: { target: ActionTarget; disa
   const actions = all.filter((a) => protocols.has(protocolForPlatform(actionPlatform(a))))
   return (
     <ContextMenu.Sub>
-      <ContextMenu.SubTrigger className={menuItemClass} disabled={disabled} data-testid="action-submenu">
+      <ContextMenu.SubTrigger className={menuItemClass} disabled={disabled || blocked} data-testid="action-submenu">
         <Zap size={14} /> {t('Run action')}
         <ChevronRight size={13} className="ml-auto" />
       </ContextMenu.SubTrigger>

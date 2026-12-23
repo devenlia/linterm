@@ -55,6 +55,8 @@ import {
   type Settings
 } from '@shared/types'
 import type { JsonFile } from './store/JsonFile'
+import { isBlocked, isChannelBlocked, type Policy } from './policy'
+import { applyPolicy, sessionLogMode, withoutPolicyValues } from '@shared/policy'
 import { WrongMasterPassword } from './store/vault'
 import { SharedSessions } from './store/SharedSessions'
 import { StartCommandTrust } from './store/StartCommandTrust'
@@ -141,9 +143,13 @@ interface Deps {
   win: BrowserWindow
   /** Version of the application */
   version: string
+  /** Restrictions set by an administrator */
+  policy: Policy
   sessionsFile: JsonFile<SessionsFile>
   sessions: { current: SessionsFile }
   settingsFile: JsonFile<Settings>
+  /** Settings of the user as saved; `settings` are the ones in effect, with the values of the policy */
+  userSettings: { current: Settings }
   settings: { current: Settings }
   workspaceFile: JsonFile<WorkspaceFile>
   actionsFile: JsonFile<ActionsFile>
@@ -219,6 +225,7 @@ export function registerIpc(deps: Deps): void {
       const started = Date.now()
       try {
         const args = schemas.map((s, i) => s.parse(raw[i])) as { [K in keyof A]: z.infer<A[K]> }
+        if (isChannelBlocked(deps.policy, channel)) return { ok: false, error: t('This function was turned off by your administrator.') }
         const result = await fn(...args)
         const durationMs = Date.now() - started
         if (isFailure(result)) {
@@ -245,6 +252,7 @@ export function registerIpc(deps: Deps): void {
         ipcLog.warn('A message with invalid arguments was ignored', { channel })
         return
       }
+      if (isChannelBlocked(deps.policy, channel)) return
       fn(...(parsed.map((r) => r.data) as { [K in keyof A]: z.infer<A[K]> }))
     })
   }
@@ -279,6 +287,7 @@ export function registerIpc(deps: Deps): void {
   // Update check: only the end-to-end tests may point it at a local test server
   const updateUrl = (process.env.LINTERM_E2E && process.env.LINTERM_UPDATE_URL) || RELEASES_API_URL
   handle(IPC.updateCheck, [], async (): Promise<Result<UpdateInfo>> => {
+    if (deps.policy.state().settings.updateCheck === 'off') return { ok: false, error: t('This function was turned off by your administrator.') }
     try {
       return { ok: true, value: await fetchLatestRelease((url, init) => net.fetch(url, init), deps.version, updateUrl) }
     } catch (err) {
@@ -489,6 +498,17 @@ export function registerIpc(deps: Deps): void {
   })
 
   handle(IPC.settingsLoad, [], () => deps.settings.current)
+  handle(IPC.policyState, [], () => deps.policy.state())
+  deps.policy.onChange(() => {
+    log.info('The restrictions set by the administrator changed')
+    activateSettings(deps.userSettings.current)
+    // Sudo mode ends at once; the saved passwords are locked so that none stays in memory
+    if (isBlocked(deps.policy, 'sudoMode')) sudoPasswords.clear()
+    if (isBlocked(deps.policy, 'savedPasswords')) deps.secrets.lock()
+    // Files opened in a local program are no longer uploaded
+    if (isBlocked(deps.policy, 'fileTransfer')) void localEdits.close()
+    send(IPC.policyChanged, deps.policy.state())
+  })
   // Saves run one after another: a save waits for secrets to be removed, and a newer one must not be overtaken by it
   let settingsQueue: Promise<unknown> = Promise.resolve()
   handle(IPC.settingsSave, [z.unknown()], (raw) => {
@@ -496,6 +516,18 @@ export function registerIpc(deps: Deps): void {
     settingsQueue = run.catch(() => undefined) // the caller gets the result; the queue must go on
     return run
   })
+  /** Puts the settings of the user into effect, together with the values of the policy */
+  const activateSettings = (own: Settings): void => {
+    const next = applyPolicy(own, deps.policy.state())
+    const autoLockChanged = next.masterPasswordAutoLock !== deps.settings.current.masterPasswordAutoLock
+    const scaleChanged = next.uiScale !== deps.settings.current.uiScale
+    deps.userSettings.current = own
+    deps.settings.current = next
+    if (autoLockChanged) deps.secrets.touch()
+    if (scaleChanged) deps.win.webContents.setZoomFactor(next.uiScale / 100)
+    setLocale(resolveLocale(next.language, app.getLocale()))
+    void shared.setSources(next.sharedSources)
+  }
   const saveSettings = async (raw: unknown): Promise<Result> => {
     try {
       const parsed = SettingsSchema.parse(raw)
@@ -506,20 +538,16 @@ export function registerIpc(deps: Deps): void {
         appLog.setLevel(parsed.appLogLevel)
         if (after) log.info('Log level changed', { level: parsed.appLogLevel })
       }
+      const before = deps.userSettings.current
+      const own = withoutPolicyValues(parsed, before, deps.policy.state())
       // Passwords of deleted credential profiles are removed with them
-      const removedProfiles = deps.settings.current.credentials.filter((c) => !parsed.credentials.some((n) => n.id === c.id))
+      const removedProfiles = before.credentials.filter((c) => !own.credentials.some((n) => n.id === c.id))
       for (const c of removedProfiles) await deps.secrets.remove(credentialSecretId(c.id))
       // Allowed start commands of removed shared files are forgotten; a file added again asks again
-      const removedSources = deps.settings.current.sharedSources.filter((x) => !parsed.sharedSources.some((n) => n.id === x.id))
+      const removedSources = before.sharedSources.filter((x) => !own.sharedSources.some((n) => n.id === x.id))
       for (const x of removedSources) await startCommands.forgetPrefix(sharedIdPrefix(x.id))
-      const autoLockChanged = parsed.masterPasswordAutoLock !== deps.settings.current.masterPasswordAutoLock
-      const scaleChanged = parsed.uiScale !== deps.settings.current.uiScale
-      deps.settings.current = parsed
-      if (autoLockChanged) deps.secrets.touch()
-      if (scaleChanged) deps.win.webContents.setZoomFactor(parsed.uiScale / 100)
-      setLocale(resolveLocale(parsed.language, app.getLocale()))
-      await deps.settingsFile.save(parsed)
-      void shared.setSources(parsed.sharedSources)
+      activateSettings(own)
+      await deps.settingsFile.save(own)
       return { ok: true, value: undefined }
     } catch (err) {
       return { ok: false, error: errorText(err) }
@@ -613,7 +641,7 @@ export function registerIpc(deps: Deps): void {
   handle(IPC.vaultUnlockAtStart, [], async () => {
     if (startUnlockDone) return
     startUnlockDone = true
-    if (deps.settings.current.masterPasswordAtStart) await deps.secrets.unlockAtStart()
+    if (deps.settings.current.masterPasswordAtStart && deps.secrets.info().available) await deps.secrets.unlockAtStart()
   })
   handle(IPC.vaultLock, [], () => deps.secrets.lock())
   handle(IPC.vaultReset, [], () => vaultAction(() => deps.secrets.reset()))
@@ -629,7 +657,7 @@ export function registerIpc(deps: Deps): void {
         ...actionSecretIds(deps.actions.current.actions)
       ]),
       // Shared files may not be loaded yet; passwords of their sessions are kept while the file is configured
-      deps.settings.current.sharedSources.map((s) => sharedIdPrefix(s.id))
+      [...deps.settings.current.sharedSources, ...deps.userSettings.current.sharedSources].map((s) => sharedIdPrefix(s.id))
     )
     .catch(() => undefined)
 
@@ -1074,7 +1102,7 @@ export function registerIpc(deps: Deps): void {
     const alreadyOpen = logger.has(paneId)
     const res = await ssh.openShell(connId, paneId, cols, rows, runStartup)
     const target = res.ok && !alreadyOpen ? ssh.logTargetOf(connId) : undefined
-    if (target && sessionLogEnabled(target.session.config.sessionLog, deps.settings.current.sessionLog)) {
+    if (target && sessionLogEnabled(sessionLogMode(deps.policy.state(), target.session.config.sessionLog), deps.settings.current.sessionLog)) {
       logger.start(paneId, {
         connId,
         session: target.session.name || target.host,
@@ -1248,7 +1276,7 @@ export function registerIpc(deps: Deps): void {
       const r = await local.spawnCommand(paneId, cols, rows, command, c.startDir?.trim() ?? '')
       res = r.ok ? { ok: true, value: {} } : r
     } else return { ok: false, error: t('The session no longer exists.') }
-    if (res.ok && sessionLogEnabled(c.sessionLog, deps.settings.current.sessionLog)) {
+    if (res.ok && sessionLogEnabled(sessionLogMode(deps.policy.state(), c.sessionLog), deps.settings.current.sessionLog)) {
       logger.start(paneId, { session: session.name || c.host, host: portLabel(c.host), port: hasHost(c.protocol) ? String(c.port) : '', user: '' })
     }
     return res
@@ -1359,6 +1387,7 @@ export function registerIpc(deps: Deps): void {
     async (connId, paneId, actionId, params, secretsToken, cols, rows): Promise<Result> => {
       const action = findAction(actionId)
       if (!action) return { ok: false, error: t('The action no longer exists.') }
+      if (action.files.length > 0 && isBlocked(deps.policy, 'fileTransfer')) return { ok: false, error: t('File transfers were turned off by your administrator. This action has attached files and cannot run.') }
       const secrets = await actionSecrets.resolve(action, secretsToken)
       if (!secrets.ok) return secrets
       // Only interactive shells are logged
@@ -1414,6 +1443,7 @@ export function registerIpc(deps: Deps): void {
       const session = findSession(sessionId)
       if (!session) return { ok: false, error: t('The session no longer exists.') }
       if (session.config.protocol !== 'rdp') return { ok: false, error: t('Windows actions run on remote desktop sessions only.') }
+      if (action.files.length > 0 && isBlocked(deps.policy, 'fileTransfer')) return { ok: false, error: t('File transfers were turned off by your administrator. This action has attached files and cannot run.') }
       const secrets = await actionSecrets.resolve(action, secretsToken)
       if (!secrets.ok) return secrets
       return remoting.run({
@@ -1431,6 +1461,7 @@ export function registerIpc(deps: Deps): void {
     const action = findAction(actionId)
     if (!action) return { ok: false, error: t('The action no longer exists.') }
     if (actionPlatform(action) !== 'windows') return { ok: false, error: t('This action is not a Windows action.') }
+    if (action.files.length > 0 && isBlocked(deps.policy, 'fileTransfer')) return { ok: false, error: t('File transfers were turned off by your administrator. This action has attached files and cannot run.') }
     const missing = missingParamsError(action.params, params)
     if (missing) return { ok: false, error: missing }
     const session = findSession(sessionId)

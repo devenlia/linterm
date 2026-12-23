@@ -1,3 +1,4 @@
+import type { PolicyState } from './policy'
 import type { ActionsFile } from './actions'
 import type { LogFields, LogLevel } from './appLog'
 import type { CompareResult, LocalEditEvent, LocalListing, SyncItem, TransferConflict, TransferOptions } from './files'
@@ -144,8 +145,15 @@ export interface LinTermApi {
   }
 
   settings: {
+    /** Settings in effect: those of the user with the values an administrator set */
     load(): Promise<Settings>
     save(data: Settings): Promise<Result>
+  }
+
+  /** Restrictions set by an administrator */
+  policy: {
+    state(): Promise<PolicyState>
+    onChanged(cb: (state: PolicyState) => void): Unsubscribe
   }
 
   /** Open tabs and recently used sessions */
@@ -430,6 +438,8 @@ export const IPC = {
   sharedPickFile: 'shared:pickFile',
   sharedCreateFile: 'shared:createFile',
   sharedChanged: 'shared:changed',
+  policyState: 'policy:state',
+  policyChanged: 'policy:changed',
   settingsLoad: 'settings:load',
   settingsSave: 'settings:save',
   workspaceLoad: 'workspace:load',
