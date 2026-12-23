@@ -33,9 +33,7 @@ export function TabHeader({ termId }: { termId: string }) {
   const full = !!prompt || (!height && connecting)
   const theme = conn?.kind === 'rdp' ? null : resolveTerminalTheme(terminalTheme, appDark)
   const dark = theme ? isDarkTheme(theme) : appDark
-  // A large gray area looks like a shadow on a light background
-  const strength = conn?.color === 'gray' && !dark ? 0.5 : 1
-  const flow = (full ? 1 : height ? height.visible / height.total : 0) * strength
+  const flow = full ? 1 : height ? height.visible / height.total : 0
 
   useLayoutEffect(() => setTabFlow(termId, flow), [termId, flow])
   useLayoutEffect(() => () => setTabFlow(termId, 0), [termId])
@@ -44,7 +42,7 @@ export function TabHeader({ termId }: { termId: string }) {
 
   const background = theme?.background ?? 'var(--bg-content)'
   const color = theme ? tabColor(conn.color, 'active', background, dark) : rdpTabColor(conn.color, dark)
-  const symbolColor = SESSION_COLOR_HEX[conn.color] ?? 'var(--text-2)'
+  const symbolColor = SESSION_COLOR_HEX[conn.color]
   const Symbol = conn.kind === 'rdp' || conn.kind === 'remoting' ? Monitor : Terminal
   const folder = folderPath(tree, conn.sessionId).join(' / ')
   const style = {
@@ -53,7 +51,7 @@ export function TabHeader({ termId }: { termId: string }) {
   } as CSSProperties
   const glow = {
     height: full ? HEADER_HEIGHT : height?.visible,
-    '--flow': conn.color === 'none' ? 'transparent' : `color-mix(in srgb, ${color} ${Math.round(flow * 100)}%, ${background})`
+    '--flow': `color-mix(in srgb, ${color} ${Math.round(flow * 100)}%, ${background})`
   } as CSSProperties
 
   return (

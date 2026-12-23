@@ -8,7 +8,7 @@ export function SessionIcon({ config, size = 15 }: { config: Pick<SessionConfig,
   const Icon = rdp ? Monitor : Terminal
   return (
     <span className="flex w-4 shrink-0 justify-center" title={rdp ? 'RDP' : 'SSH'} data-testid={rdp ? 'session-type-rdp' : 'session-type-ssh'}>
-      <Icon size={size} strokeWidth={2.25} style={{ color: SESSION_COLOR_HEX[config.color] ?? 'var(--text-2)' }} />
+      <Icon size={size} strokeWidth={2.25} style={{ color: SESSION_COLOR_HEX[config.color] }} />
     </span>
   )
 }

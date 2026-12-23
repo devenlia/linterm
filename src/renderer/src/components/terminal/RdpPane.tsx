@@ -14,8 +14,8 @@ import { t } from '@shared/i18n'
 export function RdpPane({ termId, dimmed, tabLine }: { termId: string; dimmed: boolean; tabLine: boolean }) {
   const hostRef = useRef<HTMLDivElement>(null)
   const conn = useTabs((s) => connOfTerm(termId, s))
-  // Continues the color of the tab; without a session color the tab has none either
-  const line = tabLine && !!conn && conn.color !== 'none'
+  // Continues the color of the tab
+  const line = tabLine && !!conn
   const dark = useSettings((s) => s.dark)
   const overlayRef = useRef<HTMLDivElement>(null)
   const status = conn?.status

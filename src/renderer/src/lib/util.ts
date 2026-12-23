@@ -8,8 +8,8 @@ export const api = window.linterm
 
 export const isMac = api.platform === 'darwin'
 
-export const SESSION_COLOR_HEX: Record<SessionColor, string | null> = {
-  none: null,
+export const SESSION_COLOR_HEX: Record<SessionColor, string> = {
+  gray: '#94a3b8',
   red: '#ef4444',
   orange: '#f97316',
   yellow: '#eab308',
@@ -17,8 +17,7 @@ export const SESSION_COLOR_HEX: Record<SessionColor, string | null> = {
   teal: '#14b8a6',
   blue: '#3b82f6',
   purple: '#a855f7',
-  pink: '#ec4899',
-  gray: '#94a3b8'
+  pink: '#ec4899'
 }
 
 /** Share of the session color in the background of a tab. On dark backgrounds the same share looks much stronger. */
@@ -29,7 +28,7 @@ const TAB_TINT_FACTOR: Record<'light' | 'dark', Partial<Record<SessionColor, num
   dark: { green: 0.75, teal: 0.75, yellow: 0.75 }
 }
 
-/** Background of a tab: a little of the session color, or the background alone when the session has no color */
+/** Background of a tab: a little of the session color */
 export function tabColor(color: SessionColor | undefined, state: 'active' | 'rest', background: string, dark: boolean): string {
   const hex = color && SESSION_COLOR_HEX[color]
   if (!hex) return background
@@ -42,7 +41,7 @@ export function tabColor(color: SessionColor | undefined, state: 'active' | 'res
 export const rdpTabColor = (color: SessionColor | undefined, dark: boolean): string => tabColor(color, 'active', 'var(--bg-content)', dark)
 
 export const SESSION_COLOR_LABEL: Record<SessionColor, string> = {
-  none: tk('None'),
+  gray: tk('Gray'),
   red: tk('Red'),
   orange: tk('Orange'),
   yellow: tk('Yellow'),
@@ -50,8 +49,7 @@ export const SESSION_COLOR_LABEL: Record<SessionColor, string> = {
   teal: tk('Teal'),
   blue: tk('Blue'),
   purple: tk('Purple'),
-  pink: tk('Pink'),
-  gray: tk('Gray')
+  pink: tk('Pink')
 }
 
 export function formatBytes(n: number): string {

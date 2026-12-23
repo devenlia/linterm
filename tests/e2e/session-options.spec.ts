@@ -1,3 +1,4 @@
+import { promises as fs } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
 import { launch, readJsonFile, SHOTS, tempUserData } from './helpers'
@@ -53,6 +54,25 @@ test('session editor: options are collapsed with a summary and open when a sessi
   await page.screenshot({ path: join(SHOTS, '33-session-editor-customized.png') })
   await page.getByRole('button', { name: 'Cancel' }).click()
 
+  expect(errors).toEqual([])
+  await app.close()
+})
+
+test('session editor: gray is the default color, also for sessions of earlier versions without a color', async () => {
+  const ud = tempUserData()
+  const config = { host: '192.0.2.10', port: 22, username: 'alice', auth: 'password', color: 'none', keepaliveSec: 30 }
+  await fs.writeFile(join(ud, 'sessions.json'), JSON.stringify({ version: 1, openFolders: [], tree: [{ id: 's1', kind: 'session', name: 'Server', config }] }))
+  const { app, page, errors } = await launch(ud)
+  await page.getByTestId('tree-item-Server').click({ button: 'right' })
+  await page.getByRole('menuitem', { name: 'Edit' }).click()
+  const colors = page.getByRole('group', { name: 'Color' }).getByRole('button')
+  await expect(colors).toHaveCount(9)
+  await expect(colors.first()).toHaveAccessibleName('Gray')
+  await expect(colors.first()).toHaveAttribute('aria-pressed', 'true')
+  await page.getByTestId('session-save').click()
+  await expect
+    .poll(async () => (await readJsonFile<{ tree: { config: { color: string } }[] }>(join(ud, 'sessions.json')))?.tree[0]?.config.color)
+    .toBe('gray')
   expect(errors).toEqual([])
   await app.close()
 })

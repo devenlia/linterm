@@ -17,8 +17,9 @@ export type TreeSort = (typeof TREE_SORTS)[number]
 export const AUTH_METHODS = ['password', 'key', 'agent'] as const
 export type AuthMethod = (typeof AUTH_METHODS)[number]
 
+/** The first one is the default */
 export const SESSION_COLORS = [
-  'none',
+  'gray',
   'red',
   'orange',
   'yellow',
@@ -26,8 +27,7 @@ export const SESSION_COLORS = [
   'teal',
   'blue',
   'purple',
-  'pink',
-  'gray'
+  'pink'
 ] as const
 export type SessionColor = (typeof SESSION_COLORS)[number]
 
@@ -61,7 +61,8 @@ export const SessionConfigSchema = z.object({
   username: z.string().trim(),
   auth: z.enum(AUTH_METHODS),
   keyPath: z.string().optional(),
-  color: z.enum(SESSION_COLORS).catch('none'),
+  /** Earlier versions also had 'none'; such sessions get the default */
+  color: z.enum(SESSION_COLORS).catch('gray'),
   keepaliveSec: z.number().int().min(0).max(3600).catch(30),
   startDir: z.string().optional(),
   startCommand: z.string().optional(),

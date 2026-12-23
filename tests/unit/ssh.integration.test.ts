@@ -69,7 +69,7 @@ function harness(
     id: opts.id ?? 'sess-1',
     kind: 'session',
     name: 'Test',
-    config: { protocol: 'ssh', host: '127.0.0.1', port, username: 'tester', auth: 'password', color: 'none', keepaliveSec: 0, rdpResolution: 'dynamic', rdpClipboard: true, rdpShareHome: false, ...base }
+    config: { protocol: 'ssh', host: '127.0.0.1', port, username: 'tester', auth: 'password', color: 'gray', keepaliveSec: 0, rdpResolution: 'dynamic', rdpClipboard: true, rdpShareHome: false, ...base }
   }
   const prompts: PromptRequest[] = []
   const statuses: ConnStatusEvent[] = []

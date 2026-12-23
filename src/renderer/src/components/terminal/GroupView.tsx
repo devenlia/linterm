@@ -372,7 +372,6 @@ function TabButton({
   const dark = useSettings((x) => x.dark)
   // The active tab has the colors of the terminal below, which may differ from those of the app
   const theme = conn?.kind === 'rdp' ? null : resolveTerminalTheme(terminalTheme, dark)
-  const color = conn && conn.color !== 'none'
   const flow = useTabHeaders((x) => x.flow[termId] ?? 0)
   const activeColor = theme ? tabColor(conn?.color, 'active', theme.background, isDarkTheme(theme)) : rdpTabColor(conn?.color, dark)
   const colors = {
@@ -415,7 +414,7 @@ function TabButton({
             // The same weight for all tabs, so that their width does not change when another tab is activated
             'tab-face flex h-[30px] w-full items-center gap-2 rounded-lg pr-1 pl-2.5 font-medium',
             !pinned && 'min-w-[112px]',
-            !selected && cn('group-hover:text-fg', color ? 'text-fg' : 'text-fg-2'),
+            !selected && 'text-fg',
             selected && !groupActive && 'opacity-85'
           )}
         >

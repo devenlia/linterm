@@ -80,7 +80,7 @@ const EMPTY: FormState = {
   username: '',
   auth: 'password',
   keyPath: '',
-  color: 'none',
+  color: 'gray',
   keepaliveSec: String(DEFAULT_KEEPALIVE_SEC),
   startDir: '',
   startCommand: '',
@@ -479,17 +479,15 @@ function EditorForm({ target, onClose }: { target: SessionEditorTarget; onClose:
                 key={c}
                 type="button"
                 aria-label={t(SESSION_COLOR_LABEL[c])}
+                aria-pressed={form.color === c}
                 title={t(SESSION_COLOR_LABEL[c])}
                 onClick={() => set('color', c)}
                 className={cn(
                   'flex h-[18px] w-[18px] items-center justify-center rounded-full transition-transform hover:scale-110',
-                  form.color === c && 'ring-2 ring-accent ring-offset-2 ring-offset-[var(--bg-elevated)]',
-                  c === 'none' && 'border border-line-strong'
+                  form.color === c && 'ring-2 ring-accent ring-offset-2 ring-offset-[var(--bg-elevated)]'
                 )}
-                style={{ background: SESSION_COLOR_HEX[c] ?? 'transparent' }}
-              >
-                {c === 'none' && <span className="h-px w-3 rotate-45 bg-fg-3" />}
-              </button>
+                style={{ background: SESSION_COLOR_HEX[c] }}
+              />
             ))}
           </div>
         </Field>

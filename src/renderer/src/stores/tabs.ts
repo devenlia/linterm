@@ -622,7 +622,7 @@ function newRemotingConn(sessionId: string): Conn | undefined {
 }
 
 function newLocalConn(shell = useSettings.getState().settings.localShell): Conn {
-  return { id: newId(), kind: 'local', sessionId: '', label: shellLabel(shell) ?? t('Local'), color: 'none', status: 'ready', sftpPath: null, shell }
+  return { id: newId(), kind: 'local', sessionId: '', label: shellLabel(shell) ?? t('Local'), color: 'gray', status: 'ready', sftpPath: null, shell }
 }
 
 /** Connection of a tab from the last start, not connected yet */
@@ -634,7 +634,7 @@ function savedConn(tab: Extract<SavedTab, { kind: 'session' }>): Conn {
     sessionId: tab.sessionId,
     override: tab.override,
     label: tab.label,
-    color: 'none' as const,
+    color: 'gray' as const,
     status: 'idle' as const,
     sftpPath: null
   }
