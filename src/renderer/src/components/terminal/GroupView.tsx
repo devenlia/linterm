@@ -1,18 +1,21 @@
+import * as ContextMenu from '@radix-ui/react-context-menu'
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
-import { Check, ChevronDown, Copy, FilePen, Loader2, Plus, Server, SquareTerminal, X } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { Check, ChevronDown, Copy, FilePen, Loader2, Pin, PinOff, Plus, Server, SquareTerminal, X } from 'lucide-react'
+import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
 import { create } from 'zustand'
 import { useShallow } from 'zustand/react/shallow'
+import { restoreFocusAfterDialog } from '@/lib/focus'
 import { useFullscreen } from '@/lib/fullscreen'
-import { cn, SESSION_COLOR_HEX } from '@/lib/util'
+import { cn, SESSION_COLOR_HEX, shortcutLabel } from '@/lib/util'
 import { useDialogs } from '@/stores/dialogs'
 import { useSettings } from '@/stores/settings'
-import { connOfTerm, termTitle, termTooltip, useTabs, type DropSide, type Group } from '@/stores/tabs'
-import { Kbd, menuContentClass, menuItemClass, StatusDot } from '../ui'
+import { connOfTerm, groupOf, termTitle, termTooltip, useTabs, type DropSide, type Group } from '@/stores/tabs'
+import { Kbd, menuContentClass, menuItemClass, menuSeparatorClass, StatusDot } from '../ui'
 import { LocalShellSubmenu } from '../LocalShellSubmenu'
 import { RdpPane } from './RdpPane'
 import { TerminalPane } from './TerminalPane'
 import { t } from '@shared/i18n'
+import { tabsToClose } from '@shared/tabGroup'
 
 /* ------------------------------------------------------------------ */
 /* Ziehen von Tabs (Zeiger-Ereignisse statt HTML5-DnD → auch Wayland)  */
@@ -172,6 +175,7 @@ function TabStrip({ group, active, dropIndex }: { group: Group; active: boolean;
   const style = useSettings((s) => s.settings.tabStyle)
   const stripRef = useRef<HTMLDivElement>(null)
   const draggingId = useDrag((s) => s.termId)
+  const pinnedCount = useTabs((s) => group.tabs.filter((id) => s.terms[id]?.pinned).length)
 
   // Aktiven Tab sichtbar halten
   useEffect(() => {
@@ -194,15 +198,17 @@ function TabStrip({ group, active, dropIndex }: { group: Group; active: boolean;
           <TabMenu group={group} active={active} highlight={dropIndex !== null} />
         ) : (
           group.tabs.map((id, i) => (
-            <TabButton
-              key={id}
-              termId={id}
-              index={i}
-              selected={id === group.active}
-              groupActive={active}
-              dragging={draggingId === id}
-              marker={dropIndex === i ? 'left' : dropIndex === group.tabs.length && i === group.tabs.length - 1 ? 'right' : null}
-            />
+            <Fragment key={id}>
+              {i > 0 && i === pinnedCount && <span className="mx-1 h-3.5 w-px shrink-0 bg-line" data-testid="pinned-separator" />}
+              <TabButton
+                termId={id}
+                index={i}
+                selected={id === group.active}
+                groupActive={active}
+                dragging={draggingId === id}
+                marker={dropIndex === i ? 'left' : dropIndex === group.tabs.length && i === group.tabs.length - 1 ? 'right' : null}
+              />
+            </Fragment>
           ))
         )}
         {/* freie Fläche hinter den Tabs ist ebenfalls Ablageziel (ans Ende) */}
@@ -210,6 +216,42 @@ function TabStrip({ group, active, dropIndex }: { group: Group; active: boolean;
       </div>
       <NewTabButton group={group} />
     </div>
+  )
+}
+
+/** Context menu of a tab (also of the compact tab menu, for its active tab). */
+function TabContextMenu({ termId, children }: { termId: string; children: ReactNode }) {
+  const s = useTabs()
+  const pinned = !!s.terms[termId]?.pinned
+  const tabs = groupOf(termId, s.groups)?.tabs ?? []
+  const nothing = (scope: 'others' | 'left' | 'right'): boolean => tabsToClose(tabs, termId, scope, (id) => !!s.terms[id]?.pinned).length === 0
+  // Entries without an icon keep their text aligned with the others
+  const noIcon = <span className="w-3.5 shrink-0" />
+
+  return (
+    <ContextMenu.Root>
+      <ContextMenu.Trigger asChild>{children}</ContextMenu.Trigger>
+      <ContextMenu.Portal>
+        <ContextMenu.Content className={menuContentClass} data-testid="tab-context-menu" onCloseAutoFocus={restoreFocusAfterDialog}>
+          <ContextMenu.Item className={menuItemClass} onSelect={() => s.setPinned(termId, !pinned)} data-testid="tab-pin">
+            {pinned ? <PinOff size={14} /> : <Pin size={14} />} {pinned ? t('Unpin') : t('Pin')}
+          </ContextMenu.Item>
+          <ContextMenu.Separator className={menuSeparatorClass} />
+          <ContextMenu.Item className={menuItemClass} onSelect={() => void s.closeTab(termId)} data-testid="tab-close">
+            <X size={14} /> {t('Close')} <Kbd>{shortcutLabel('W')}</Kbd>
+          </ContextMenu.Item>
+          <ContextMenu.Item className={menuItemClass} disabled={nothing('others')} onSelect={() => void s.closeTabs(termId, 'others')} data-testid="tab-close-others">
+            {noIcon} {t('Close others')}
+          </ContextMenu.Item>
+          <ContextMenu.Item className={menuItemClass} disabled={nothing('left')} onSelect={() => void s.closeTabs(termId, 'left')} data-testid="tab-close-left">
+            {noIcon} {t('Close tabs to the left')}
+          </ContextMenu.Item>
+          <ContextMenu.Item className={menuItemClass} disabled={nothing('right')} onSelect={() => void s.closeTabs(termId, 'right')} data-testid="tab-close-right">
+            {noIcon} {t('Close tabs to the right')}
+          </ContextMenu.Item>
+        </ContextMenu.Content>
+      </ContextMenu.Portal>
+    </ContextMenu.Root>
   )
 }
 
@@ -232,51 +274,59 @@ function TabButton({
   const conn = connOfTerm(termId, s)
   const color = conn ? SESSION_COLOR_HEX[conn.color] : null
   const title = termTitle(termId, s)
+  const pinned = !!s.terms[termId]?.pinned
 
   return (
-    <div
-      role="tab"
-      aria-selected={selected}
-      tabIndex={-1}
-      title={termTooltip(termId, s)}
-      data-testid={`tab-${index}`}
-      data-title={title}
-      onPointerDown={(e) => startTabDrag(e, termId, () => useTabs.getState().activate(termId))}
-      onAuxClick={(e) => {
-        if (e.button === 1) {
-          e.preventDefault()
-          void useTabs.getState().closeTab(termId)
-        }
-      }}
-      className={cn(
-        'group relative flex h-[22px] max-w-[200px] min-w-[72px] shrink-0 cursor-default items-center gap-1.5 rounded-md pr-0.5 pl-2 text-xs select-none',
-        selected
-          ? cn('bg-elevated shadow-[0_0.5px_2px_rgba(0,0,0,0.12),0_0_0_0.5px_var(--border)]', groupActive ? 'font-medium text-fg' : 'text-fg-2')
-          : 'text-fg-2 hover:bg-hover',
-        dragging && 'opacity-50'
-      )}
-    >
-      {marker && <span className={cn('absolute top-0.5 bottom-0.5 w-0.5 rounded bg-accent', marker === 'left' ? '-left-[2px]' : '-right-[2px]')} />}
-      {color && <span className="absolute top-1 bottom-1 left-0.5 w-[2px] rounded-full" style={{ background: color }} />}
-      <TermIndicator termId={termId} status={conn?.status} className="h-1.5 w-1.5" />
-      <span className="min-w-0 flex-1 truncate">{title}</span>
-      <button
-        type="button"
-        aria-label={t('Close tab')}
-        data-testid={`tab-close-${index}`}
-        onPointerDown={(e) => e.stopPropagation()}
-        onClick={(e) => {
-          e.stopPropagation()
-          void useTabs.getState().closeTab(termId)
+    <TabContextMenu termId={termId}>
+      <div
+        role="tab"
+        aria-selected={selected}
+        tabIndex={-1}
+        title={termTooltip(termId, s)}
+        data-testid={`tab-${index}`}
+        data-title={title}
+        data-pinned={pinned || undefined}
+        onPointerDown={(e) => startTabDrag(e, termId, () => useTabs.getState().activate(termId))}
+        onAuxClick={(e) => {
+          if (e.button === 1) {
+            e.preventDefault()
+            // A pinned tab is not closed by accident; the menu and the shortcut still close it
+            if (!pinned) void useTabs.getState().closeTab(termId)
+          }
         }}
         className={cn(
-          'flex h-4 w-4 shrink-0 items-center justify-center rounded text-fg-3 hover:bg-active hover:text-fg',
-          selected ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'
+          'group relative flex h-[22px] max-w-[200px] shrink-0 cursor-default items-center gap-1.5 rounded-md pr-0.5 pl-2 text-xs select-none',
+          !pinned && 'min-w-[72px]',
+          selected
+            ? cn('bg-elevated shadow-[0_0.5px_2px_rgba(0,0,0,0.12),0_0_0_0.5px_var(--border)]', groupActive ? 'font-medium text-fg' : 'text-fg-2')
+            : 'text-fg-2 hover:bg-hover',
+          dragging && 'opacity-50'
         )}
       >
-        <X size={11} />
-      </button>
-    </div>
+        {marker && <span className={cn('absolute top-0.5 bottom-0.5 w-0.5 rounded bg-accent', marker === 'left' ? '-left-[2px]' : '-right-[2px]')} />}
+        {color && <span className="absolute top-1 bottom-1 left-0.5 w-[2px] rounded-full" style={{ background: color }} />}
+        <TermIndicator termId={termId} status={conn?.status} className="h-1.5 w-1.5" />
+        <span className="min-w-0 flex-1 truncate">{title}</span>
+        <button
+          type="button"
+          aria-label={pinned ? t('Unpin tab') : t('Close tab')}
+          title={pinned ? t('Unpin tab') : undefined}
+          data-testid={pinned ? `tab-unpin-${index}` : `tab-close-${index}`}
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={(e) => {
+            e.stopPropagation()
+            if (pinned) useTabs.getState().setPinned(termId, false)
+            else void useTabs.getState().closeTab(termId)
+          }}
+          className={cn(
+            'flex h-4 w-4 shrink-0 items-center justify-center rounded text-fg-3 hover:bg-active hover:text-fg',
+            selected || pinned ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'
+          )}
+        >
+          {pinned ? <Pin size={11} /> : <X size={11} />}
+        </button>
+      </div>
+    </TabContextMenu>
   )
 }
 
@@ -359,44 +409,48 @@ function TabMenu({ group, active, highlight }: { group: Group; active: boolean; 
 
   return (
     <DropdownMenu.Root modal={false} open={open} onOpenChange={setOpen}>
-      <DropdownMenu.Trigger asChild>
-        <button
-          type="button"
-          role="tab"
-          aria-selected
-          data-testid="tab-menu"
-          onPointerDown={(e) => {
-            // Klick öffnet das Menü, Ziehen verschiebt den Tab → sofortiges Öffnen durch Radix unterbinden
-            if (e.button !== 0) return
-            e.preventDefault()
-            startTabDrag(e, current, () => {
-              focusGroup()
-              setOpen((o) => !o)
-            })
-          }}
-          className={cn(
-            'flex h-[22px] max-w-[280px] min-w-0 items-center gap-1.5 rounded-md px-2 text-xs transition-colors hover:bg-hover data-[state=open]:bg-active',
-            active ? 'font-medium text-fg' : 'text-fg-2',
-            highlight && 'ring-2 ring-accent'
-          )}
-        >
-          {color && <span className="h-2.5 w-[3px] shrink-0 rounded-full" style={{ background: color }} />}
-          <TermIndicator termId={current} status={conn?.status} className="h-1.5 w-1.5" />
-          <span className="truncate">{termTitle(current, s)}</span>
-          {group.tabs.length > 1 && (
-            <span className="shrink-0 rounded bg-active px-1 text-[10px] text-fg-2 tabular-nums">
-              {index + 1}/{group.tabs.length}
-            </span>
-          )}
-          <ChevronDown size={12} className="shrink-0 text-fg-3" />
-        </button>
-      </DropdownMenu.Trigger>
+      <TabContextMenu termId={current}>
+        <DropdownMenu.Trigger asChild>
+          <button
+            type="button"
+            role="tab"
+            aria-selected
+            data-testid="tab-menu"
+            onPointerDown={(e) => {
+              // Klick öffnet das Menü, Ziehen verschiebt den Tab → sofortiges Öffnen durch Radix unterbinden
+              if (e.button !== 0) return
+              e.preventDefault()
+              startTabDrag(e, current, () => {
+                focusGroup()
+                setOpen((o) => !o)
+              })
+            }}
+            className={cn(
+              'flex h-[22px] max-w-[280px] min-w-0 items-center gap-1.5 rounded-md px-2 text-xs transition-colors hover:bg-hover aria-expanded:bg-active',
+              active ? 'font-medium text-fg' : 'text-fg-2',
+              highlight && 'ring-2 ring-accent'
+            )}
+          >
+            {color && <span className="h-2.5 w-[3px] shrink-0 rounded-full" style={{ background: color }} />}
+            <TermIndicator termId={current} status={conn?.status} className="h-1.5 w-1.5" />
+            {s.terms[current]?.pinned && <Pin size={11} className="shrink-0 text-fg-3" aria-label={t('Pinned')} />}
+            <span className="truncate">{termTitle(current, s)}</span>
+            {group.tabs.length > 1 && (
+              <span className="shrink-0 rounded bg-active px-1 text-[10px] text-fg-2 tabular-nums">
+                {index + 1}/{group.tabs.length}
+              </span>
+            )}
+            <ChevronDown size={12} className="shrink-0 text-fg-3" />
+          </button>
+        </DropdownMenu.Trigger>
+      </TabContextMenu>
       <DropdownMenu.Portal>
         <DropdownMenu.Content align="start" sideOffset={4} className={cn(menuContentClass, 'max-h-[60vh] min-w-[240px] overflow-y-auto')}>
           {group.tabs.map((id, i) => (
             <DropdownMenu.Item key={id} className={cn(menuItemClass, 'group pr-1')} onSelect={() => useTabs.getState().activate(id)} data-testid={`menu-tab-${i}`}>
               <TermIndicator termId={id} status={connOfTerm(id, s)?.status} />
               <span className={cn('min-w-0 flex-1 truncate', id === current && 'font-semibold')}>{termTitle(id, s)}</span>
+              {s.terms[id]?.pinned && <Pin size={11} className="shrink-0" aria-label={t('Pinned')} />}
               {i < 9 && <Kbd>{i + 1}</Kbd>}
               <button
                 type="button"
