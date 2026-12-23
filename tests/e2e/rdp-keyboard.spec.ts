@@ -144,3 +144,22 @@ test("RDP: system keys stay local when the setting is turned off", async () => {
     await server.close();
   }
 });
+
+test("RDP: no border around the remote desktop while it has the focus", async () => {
+  const { key, cert } = selfSignedCert("win-border");
+  const server = await startFakeRdp({ protocol: 2, key, cert });
+  const { app, page } = await openRdp(server.port);
+  try {
+    // A key press before focusing makes Chromium draw its own focus outline as well
+    await page.keyboard.press("Shift");
+    await focusRemote(page);
+    const outlines = await page.evaluate<string[]>(`(() => {
+      const root = document.querySelector('iron-remote-desktop').shadowRoot
+      return ['.screen-wrapper', 'canvas'].map((s) => getComputedStyle(root.querySelector(s)).outlineStyle)
+    })()`);
+    expect(outlines).toEqual(["none", "none"]);
+  } finally {
+    await app.close();
+    await server.close();
+  }
+});

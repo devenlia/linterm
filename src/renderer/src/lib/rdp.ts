@@ -167,6 +167,7 @@ export async function rdpConnect(
   ;(viewer as unknown as { module: unknown }).module = iron.Backend
   e.viewer = viewer
   e.host.appendChild(viewer)
+  hideViewerBorder(viewer)
 
   try {
     const ui = await new Promise<UserInteraction>((resolve, reject) => {
@@ -241,6 +242,17 @@ export async function rdpConnect(
   } finally {
     if (gen === e.generation) shutdownViewer(e, false)
   }
+}
+
+/**
+ * IronRDP draws a blue line around the desktop. It is meant to show that keyboard input goes to the
+ * remote computer, but it is always visible. The viewer renders in a shadow root, which styles.css does not reach.
+ */
+function hideViewerBorder(viewer: HTMLElement): void {
+  if (!viewer.shadowRoot) return
+  const sheet = new CSSStyleSheet()
+  sheet.replaceSync('.capturing-inputs, canvas:focus-visible { outline: none !important; }')
+  viewer.shadowRoot.adoptedStyleSheets.push(sheet)
 }
 
 function parseResolution(r: RdpResolution): { width: number; height: number } {
