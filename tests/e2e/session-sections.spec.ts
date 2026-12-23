@@ -67,11 +67,13 @@ test('session list: section "Private" and one section per shared session file on
     await expect(page.getByTestId('tree-item-Web')).toBeVisible()
     await expect(page.getByTestId('tree-item-web-01')).toBeVisible()
     await expect(page.getByTestId('tree-item-db-01')).toBeVisible()
-    // Contents of a section are only slightly indented: a section does not add a level like a folder
-    const headerLabel = await page.getByTestId('section-private').getByText('Private').boundingBox()
+    // Contents of a section start at the left edge like its header: a section does not add a level like a folder
+    const header = await page.getByTestId('section-shared-Team').locator('svg').first().boundingBox()
+    const folder = await page.getByTestId('tree-item-Web').getByTestId('folder-toggle').boundingBox()
+    expect(Math.abs(folder!.x - header!.x)).toBeLessThan(8)
+    // Names line up across sections
     const label = await page.getByTestId('tree-item-my-host').getByText('my-host').boundingBox()
     const sharedLabel = await page.getByTestId('tree-item-web-01').getByText('web-01').boundingBox()
-    expect(Math.abs(label!.x - headerLabel!.x)).toBeLessThan(16)
     expect(Math.abs(sharedLabel!.x - label!.x)).toBeLessThan(2)
     await page.screenshot({ path: join(SHOTS, '41-session-sections.png') })
 

@@ -30,7 +30,8 @@ const INDENT = 16
 /** Space left of the arrows at the top level */
 const ROW_PADDING = 4
 /** Column of the folder arrows; empty for sessions, so all symbols and names line up */
-const ARROW_WIDTH = 14
+const ARROW_WIDTH = 18
+const ARROW_SIZE = 12
 
 function rowHeight(node: NodeApi<TreeNode>): number {
   if (!isSectionHeaderId(node.data.id)) return ROW_HEIGHT
@@ -366,8 +367,8 @@ function FolderToggle({ node }: { node: NodeApi<TreeNode> }) {
         node.toggle()
       }}
     >
-      <span className="flex shrink-0 justify-center text-fg-3" style={{ width: ARROW_WIDTH }}>
-        <ChevronRight size={12} className={cn('shrink-0 transition-transform duration-150', node.isOpen && 'rotate-90')} />
+      <span className="flex shrink-0 text-fg-3" style={{ width: ARROW_WIDTH }}>
+        <ChevronRight size={ARROW_SIZE} className={cn('shrink-0 transition-transform duration-150', node.isOpen && 'rotate-90')} />
       </span>
       <span className="flex w-4 shrink-0 justify-center">
         <Icon size={15} />
@@ -430,7 +431,7 @@ function Row({
     >
       {/* Lines that connect the contents of the open folders above */}
       {Array.from({ length: depth }, (_, i) => (
-        <span key={i} className="absolute inset-y-0 w-px bg-line-strong" style={{ left: ROW_PADDING + ARROW_WIDTH / 2 + i * INDENT }} />
+        <span key={i} className="absolute inset-y-0 w-px bg-line-strong" style={{ left: ROW_PADDING + ARROW_SIZE / 2 + i * INDENT }} />
       ))}
       {d.kind === 'folder' ? <FolderToggle node={node} /> : <SessionIcon config={d.config} />}
       {node.isEditing ? (
