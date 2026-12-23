@@ -641,6 +641,8 @@ export const de: Record<string, string> = {
   'Opens the tabs that were pinned when LinTerm was closed. SSH and RDP tabs connect when you press Enter in them.': 'Öffnet die Tabs, die beim Beenden von LinTerm angepinnt waren. SSH- und RDP-Tabs verbinden sich, wenn Sie darin die Eingabetaste drücken.',
   'Opens all tabs that were open when LinTerm was closed. SSH and RDP tabs connect when you press Enter in them.': 'Öffnet alle Tabs, die beim Beenden von LinTerm offen waren. SSH- und RDP-Tabs verbinden sich, wenn Sie darin die Eingabetaste drücken.',
   'All': 'Alle',
+  'Connected': 'Verbunden',
+  'Waiting for login': 'Wartet auf Anmeldung',
   'Recently used': 'Zuletzt verwendet',
   'Connect to {target}': 'Mit {target} verbinden',
   'Once, without saving a session': 'Einmalig, ohne eine Sitzung zu speichern',
@@ -717,9 +719,6 @@ export const de: Record<string, string> = {
   'Welcome to LinTerm': 'Willkommen bei LinTerm',
   'Create your first SSH session to get started. Sessions can be organized into folders using drag and drop.':
     'Legen Sie Ihre erste SSH-Sitzung an, um zu beginnen. Sitzungen lassen sich per Drag & Drop in Ordnern organisieren.',
-  'No active connection': 'Keine aktive Verbindung',
-  'Double-click a session in the sidebar or press': 'Doppelklicken Sie auf eine Sitzung in der Seitenleiste oder drücken Sie',
-  'Search all sessions …': 'Alle Sitzungen durchsuchen …',
   'the server': 'dem Server',
   'Reconnect': 'Neu verbinden',
   'Session actions': 'Sitzungsaktionen',

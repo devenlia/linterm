@@ -1,16 +1,18 @@
 import * as ContextMenu from '@radix-ui/react-context-menu'
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
-import { Check, ChevronDown, Columns2, Copy, FilePen, Laptop, Loader2, Monitor, Pin, PinOff, Plus, RadioTower, RotateCw, Server, SquareTerminal, Terminal, TextCursorInput, Undo2, Unplug, X } from 'lucide-react'
-import { Fragment, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { Check, ChevronDown, Columns2, Copy, FilePen, KeyRound, Laptop, Loader2, Monitor, Pin, PinOff, Plus, RadioTower, RotateCw, Server, SquareTerminal, Terminal, TextCursorInput, Undo2, Unplug, X } from 'lucide-react'
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { create } from 'zustand'
 import { useShallow } from 'zustand/react/shallow'
 import { restoreFocusAfterDialog } from '@/lib/focus'
+import { motionAllowed, slideFrom } from '@/lib/motion'
 import { useFullscreen } from '@/lib/fullscreen'
 import { reopenTabShortcut } from '@/lib/shortcuts'
 import { isDarkTheme, resolveTerminalTheme } from '@/lib/terminalThemes'
 import { cn, rdpTabColor, shortcutLabel, tabColor } from '@/lib/util'
 import { useBroadcast, visibleShells } from '@/stores/broadcast'
 import { textDialog, useDialogs } from '@/stores/dialogs'
+import { useWaitsForLogin } from '@/stores/loginPrompts'
 import { useSettings } from '@/stores/settings'
 import { connOfTerm, groupOf, termTitle, termTooltip, useTabs, type DropSide, type Group } from '@/stores/tabs'
 import { Kbd, menuContentClass, menuItemClass, menuSeparatorClass } from '../ui'
@@ -181,6 +183,20 @@ function TabStrip({ group, active, dropIndex }: { group: Group; active: boolean;
   const draggingId = useDrag((s) => s.termId)
   const pinnedCount = useTabs((s) => group.tabs.filter((id) => s.terms[id]?.pinned).length)
 
+  // Tabs glide to their new place when others are opened, closed or moved
+  const places = useRef(new Map<string, number>())
+  useLayoutEffect(() => {
+    const before = places.current
+    const tabs = [...(stripRef.current?.querySelectorAll<HTMLElement>('[data-term-id]') ?? [])]
+    places.current = new Map(tabs.map((el) => [el.dataset.termId ?? '', el.offsetLeft]))
+    const same = before.size === tabs.length && [...before.keys()].every((id, i) => id === tabs[i]?.dataset.termId)
+    if (same || !motionAllowed()) return
+    for (const el of tabs) {
+      const moved = (before.get(el.dataset.termId ?? '') ?? el.offsetLeft) - el.offsetLeft
+      if (moved) slideFrom(el, moved, 0)
+    }
+  })
+
   // Aktiven Tab sichtbar halten
   useEffect(() => {
     stripRef.current?.querySelector<HTMLElement>('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
@@ -349,6 +365,7 @@ function TabButton({
         tabIndex={-1}
         title={termTooltip(termId, s)}
         data-testid={`tab-${index}`}
+        data-term-id={termId}
         data-title={title}
         data-pinned={pinned || undefined}
         data-activity={s.terms[termId]?.activity || undefined}
@@ -414,9 +431,11 @@ function TermIndicator({ termId }: { termId: string }) {
   const conn = useTabs((s) => connOfTerm(termId, s))
   const status = conn?.status
   const state = term?.action?.state
+  const waitsForLogin = useWaitsForLogin(termId)
   let icon: ReactNode
   if (state === 'ok') icon = <Check size={14} strokeWidth={3} className="text-success" data-testid="action-state-ok" aria-label={t('Succeeded')} />
   else if (state === 'failed') icon = <X size={14} strokeWidth={3} className="text-danger" data-testid="action-state-failed" aria-label={t('Failed')} />
+  else if (waitsForLogin) icon = <KeyRound size={14} className="text-accent" data-testid="tab-login" aria-label={t('Waiting for login')} />
   else if (state) icon = <Loader2 size={14} className="animate-spin text-accent" data-testid="action-state-running" aria-label={t('Running')} />
   else if (status === 'connecting') icon = <Loader2 size={14} className="animate-spin opacity-70" data-testid="tab-connecting" aria-label={t('Connecting')} />
   else if (status === 'error' || status === 'closed' || status === 'idle')

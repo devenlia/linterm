@@ -1,19 +1,36 @@
 import { KeyRound, Lock, ShieldAlert, ShieldCheck, ShieldEllipsis, ShieldQuestion, UserRound } from 'lucide-react'
-import { useState } from 'react'
+import { useId, useState, type ComponentProps } from 'react'
+import { isLoginPrompt } from '@shared/loginPrompts'
 import type { PromptEvent, PromptResponse } from '@shared/types'
 import { useDialogs } from '@/stores/dialogs'
+import { showNextLogin } from '@/stores/loginPrompts'
 import { useTabs } from '@/stores/tabs'
+import { LoginCard } from '../terminal/LoginCard'
 import { Button, Checkbox, Field, Input, Modal } from '../ui'
 import { t } from '@shared/i18n'
 
+/** Questions of a connection that are not part of its login (logins: see LoginForm) */
 export function SshPromptDialog() {
-  const prompt = useDialogs((s) => s.sshPrompts[0])
+  const prompt = useDialogs((s) => s.sshPrompts.find((p) => !isLoginPrompt(p)))
   if (!prompt) return null
   return <PromptView key={prompt.requestId} prompt={prompt} />
 }
 
-function PromptView({ prompt }: { prompt: PromptEvent }) {
-  const answer = (r: PromptResponse): void => useDialogs.getState().answerSshPrompt(prompt.requestId, r)
+/** The frame of a login: a card in the tab */
+function Frame({ termId, ...props }: Omit<ComponentProps<typeof Modal>, 'open'> & { termId?: string }) {
+  return termId ? <LoginCard termId={termId} {...props} /> : <Modal open {...props} />
+}
+
+/** `termId`: tab that shows the login; without it the question is a dialog */
+export function PromptView({ prompt, termId }: { prompt: PromptEvent; termId?: string }) {
+  const answer = (r: PromptResponse): void => {
+    useDialogs.getState().answerSshPrompt(prompt.requestId, r)
+    if (termId) showNextLogin()
+  }
+  // Several tabs can show a login at the same time
+  const formId = useId()
+  // In a tab, the form gets the focus only when the tab is active (see LoginCard)
+  const autoFocus = !termId
   const cancel = (): void => answer({ ok: false })
   const tabTitle = useTabs((s) => s.conns[prompt.connId]?.label)
   const req = prompt.request
@@ -80,8 +97,8 @@ function PromptView({ prompt }: { prompt: PromptEvent }) {
 
   if (req.kind === 'token') {
     return (
-      <Modal
-        open
+      <Frame
+        termId={termId}
         onClose={cancel}
         icon={<ShieldEllipsis size={26} className="text-accent" />}
         title={t('Two-factor token for {target}', { target: `${req.username ? req.username + '@' : ''}${req.host}` })}
@@ -91,23 +108,23 @@ function PromptView({ prompt }: { prompt: PromptEvent }) {
             <Button variant="ghost" onClick={cancel}>
               {t('Cancel')}
             </Button>
-            <Button variant="primary" type="submit" form="token-form" disabled={!token.trim()} data-testid="prompt-submit">
+            <Button variant="primary" type="submit" form={formId} disabled={!token.trim()} data-testid="prompt-submit">
               {t('Connect')}
             </Button>
           </>
         }
       >
         <form
-          id="token-form"
+          id={formId}
           className="flex flex-col gap-3"
           onSubmit={(e) => {
             e.preventDefault()
             if (token.trim()) answer({ ok: true, token })
           }}
         >
-          <TokenInput value={token} onChange={setToken} autoFocus />
+          <TokenInput value={token} onChange={setToken} autoFocus={autoFocus} />
         </form>
-      </Modal>
+      </Frame>
     )
   }
 
@@ -115,8 +132,8 @@ function PromptView({ prompt }: { prompt: PromptEvent }) {
     const isPw = req.kind === 'password'
     const askToken = isPw && req.token === true
     return (
-      <Modal
-        open
+      <Frame
+        termId={termId}
         onClose={cancel}
         icon={isPw ? <Lock size={26} className="text-accent" /> : <KeyRound size={26} className="text-accent" />}
         title={isPw ? t('Password for {target}', { target: `${req.username ? req.username + '@' : ''}${req.host}` }) : t('Passphrase for key')}
@@ -134,14 +151,14 @@ function PromptView({ prompt }: { prompt: PromptEvent }) {
             <Button variant="ghost" onClick={cancel}>
               {t('Cancel')}
             </Button>
-            <Button variant="primary" type="submit" form="prompt-form" disabled={askToken && !token.trim()} data-testid="prompt-submit">
+            <Button variant="primary" type="submit" form={formId} disabled={askToken && !token.trim()} data-testid="prompt-submit">
               {t('Connect')}
             </Button>
           </>
         }
       >
         <form
-          id="prompt-form"
+          id={formId}
           className="flex flex-col gap-3"
           onSubmit={(e) => {
             e.preventDefault()
@@ -152,16 +169,16 @@ function PromptView({ prompt }: { prompt: PromptEvent }) {
           {askToken ? (
             <>
               <Field label={t('Password')}>
-                <Input type="password" autoFocus value={value} onChange={(e) => setValue(e.target.value)} data-testid="prompt-password" />
+                <Input type="password" autoFocus={autoFocus} value={value} onChange={(e) => setValue(e.target.value)} data-testid="prompt-password" />
               </Field>
               <TokenInput value={token} onChange={setToken} />
             </>
           ) : (
-            <Input type="password" autoFocus value={value} onChange={(e) => setValue(e.target.value)} data-testid="prompt-password" />
+            <Input type="password" autoFocus={autoFocus} value={value} onChange={(e) => setValue(e.target.value)} data-testid="prompt-password" />
           )}
           {req.canSave && <Checkbox checked={save} onChange={setSave} label={isPw ? t('Save password') : t('Save passphrase')} />}
         </form>
-      </Modal>
+      </Frame>
     )
   }
 
@@ -207,8 +224,8 @@ function PromptView({ prompt }: { prompt: PromptEvent }) {
 
   if (req.kind === 'username') {
     return (
-      <Modal
-        open
+      <Frame
+        termId={termId}
         onClose={cancel}
         icon={<UserRound size={26} className="text-accent" />}
         title={t('Username for {host}', { host: req.host })}
@@ -218,22 +235,22 @@ function PromptView({ prompt }: { prompt: PromptEvent }) {
             <Button variant="ghost" onClick={cancel}>
               {t('Cancel')}
             </Button>
-            <Button variant="primary" type="submit" form="user-form" disabled={!value.trim()} data-testid="prompt-username-submit">
+            <Button variant="primary" type="submit" form={formId} disabled={!value.trim()} data-testid="prompt-username-submit">
               {t('Continue')}
             </Button>
           </>
         }
       >
         <form
-          id="user-form"
+          id={formId}
           onSubmit={(e) => {
             e.preventDefault()
             if (value.trim()) answer({ ok: true, value: value.trim() })
           }}
         >
-          <Input autoFocus value={value} placeholder={t('e.g. root')} onChange={(e) => setValue(e.target.value)} data-testid="prompt-username" />
+          <Input autoFocus={autoFocus} value={value} placeholder={t('e.g. root')} onChange={(e) => setValue(e.target.value)} data-testid="prompt-username" />
         </form>
-      </Modal>
+      </Frame>
     )
   }
 
@@ -271,8 +288,8 @@ function PromptView({ prompt }: { prompt: PromptEvent }) {
 
   // keyboard-interactive (z. B. 2FA-Codes)
   return (
-    <Modal
-      open
+    <Frame
+      termId={termId}
       onClose={cancel}
       icon={<Lock size={26} className="text-accent" />}
       title={req.name || t('Login to {host}', { host: req.host })}
@@ -282,14 +299,14 @@ function PromptView({ prompt }: { prompt: PromptEvent }) {
           <Button variant="ghost" onClick={cancel}>
             {t('Cancel')}
           </Button>
-          <Button variant="primary" type="submit" form="kbd-form">
+          <Button variant="primary" type="submit" form={formId}>
             {t('Continue')}
           </Button>
         </>
       }
     >
       <form
-        id="kbd-form"
+        id={formId}
         className="flex flex-col gap-3"
         onSubmit={(e) => {
           e.preventDefault()
@@ -299,7 +316,7 @@ function PromptView({ prompt }: { prompt: PromptEvent }) {
         {req.prompts.map((p, i) => (
           <Field key={i} label={p.prompt.trim().replace(/:$/, '')}>
             <Input
-              autoFocus={i === 0}
+              autoFocus={autoFocus && i === 0}
               type={p.echo ? 'text' : 'password'}
               value={values[i] ?? ''}
               onChange={(e) => setValues((v) => v.map((x, j) => (j === i ? e.target.value : x)))}
@@ -307,7 +324,7 @@ function PromptView({ prompt }: { prompt: PromptEvent }) {
           </Field>
         ))}
       </form>
-    </Modal>
+    </Frame>
   )
 }
 

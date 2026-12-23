@@ -1,0 +1,119 @@
+import { mkdtempSync, promises as fs } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { startTestServer, type TestServer } from '../support/testServer'
+import { expect, expectTerminalFocus, launch, quitApp, readJsonFile, tempUserData, terminalText, test } from './helpers'
+
+let server: TestServer
+
+test.beforeAll(async () => {
+  server = await startTestServer({ root: mkdtempSync(join(tmpdir(), 'linterm-remote-')), password: 'pw' })
+})
+
+test.afterAll(async () => {
+  await server?.close()
+})
+
+async function userDataWithSessions(workspace?: unknown): Promise<string> {
+  const ud = tempUserData()
+  const session = (id: string, name: string) => ({
+    id,
+    kind: 'session',
+    name,
+    config: { protocol: 'ssh', host: '127.0.0.1', port: server.port, username: 'tester', auth: 'password' }
+  })
+  await fs.writeFile(
+    join(ud, 'sessions.json'),
+    JSON.stringify({
+      version: 1,
+      openFolders: ['f'],
+      tree: [{ id: 'f', kind: 'folder', name: 'Lab', children: [session('a', 'alpha'), session('b', 'beta')] }, session('c', 'gamma')]
+    })
+  )
+  if (workspace) await fs.writeFile(join(ud, 'workspace.json'), JSON.stringify(workspace))
+  return ud
+}
+
+test('login: shown in the tab, other tabs stay usable, the next waiting login follows', async () => {
+  const { app, page, errors } = await launch(await userDataWithSessions())
+  const form = page.getByTestId('login-form')
+
+  // The host key is a decision about trust and stays a dialog
+  await page.getByTestId('tree-item-alpha').dblclick()
+  await page.getByTestId('hostkey-accept').click()
+  await expect(form).toBeVisible()
+  await expect(page.getByTestId('prompt-password')).toBeFocused()
+  await expect(page.getByTestId('tab-0').getByTestId('tab-login')).toBeVisible()
+
+  // Another terminal can be used while the login waits, and keeps the keyboard
+  await page.getByTestId('open-local').click()
+  await expectTerminalFocus(page, 1)
+  await expect(form).toBeHidden()
+  await page.keyboard.type('echo still-$((40+2))')
+  await page.keyboard.press('Enter')
+  await expect.poll(() => terminalText(page, 1)).toContain('still-42')
+
+  // A second connection also waits
+  await page.getByTestId('tree-item-beta').dblclick()
+  await expect(page.getByTestId('tab-login')).toHaveCount(2)
+
+  // Back in the first tab the form has the focus; after the login, the next waiting tab opens
+  await page.getByTestId('tab-0').click()
+  await expect(page.getByTestId('prompt-password').and(page.locator(':focus'))).toBeVisible()
+  await page.keyboard.type('pw')
+  await page.keyboard.press('Enter')
+  await expect(page.getByTestId('tab-2')).toHaveAttribute('aria-selected', 'true')
+  await expect(page.getByTestId('tab-login')).toHaveCount(1)
+  await expect(page.getByTestId('prompt-password')).toBeFocused()
+
+  // An incorrect password asks again in the same place, Escape cancels
+  await page.keyboard.type('incorrect')
+  await page.keyboard.press('Enter')
+  await expect(form).toContainText('Login failed')
+  await expect(page.getByTestId('prompt-password')).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(form).toHaveCount(0)
+  await expect(page.getByTestId('tab-login')).toHaveCount(0)
+
+  // The palette marks the connected session
+  await page.keyboard.press(process.platform === 'darwin' ? 'Meta+p' : 'Control+Shift+P')
+  await expect(page.getByRole('dialog').getByRole('button').filter({ hasText: 'alpha' })).toContainText('Connected')
+  await expect(page.getByRole('dialog').getByRole('button').filter({ hasText: 'beta' })).not.toContainText('Connected')
+  await page.keyboard.press('Escape')
+
+  expect(errors).toEqual([])
+  await quitApp(app, page)
+})
+
+test('start page: search, recently used sessions with time and folder; sidebar slides out and in', async () => {
+  const ud = await userDataWithSessions({ version: 1, tabs: [], recent: ['b', 'gone', 'c'], recentAt: { b: Date.now() - 5 * 60_000 } })
+  const { app, page, errors } = await launch(ud)
+  const rows = page.getByTestId('empty-sessions').getByRole('button')
+  await expect(rows).toHaveCount(2)
+  await expect(rows.nth(0)).toContainText('beta')
+  await expect(rows.nth(0)).toContainText('Lab')
+  await expect(rows.nth(0)).toContainText('5 minutes ago')
+  await expect(rows.nth(1)).toContainText('gamma')
+
+  await page.getByTestId('empty-search').click()
+  await expect(page.getByTestId('palette-input')).toBeFocused()
+  await page.keyboard.press('Escape')
+
+  // Hiding and showing the sidebar ends in a clean state also when it is switched quickly
+  const toggle = process.platform === 'darwin' ? 'Meta+b' : 'Control+Shift+B'
+  await page.keyboard.press(toggle)
+  await expect(page.getByTestId('sidebar')).toHaveCount(0)
+  await page.keyboard.press(toggle)
+  await page.keyboard.press(toggle)
+  await page.keyboard.press(toggle)
+  await expect(page.getByTestId('tree-item-gamma')).toBeVisible()
+
+  await rows.nth(1).click()
+  await expect(page.getByTestId('hostkey-accept')).toBeVisible()
+  await expect
+    .poll(async () => (await readJsonFile<{ recentAt?: Record<string, number> }>(join(ud, 'workspace.json')))?.recentAt?.c ?? 0)
+    .toBeGreaterThan(0)
+  expect(errors).toEqual([])
+  await page.keyboard.press('Escape')
+  await quitApp(app, page)
+})

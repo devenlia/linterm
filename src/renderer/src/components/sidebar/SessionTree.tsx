@@ -1,19 +1,21 @@
 import * as ContextMenu from '@radix-ui/react-context-menu'
 import { Tree, type CursorProps, type NodeApi, type NodeRendererProps, type TreeApi } from 'react-arborist'
-import { ChevronRight, Columns2, Monitor, Folder, FolderInput, FolderOpen, FolderPlus, Pencil, Play, Plus, Copy, Trash2, TextCursorInput, PlugZap, UserRoundCog, FileInput, FileOutput, Users, Lock, CloudOff, RefreshCw, Settings2, Terminal } from 'lucide-react'
+import { ChevronRight, Columns2, Folder, FolderInput, FolderOpen, FolderPlus, Pencil, Play, Plus, Copy, Trash2, TextCursorInput, PlugZap, UserRoundCog, FileInput, FileOutput, Users, Lock, CloudOff, RefreshCw, Settings2 } from 'lucide-react'
 import { TouchBackend } from 'react-dnd-touch-backend'
 import type { BackendFactory } from 'dnd-core'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { allSessions, findNode, isDescendant, sortTree } from '@shared/tree'
 import { sessionStatuses } from '@shared/connStatus'
-import type { SessionConfig, TreeNode } from '@shared/types'
+import type { TreeNode } from '@shared/types'
 import { useElementSize } from '@/lib/hooks'
-import { cn, SESSION_COLOR_HEX } from '@/lib/util'
+import { animateFolder } from '@/lib/motion'
+import { cn } from '@/lib/util'
 import { useDialogs } from '@/stores/dialogs'
 import { targetFolderFor, useSessions } from '@/stores/sessions'
 import { useLocale, userAtHost, useSettings } from '@/stores/settings'
 import { useTabs } from '@/stores/tabs'
 import { Kbd, menuContentClass, menuDangerClass, menuItemClass, menuSeparatorClass, StatusDot } from '../ui'
+import { SessionIcon } from '../ui/SessionIcon'
 import { ActionSubmenu } from '../ActionSubmenu'
 import { exportSessions, importSessions } from '../dialogs/SessionImportDialog'
 import { isReadOnlyShared, sharedRoots, sharedViewFor, useShared } from '@/stores/shared'
@@ -264,6 +266,7 @@ export function SessionTree({ search, treeRef }: { search: string; treeRef: Reac
                 onToggle={(id) => {
                   const n = treeRef.current?.get(id)
                   if (!n) return
+                  if (containerRef.current && !search) animateFolder(containerRef.current, n.isOpen)
                   if (isSectionHeaderId(id)) useSessions.getState().setFolderOpen(sectionCollapsedKey(id), !n.isOpen)
                   else useSessions.getState().setFolderOpen(id, n.isOpen)
                 }}
@@ -309,6 +312,7 @@ function SectionHeader({
     <div style={{ ...style, paddingLeft: 0 }} className="flex h-full flex-col justify-end">
       {!!node.rowIndex && <div className="mx-4 mb-auto h-px translate-y-2 bg-line" />}
       <div
+        data-node-id={d.id}
         data-testid={shared ? `section-shared-${d.name}` : 'section-private'}
         aria-label={d.name}
         title={view?.path}
@@ -377,17 +381,6 @@ function FolderToggle({ node }: { node: NodeApi<TreeNode> }) {
   )
 }
 
-/** Same line symbols as in the tabs, in the color of the session */
-function SessionIcon({ config }: { config: SessionConfig }) {
-  const rdp = config.protocol === 'rdp'
-  const Icon = rdp ? Monitor : Terminal
-  return (
-    <span className="flex w-4 shrink-0 justify-center" style={{ marginLeft: ARROW_WIDTH }} title={rdp ? 'RDP' : 'SSH'} data-testid={rdp ? 'tree-type-rdp' : 'tree-type-ssh'}>
-      <Icon size={15} strokeWidth={2.25} style={{ color: SESSION_COLOR_HEX[config.color] ?? 'var(--text-2)' }} />
-    </span>
-  )
-}
-
 function Row({
   node,
   style,
@@ -412,6 +405,7 @@ function Row({
     <div
       ref={dragHandle}
       style={{ ...style, paddingLeft: ROW_PADDING + depth * INDENT }}
+      data-node-id={d.id}
       data-testid={`tree-item-${d.name}`}
       title={d.kind === 'session' ? `${userAtHost(d.config.username, d.config.host, d.config.protocol, d.config.credential)}:${d.config.port}` : undefined}
       className={cn(
@@ -433,7 +427,7 @@ function Row({
       {Array.from({ length: depth }, (_, i) => (
         <span key={i} className="absolute inset-y-0 w-px bg-line-strong" style={{ left: ROW_PADDING + ARROW_SIZE / 2 + i * INDENT }} />
       ))}
-      {d.kind === 'folder' ? <FolderToggle node={node} /> : <SessionIcon config={d.config} />}
+      {d.kind === 'folder' ? <FolderToggle node={node} /> : <span style={{ marginLeft: ARROW_WIDTH }}><SessionIcon config={d.config} /></span>}
       {node.isEditing ? (
         <RenameInput node={node} />
       ) : (

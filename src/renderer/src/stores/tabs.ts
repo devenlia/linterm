@@ -6,7 +6,7 @@ import { isOneOffId } from '@shared/oneOff'
 import { addRecent, type SavedTab, type SavedTabs } from '@shared/workspace'
 import { isSharedId } from '@shared/sharedSessions'
 import type { ConnectOverride, ConnStatus, SessionColor } from '@shared/types'
-import { setFocusRestorer } from '@/lib/focus'
+import { focusLoginForm, setFocusRestorer } from '@/lib/focus'
 import { rdpConnect, rdpDispose, rdpFiles, rdpFocus } from '@/lib/rdp'
 import { api } from '@/lib/util'
 import {
@@ -675,7 +675,9 @@ export function canRestore(tab: SavedTab): boolean {
 function touchRecent(sessionId: string): void {
   if (isOneOffId(sessionId)) return
   const { data, save } = useWorkspace.getState()
-  save({ recent: addRecent(data.recent, sessionId) })
+  const recent = addRecent(data.recent, sessionId)
+  const recentAt = Object.fromEntries(Object.entries({ ...data.recentAt, [sessionId]: Date.now() }).filter(([id]) => recent.includes(id)))
+  save({ recent, recentAt })
 }
 
 /** Neues Terminal in eine (bestehende oder neue) Gruppe legen. */
@@ -811,7 +813,8 @@ function focusSoon(termId: string): void {
     requestAnimationFrame(() => {
       // Ist inzwischen ein Dialog offen (z. B. Passwortabfrage direkt nach dem Host-Schlüssel),
       // darf ihm der Fokus nicht weggenommen werden – sonst landen Eingaben im falschen Feld.
-      if (anyModalOpen() || document.activeElement?.closest('[role="dialog"], [role="menu"]')) return
+      if (anyModalOpen() || document.activeElement?.closest('[role="dialog"]:not([data-login-form]), [role="menu"]')) return
+      if (focusLoginForm(termId)) return
       if (connOfTerm(termId)?.kind === 'rdp') rdpFocus(termId)
       else focusPane(termId)
     })

@@ -158,12 +158,12 @@ test('session list: folder symbols fold the folder, closed folders show their nu
   try {
     const production = page.getByTestId('tree-item-Production')
     const windows = page.getByTestId('tree-item-Windows')
-    await expect(page.getByTestId('tree-item-web-01').getByTestId('tree-type-ssh')).toBeVisible()
+    await expect(page.getByTestId('tree-item-web-01').getByTestId('session-type-ssh')).toBeVisible()
     await expect(production).toHaveText('Production')
     await expect(windows).toHaveText('Windows1')
 
     await windows.getByTestId('folder-toggle').click()
-    await expect(page.getByTestId('tree-item-dc-01').getByTestId('tree-type-rdp')).toBeVisible()
+    await expect(page.getByTestId('tree-item-dc-01').getByTestId('session-type-rdp')).toBeVisible()
     await expect(windows).toHaveText('Windows')
 
     // A double click on the name folds the folder too; the number includes the sessions in subfolders

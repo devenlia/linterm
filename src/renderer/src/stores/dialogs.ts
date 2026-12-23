@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import type { SplitDirection } from '@shared/layout'
 import type { SettingsPageId } from '@shared/settingsIndex'
+import { isLoginPrompt } from '@shared/loginPrompts'
 import type { PromptEvent, PromptResponse, TreeNode } from '@shared/types'
 import { api } from '@/lib/util'
 import { useVault } from './vault'
@@ -181,12 +182,12 @@ export function textDialog(req: TextRequest): Promise<string | null> {
   })
 }
 
-/** Ist gerade irgendein modaler Dialog offen? (Tastenkürzel dann ignorieren) */
+/** Whether a modal dialog is open (shortcuts are ignored then). Logins are shown in their tab and do not count. */
 export function anyModalOpen(): boolean {
   const s = useDialogs.getState()
   return !!(
     s.pending ||
-    s.sshPrompts.length ||
+    s.sshPrompts.some((p) => !isLoginPrompt(p)) ||
     useVault.getState().prompts.length ||
     useVault.getState().form ||
     s.sessionEditor ||

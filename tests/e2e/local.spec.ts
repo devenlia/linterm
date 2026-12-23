@@ -229,6 +229,8 @@ test('Tabs per Ziehen auf Gruppen verteilen , Tab-Darstellung umschaltbar', asyn
   await expect(page.getByTestId('tab-0')).toHaveAttribute('data-title', 'Local')
 
   const dragTab = async (tab: import('@playwright/test').Locator, toX: number, toY: number): Promise<void> => {
+    // Tabs glide to a new place; take hold of them only when they have arrived
+    await tab.evaluate((el) => Promise.all((el as unknown as { getAnimations(): { finished: Promise<unknown> }[] }).getAnimations().map((a) => a.finished)))
     const b = (await tab.boundingBox())!
     await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2)
     await page.mouse.down()
