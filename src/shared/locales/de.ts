@@ -93,6 +93,8 @@ export const de: Record<string, string> = {
   'Permission denied.': 'Keine Berechtigung.',
   'The operation failed. The folder may not be empty or may already exist.': 'Der Vorgang ist fehlgeschlagen. Möglicherweise ist der Ordner nicht leer oder existiert bereits.',
   '“{name}” already exists.': '„{name}“ existiert bereits.',
+  'The transfer failed and the previous file could not be restored. Its content was saved to “{path}”.':
+    'Die Übertragung ist fehlgeschlagen und die vorherige Datei konnte nicht wiederhergestellt werden. Ihr Inhalt wurde unter „{path}“ gespeichert.',
   'The folder structure is nested too deeply.': 'Die Ordnerstruktur ist zu tief verschachtelt.',
   'The server sent an unsafe file name: “{name}”': 'Der Server hat einen unsicheren Dateinamen gesendet: „{name}“',
   '“{name}” already exists. Overwrite?': '„{name}“ existiert bereits. Überschreiben?',

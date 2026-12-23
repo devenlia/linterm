@@ -6,6 +6,7 @@ import type { FileEntryWithStats, SFTPWrapper, Stats } from 'ssh2'
 import type { RemoteEntry, Result, TransferDirection, TransferEvent } from '@shared/types'
 import { describeError } from '../ssh/SshManager'
 import type { SudoFs } from './SudoFs'
+import { writeLocalFile, writeRemoteFile } from './replaceFile'
 import { t } from '@shared/i18n'
 import { isWindowsReservedName } from '@shared/sessionLog'
 
@@ -305,15 +306,11 @@ export class SftpService {
       return
     }
     if (!st.isFile()) return
-    const read = createReadStream(local)
-    read.on('data', (chunk) => this.progress(tr, chunk.length))
-    const write = sftp.createWriteStream(remote, { mode: st.mode & 0o777 })
-    try {
-      await pipeline(read, write, { signal: tr.abort.signal })
-    } catch (err) {
-      await p<void>((cb) => sftp.unlink(remote, cb)).catch(() => undefined)
-      throw err
-    }
+    await writeRemoteFile(sftp, remote, tr.abort.signal, async (path, mode = st.mode & 0o777) => {
+      const read = createReadStream(local)
+      read.on('data', (chunk) => this.progress(tr, chunk.length))
+      await pipeline(read, sftp.createWriteStream(path, { mode }), { signal: tr.abort.signal })
+    })
   }
 
   /**
@@ -429,15 +426,12 @@ export class SftpService {
       return
     }
     if (!st.isFile) return
-    const { stdout, done } = await sudoFs.readStream(connId, pw, remote)
-    stdout.on('data', (chunk: Buffer) => this.progress(tr, chunk.length))
-    try {
-      await pipeline(stdout, createWriteStream(local, { mode: st.mode & 0o777 || 0o644 }), { signal: tr.abort.signal })
+    await writeLocalFile(local, tr.abort.signal, async (path) => {
+      const { stdout, done } = await sudoFs.readStream(connId, pw, remote)
+      stdout.on('data', (chunk: Buffer) => this.progress(tr, chunk.length))
+      await pipeline(stdout, createWriteStream(path, { mode: st.mode & 0o777 || 0o644 }), { signal: tr.abort.signal })
       await done
-    } catch (err) {
-      await fs.unlink(local).catch(() => undefined)
-      throw err
-    }
+    })
   }
 
   private async downloadItem(sftp: SFTPWrapper, tr: Transfer, remote: string, local: string, depth: number): Promise<void> {
@@ -454,15 +448,11 @@ export class SftpService {
       return
     }
     if (!st.isFile()) return
-    const read = sftp.createReadStream(remote)
-    read.on('data', (chunk: Buffer) => this.progress(tr, chunk.length))
-    const write = createWriteStream(local, { mode: st.mode & 0o777 || 0o644 })
-    try {
-      await pipeline(read, write, { signal: tr.abort.signal })
-    } catch (err) {
-      await fs.unlink(local).catch(() => undefined)
-      throw err
-    }
+    await writeLocalFile(local, tr.abort.signal, async (path) => {
+      const read = sftp.createReadStream(remote)
+      read.on('data', (chunk: Buffer) => this.progress(tr, chunk.length))
+      await pipeline(read, createWriteStream(path, { mode: st.mode & 0o777 || 0o644 }), { signal: tr.abort.signal })
+    })
   }
 }
 
