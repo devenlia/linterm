@@ -6,7 +6,7 @@ import { z } from 'zod'
 import { JsonFile } from '../../src/main/store/JsonFile'
 import { Secrets, type Encryptor } from '../../src/main/store/Secrets'
 import { autoUnlock, TEST_MASTER_PASSWORD } from '../support/vault'
-import { fingerprint, keyType, KnownHosts } from '../../src/main/ssh/KnownHosts'
+import { fingerprint, keyType, KnownHosts, verifyHostKey, type PresentedKey } from '../../src/main/ssh/KnownHosts'
 import { describeError, shellQuote } from '../../src/main/ssh/SshManager'
 import { StartCommandTrust } from '../../src/main/store/StartCommandTrust'
 import { credentialLabel, DEFAULT_SETTINGS, defaultUsernameFor, resolveLogin, SessionConfigSchema, SessionsFileSchema, SettingsSchema } from '@shared/types'
@@ -388,6 +388,50 @@ describe('KnownHosts', () => {
     await kh.trust('Host', 22, 'ssh-ed25519', 'SHA256:x')
     expect((await new KnownHosts(join(dir, 'kh.json')).get('host', 22))?.fingerprint).toBe('SHA256:x')
     expect(await kh.get('host', 2222)).toBeUndefined()
+  })
+})
+
+describe.each([
+  { protocol: 'ssh', description: 'ssh-ed25519', shown: 'ssh-ed25519', storedHost: 'host', storedType: 'ssh-ed25519' },
+  { protocol: 'rdp', description: 'win-test', shown: 'TLS certificate (win-test)', storedHost: 'rdp:host', storedType: 'tls' }
+] as const)('verifyHostKey ($protocol)', ({ protocol, description, shown, storedHost, storedType }) => {
+  const key: PresentedKey = { protocol, host: 'host', port: 4000, description, fingerprint: 'SHA256:new' }
+  const file = (): KnownHosts => new KnownHosts(join(dir, 'verify.json'))
+
+  it('accepts a stored key without a question', async () => {
+    await file().trust(storedHost, 4000, storedType, 'SHA256:new')
+    const ask = vi.fn()
+    expect(await verifyHostKey(file(), key, ask)).toBe(true)
+    expect(ask).not.toHaveBeenCalled()
+  })
+
+  it('asks about an unknown key and stores it when confirmed', async () => {
+    const ask = vi.fn(() => Promise.resolve({ ok: true as const }))
+    expect(await verifyHostKey(file(), key, ask)).toBe(true)
+    expect(ask).toHaveBeenCalledExactlyOnceWith({
+      kind: 'hostKey',
+      host: 'host',
+      port: 4000,
+      keyType: shown,
+      fingerprint: 'SHA256:new',
+      previousFingerprint: undefined
+    })
+    expect(await file().get(storedHost, 4000)).toMatchObject({ keyType: storedType, fingerprint: 'SHA256:new' })
+  })
+
+  it('reports a changed key and keeps the stored one when it is rejected', async () => {
+    await file().trust(storedHost, 4000, storedType, 'SHA256:old')
+    const ask = vi.fn(() => Promise.resolve({ ok: false as const }))
+    expect(await verifyHostKey(file(), key, ask)).toBe(false)
+    expect(ask).toHaveBeenCalledWith(expect.objectContaining({ previousFingerprint: 'SHA256:old' }))
+    expect((await file().get(storedHost, 4000))?.fingerprint).toBe('SHA256:old')
+  })
+
+  it('does not accept the key stored for the other protocol', async () => {
+    await file().trust(protocol === 'ssh' ? 'rdp:host' : 'host', 4000, storedType, 'SHA256:new')
+    const ask = vi.fn(() => Promise.resolve({ ok: false as const }))
+    expect(await verifyHostKey(file(), key, ask)).toBe(false)
+    expect(ask).toHaveBeenCalledOnce()
   })
 })
 

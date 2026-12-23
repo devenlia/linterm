@@ -30,7 +30,7 @@ import type { StartCommandTrust } from '../store/StartCommandTrust'
 import { isUntrustedShared } from '@shared/sharedSessions'
 import { isOneOffId } from '@shared/oneOff'
 import { defaultKeyPaths, resolveAgentSocket } from './agent'
-import { fingerprint, keyType, type KnownHosts } from './KnownHosts'
+import { fingerprint, keyType, verifyHostKey, type HostKeyStore } from './KnownHosts'
 import { t } from '@shared/i18n'
 import { errorFields, type LogFields } from '@shared/appLog'
 import { logger, type Logger } from '../log/AppLog'
@@ -195,7 +195,7 @@ export class SshManager {
       getSession(id: string): Promise<SessionNode | undefined>
       getSettings(): Settings
       secrets: Secrets
-      knownHosts: KnownHosts
+      knownHosts: HostKeyStore
       /** Where connection steps and ends are logged (tests pass their own) */
       log?: Logger
       events: SshEvents
@@ -501,8 +501,6 @@ export class SshManager {
 
   private makeHostVerifier(conn: Connection, host: string, port: number) {
     return (key: Buffer, verify: (valid: boolean) => void): void => {
-      const fp = fingerprint(key)
-      const type = keyType(key)
       const client = conn.client
       // Reading and writing the known hosts file is local work, not a silent server:
       // the handshake time limit waits for it like for a dialog
@@ -521,19 +519,8 @@ export class SshManager {
       }
       void (async () => {
         try {
-          const known = await this.deps.knownHosts.get(host, port)
-          if (known && known.fingerprint === fp) return answer(true)
-          const res = await this.ask(conn, {
-            kind: 'hostKey',
-            host,
-            port,
-            keyType: type,
-            fingerprint: fp,
-            previousFingerprint: known?.fingerprint
-          })
-          if (!res.ok) return answer(false)
-          await this.deps.knownHosts.trust(host, port, type, fp)
-          answer(true)
+          const presented = { protocol: 'ssh', host, port, description: keyType(key), fingerprint: fingerprint(key) } as const
+          answer(await verifyHostKey(this.deps.knownHosts, presented, (request) => this.ask(conn, request)))
         } catch {
           answer(false)
         }
