@@ -92,7 +92,8 @@ test('local terminal: default shell from the settings and another shell from the
 })
 
 test('local terminal: a shell that is not installed is not started', async () => {
-  const missing = join(tmpdir(), 'linterm-no-such-dir', 'fish')
+  // A long path must leave room for the hint next to the field
+  const missing = join(tmpdir(), 'linterm-no-such-dir', 'a-long-folder-name-'.repeat(4), 'fish')
   const { app, page, errors } = await launch(tempUserData({ updateCheck: 'off', localShell: missing }), shellsEnv())
 
   await page.getByTestId('empty-local').click()

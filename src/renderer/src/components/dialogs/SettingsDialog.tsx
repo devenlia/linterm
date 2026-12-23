@@ -123,7 +123,8 @@ function Row({ id, label, hint, children }: { id: SettingsItemId; label?: string
         <span className="text-[13px]">{label ?? t(item.label)}</span>
         {shownHint && <span className="text-xs wrap-anywhere text-fg-3">{shownHint}</span>}
       </span>
-      <div className="flex shrink-0 items-center">{children}</div>
+      {/* A long value, e.g. the path of a shell, must not push the label out of the row */}
+      <div className="flex max-w-3/5 shrink-0 items-center">{children}</div>
     </div>
   )
 }
