@@ -167,7 +167,7 @@ for (const mode of ['pinned', 'all'] as const) {
       await login(page)
       await waitFor(page, 0, 'Welcome')
       // Nothing to report: the tab shows the type of the session
-      await expect(page.getByTestId('tab-0').getByTestId('session-badge')).toHaveAttribute('data-kind', 'ssh')
+      await expect(page.getByTestId('tab-0').getByTestId('tab-type-ssh')).toBeVisible()
       expect(errors).toEqual([])
       await quitApp(app, page)
     } finally {

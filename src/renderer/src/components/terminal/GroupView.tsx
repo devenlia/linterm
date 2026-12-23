@@ -1,6 +1,6 @@
 import * as ContextMenu from '@radix-ui/react-context-menu'
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
-import { Check, ChevronDown, Columns2, Copy, FilePen, Loader2, Pin, PinOff, Plus, RadioTower, RotateCw, Server, SquareTerminal, TextCursorInput, Undo2, Unplug, X } from 'lucide-react'
+import { Check, ChevronDown, Columns2, Copy, FilePen, Laptop, Loader2, Monitor, Pin, PinOff, Plus, RadioTower, RotateCw, Server, SquareTerminal, Terminal, TextCursorInput, Undo2, Unplug, X } from 'lucide-react'
 import { Fragment, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { create } from 'zustand'
 import { useShallow } from 'zustand/react/shallow'
@@ -13,7 +13,7 @@ import { useBroadcast, visibleShells } from '@/stores/broadcast'
 import { textDialog, useDialogs } from '@/stores/dialogs'
 import { useSettings } from '@/stores/settings'
 import { connOfTerm, groupOf, termTitle, termTooltip, useTabs, type DropSide, type Group } from '@/stores/tabs'
-import { Kbd, menuContentClass, menuItemClass, menuSeparatorClass, SessionBadge } from '../ui'
+import { Kbd, menuContentClass, menuItemClass, menuSeparatorClass } from '../ui'
 import { LocalShellSubmenu } from '../LocalShellSubmenu'
 import { RdpPane } from './RdpPane'
 import { TerminalPane } from './TerminalPane'
@@ -331,11 +331,14 @@ function TabButton({
   // The active tab has the colors of the terminal below, which may differ from those of the app
   const theme = conn?.kind === 'rdp' ? null : resolveTerminalTheme(terminalTheme, dark)
   const color = conn && SESSION_COLOR_HEX[conn.color]
+  const background = selected ? (theme?.background ?? 'var(--bg-content)') : 'var(--bg-tab)'
+  const tinted = color ? `color-mix(in srgb, ${color} ${selected ? 33 : 20}%, ${background})` : background
+  // The active tab of a terminal fades into the terminal below the title; other tabs have the full color
+  const fades = selected && !!theme
   const colors = {
-    '--tab-bg': selected ? (theme?.background ?? 'var(--bg-content)') : 'var(--bg-tab)',
+    '--tab-bg': fades ? background : tinted,
     color: selected ? theme?.foreground : undefined,
-    // Color of the session: pale at the top, fading into the background of the tab
-    backgroundImage: color ? `linear-gradient(to bottom, color-mix(in srgb, ${color} ${selected ? 45 : 32}%, var(--tab-bg)), var(--tab-bg) 85%)` : undefined
+    backgroundImage: fades && color ? `linear-gradient(to bottom, ${tinted} 70%, ${background})` : undefined
   }
   const pinned = !!s.terms[termId]?.pinned
 
@@ -369,7 +372,7 @@ function TabButton({
             !pinned && 'min-w-[112px]',
             selected
               ? cn('tab-active h-[34px] rounded-t-lg', groupActive ? 'font-semibold' : 'opacity-85')
-              : 'h-[30px] rounded-lg text-fg-2 group-hover:text-fg'
+              : cn('h-[30px] rounded-lg group-hover:text-fg', color ? 'text-fg' : 'text-fg-2')
           )}
         >
           <TermIndicator termId={termId} />
@@ -421,8 +424,10 @@ function TermIndicator({ termId }: { termId: string }) {
     icon = <Unplug size={14} className={status === 'idle' ? 'opacity-70' : 'text-danger'} data-testid="tab-disconnected" aria-label={t('Disconnected')} />
   else if (term?.activity) icon = <ActivityDot />
   else if (term?.editor) icon = <FilePen size={14} className="text-accent" data-testid="editor-tab-icon" aria-label={t('Terminal editor')} />
-  else icon = <SessionBadge kind={conn?.kind === 'local' || conn?.kind === 'rdp' ? conn.kind : 'ssh'} />
-  return <span className="flex h-[15px] w-[15px] shrink-0 items-center justify-center">{icon}</span>
+  else if (conn?.kind === 'rdp') icon = <Monitor size={16} className="opacity-85" data-testid="tab-type-rdp" aria-label="RDP" />
+  else if (conn?.kind === 'local') icon = <Laptop size={16} className="opacity-85" data-testid="tab-type-local" aria-label={t('Local terminal')} />
+  else icon = <Terminal size={16} strokeWidth={2.4} className="opacity-85" data-testid="tab-type-ssh" aria-label="SSH" />
+  return <span className="flex h-4 w-4 shrink-0 items-center justify-center">{icon}</span>
 }
 
 /** While input goes to several terminals: leaves out the terminal of this group or includes it again */

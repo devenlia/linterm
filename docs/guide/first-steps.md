@@ -27,7 +27,7 @@ For a one-off connection without a saved session, open the command palette with 
 
 ### Symbols on tabs
 
-The symbol on the left of a tab shows the type of the session: a terminal prompt for SSH, a monitor for remote desktops and a terminal window for local terminals. It is replaced while there is something to report:
+The symbol on the left of a tab shows the type of the session: a terminal prompt for SSH, a monitor for remote desktops and a laptop for local terminals. It is replaced while there is something to report:
 
 | Symbol | Meaning |
 |---|---|
@@ -36,7 +36,7 @@ The symbol on the left of a tab shows the type of the session: a terminal prompt
 | Rotating circle | The connection is being established or an action is running. |
 | Check mark, cross | The action succeeded or failed. |
 
-If a [color](./sessions#create-and-edit-sessions) is set for the session, it is shown at the top of the tab.
+If a [color](./sessions#create-and-edit-sessions) is set for the session, the tab has this color. The active tab of a terminal fades into the terminal below it.
 
 ### Tab menu
 

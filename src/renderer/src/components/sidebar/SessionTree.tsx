@@ -1,6 +1,6 @@
 import * as ContextMenu from '@radix-ui/react-context-menu'
 import { Tree, type NodeApi, type NodeRendererProps, type TreeApi } from 'react-arborist'
-import { ChevronRight, Columns2, Folder, FolderInput, FolderOpen, FolderPlus, Pencil, Play, Plus, Copy, Trash2, TextCursorInput, PlugZap, UserRoundCog, FileInput, FileOutput, Users, Lock, CloudOff, RefreshCw, Settings2, Network } from 'lucide-react'
+import { ChevronRight, Columns2, Monitor, Folder, FolderInput, FolderOpen, FolderPlus, Pencil, Play, Plus, Copy, Trash2, TextCursorInput, PlugZap, UserRoundCog, FileInput, FileOutput, Users, Lock, CloudOff, RefreshCw, Settings2, Network } from 'lucide-react'
 import { TouchBackend } from 'react-dnd-touch-backend'
 import type { BackendFactory } from 'dnd-core'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -13,7 +13,7 @@ import { useDialogs } from '@/stores/dialogs'
 import { targetFolderFor, useSessions } from '@/stores/sessions'
 import { useLocale, userAtHost, useSettings } from '@/stores/settings'
 import { useTabs } from '@/stores/tabs'
-import { Kbd, menuContentClass, menuDangerClass, menuItemClass, menuSeparatorClass, SessionBadge, StatusDot } from '../ui'
+import { Kbd, menuContentClass, menuDangerClass, menuItemClass, menuSeparatorClass, StatusDot } from '../ui'
 import { ActionSubmenu } from '../ActionSubmenu'
 import { exportSessions, importSessions } from '../dialogs/SessionImportDialog'
 import { isReadOnlyShared, sharedRoots, sharedViewFor, useShared } from '@/stores/shared'
@@ -385,7 +385,15 @@ function Row({
           <Folder size={15} className="shrink-0 text-accent" />
         )
       ) : (
-        <SessionBadge kind={d.kind === 'session' ? d.config.protocol : 'ssh'} color={color} />
+        <span className="relative flex h-[15px] w-[15px] shrink-0 items-center justify-center">
+          <span
+            className="flex h-[15px] w-[15px] items-center justify-center rounded-[4px] text-[8px] font-bold text-white"
+            style={{ background: color ?? 'var(--text-3)' }}
+            title={d.kind === 'session' && d.config.protocol === 'rdp' ? 'RDP' : 'SSH'}
+          >
+            {d.kind === 'session' && d.config.protocol === 'rdp' ? <Monitor size={10} strokeWidth={2.5} /> : '›_'}
+          </span>
+        </span>
       )}
       {node.isEditing ? (
         <RenameInput node={node} />

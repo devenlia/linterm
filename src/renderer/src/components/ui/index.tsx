@@ -1,6 +1,6 @@
 import * as Dialog from '@radix-ui/react-dialog'
 import * as Tooltip from '@radix-ui/react-tooltip'
-import { Monitor, SquareTerminal, X } from 'lucide-react'
+import { X } from 'lucide-react'
 import {
   forwardRef,
   type ButtonHTMLAttributes,
@@ -337,22 +337,6 @@ export const menuSeparatorClass = 'mx-2 my-1 h-px bg-line'
 
 export function Kbd({ children }: { children: ReactNode }) {
   return <span className="ml-auto pl-4 text-xs text-fg-3 group-data-[highlighted]:text-accent-fg/80">{children}</span>
-}
-
-/** Type of a session (terminal or remote desktop), in the session tree and on tabs */
-export function SessionBadge({ kind, color }: { kind: 'ssh' | 'rdp' | 'local'; color?: string | null }) {
-  const local = kind === 'local'
-  return (
-    <span
-      className={cn('flex h-[15px] w-[15px] shrink-0 items-center justify-center rounded-[4px] text-[8px] font-bold', local ? 'text-elevated' : 'text-white')}
-      style={{ background: color ?? (local ? 'var(--text-2)' : 'var(--text-3)') }}
-      title={local ? t('Local terminal') : kind === 'rdp' ? 'RDP' : 'SSH'}
-      data-testid="session-badge"
-      data-kind={kind}
-    >
-      {local ? <SquareTerminal size={11} strokeWidth={2.5} /> : kind === 'rdp' ? <Monitor size={10} strokeWidth={2.5} /> : '›_'}
-    </span>
-  )
 }
 
 export function StatusDot({ status, className }: { status?: string; className?: string }) {
