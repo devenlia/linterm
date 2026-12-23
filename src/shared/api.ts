@@ -146,6 +146,8 @@ export interface LinTermApi {
     /** Sets the first master password (and migrates passwords saved by an older version) */
     setup(master: string): Promise<Result>
     change(oldMaster: string, newMaster: string): Promise<Result>
+    /** Asks for the master password once after the app started, if enabled and needed; resolves when that is done */
+    unlockAtStart(): Promise<void>
     lock(): Promise<void>
     /** Deletes all saved passwords and the master password */
     reset(): Promise<Result>
@@ -365,6 +367,7 @@ export const IPC = {
   vaultStatus: 'vault:status',
   vaultSetup: 'vault:setup',
   vaultChange: 'vault:change',
+  vaultUnlockAtStart: 'vault:unlockAtStart',
   vaultLock: 'vault:lock',
   vaultReset: 'vault:reset',
   vaultPrompt: 'vault:prompt',

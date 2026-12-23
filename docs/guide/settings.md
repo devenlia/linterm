@@ -8,7 +8,7 @@ Open the settings with the gear in the sidebar or `Ctrl+,` (`⌘,` on macOS). Th
 |---|---|
 | **General** | Language, confirmations before closing tabs and quitting, server load in the status bar, [update check](./installation#updates). |
 | **Appearance** | Theme (system, light, dark), interface size, tab style, [sort order of the session list](./sessions#sort-order). |
-| **Security** | [Master password](./security#master-password) and automatic lock. |
+| **Security** | [Master password](./security#master-password), request at startup and automatic lock. |
 | **Terminal** | Font and colors, cursor, [mouse and clipboard](./ssh#terminal), scrollback, [shell of the local terminal](./local-terminal). |
 | **Credentials** | [Saved credentials](./credentials) with username, password and domain. |
 | **SSH** | [Default credentials](./credentials#default-credentials), [SSH agent](./ssh#ssh-agent), [keys in LinTerm](./ssh#keys-in-linterm), default keys from `~/.ssh`. |

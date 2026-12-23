@@ -98,9 +98,8 @@ test('Saving a password requires a master password', async () => {
   await quit(app, page)
 })
 
-test('After a restart the master password unlocks the saved password once', async () => {
+test('After a restart the master password is requested at the start and unlocks the saved password once', async () => {
   const { app, page, errors } = await launch(userData)
-  await connectViaPalette(page)
 
   await expect(page.getByRole('heading', { name: 'Unlock saved passwords' })).toBeVisible()
   await page.getByTestId('master-password').fill('incorrect password')
@@ -109,6 +108,8 @@ test('After a restart the master password unlocks the saved password once', asyn
   await page.screenshot({ path: join(SHOTS, 'master-password-unlock.png') })
   await page.getByTestId('master-password').fill(MASTER)
   await page.getByTestId('master-unlock').click()
+  await expect(page.getByTestId('master-password')).toHaveCount(0)
+  await connectViaPalette(page)
   await waitForText(page, 'Welcome to the test server')
   await expect(page.getByTestId('prompt-password')).toHaveCount(0)
 
@@ -135,6 +136,38 @@ test('After a restart the master password unlocks the saved password once', asyn
 
   expect(errors).toEqual([])
   await quit(app, page)
+})
+
+test('The request at the start can be postponed and turned off', async () => {
+  const first = await launch(userData)
+  await expect(first.page.getByTestId('master-unlock-cancel')).toHaveText('Later')
+  await first.page.getByTestId('master-unlock-cancel').click()
+  await expect(first.page.getByTestId('master-password')).toHaveCount(0)
+  // Requested again when the saved password is needed
+  await connectViaPalette(first.page)
+  await expect(first.page.getByTestId('master-unlock-cancel')).toHaveText('Cancel')
+  await first.page.getByTestId('master-password').fill('new master password')
+  await first.page.getByTestId('master-unlock').click()
+  await waitForText(first.page, 'Welcome to the test server')
+
+  await openPasswordSettings(first.page)
+  await first.page.getByRole('switch', { name: 'Request master password at startup' }).click()
+  await first.page.getByTestId('vault-autolock').scrollIntoViewIfNeeded()
+  await first.page.screenshot({ path: join(SHOTS, 'master-password-at-start-setting.png') })
+  await first.page.getByRole('button', { name: 'Done' }).click()
+  await expect
+    .poll(async () => (await readJsonFile<{ masterPasswordAtStart: boolean }>(join(userData, 'settings.json')))?.masterPasswordAtStart)
+    .toBe(false)
+  expect(first.errors).toEqual([])
+  await quit(first.app, first.page)
+
+  const second = await launch(userData)
+  await expect(second.page.getByTestId('tree-item-Vault test')).toBeVisible()
+  // The request would follow right after the session list appears; give it time to show up
+  await second.page.waitForTimeout(500)
+  await expect(second.page.getByTestId('master-password')).toHaveCount(0)
+  expect(second.errors).toEqual([])
+  await quit(second.app, second.page)
 })
 
 test('A forgotten master password deletes the saved passwords', async () => {

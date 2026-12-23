@@ -8,7 +8,7 @@ Passwords, key passphrases, sudo passwords, the passwords of [saved credentials]
 
 - A random data key encrypts every saved value with AES-256-GCM.
 - The data key is encrypted with a key derived from the master password (scrypt, about 128 MiB of memory) and, where available, additionally with the system keyring (GNOME Keyring, KWallet, macOS Keychain or Windows DPAPI).
-- The master password is requested once after LinTerm starts and is never stored.
+- The master password is requested when LinTerm starts, if passwords are saved, and is never stored. Select **Later** to continue without unlocking; it is then requested when a saved password is first used. To always be asked only then, turn off **Request master password at startup**.
 - Saved passwords can be locked manually (**Lock saved passwords** in the sidebar menu) or automatically after a set time without use (**Lock automatically**).
 
 ![Saved passwords in the settings](../screenshots/master-password-settings.png)
