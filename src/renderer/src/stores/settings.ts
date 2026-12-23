@@ -1,5 +1,6 @@
 import { create } from 'zustand'
-import { DEFAULT_SETTINGS, resolveColor, resolveLogin, type ColorTarget, type Protocol, type SessionColor, type Settings } from '@shared/types'
+import { portLabel } from '@shared/serial'
+import { DEFAULT_SETTINGS, resolveColor, resolveLogin, type ColorTarget, type Protocol, type SessionColor, type SessionConfig, type Settings } from '@shared/types'
 import { resolveLocale, setLocale, type LanguagePref, type Locale } from '@shared/i18n'
 import { api } from '@/lib/util'
 import { toast } from './toasts'
@@ -105,6 +106,15 @@ export function effectiveUser(username: string, protocol: Protocol, credential?:
 export function userAtHost(username: string, host: string, protocol: Protocol, credential?: string): string {
   const user = effectiveUser(username, protocol, credential)
   return user ? `${user}@${host}` : host
+}
+
+/** What a session connects to, for lists and titles: user and host, the serial port or the command */
+export function sessionTarget(c: Pick<SessionConfig, 'protocol' | 'host' | 'username' | 'credential' | 'command'>, userAt = userAtHost): string {
+  if (c.protocol === 'command') return c.command ?? ''
+  if (c.protocol === 'serial') return portLabel(c.host)
+  // The login of these sessions takes place in the terminal or needs no username
+  if (c.protocol === 'telnet') return c.host
+  return userAt(c.username, c.host, c.protocol, c.credential)
 }
 
 /** Hook variant: updates when the credential profiles or defaults change. */

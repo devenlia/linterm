@@ -96,7 +96,7 @@ describe('Translations', () => {
 
   it('calls t() with a variable only for known tables (marked with tk)', () => {
     // allowed: t(variable) where the value comes from a tk('…') table
-    const allowed = /t\((method|stage|SECTION_LABEL\[|TERMINAL_THEME_LABEL\[|SESSION_COLOR_LABEL\[|ITEMS\[|item\.(label|hint)|section\.label|group\.label|navPage\.label|SETTINGS_PAGES\.)/
+    const allowed = /t\((method|stage|SECTION_LABEL\[|TERMINAL_THEME_LABEL\[|SESSION_COLOR_LABEL\[|ITEMS\[|item\.(label|hint)|section\.label|group\.label|navPage\.label|SETTINGS_PAGES\.|PROTOCOL_NAMES\[|PROTOCOL_LABELS\[|PARITY_LABELS\[|FLOW_LABELS\[)/
     expect(dynamic.filter((d) => !allowed.test(d))).toEqual([])
   })
 })

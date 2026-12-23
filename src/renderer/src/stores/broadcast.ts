@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import { paneIds } from '@shared/layout'
 import { getEntry, setInputTargets } from '@/lib/terminals'
-import { useTabs, type TabsState } from './tabs'
+import { isStream, useTabs, type TabsState } from './tabs'
 
 /**
  * Input for all terminals of a split view: what is typed or pasted in one of them goes to the visible
@@ -27,11 +27,11 @@ export const useBroadcast = create<BroadcastState>((set, get) => ({
   }
 }))
 
-/** Shells only: remote desktops, actions, editors and file tabs never receive input from other terminals */
+/** Terminals only: remote desktops, actions, editors and file tabs never receive input from other terminals */
 function isShell(termId: string, s: TabsState): boolean {
   const term = s.terms[termId]
   const kind = term && s.conns[term.connId]?.kind
-  return !!term && !term.action && !term.editor && !term.files && (kind === 'ssh' || kind === 'local')
+  return !!term && !term.action && !term.editor && !term.files && !!kind && (kind === 'ssh' || kind === 'local' || isStream({ kind }))
 }
 
 /** The visible shells of all groups */

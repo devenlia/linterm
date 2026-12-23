@@ -2,7 +2,7 @@ import { app, clipboard, dialog, ipcMain, nativeTheme, net, powerMonitor, shell,
 import { z } from 'zod'
 import pkg from '../../package.json'
 import { MONITOR_COMMAND, parseStats, type MonitorCounters } from '@shared/monitor'
-import { IPC, type DesktopFiles, type SessionImportData } from '@shared/api'
+import { IPC, type DesktopFiles, type SessionImportData, type StreamOpened } from '@shared/api'
 import { fetchLatestRelease, RELEASES_API_URL, type UpdateInfo } from '@shared/update'
 import {
   ACTION_SECRET_PREFIX,
@@ -39,6 +39,7 @@ import {
   credentialSecretId,
   defaultKeySecretId,
   defaultUsernameFor,
+  hasHost,
   resolveLogin,
   SessionsFileSchema,
   SettingsObjectSchema,
@@ -72,6 +73,21 @@ import { RdpProxy } from './rdp/RdpProxy'
 import { RdpFileSaver } from './rdp/RdpFileSaver'
 import { RDP_NAME_MAX, RDP_SAVE_CHUNK_MAX, RDP_SAVE_DEPTH_MAX } from '@shared/rdpFiles'
 import { LocalTerminals } from './local/LocalTerminals'
+import { VncProxy } from './vnc/VncProxy'
+import { StreamTerminals } from './stream/StreamTerminals'
+import { SerialConnection } from './serial/SerialConnection'
+import { describeSerialError, SerialPorts } from './serial/SerialPorts'
+import { TelnetConnection } from './telnet/TelnetConnection'
+import {
+  DEFAULT_SERIAL_OPTIONS,
+  DEFAULT_TERMINAL_INPUT,
+  isSerialPath,
+  portLabel,
+  resolvePort,
+  SERIAL_PATH_MAX,
+  SerialOptionsSchema,
+  type SerialOptions
+} from '@shared/serial'
 import { detectShells } from './local/shells'
 import { SHELL_ID_MAX } from '@shared/shells'
 import { ActionRunner, readActionFiles } from './actions/ActionRunner'
@@ -114,6 +130,12 @@ const log = makeLogger('app')
 const ipcLog = makeLogger('ipc')
 const sshLog = makeLogger('ssh')
 const rdpLog = makeLogger('rdp')
+const StreamSourceSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('session'), sessionId: z.string().min(1).max(200) }),
+  z.object({ kind: z.literal('serial'), path: z.string().max(SERIAL_PATH_MAX).refine(isSerialPath), options: SerialOptionsSchema })
+])
+const vncLog = makeLogger('vnc')
+const streamLog = makeLogger('stream')
 const promptLog = makeLogger('prompt')
 
 interface Deps {
@@ -1089,23 +1111,184 @@ export function registerIpc(deps: Deps): void {
   })
   handle(IPC.localShells, [], async () => (await detectShells()).map((d) => d.shell))
 
+  /* ---------------- VNC (noVNC in the window, login and network here) ---------------- */
+
+  const vncProxy = new VncProxy()
+  /** Open questions per connection, cancelled when the tab is closed */
+  const vncAborts = new Map<string, AbortController>()
+
+  handle(IPC.vncConnect, [Id, Id], async (connId, sessionId): Promise<Result<{ url: string }>> => {
+    const session = findSession(sessionId)
+    if (!session) return { ok: false, error: t('The session no longer exists.') }
+    const { host, port, username: sessionUser } = session.config
+    vncLog.info('Connecting', { connId, host, port })
+    vncAborts.get(connId)?.abort()
+    const ctrl = new AbortController()
+    vncAborts.set(connId, ctrl)
+    let username = sessionUser.trim()
+    let stored = await deps.secrets.get(session.id, 'password')
+    /** Saved only after the server accepted it */
+    let save: string | null = null
+    try {
+      const url = await vncProxy.connect({
+        connId,
+        host,
+        port,
+        preferAccount: username !== '',
+        login: async (kind, retry) => {
+          save = null
+          if (kind === 'account' && (!username || (retry && !sessionUser.trim()))) {
+            const r = await promptUser(connId, { kind: 'username', host }, ctrl.signal)
+            username = r.ok ? (r.value?.trim() ?? '') : ''
+            if (!username) return null
+          }
+          const user = kind === 'account' ? username : ''
+          const password = stored
+          stored = undefined
+          if (password !== undefined && !retry) return { username: user, password }
+          const r = await promptUser(connId, { kind: 'password', host, username: user, canSave: deps.secrets.info().available, retry }, ctrl.signal)
+          if (!r.ok) return null
+          if (r.save) save = r.value ?? ''
+          return { username: user, password: r.value ?? '' }
+        }
+      })
+      if (save) await deps.secrets.set(session.id, 'password', save).catch((err: unknown) => vncLog.warn('The password was not saved', errorFields(err)))
+      return { ok: true, value: { url } }
+    } catch (err) {
+      const error = errorText(err)
+      vncLog.warn('Connection failed', { connId, error })
+      return { ok: false, error }
+    } finally {
+      if (vncAborts.get(connId) === ctrl) vncAborts.delete(connId)
+    }
+  })
+  on(IPC.vncClose, [Id], (connId) => {
+    vncAborts.get(connId)?.abort()
+    vncProxy.close(connId)
+  })
+
+  /* ---------------- Serial ports, Telnet and commands ---------------- */
+
+  const serialPorts = new SerialPorts()
+  const serialConnections = new Map<string, SerialConnection>()
+  const streams = new StreamTerminals({
+    data: (paneId, data) => {
+      logger.write(paneId, data)
+      send(IPC.sshData, paneId, data)
+    },
+    closed: (paneId, message) => {
+      serialConnections.delete(paneId)
+      void logger.stop(paneId)
+      streamLog.info('Connection ended', { paneId, error: message ?? null })
+      send(IPC.sshShellClosed, paneId, message)
+    }
+  })
+  /** Open question whether a command may run, per connection */
+  const streamAborts = new Map<string, AbortController>()
+
+  /**
+   * A command runs on this computer with the rights of the user. In untrusted shared files and imported sessions it was
+   * written by someone else, so the user allows it before the first run and after every change.
+   */
+  const commandAllowed = async (connId: string, paneId: string, session: SessionNode, command: string): Promise<boolean> => {
+    const shared = isUntrustedShared(session.id, deps.settings.current.sharedSources)
+    if (!shared && !session.config.commandImported) return true
+    const dir = session.config.startDir?.trim() ?? ''
+    // The folder decides which files a command works on, so it is part of what was allowed
+    const allowed = JSON.stringify([command, dir])
+    const state = await startCommands.check(session.id, allowed).catch(() => 'unknown' as const)
+    if (state === 'trusted') return true
+    const ctrl = new AbortController()
+    streamAborts.get(paneId)?.abort()
+    streamAborts.set(paneId, ctrl)
+    const res = await promptUser(connId, { kind: 'localCommand', command, dir, shared, changed: state === 'changed' }, ctrl.signal)
+    if (streamAborts.get(paneId) === ctrl) streamAborts.delete(paneId)
+    if (!res.ok) return false
+    await startCommands.trust(session.id, allowed).catch(() => undefined)
+    return true
+  }
+
+  const openSerial = async (paneId: string, path: string, options: SerialOptions): Promise<Result<StreamOpened>> => {
+    const res = await streams.open(paneId, async (events) => {
+      const connection = await SerialConnection.open(path, options, events)
+      serialConnections.set(paneId, connection)
+      return connection
+    })
+    return res.ok ? { ok: true, value: { serial: { path, options } } } : res
+  }
+
+  handle(IPC.streamOpen, [Id, Id, StreamSourceSchema, Dim, Dim], async (connId, paneId, source, cols, rows): Promise<Result<StreamOpened>> => {
+    if (source.kind === 'serial') {
+      // Without a session only ports that were detected on this computer
+      if (!(await serialPorts.list()).some((p) => p.path === source.path)) {
+        return { ok: false, error: await describeSerialError(new Error('no such file'), source.path) }
+      }
+      const res = await openSerial(paneId, source.path, source.options)
+      if (res.ok && deps.settings.current.sessionLog) logger.start(paneId, { session: portLabel(source.path), host: portLabel(source.path), port: '', user: '' })
+      return res
+    }
+    const session = findSession(source.sessionId)
+    if (!session) return { ok: false, error: t('The session no longer exists.') }
+    const c = session.config
+    streamLog.info('Connecting', { connId, paneId, protocol: c.protocol, host: c.protocol === 'command' ? null : c.host, port: hasHost(c.protocol) ? c.port : null })
+    let res: Result<StreamOpened>
+    if (c.protocol === 'serial') {
+      const path = resolvePort(c.serialDevice ? await serialPorts.list() : [], c.host, c.serialDevice)
+      res = await openSerial(paneId, path, c.serial ?? DEFAULT_SERIAL_OPTIONS)
+    } else if (c.protocol === 'telnet') {
+      const input = c.telnetInput ?? DEFAULT_TERMINAL_INPUT
+      const r = await streams.open(paneId, (events, signal) =>
+        TelnetConnection.open({ host: c.host, port: c.port, raw: c.telnetRaw === true, input, keepaliveSec: c.keepaliveSec, cols, rows }, events, signal)
+      )
+      res = r.ok ? { ok: true, value: {} } : r
+    } else if (c.protocol === 'command') {
+      const command = c.command?.trim() ?? ''
+      if (command && !(await commandAllowed(connId, paneId, session, command))) return { ok: false, error: t('Cancelled') }
+      const r = await local.spawnCommand(paneId, cols, rows, command, c.startDir?.trim() ?? '')
+      res = r.ok ? { ok: true, value: {} } : r
+    } else return { ok: false, error: t('The session no longer exists.') }
+    if (res.ok && sessionLogEnabled(c.sessionLog, deps.settings.current.sessionLog)) {
+      logger.start(paneId, { session: session.name || c.host, host: portLabel(c.host), port: hasHost(c.protocol) ? String(c.port) : '', user: '' })
+    }
+    return res
+  })
+  handle(IPC.serialList, [], () => serialPorts.list())
+  /** Runs a change on an open serial port and turns errors into a result */
+  const onSerial = async (paneId: string, fn: (c: SerialConnection) => Promise<void>): Promise<Result> => {
+    const connection = serialConnections.get(paneId)
+    if (!connection || !streams.has(paneId)) return { ok: false, error: t('Not connected.') }
+    try {
+      await fn(connection)
+      return { ok: true, value: undefined }
+    } catch (err) {
+      return { ok: false, error: errorText(err) }
+    }
+  }
+  handle(IPC.serialUpdate, [Id, SerialOptionsSchema], (paneId, options) => onSerial(paneId, (c) => c.update(options)))
+  handle(IPC.serialLines, [Id, z.boolean(), z.boolean()], (paneId, dtr, rts) => onSerial(paneId, (c) => c.setLines({ dtr, rts })))
+  handle(IPC.serialBreak, [Id], (paneId) => onSerial(paneId, (c) => c.sendBreak()))
+
   on(IPC.sshCloseShell, [Id], (paneId) => {
     void logger.stop(paneId)
     passwordPrompts.delete(paneId)
     actionRunner.cancel(paneId)
     remoting.cancel(paneId)
+    streamAborts.get(paneId)?.abort()
+    serialConnections.delete(paneId)
     if (local.has(paneId)) local.close(paneId)
+    else if (streams.has(paneId)) streams.close(paneId)
     else ssh.closeShell(paneId)
   })
   on(IPC.sshWrite, [Id, z.string().max(50_000_000)], (paneId, data) => {
     if (local.has(paneId)) return local.write(paneId, data)
+    if (streams.has(paneId)) return streams.write(paneId, data)
     if (remoting.has(paneId)) return remoting.write(paneId, data)
     const tracker = passwordPrompts.get(paneId)
     if (tracker) passwordPromptState(paneId, tracker.input())
     ssh.write(paneId, data)
   })
   on(IPC.sshResize, [Id, Dim, Dim], (paneId, cols, rows) =>
-    local.has(paneId) ? local.resize(paneId, cols, rows) : ssh.resize(paneId, cols, rows)
+    local.has(paneId) ? local.resize(paneId, cols, rows) : streams.has(paneId) ? streams.resize(paneId, cols, rows) : ssh.resize(paneId, cols, rows)
   )
   on(IPC.sshPromptReply, [Id, PromptResponseSchema], (requestId, response) => {
     const resolve = pendingPrompts.get(requestId)
@@ -1578,14 +1761,18 @@ export function registerIpc(deps: Deps): void {
     void logger.stopAll()
     ssh.disconnectAll()
     local.closeAll()
+    streams.closeAll()
     for (const id of [...rdpPendingSave.keys()]) rdpProxy.close(id)
+    vncProxy.closeAll()
   })
   win.on('closed', () => {
     void logger.stopAll()
     rdpProxy.stop()
+    vncProxy.stop()
     void rdpSaver.endAll()
     stopMonitor()
     local.closeAll()
+    streams.closeAll()
     cancelPendingPrompts()
     void localEdits.close()
     ssh.disconnectAll()

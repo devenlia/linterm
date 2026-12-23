@@ -14,7 +14,7 @@ test('RDP: sign in on the logon screen of the server (no NLA, no password in Lin
   const { app, page, errors } = await launch(ud)
   try {
     await page.getByTestId('empty-new-session').click()
-    await page.getByRole('radio', { name: 'RDP (Remote Desktop)' }).click()
+    await page.getByTestId('session-protocol').selectOption('rdp')
     await page.getByTestId('session-host').fill('127.0.0.1')
     await page.getByTestId('session-port').fill(String(server.port))
     await page.getByTestId('session-username').fill('alice')

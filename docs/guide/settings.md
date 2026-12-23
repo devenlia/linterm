@@ -9,7 +9,7 @@ Open the settings with the gear in the sidebar or `Ctrl+,` (`⌘,` on macOS). Th
 | **General** | Language, confirmations before closing tabs and quitting, server load in the status bar, [update check](./installation#updates), [tabs opened at startup](./first-steps#open-tabs-from-the-last-start). |
 | **Appearance** | Theme (system, light, dark), interface size, tab style, [default colors](#default-colors), [sort order of the session list](./sessions#sort-order). |
 | **Security** | [Master password](./security#master-password), request at startup and automatic lock. |
-| **Terminal** | Font and colors, cursor, [mouse and clipboard](./ssh#terminal), session header, scrollback, [shell of the local terminal](./local-terminal). |
+| **Terminal** | Font and colors, cursor, [mouse and clipboard](./ssh#terminal), session header, scrollback, [shell of the local terminal](./local-terminal), [serial ports in the sidebar](./serial#open-a-port). |
 | **Credentials** | [Saved credentials](./credentials) with username, password and domain. |
 | **SSH** | [Default credentials](./credentials#default-credentials), [SSH agent](./ssh#ssh-agent), [keys in LinTerm](./ssh#keys-in-linterm), default keys from `~/.ssh`. |
 | **RDP** | [Default credentials](./credentials#default-credentials), [two-factor token](./rdp#two-factor-tokens), [system keys](./rdp#keyboard). |
@@ -26,7 +26,7 @@ Open the settings with the gear in the sidebar or `Ctrl+,` (`⌘,` on macOS). Th
 
 ### Default colors
 
-Under **Settings › Appearance › Default colors** you select the colors of SSH, SFTP and RDP sessions and of local terminals. They apply to all sessions without a [color of their own](./sessions#create-and-edit-sessions), also to open tabs. The defaults are gray for SSH and SFTP, blue for RDP and teal for local terminals.
+Under **Settings › Appearance › Default colors** you select the colors of SSH, SFTP and RDP sessions and of local terminals. They apply to all sessions without a [color of their own](./sessions#create-and-edit-sessions), also to open tabs. The defaults are gray for SSH and SFTP, blue for RDP and teal for local terminals. Telnet and serial sessions use the color of SSH, VNC sessions the color of RDP, and commands the color of the local terminal.
 
 ![Dark mode with a connected session](../screenshots/dark.png)
 

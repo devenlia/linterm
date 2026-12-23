@@ -6,13 +6,13 @@ import type { BackendFactory } from 'dnd-core'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { allSessions, findNode, isDescendant, sortTree } from '@shared/tree'
 import { sessionStatuses } from '@shared/connStatus'
-import type { TreeNode } from '@shared/types'
+import { hasHost, loginProtocol, type TreeNode } from '@shared/types'
 import { useElementSize } from '@/lib/hooks'
 import { animateFolder } from '@/lib/motion'
 import { cn } from '@/lib/util'
 import { useDialogs } from '@/stores/dialogs'
 import { targetFolderFor, useSessions } from '@/stores/sessions'
-import { useLocale, userAtHost, useSettings } from '@/stores/settings'
+import { useLocale, sessionTarget, useSettings } from '@/stores/settings'
 import { useTabs } from '@/stores/tabs'
 import { Kbd, menuContentClass, menuDangerClass, menuItemClass, menuSeparatorClass, StatusDot } from '../ui'
 import { SessionIcon } from '../ui/SessionIcon'
@@ -99,8 +99,7 @@ function matches(node: NodeApi<TreeNode>, term: string): boolean {
   if (isSectionHeaderId(d.id)) return false
   if (d.name.toLowerCase().includes(q)) return true
   if (d.kind === 'session') {
-    const { host, username, protocol, credential } = d.config
-    return userAtHost(username, host, protocol, credential).toLowerCase().includes(q)
+    return sessionTarget(d.config).toLowerCase().includes(q)
   }
   return false
 }
@@ -407,7 +406,7 @@ function Row({
       style={{ ...style, paddingLeft: ROW_PADDING + depth * INDENT }}
       data-node-id={d.id}
       data-testid={`tree-item-${d.name}`}
-      title={d.kind === 'session' ? `${userAtHost(d.config.username, d.config.host, d.config.protocol, d.config.credential)}:${d.config.port}` : undefined}
+      title={d.kind === 'session' ? sessionTarget(d.config) + (hasHost(d.config.protocol) ? `:${d.config.port}` : '') : undefined}
       className={cn(
         'relative mx-2 flex h-full items-center gap-1.5 rounded-md pr-2 text-[13px]',
         node.isSelected ? 'bg-selected' : 'hover:bg-hover',
@@ -581,12 +580,12 @@ function ItemMenu({
               <Files size={14} /> {t('Open files')}
             </ContextMenu.Item>
           )}
-          {node.config.protocol !== 'rdp' && (
+          {loginProtocol(node.config.protocol) === 'ssh' && (
           <ContextMenu.Item className={menuItemClass} onSelect={() => useDialogs.getState().setConnectAs(node.id)}>
             <UserRoundCog size={14} /> {t('Connect as …')}
           </ContextMenu.Item>
           )}
-          {node.config.protocol !== 'sftp' && <ActionSubmenu target={{ kind: 'sessions', sessionIds: selectedSessionIds() }} />}
+          {(node.config.protocol === 'ssh' || node.config.protocol === 'rdp') && <ActionSubmenu target={{ kind: 'sessions', sessionIds: selectedSessionIds() }} />}
           {!readOnly && (
             <ContextMenu.Item className={menuItemClass} onSelect={() => openSessionEditor({ mode: 'edit', sessionId: node.id })}>
               <Pencil size={14} /> {t('Edit …')}

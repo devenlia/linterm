@@ -14,6 +14,7 @@ import { loginProtocol, type FolderNode, type SessionConfig, type SessionNode, t
 import { api } from '@/lib/util'
 import { toast } from './toasts'
 import { t } from '@shared/i18n'
+import { withImportedCommands } from '@shared/sessionTransfer'
 import { copyOps, isSharedId, parseSharedId, sharedNodeId } from '@shared/sharedSessions'
 import { cloneWithNewIds } from '@shared/tree'
 import { isOneOffId, oneOffSession } from '@shared/oneOff'
@@ -237,7 +238,11 @@ export const useSessions = create<SessionsState>((set, get) => ({
     // moving out of a shared file would delete the sessions for everyone else
     const combined = combinedTree(get().tree)
     const topIds = movable.filter((id) => !movable.some((o) => o !== id && isDescendant(combined, o, id)))
-    const nodes = topIds.map((id) => findNode(combined, id)).filter((n): n is TreeNode => !!n)
+    const nodes = topIds.flatMap((id) => {
+      const node = findNode(combined, id)
+      // A command from a shared file is still shown before it runs, wherever the session is copied to
+      return node ? [isSharedId(id) ? withImportedCommands(node) : node] : []
+    })
     if (target === null) {
       let tree = get().tree
       nodes.forEach((n, i) => {

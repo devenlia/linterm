@@ -3,7 +3,7 @@ layout: home
 
 hero:
   name: LinTerm
-  text: SSH, SFTP and RDP in one window
+  text: SSH, SFTP, RDP and more in one window
   tagline: A free and open source client for IT administrators. For Linux, Windows and macOS.
   image:
     src: /logo.png
@@ -26,6 +26,9 @@ features:
   - title: Remote desktop
     details: RDP runs inside the tab, with NLA, a shared clipboard, file copy and paste and system keys sent to the remote computer.
     link: /guide/rdp
+  - title: VNC, Telnet and serial ports
+    details: Screens over VNC, old devices over Telnet and the console of switches over a USB adapter, which appears in the sidebar when it is plugged in.
+    link: /guide/serial
   - title: Actions
     details: Run your own scripts and files on one host or on every host in a folder, with parameters, secret values and sudo.
     link: /guide/actions

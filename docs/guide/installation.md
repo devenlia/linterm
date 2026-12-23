@@ -1,6 +1,6 @@
 # Installation
 
-Packages for every version are attached to the [releases on GitHub](https://github.com/devenlia/linterm/releases/latest). LinTerm needs no other program for local terminals, SSH, SFTP and RDP.
+Packages for every version are attached to the [releases on GitHub](https://github.com/devenlia/linterm/releases/latest). LinTerm needs no other program for its connections: SSH, SFTP, RDP, VNC, Telnet, serial ports and local terminals.
 
 | System | File | Installation |
 |---|---|---|

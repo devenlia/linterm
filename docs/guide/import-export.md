@@ -23,7 +23,12 @@
 | Remmina | Connection files (`.remmina`) |
 | Remote Desktop Connection | `.rdp` files |
 
-SSH, SFTP and RDP connections are imported. Other connection types, for example Telnet, VNC or serial connections, are skipped and counted in the summary.
+SSH, SFTP and RDP connections are imported from all programs. In addition:
+
+- **PuTTY**: Telnet, raw and serial sessions
+- **MobaXterm** and **Remmina**: VNC sessions
+
+Other connection types are skipped and counted in the summary.
 
 ![Import dialog with a summary](../screenshots/session-import.png)
 
@@ -32,6 +37,6 @@ Before importing, the dialog shows how many sessions and folders the file contai
 - **Skip sessions that already exist**: a session already exists if protocol, host, port and username match.
 - **Place the imported sessions in a new folder**: keeps the imported sessions apart from your own.
 
-Imported sessions get new IDs, so importing the same file twice does not change existing sessions. If imported sessions have a start command, the dialog points this out, because the command runs on every connection. Key file paths that point to another computer (for example `\\server\share\key`) are not imported; select a key file on your computer in the session instead.
+Imported sessions get new IDs, so importing the same file twice does not change existing sessions. If imported sessions have a start command, the dialog points this out, because the command runs on every connection. Sessions of the type [Command on this computer](./command) show their command before it runs for the first time. Key file paths that point to another computer (for example `\\server\share\key`) are not imported; select a key file on your computer in the session instead.
 
 Passwords are requested when connecting and can be saved again.

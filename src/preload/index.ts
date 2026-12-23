@@ -170,6 +170,22 @@ const api: LinTermApi = {
     onExit: (cb) => subscribe(IPC.editorExit, cb)
   },
 
+  vnc: {
+    connect: (connId, sessionId) => invoke(IPC.vncConnect, connId, sessionId),
+    close: (connId) => ipcRenderer.send(IPC.vncClose, connId)
+  },
+
+  stream: {
+    open: (connId, paneId, source, cols, rows) => invoke(IPC.streamOpen, connId, paneId, source, cols, rows)
+  },
+
+  serial: {
+    list: () => invoke(IPC.serialList),
+    update: (paneId, options) => invoke(IPC.serialUpdate, paneId, options),
+    setLines: (paneId, dtr, rts) => invoke(IPC.serialLines, paneId, dtr, rts),
+    sendBreak: (paneId) => invoke(IPC.serialBreak, paneId)
+  },
+
   local: {
     spawn: (paneId, cols, rows, shellId) => invoke(IPC.localSpawn, paneId, cols, rows, shellId ?? ''),
     shells: () => invoke(IPC.localShells)

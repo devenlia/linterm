@@ -22,7 +22,11 @@
       { "text": "SSH and terminal", "link": "/guide/ssh" },
       { "text": "File browser (SFTP)", "link": "/guide/files" },
       { "text": "Remote desktop (RDP)", "link": "/guide/rdp" },
-      { "text": "Local terminal", "link": "/guide/local-terminal" }
+      { "text": "Screens over VNC", "link": "/guide/vnc" },
+      { "text": "Telnet and raw TCP", "link": "/guide/telnet" },
+      { "text": "Serial ports", "link": "/guide/serial" },
+      { "text": "Local terminal", "link": "/guide/local-terminal" },
+      { "text": "Commands on this computer", "link": "/guide/command" }
     ]
   },
   {

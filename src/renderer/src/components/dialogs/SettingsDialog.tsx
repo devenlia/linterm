@@ -453,7 +453,7 @@ function AppearancePage() {
           />
         </Row>
       </Section>
-      <Section id="defaultColors" description={t('Used for sessions without a color of their own.')}>
+      <Section id="defaultColors" description={t('Used for sessions without a color of their own. Telnet and serial sessions use the color of SSH, VNC sessions the color of RDP, and commands the color of the local terminal.')}>
         {(['sshColor', 'sftpColor', 'rdpColor', 'localColor'] as const).map((id) => (
           <Row key={id} id={id}>
             <ColorPicker label={t(ITEMS[id].label)} size={16} value={settings[id]} onChange={(c) => c && set(id, c)} />
@@ -753,6 +753,7 @@ function TerminalPage() {
         </Row>
       </Section>
       <LocalShellSection />
+      <SerialPortsSection />
     </>
   )
 }
@@ -992,6 +993,16 @@ function FontRow() {
         user@host:~$ ls -la  0O 1lI {'{}'} [] =&gt; ~
       </div>
     </Item>
+  )
+}
+
+function SerialPortsSection() {
+  const checked = useSettings((s) => s.settings.showSerialPorts)
+  const set = useSet()
+  return (
+    <Section id="serialPorts">
+      <SettingSwitch id="showSerialPorts" checked={checked} onChange={(v) => set('showSerialPorts', v)} />
+    </Section>
   )
 }
 

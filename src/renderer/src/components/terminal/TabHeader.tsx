@@ -1,6 +1,7 @@
 import { useLayoutEffect, type CSSProperties } from 'react'
 import { Loader2, Monitor, Terminal } from 'lucide-react'
 import { t } from '@shared/i18n'
+import { framing, portLabel } from '@shared/serial'
 import { HEADER_HEIGHT } from '@shared/tabHeader'
 import { folderPath } from '@shared/tree'
 import { getEntry } from '@/lib/terminals'
@@ -11,7 +12,8 @@ import { useSessions } from '@/stores/sessions'
 import { useSettings } from '@/stores/settings'
 import { useCombinedTree } from '@/stores/shared'
 import { setTabFlow, useTabHeaders } from '@/stores/tabHeaders'
-import { connOfTerm, connTarget, isShell, useConnColor, useTabs } from '@/stores/tabs'
+import { connOfTerm, connTarget, isDesktop, isShell, isStream, useConnColor, useTabs, type Conn } from '@/stores/tabs'
+import { PROTOCOL_ICONS } from '../ui/SessionIcon'
 import { LoginPrompt } from './LoginPrompt'
 
 /**
@@ -30,9 +32,11 @@ export function TabHeader({ termId }: { termId: string }) {
   const tree = useCombinedTree(useSessions((s) => s.tree))
 
   // The first connection of a terminal; later its output stays visible
-  const connecting = enabled && conn?.kind === 'ssh' && conn.status === 'connecting' && isShell(termId) && !getEntry(termId)?.used
-  const full = !!prompt || (!height && connecting)
-  const theme = conn?.kind === 'rdp' ? null : resolveTerminalTheme(terminalTheme, appDark)
+  const stream = !!conn && isStream(conn)
+  const connecting = enabled && (conn?.kind === 'ssh' || stream) && conn?.status === 'connecting' && isShell(termId) && !getEntry(termId)?.used
+  // Streams make room for the header before they connect, because their output can start at once
+  const full = !!prompt || (connecting && (stream ? !!height : !height))
+  const theme = conn && isDesktop(conn) ? null : resolveTerminalTheme(terminalTheme, appDark)
   const dark = theme ? isDarkTheme(theme) : appDark
   const flow = full ? 1 : height ? height.visible / height.total : 0
 
@@ -44,7 +48,7 @@ export function TabHeader({ termId }: { termId: string }) {
   const background = theme?.background ?? 'var(--bg-content)'
   const color = theme ? tabColor(sessionColor, 'active', background, dark) : rdpTabColor(sessionColor, dark)
   const symbolColor = SESSION_COLOR_HEX[sessionColor]
-  const Symbol = conn.kind === 'rdp' || conn.kind === 'remoting' ? Monitor : Terminal
+  const Symbol = conn.kind === 'remoting' ? Monitor : conn.kind === 'local' ? Terminal : PROTOCOL_ICONS[conn.kind]
   const folder = folderPath(tree, conn.sessionId).join(' / ')
   const style = {
     ...(theme ? { '--bg-content': background } : {}),
@@ -81,12 +85,12 @@ export function TabHeader({ termId }: { termId: string }) {
           <div className="min-w-0">
             <div className="truncate text-xl leading-6 font-semibold tracking-tight">{conn.label}</div>
             <div className="mt-0.5 truncate text-[13px] text-fg-2">
-              {connTarget(conn)}
+              {conn.serial ? serialTarget(conn.label, conn.serial) : connTarget(conn)}
               {folder && <span className="text-fg-3"> · {folder}</span>}
             </div>
           </div>
         </div>
-        {!full && <Shortcuts />}
+        {!full && <Shortcuts files={conn.kind === 'ssh'} />}
         {full && (
           <div className="max-w-[484px] pt-6 pb-6 sm:pl-16">
             {prompt ? (
@@ -94,7 +98,7 @@ export function TabHeader({ termId }: { termId: string }) {
             ) : (
               // Fast connections are ready before this appears
               <div className="animate-fade flex items-center gap-2.5 text-[13px] text-fg-2 [animation-delay:400ms] [animation-fill-mode:backwards]">
-                <Loader2 size={15} className="animate-spin" /> {t('Connecting …')}
+                <Loader2 size={15} className="animate-spin" /> {conn.kind === 'command' ? t('Starting …') : t('Connecting …')}
               </div>
             )}
           </div>
@@ -104,11 +108,17 @@ export function TabHeader({ termId }: { termId: string }) {
   )
 }
 
+/** Port and settings; the port is left out when it is already the name of the tab */
+function serialTarget(label: string, { path, options }: NonNullable<Conn['serial']>): string {
+  const port = portLabel(path)
+  return [...(port === label ? [] : [port]), t('{rate} baud', { rate: options.baudRate }), framing(options)].join(' · ')
+}
+
 /** One line; shortcuts that do not fit next to the others are left out */
-function Shortcuts() {
+function Shortcuts({ files }: { files: boolean }) {
   const shortcuts = [
     { keys: shortcutLabel('D'), label: t('Split right') },
-    { keys: shortcutLabel('O'), label: t('Files') },
+    ...(files ? [{ keys: shortcutLabel('O'), label: t('Files') }] : []),
     { keys: shortcutLabel('P'), label: t('Search') }
   ]
   return (
