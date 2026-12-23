@@ -1,8 +1,14 @@
 # User documentation: builds the VitePress site in docs/ and publishes it on GitHub Pages.
 #
-# Pull requests that change the docs only build the site, so broken links fail the check.
-# Pushes to main deploy it. Pages must use "GitHub Actions" as the source
-# (Settings > Pages > Build and deployment).
+# The site contains the latest release, the development version (main) and older minor versions;
+# docs/scripts/build-site.mjs builds each release from its tag.
+#
+# - Pull requests that change the docs only build the site, so broken links fail the check.
+# - Pushes to main deploy it.
+# - A published release starts this workflow again on main, because the github-pages environment
+#   only accepts deployments from the default branch, not from a tag.
+#
+# Pages must use "GitHub Actions" as the source (Settings > Pages > Build and deployment).
 name: Docs
 
 on:
@@ -15,6 +21,8 @@ on:
     paths:
       - 'docs/**'
       - '.github/workflows/docs.yml'
+  release:
+    types: [published]
   workflow_dispatch:
 
 permissions:
@@ -26,13 +34,27 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  release:
+    # The rolling pre-release "dev" has no documentation of its own
+    if: github.event_name == 'release' && github.event.release.tag_name != 'dev'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: Publish the documentation of the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run docs.yml --repo "$GITHUB_REPOSITORY" --ref main
+
   build:
+    if: github.event_name != 'release'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
         with:
-          # Full history for the "last updated" dates on the pages
+          # Full history with all tags: the released versions and the "last updated" dates
           fetch-depth: 0
 
       - uses: actions/setup-node@v7
@@ -45,9 +67,13 @@ jobs:
         working-directory: docs
         run: npm ci
 
-      - name: Build
+      - name: Test
         working-directory: docs
-        run: npm run build
+        run: npm test
+
+      - name: Build all versions
+        working-directory: docs
+        run: npm run build:site
 
       - uses: actions/upload-pages-artifact@v5
         if: github.event_name != 'pull_request'
@@ -55,7 +81,7 @@ jobs:
           path: docs/.vitepress/dist
 
   deploy:
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    if: github.event_name != 'pull_request' && github.event_name != 'release' && github.ref == 'refs/heads/main'
     needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 10

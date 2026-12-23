@@ -23,7 +23,7 @@ The macOS packages are signed with a Developer ID and notarized by Apple, so the
 
 ## Development builds
 
-After every change to the main branch, a development version is published as the pre-release [`dev`](https://github.com/devenlia/linterm/releases/tag/dev). Its version names the commit, for example `1.2.1-dev.42.gabc1234`. Development builds are intended for testing. The update notice never offers them, but a development build shows the notice when a newer regular release exists.
+After every change to the main branch, a development version is published as the pre-release [`dev`](https://github.com/devenlia/linterm/releases/tag/dev). Its version names the commit, for example `1.3.1-dev.42.gabc1234`. Development builds are intended for testing. The update notice never offers them, but a development build shows the notice when a newer regular release exists. Their documentation is available on this site under **Development version** in the version menu at the top.
 
 ## Updates
 
