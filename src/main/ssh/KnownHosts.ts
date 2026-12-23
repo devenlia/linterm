@@ -26,7 +26,7 @@ const KnownHostsSchema = z.object({
 })
 type KnownHostsFile = z.infer<typeof KnownHostsSchema>
 
-export function hostKeyId(host: string, port: number): string {
+function hostKeyId(host: string, port: number): string {
   return `${host.toLowerCase()}:${port}`
 }
 

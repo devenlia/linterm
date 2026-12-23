@@ -14,7 +14,7 @@ import {
 import type { TreeNode } from '@shared/types'
 
 /** How often the files are checked for changes by others */
-export const SHARED_POLL_MS = 30_000
+const SHARED_POLL_MS = 30_000
 /** Quick retry after a file could not be parsed, e.g. because someone was writing it at that moment */
 const RETRY_MS = 2_000
 

@@ -23,7 +23,7 @@ export const PARAM_NAME = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/
 /** Obergrenze für alle Dateien einer Aktion zusammen */
 export const MAX_ACTION_BYTES = 100 * 1024 * 1024
 
-export const ActionParamSchema = z.object({
+const ActionParamSchema = z.object({
   name: z.string(),
   label: z.string().max(200).catch(''),
   default: z.string().max(10_000).catch(''),
@@ -129,7 +129,7 @@ export function withoutSecretDefaults(file: ActionsFile): ActionsFile {
 /** Text shown in the output instead of a secret value */
 export const SECRET_MASK = '***'
 /** Shorter values (or lines of values) are not masked: they would hide ordinary output */
-export const MIN_MASKED_LENGTH = 3
+const MIN_MASKED_LENGTH = 3
 
 /** Strings to mask in the output: each value, and each line of multi-line values. */
 export function maskedStrings(values: readonly string[]): string[] {

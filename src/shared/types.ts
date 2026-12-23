@@ -15,7 +15,7 @@ import { DEFAULT_LOG_FILE_NAME, DEFAULT_LOG_SIZE_MB, isValidLogFileName, SESSION
 export const TREE_SORTS = ['name-sessions-first', 'name-folders-first', 'manual'] as const
 export type TreeSort = (typeof TREE_SORTS)[number]
 
-export const AUTH_METHODS = ['password', 'key', 'agent'] as const
+const AUTH_METHODS = ['password', 'key', 'agent'] as const
 export type AuthMethod = (typeof AUTH_METHODS)[number]
 
 export const SESSION_COLORS = [
@@ -67,7 +67,7 @@ export type RdpResolution = (typeof RDP_RESOLUTIONS)[number]
  * RDP: where a two-factor token is added to the credentials. Some two-factor solutions for Windows
  * expect the one-time token as part of the username or password, e.g. "alice,123456".
  */
-export const RdpTokenFormatSchema = z.object({
+const RdpTokenFormatSchema = z.object({
   target: z.enum(['username', 'password']).catch('username'),
   position: z.enum(['end', 'start']).catch('end'),
   /** Characters between the username or password and the token; may be empty */
@@ -76,7 +76,7 @@ export const RdpTokenFormatSchema = z.object({
 export type RdpTokenFormat = z.infer<typeof RdpTokenFormatSchema>
 export const DEFAULT_RDP_TOKEN_FORMAT: RdpTokenFormat = { target: 'username', position: 'end', separator: '' }
 /** Per session: 'default' as in the settings, 'on' ask for a token, 'off' do not ask */
-export const RDP_TOKEN_MODES = ['default', 'on', 'off'] as const
+const RDP_TOKEN_MODES = ['default', 'on', 'off'] as const
 export type RdpTokenMode = (typeof RDP_TOKEN_MODES)[number]
 
 export const SessionConfigSchema = z.object({
@@ -196,7 +196,7 @@ export const TERMINAL_THEMES = [
 ] as const
 export type TerminalThemeName = (typeof TERMINAL_THEMES)[number]
 
-export const AgentKeySchema = z.object({
+const AgentKeySchema = z.object({
   id: z.string().min(1),
   path: z.string().min(1),
   /** Anzeige (z. B. Kommentar aus dem Schlüssel) */
@@ -224,7 +224,7 @@ export function isNetworkPath(path: string): boolean {
 export const SHARED_SOURCES_MAX = 20
 
 /** A shared session file on a network drive (see sharedSessions.ts) */
-export const SharedSourceSchema = z.object({
+const SharedSourceSchema = z.object({
   id: z.string().regex(/^[A-Za-z0-9-]{1,64}$/),
   path: z.string().trim().min(1).max(4096),
   /** Shown as the name of the top-level folder; empty: the file name */
@@ -239,13 +239,13 @@ export const SharedSourceSchema = z.object({
 export type SharedSource = z.infer<typeof SharedSourceSchema>
 
 export const CREDENTIAL_PROFILES_MAX = 50
-export const CREDENTIAL_ID_PATTERN = /^[A-Za-z0-9-]{1,64}$/
+const CREDENTIAL_ID_PATTERN = /^[A-Za-z0-9-]{1,64}$/
 
 /**
  * Login data that several sessions share, e.g. a domain account. The password is not part of the settings:
  * it is kept in the saved passwords under `credentialSecretId(id)`.
  */
-export const CredentialProfileSchema = z.object({
+const CredentialProfileSchema = z.object({
   id: z.string().regex(CREDENTIAL_ID_PATTERN),
   /** Shown in lists; empty: the username */
   name: z.string().trim().max(200).catch(''),
@@ -404,14 +404,14 @@ export function resolveColor(settings: Pick<Settings, 'sshColor' | 'sftpColor' |
 }
 
 /** IDs of the profiles created from the default usernames of older versions */
-export const MIGRATED_CREDENTIAL_IDS = { both: 'default', ssh: 'default-ssh', rdp: 'default-rdp' } as const
+const MIGRATED_CREDENTIAL_IDS = { both: 'default', ssh: 'default-ssh', rdp: 'default-rdp' } as const
 
 /**
  * Settings files from before credential profiles have a default username per protocol (`defaultUsername`,
  * `rdpDefaultUsername`; files from before the separate RDP default only `defaultUsername` for both).
  * Each becomes a profile named after the username that is the default of its protocol.
  */
-export function migrateDefaultUsernames(raw: unknown): unknown {
+function migrateDefaultUsernames(raw: unknown): unknown {
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw) || 'credentials' in raw) return raw
   const { defaultUsername, rdpDefaultUsername, ...rest } = raw as Record<string, unknown>
   const clean = (v: unknown): string => (typeof v === 'string' ? v.trim().slice(0, 200) : '')
@@ -499,7 +499,6 @@ export const WindowStateSchema = z.object({
   height: z.number().min(300).catch(800),
   maximized: z.boolean().catch(false)
 })
-export type WindowState = z.infer<typeof WindowStateSchema>
 
 /* ------------------------------------------------------------------ */
 /* SSH                                                                 */

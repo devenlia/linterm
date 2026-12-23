@@ -30,7 +30,7 @@ export interface ArdParameters {
 }
 
 /** Longest username and password of a macOS login in bytes */
-export const ARD_FIELD_MAX = 63
+const ARD_FIELD_MAX = 63
 /** Limits for the key sent by the server: smaller is broken, larger would only keep the CPU busy */
 export const ARD_KEY_MIN = 64
 export const ARD_KEY_MAX = 1024
