@@ -323,13 +323,21 @@
   initial-value: transparent;
 }
 
+/* Center of the tab, seen from the left edge of its content */
+@property --tab-x {
+  syntax: '<length>';
+  inherits: true;
+  initial-value: 90px;
+}
+
 /* Below the active tab: its color runs into the content from where the tab is (--tab-x, set by the tab bar) */
 .tab-flow {
   position: absolute;
   inset: 0 0 auto;
   pointer-events: none;
+  /* Wide enough to reach the name of the session on the left, also from a tab far to the right */
   background: radial-gradient(
-    ellipse 600px 100% at var(--tab-x, 90px) 0,
+    ellipse max(600px, calc(var(--tab-x) * 1.35)) 100% at var(--tab-x) 0,
     var(--flow) 8%,
     color-mix(in srgb, var(--flow) 88%, transparent) 22%,
     color-mix(in srgb, var(--flow) 66%, transparent) 38%,

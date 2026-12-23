@@ -5,7 +5,7 @@ import { Fragment, useEffect, useLayoutEffect, useRef, useState, type CSSPropert
 import { create } from 'zustand'
 import { useShallow } from 'zustand/react/shallow'
 import { restoreFocusAfterDialog } from '@/lib/focus'
-import { motionAllowed, slideFrom } from '@/lib/motion'
+import { motionAllowed, setLength, slideFrom } from '@/lib/motion'
 import { useFullscreen } from '@/lib/fullscreen'
 import { reopenTabShortcut } from '@/lib/shortcuts'
 import { isDarkTheme, resolveTerminalTheme } from '@/lib/terminalThemes'
@@ -203,14 +203,16 @@ function TabStrip({ group, active, dropIndex }: { group: Group; active: boolean;
   useLayoutEffect(() => {
     const strip = stripRef.current
     if (!strip) return
-    const update = (): void => {
+    const place = (glide: boolean): void => {
       for (const tab of strip.querySelectorAll<HTMLElement>('[role="tab"]')) {
         const id = tab.dataset.termId
         const pane = id && document.querySelector<HTMLElement>(`[data-pane-of="${CSS.escape(id)}"]`)
-        if (pane) pane.style.setProperty('--tab-x', `${tab.offsetLeft - strip.scrollLeft + tab.offsetWidth / 2}px`)
+        if (pane) setLength(pane, '--tab-x', tab.offsetLeft - strip.offsetLeft - strip.scrollLeft + tab.offsetWidth / 2, glide)
       }
     }
-    update()
+    // The color glides along with the tab when it was moved
+    place(true)
+    const update = (): void => place(false)
     const observer = new ResizeObserver(update)
     observer.observe(strip)
     for (const tab of strip.querySelectorAll('[role="tab"]')) observer.observe(tab)

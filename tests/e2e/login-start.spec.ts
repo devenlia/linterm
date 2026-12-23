@@ -185,3 +185,55 @@ test('session header can be turned off', async () => {
   await expect(page.getByTestId('tab-header')).toHaveCount(0)
   await quitApp(app, page)
 })
+
+test('session header: the color starts at the tab, also after the tab was dragged', async () => {
+  const { app, page, errors } = await launch(await userDataWithSessions())
+  await page.getByTestId('open-local').click()
+  await page.getByTestId('open-local').click()
+  await page.getByTestId('tree-item-alpha').dblclick()
+  await page.getByTestId('hostkey-accept').click()
+  await page.getByTestId('prompt-password').fill('pw')
+  await page.getByTestId('prompt-submit').click()
+  const header = page.getByTestId('tab-header')
+  await expect(header).toHaveAttribute('data-state', 'ready')
+
+  const tab = page.locator('[role="tab"][data-title="alpha"]')
+  const offset = async (): Promise<number> => {
+    const box = (await tab.boundingBox())!
+    const x = await header.evaluate((el) => {
+      const style = (globalThis as unknown as { getComputedStyle(e: unknown): { getPropertyValue(name: string): string } }).getComputedStyle(el)
+      return parseFloat(style.getPropertyValue('--tab-x'))
+    })
+    return Math.abs((await header.boundingBox())!.x + x - (box.x + box.width / 2))
+  }
+  const drag = async (x: number, y: number): Promise<void> => {
+    // The tab may still glide to its place after the last move
+    await tab.evaluate(async (el) => {
+      const animated = el as unknown as { getAnimations(): { finished: Promise<unknown> }[] }
+      await Promise.allSettled(animated.getAnimations().map((a) => a.finished))
+    })
+    const box = (await tab.boundingBox())!
+    await page.mouse.move(box.x + 30, box.y + box.height / 2)
+    await page.mouse.down()
+    await page.mouse.move(box.x + 45, box.y + box.height / 2 + 6, { steps: 3 })
+    await page.mouse.move(x, y, { steps: 8 })
+    await page.mouse.up()
+  }
+  await expect.poll(offset).toBeLessThan(2)
+
+  // To the start of the tab bar
+  const first = (await page.getByTestId('tab-0').boundingBox())!
+  await drag(first.x + 4, first.y + first.height / 2)
+  await expect(page.getByTestId('tab-0')).toHaveAttribute('data-title', 'alpha')
+  await expect.poll(offset).toBeLessThan(2)
+
+  // Into a new group on the right: the header moves along
+  const body = (await page.locator('[data-group-body]').first().boundingBox())!
+  await drag(body.x + body.width - 20, body.y + body.height / 2)
+  await expect(page.getByTestId('group')).toHaveCount(2)
+  await expect(header).toContainText('alpha')
+  await expect.poll(offset).toBeLessThan(2)
+
+  expect(errors).toEqual([])
+  await quitApp(app, page)
+})

@@ -31,15 +31,17 @@ export function TabHeader({ termId }: { termId: string }) {
   // The first connection of a terminal; later its output stays visible
   const connecting = enabled && conn?.kind === 'ssh' && conn.status === 'connecting' && isShell(termId) && !getEntry(termId)?.used
   const full = !!prompt || (!height && connecting)
-  const flow = full ? 1 : height ? height.visible / height.total : 0
+  const theme = conn?.kind === 'rdp' ? null : resolveTerminalTheme(terminalTheme, appDark)
+  const dark = theme ? isDarkTheme(theme) : appDark
+  // A large gray area looks like a shadow on a light background
+  const strength = conn?.color === 'gray' && !dark ? 0.5 : 1
+  const flow = (full ? 1 : height ? height.visible / height.total : 0) * strength
 
   useLayoutEffect(() => setTabFlow(termId, flow), [termId, flow])
   useLayoutEffect(() => () => setTabFlow(termId, 0), [termId])
 
   if (!conn || flow === 0) return null
 
-  const theme = conn.kind === 'rdp' ? null : resolveTerminalTheme(terminalTheme, appDark)
-  const dark = theme ? isDarkTheme(theme) : appDark
   const background = theme?.background ?? 'var(--bg-content)'
   const color = theme ? tabColor(conn.color, 'active', background, dark) : rdpTabColor(conn.color, dark)
   const symbolColor = SESSION_COLOR_HEX[conn.color] ?? 'var(--text-2)'
