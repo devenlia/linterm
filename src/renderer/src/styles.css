@@ -329,13 +329,7 @@
   right: -8px;
   pointer-events: none;
   opacity: 0;
-  background: linear-gradient(
-    to bottom,
-    var(--tab-color) 62%,
-    color-mix(in srgb, var(--tab-color) 80%, var(--tab-end)) 78%,
-    color-mix(in srgb, var(--tab-color) 38%, var(--tab-end)) 92%,
-    var(--tab-end)
-  );
+  background: linear-gradient(to bottom, var(--tab-color) 50%, var(--tab-end) 90%);
   clip-path: shape(
     from 0 100%,
     arc to 10px calc(100% - 10px) of 10px ccw,
