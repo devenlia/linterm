@@ -338,11 +338,22 @@
   right: -8px;
   pointer-events: none;
   opacity: 0;
+  /*
+   * The stops follow a curve that starts and ends softly (smoothstep) and is steepest just below the middle,
+   * because a plain gradient shows a visible edge where it begins.
+   */
   background: linear-gradient(
     to bottom,
-    var(--tab-color) 62%,
-    color-mix(in srgb, var(--tab-color) 80%, var(--tab-end)) 78%,
-    color-mix(in srgb, var(--tab-color) 38%, var(--tab-end)) 92%,
+    var(--tab-color) 20%,
+    color-mix(in srgb, var(--tab-color) 97.2%, var(--tab-end)) 28%,
+    color-mix(in srgb, var(--tab-color) 89.6%, var(--tab-end)) 36%,
+    color-mix(in srgb, var(--tab-color) 78.4%, var(--tab-end)) 44%,
+    color-mix(in srgb, var(--tab-color) 64.8%, var(--tab-end)) 52%,
+    color-mix(in srgb, var(--tab-color) 50%, var(--tab-end)) 60%,
+    color-mix(in srgb, var(--tab-color) 35.2%, var(--tab-end)) 68%,
+    color-mix(in srgb, var(--tab-color) 21.6%, var(--tab-end)) 76%,
+    color-mix(in srgb, var(--tab-color) 10.4%, var(--tab-end)) 84%,
+    color-mix(in srgb, var(--tab-color) 2.8%, var(--tab-end)) 92%,
     var(--tab-end)
   );
   clip-path: shape(

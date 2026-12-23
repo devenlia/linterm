@@ -36,7 +36,7 @@ The symbol on the left of a tab shows the type of the session: a terminal prompt
 | Rotating circle | The connection is being established or an action is running. |
 | Check mark, cross | The action succeeded or failed. |
 
-If a [color](./sessions#create-and-edit-sessions) is set for the session, the tab has this color. The active tab of a terminal fades into the terminal below it.
+If a [color](./sessions#create-and-edit-sessions) is set for the session, the tab has this color. The active tab of a terminal fades into the terminal below it. A remote desktop has a line in this color below the tab bar.
 
 ### Tab menu
 
