@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import { paneIds, removePane, splitPane, type PaneLayout, type SplitDirection } from '@shared/layout'
+import { pinnedFirst, tabsToClose, type CloseScope } from '@shared/tabGroup'
 import { newId } from '@shared/tree'
 import type { ConnectOverride, ConnStatus, SessionColor } from '@shared/types'
 import { setFocusRestorer } from '@/lib/focus'
@@ -67,6 +68,8 @@ export interface Term {
   action?: TermAction
   /** Tab shows a remote file in the terminal editor (instead of a shell) */
   editor?: TermEditor
+  /** Pinned tabs come first in their group and stay open when several tabs are closed at once */
+  pinned?: boolean
 }
 
 export interface TermEditor {
@@ -119,6 +122,9 @@ interface TabsState {
   /** Neues Terminal mit gleicher Verbindung wie `termId` in derselben Gruppe */
   duplicate(termId: string): void
   closeTab(termId: string): Promise<void>
+  /** Close the other tabs of the group, or those on one side; pinned tabs stay open */
+  closeTabs(termId: string, scope: CloseScope): Promise<void>
+  setPinned(termId: string, pinned: boolean): void
   closeActive(): void
   activate(termId: string): void
   cycleTab(delta: number): void
@@ -205,6 +211,37 @@ export const useTabs = create<TabsState>((set, get) => ({
     removeTerm(termId)
   },
 
+  async closeTabs(termId, scope) {
+    const group = groupOf(termId)
+    if (!group) return
+    const ids = tabsToClose(group.tabs, termId, scope, isPinned)
+    if (ids.length === 1) return get().closeTab(ids[0]!)
+    const live = ids.filter(isLive).length
+    if (live > 0 && useSettings.getState().settings.confirmCloseConnected) {
+      const ok = await confirmDialog({
+        title: t('Close {count} tabs?', { count: ids.length }),
+        message: t('Connected or running tabs: {count}. Their connections will be closed and all running programs will be terminated. Unsaved changes in editors will be lost.', {
+          count: live
+        }),
+        confirmLabel: t('Close'),
+        danger: true
+      })
+      if (!ok) return
+    }
+    // Show the tab that stays, instead of its neighbors one after the other while they are closed
+    const now = groupOf(termId)
+    if (now && ids.includes(now.active)) set({ groups: { ...get().groups, [now.id]: { ...now, active: termId } } })
+    for (const id of ids) removeTerm(id)
+  },
+
+  setPinned(termId, pinned) {
+    const term = get().terms[termId]
+    const group = groupOf(termId)
+    if (!term || !group) return
+    set({ terms: { ...get().terms, [termId]: { ...term, pinned } } })
+    set({ groups: { ...get().groups, [group.id]: { ...group, tabs: pinnedFirst(group.tabs, isPinned) } } })
+  },
+
   closeActive() {
     const id = activeTermId()
     if (id) void get().closeTab(id)
@@ -245,7 +282,7 @@ export const useTabs = create<TabsState>((set, get) => ({
       let i = index ?? from.tabs.length
       if (oldIndex < i) i--
       tabs.splice(Math.max(0, Math.min(i, tabs.length)), 0, termId)
-      set({ groups: { ...get().groups, [groupId]: { ...from, tabs, active: termId } }, activeGroupId: groupId })
+      set({ groups: { ...get().groups, [groupId]: { ...from, tabs: pinnedFirst(tabs, isPinned), active: termId } }, activeGroupId: groupId })
       focusSoon(termId)
       return
     }
@@ -254,7 +291,7 @@ export const useTabs = create<TabsState>((set, get) => ({
     if (!to) return
     const tabs = [...to.tabs]
     tabs.splice(Math.max(0, Math.min(index ?? tabs.length, tabs.length)), 0, termId)
-    set({ groups: { ...get().groups, [groupId]: { ...to, tabs, active: termId } }, activeGroupId: groupId })
+    set({ groups: { ...get().groups, [groupId]: { ...to, tabs: pinnedFirst(tabs, isPinned), active: termId } }, activeGroupId: groupId })
     focusSoon(termId)
   },
 
@@ -635,6 +672,10 @@ export function isLive(termId: string): boolean {
   const conn = connOfTerm(termId)
   if (conn?.kind === 'rdp') return conn.status === 'ready'
   return getEntry(termId)?.state === 'live'
+}
+
+export function isPinned(termId: string): boolean {
+  return !!useTabs.getState().terms[termId]?.pinned
 }
 
 function markDead(termId: string, text: string, hint: string, kind: 'info' | 'error' | 'ok' = 'error'): void {
