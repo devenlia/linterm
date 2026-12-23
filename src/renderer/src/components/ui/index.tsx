@@ -212,7 +212,7 @@ export function Segmented<T extends string>({
           aria-checked={o.value === value}
           onClick={() => onChange(o.value)}
           className={cn(
-            'flex h-[26px] flex-1 items-center justify-center gap-1.5 rounded-lg px-3 text-xs font-medium transition-colors',
+            'flex h-[26px] flex-1 items-center justify-center gap-1.5 rounded-lg px-3 text-xs font-medium whitespace-nowrap transition-colors',
             o.value === value ? 'bg-segment text-accent ring-1 ring-accent/45 ring-inset' : 'text-fg-2 hover:bg-hover hover:text-fg'
           )}
         >
