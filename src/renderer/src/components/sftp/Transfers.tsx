@@ -1,5 +1,5 @@
-import { CheckCircle2, Download, Loader2, Pause, Play, RotateCw, Upload, X } from 'lucide-react'
-import type { ReactNode } from 'react'
+import { CheckCircle2, ChevronDown, ChevronUp, Download, ListX, Pause, Play, RotateCw, Upload, X } from 'lucide-react'
+import { useState, type ReactNode } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { speedOf } from '@shared/files'
 import { t } from '@shared/i18n'
@@ -113,43 +113,88 @@ function MoreRows({ count }: { count: number }) {
   return count > 0 ? <div className="px-3.5 py-1.5 text-xs text-fg-3">{t('{count} more transfers', { count })}</div> : null
 }
 
-/** Narrow list below the file browser next to a terminal */
+function TransferRow({ tr }: { tr: TransferEvent }) {
+  const speed = useTransfers((s) => speedOf(s.speeds[tr.id] ?? []))
+  return (
+    <div className="px-3 py-1.5" data-testid={`transfer-${tr.name}`} data-status={tr.status}>
+      <div className="flex items-center gap-2">
+        {tr.status === 'done' ? <CheckCircle2 size={13} className="shrink-0 text-success" /> : <DirectionIcon tr={tr} />}
+        <span className="min-w-0 flex-1 truncate text-xs font-medium" title={tr.name}>
+          {nameOf(tr)}
+        </span>
+        <TransferButtons tr={tr} />
+      </div>
+      {isOpen(tr) && (
+        <div className="mt-1.5">
+          <Bar tr={tr} />
+        </div>
+      )}
+      <div className={cn('mt-1 truncate text-[11px] tabular-nums', tr.status === 'error' ? 'text-danger' : tr.status === 'done' ? 'text-success' : 'text-fg-3')} title={tr.message}>
+        {progressText(tr, speed)}
+      </div>
+    </div>
+  )
+}
+
+/** Card below the file browser next to a terminal: one transfer in full, several as a sum that opens into a list */
 export function TransferList({ connId }: { connId: string }) {
   const items = useConnTransfers(connId)
-  const speeds = useTransfers((s) => s.speeds)
+  const [expanded, setExpanded] = useState(false)
   if (items.length === 0) return null
 
+  const active = items.filter(isOpen)
+  const counted = active.length > 0 ? items.filter((tr) => isOpen(tr) || tr.status === 'done') : []
+  const total = counted.reduce((n, tr) => n + tr.total, 0)
+  const bytes = counted.reduce((n, tr) => n + (tr.status === 'done' ? tr.total : tr.bytes), 0)
+  const share = total > 0 ? Math.min(100, Math.round((bytes / total) * 100)) : 0
+  const several = items.length > 1
+  // Failed transfers need attention and are never hidden behind the sum
+  const rows = !several || expanded ? items : items.filter((tr) => tr.status === 'error')
+  const Arrow = expanded ? ChevronDown : ChevronUp
+
   return (
-    <div className="max-h-[40%] shrink-0 overflow-y-auto border-t border-line" data-testid="transfer-list">
-      <div className="flex h-8 items-center px-3">
-        <span className="text-xs font-semibold tracking-wide text-fg-2 uppercase">{t('Transfers')}</span>
-        {items.some((tr) => !isOpen(tr)) && (
-          <button type="button" className="ml-auto text-xs text-accent hover:underline" onClick={() => useTransfers.getState().clearFinished(connId)}>
-            {t('Clear completed')}
-          </button>
-        )}
-      </div>
-      {items.slice(0, ROWS_MAX).map((tr) => (
-        <div key={tr.id} className="flex items-center gap-2 px-3 py-1.5" data-testid={`transfer-${tr.name}`} data-status={tr.status}>
-          {tr.status === 'running' ? <Loader2 size={13} className="shrink-0 animate-spin text-accent" /> : <DirectionIcon tr={tr} />}
-          <div className="min-w-0 flex-1">
-            <div className="truncate text-xs">{nameOf(tr)}</div>
-            {isOpen(tr) && (
-              <div className="mt-1">
-                <Bar tr={tr} />
-              </div>
-            )}
-            <div
-              className={cn('truncate text-[11px] tabular-nums', tr.status === 'error' ? 'text-danger' : tr.status === 'done' ? 'text-success' : 'text-fg-3')}
-              title={tr.message}
+    <div className="mx-2 mb-2 flex max-h-[40%] shrink-0 animate-fade flex-col overflow-hidden rounded-lg bg-elevated py-1 shadow-pop" data-testid="transfer-list">
+      {several && (
+        <div className="shrink-0 px-3 py-1.5">
+          <div className="flex items-center gap-2 text-xs">
+            <button
+              type="button"
+              aria-expanded={expanded}
+              onClick={() => setExpanded(!expanded)}
+              className="flex min-w-0 flex-1 items-center gap-1.5 text-left font-medium"
+              data-testid="transfers-toggle"
             >
-              {progressText(tr, speedOf(speeds[tr.id] ?? []))}
-            </div>
+              <Arrow size={13} className="shrink-0 text-fg-3" />
+              <span className="truncate">
+                {active.length > 0 ? t('Transfers: {done} of {total}', { done: counted.length - active.length, total: counted.length }) : t('Transfers: {count}', { count: items.length })}
+              </span>
+            </button>
+            {active.length > 0 && <span className="shrink-0 text-[11px] text-fg-3 tabular-nums">{share} %</span>}
+            {items.length > active.length && (
+              <RowButton label={t('Clear completed')} onClick={() => useTransfers.getState().clearFinished(connId)}>
+                <ListX size={13} />
+              </RowButton>
+            )}
+            {active.length > 0 && (
+              // Waiting ones first, so that they do not start in the meantime
+              <RowButton label={t('Cancel all')} onClick={() => [...active].reverse().forEach((tr) => api.sftp.cancelTransfer(tr.id))}>
+                <X size={12} />
+              </RowButton>
+            )}
           </div>
-          <TransferButtons tr={tr} />
+          {active.length > 0 && (
+            <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-active" role="progressbar" aria-label={t('Transfers')} aria-valuenow={share} aria-valuemin={0} aria-valuemax={100}>
+              <div className="h-full rounded-full bg-accent transition-[width] duration-150" style={{ width: `${share}%` }} />
+            </div>
+          )}
         </div>
-      ))}
-      <MoreRows count={items.length - ROWS_MAX} />
+      )}
+      <div className="min-h-0 overflow-y-auto">
+        {rows.slice(0, ROWS_MAX).map((tr) => (
+          <TransferRow key={tr.id} tr={tr} />
+        ))}
+        <MoreRows count={rows.length - ROWS_MAX} />
+      </div>
     </div>
   )
 }

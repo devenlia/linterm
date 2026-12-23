@@ -2,13 +2,12 @@ import * as ContextMenu from '@radix-ui/react-context-menu'
 import {
   ArrowUp,
   Copy,
+  CornerLeftUp,
   Download,
+  Ellipsis,
   Eye,
   EyeOff,
-  File,
   FilePen,
-  FileSymlink,
-  Folder,
   FolderPlus,
   Home,
   LockKeyhole,
@@ -18,26 +17,39 @@ import {
   Trash2,
   Upload
 } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { sortFiles, type FileSort } from '@shared/files'
+import { formatFileDate } from '@shared/relativeTime'
 import type { RemoteEntry, Result } from '@shared/types'
 import { changePermissions, copyFiles, deleteQuestion, editLocally, joinPath, parentOf, remoteCrumbs, resolveRemotePath, validName } from '@/lib/files'
-import { api, cn, formatBytes, formatDate } from '@/lib/util'
+import { enterFrom } from '@/lib/motion'
+import { api, cn, formatBytes, formatDate, SESSION_COLOR_HEX } from '@/lib/util'
 import { confirmDialog, textDialog } from '@/stores/dialogs'
 import { useSettings } from '@/stores/settings'
-import { useTabs } from '@/stores/tabs'
+import { useConnColor, useTabs } from '@/stores/tabs'
 import { toast } from '@/stores/toasts'
 import { onTransferFinished } from '@/stores/transfers'
-import { Kbd, menuContentClass, menuDangerClass, menuItemClass, menuSeparatorClass } from '../ui'
+import { FileIcon } from '../files/FileIcon'
+import { SortHeader } from '../files/SortHeader'
+import { IconButton, Kbd, menuContentClass, menuDangerClass, menuItemClass, menuSeparatorClass } from '../ui'
 import { Breadcrumbs, PanelHeader, PathInput, type ToolAction } from './PanelHeader'
 import { DeniedNotice, isDenied, isSudoActive, SudoBadge, useSudo } from './sudo'
 import { TransferList } from './Transfers'
 import { useFileSelection } from './useFileSelection'
 import { t } from '@shared/i18n'
 
+const ROW_HEIGHT = 28
+/** Symbol, name, date (only when there is room for it) and size */
+const COLUMNS = 'grid grid-cols-[16px_minmax(0,1fr)_60px] items-center gap-x-2 @min-[300px]:grid-cols-[16px_minmax(0,1fr)_80px_60px]'
+/** Kept while the app runs, also when the panel shows another connection */
+let lastSort: FileSort = { key: 'name', desc: false }
+
 /** Dateien der Verbindung `connId` (die des aktiven Terminals). */
 export function SftpPanel({ connId }: { connId: string }) {
   const status = useTabs((s) => s.conns[connId]?.status)
   const isLocal = useTabs((s) => s.conns[connId]?.kind === 'local')
+  const color = useConnColor(useTabs((s) => s.conns[connId]))
+  const [sort, setSort] = useState(lastSort)
   const showHidden = useSettings((s) => s.settings.showHiddenFiles)
   const updateSettings = useSettings((s) => s.update)
   const [path, setPath] = useState<string | null>(() => useTabs.getState().conns[connId]?.sftpPath ?? null)
@@ -49,11 +61,13 @@ export function SftpPanel({ connId }: { connId: string }) {
   // The current folder cannot be read without sudo mode (e.g. after sudo mode was ended in it)
   const [denied, setDenied] = useState(false)
   const loadSeq = useRef(0)
+  /** Folder that is being opened */
+  const opening = useRef<string | null>(null)
   const ready = status === 'ready'
 
   const sudo = useSudo(connId)
   const { withSudo } = sudo
-  const selection = useFileSelection('sftp')
+  const selection = useFileSelection('sftp', ROW_HEIGHT)
   const { clear, selected, parentActive } = selection
 
   /**
@@ -61,11 +75,16 @@ export function SftpPanel({ connId }: { connId: string }) {
    */
   const load = useCallback(
     async (target: string, opts: { keepSelection?: boolean; askSudo?: boolean } = {}) => {
+      // Reading the current folder again would cancel opening another one
+      const current = useTabs.getState().conns[connId]?.sftpPath
+      if (target === current && opening.current !== null && opening.current !== current) return
+      opening.current = target
       const seq = ++loadSeq.current
       setLoading(true)
       const list = (): Promise<Result<RemoteEntry[]>> => api.sftp.list(connId, target)
       const r = opts.askSudo === false ? await list() : await withSudo(list)
       if (seq !== loadSeq.current) return
+      opening.current = null
       setLoading(false)
       // A folder that cannot be read any more (sudo mode ended, prompt cancelled on refresh) is shown
       // as not accessible; failing to open another folder keeps the current one and shows the error.
@@ -115,7 +134,11 @@ export function SftpPanel({ connId }: { connId: string }) {
     [connId, path, load]
   )
 
-  const visible = useMemo(() => (showHidden ? entries : entries.filter((e) => !e.name.startsWith('.'))), [entries, showHidden])
+  const visible = useMemo(() => sortFiles(showHidden ? entries : entries.filter((e) => !e.name.startsWith('.')), sort), [entries, showHidden, sort])
+  const sortBy = (next: FileSort): void => {
+    lastSort = next
+    setSort(next)
+  }
   const selectedEntries = visible.filter((e) => selected.has(e.path))
 
   const open = (entry: RemoteEntry): void => {
@@ -243,6 +266,22 @@ export function SftpPanel({ connId }: { connId: string }) {
     }
   ]
 
+  // Opening a folder moves the list in from the right, going back up from the left
+  const rowsRef = useRef<HTMLDivElement>(null)
+  const shownPath = useRef(path)
+  useLayoutEffect(() => {
+    const from = shownPath.current
+    shownPath.current = path
+    if (from && path && from !== path && rowsRef.current) enterFrom(rowsRef.current, from.startsWith(joinPath(path, '')) ? -1 : 1)
+  }, [path])
+
+  /** The context menu of the selection, below the button */
+  const openMenu = (button: HTMLElement): void => {
+    const box = button.getBoundingClientRect()
+    listRef.current?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: box.left, clientY: box.top }))
+  }
+
+  const tint = { '--session': SESSION_COLOR_HEX[color] } as CSSProperties
   const crumbs = useMemo(() => remoteCrumbs(path ?? '/'), [path])
 
   if (isLocal) {
@@ -268,32 +307,38 @@ export function SftpPanel({ connId }: { connId: string }) {
   }
 
   return (
-    <div className="flex w-full min-w-0 flex-col bg-sidebar" data-testid="sftp-panel">
-      <PanelHeader
-        title={t('Files')}
-        onClose={() => useTabs.getState().toggleSftp(false)}
-        actions={tools}
-        badge={
-          // Do not ask for sudo again right away: show that the folder is not accessible instead
-          sudo.active && <SudoBadge sudo={sudo} onEnded={() => path && void load(path, { keepSelection: true, askSudo: false })} />
-        }
-      />
+    <div className="@container relative flex w-full min-w-0 flex-col bg-sidebar" data-testid="sftp-panel">
+      <div className="session-tint shrink-0" style={tint}>
+        <PanelHeader
+          title={t('Files')}
+          onClose={() => useTabs.getState().toggleSftp(false)}
+          actions={tools}
+          badge={
+            // Do not ask for sudo again right away: show that the folder is not accessible instead
+            sudo.active && <SudoBadge sudo={sudo} onEnded={() => path && void load(path, { keepSelection: true, askSudo: false })} />
+          }
+        />
 
-      {/* Pfadleiste */}
-      <div className="border-b border-line px-2 pb-2">
-        {editingPath ? (
-          <PathInput
-            path={path ?? ''}
-            onDone={(v) => {
-              setEditingPath(false)
-              if (v) void resolveRemotePath(connId, path ?? '/', v).then((p) => {
-                if (p) void load(p)
-              })
-            }}
-          />
-        ) : (
-          <Breadcrumbs crumbs={crumbs} onNavigate={(p) => void load(p)} onEdit={() => setEditingPath(true)} />
-        )}
+        <div className="px-2 pb-2">
+          {editingPath ? (
+            <PathInput
+              path={path ?? ''}
+              onDone={(v) => {
+                setEditingPath(false)
+                if (v) void resolveRemotePath(connId, path ?? '/', v).then((p) => {
+                  if (p) void load(p)
+                })
+              }}
+            />
+          ) : (
+            <Breadcrumbs crumbs={crumbs} onNavigate={(p) => void load(p)} onEdit={() => setEditingPath(true)} />
+          )}
+        </div>
+      </div>
+      <div className={cn('h-7 shrink-0 border-y border-line px-3 text-xs text-fg-3', COLUMNS)}>
+        <SortHeader className="col-span-2" id="name" label={t('Name')} sort={sort} onSort={sortBy} />
+        <SortHeader className="hidden justify-end @min-[300px]:flex" id="mtime" label={t('Modified')} sort={sort} onSort={sortBy} />
+        <SortHeader className="justify-end" id="size" label={t('Size')} sort={sort} onSort={sortBy} />
       </div>
 
       {/* Liste */}
@@ -308,7 +353,7 @@ export function SftpPanel({ connId }: { connId: string }) {
             className={cn('relative min-h-0 flex-1 overflow-y-auto py-1 outline-none', dropTarget === '.' && 'bg-accent/10 ring-2 ring-accent ring-inset')}
             tabIndex={0}
             onMouseDown={(e) => {
-              if (e.target === e.currentTarget) clear()
+              if (e.target === e.currentTarget || e.target === rowsRef.current) clear()
             }}
             onDragOver={(e) => {
               if (!isFileDrag(e)) return
@@ -344,79 +389,77 @@ export function SftpPanel({ connId }: { connId: string }) {
                 </button>
               </div>
             )}
-            {path && path !== '/' && (
-              <div
-                data-testid="sftp-parent-entry"
-                role="option"
-                aria-selected={parentActive}
-                className={cn('mx-1 flex h-[26px] items-center gap-2 rounded-md px-2 text-[13px]', parentActive ? 'bg-selected' : 'hover:bg-hover')}
-                title={t('Parent folder')}
-                onMouseDown={(e) => {
-                  if (e.button !== 0 && e.button !== 2) return
-                  selection.selectParent()
-                }}
-                onDoubleClick={goParent}
-                // Not a drop target: dropping here must not upload into the current folder by accident
-                onDragOver={(e) => {
-                  if (!isFileDrag(e)) return
-                  e.preventDefault()
-                  e.stopPropagation()
-                  e.dataTransfer.dropEffect = 'none'
-                  setDropTarget(null)
-                }}
-                onDrop={(e) => {
-                  e.preventDefault()
-                  e.stopPropagation()
-                  setDropTarget(null)
-                }}
-              >
-                <Folder size={15} className="shrink-0 text-accent" />
-                <span className="min-w-0 flex-1 truncate">..</span>
-              </div>
-            )}
-            {denied && !error && (
-              <DeniedNotice atRoot={!path || path === '/'} onParent={goParent} onHome={() => void goHome()} onSudo={() => path && void load(path)} />
-            )}
-            {!error && !denied && visible.length === 0 && !loading && (
-              <div className="p-6 text-center text-xs text-fg-3">{t('Folder is empty. Drag files here to upload them.')}</div>
-            )}
-            {visible.map((entry) => (
-              <div
-                key={entry.path}
-                data-testid={`sftp-entry-${entry.name}`}
-                role="option"
-                aria-selected={selected.has(entry.path)}
-                className={cn(
-                  'mx-1 flex h-[26px] items-center gap-2 rounded-md px-2 text-[13px]',
-                  selected.has(entry.path) ? 'bg-selected' : 'hover:bg-hover',
-                  dropTarget === entry.path && 'bg-accent/15 ring-1 ring-accent ring-inset'
-                )}
-                title={`${entry.name}\n${entry.isDir ? t('Folder') : formatBytes(entry.size)} · ${formatDate(entry.mtime)}`}
-                onMouseDown={(e) => {
-                  if (e.button === 0) selection.click(e, entry)
-                  if (e.button === 2 && !selected.has(entry.path)) selection.select(entry)
-                }}
-                onDoubleClick={() => open(entry)}
-                onDragOver={(e) => {
-                  if (!entry.isDir || !isFileDrag(e)) return
-                  e.preventDefault()
-                  e.stopPropagation()
-                  e.dataTransfer.dropEffect = 'copy'
-                  setDropTarget(entry.path)
-                }}
-                onDrop={(e) => entry.isDir && onDrop(e, entry.path)}
-              >
-                {entry.isDir ? (
-                  <Folder size={15} className="shrink-0 text-accent" />
-                ) : entry.isLink ? (
-                  <FileSymlink size={15} className="shrink-0 text-fg-3" />
-                ) : (
-                  <File size={15} className="shrink-0 text-fg-3" />
-                )}
-                <span className={cn('min-w-0 flex-1 truncate', entry.name.startsWith('.') && 'opacity-60')}>{entry.name}</span>
-                <span className="shrink-0 text-[11px] text-fg-3 tabular-nums">{entry.isDir ? '' : formatBytes(entry.size)}</span>
-              </div>
-            ))}
+            <div ref={rowsRef}>
+              {path && path !== '/' && (
+                <div
+                  data-testid="sftp-parent-entry"
+                  role="option"
+                  aria-selected={parentActive}
+                  className={cn('mx-1.5 h-7 rounded-md px-1.5 text-[13px] text-fg-3', COLUMNS, parentActive ? 'bg-selected' : 'hover:bg-hover hover:text-fg-2')}
+                  title={t('Parent folder')}
+                  onMouseDown={(e) => {
+                    if (e.button !== 0 && e.button !== 2) return
+                    selection.selectParent()
+                  }}
+                  onDoubleClick={goParent}
+                  // Not a drop target: dropping here must not upload into the current folder by accident
+                  onDragOver={(e) => {
+                    if (!isFileDrag(e)) return
+                    e.preventDefault()
+                    e.stopPropagation()
+                    e.dataTransfer.dropEffect = 'none'
+                    setDropTarget(null)
+                  }}
+                  onDrop={(e) => {
+                    e.preventDefault()
+                    e.stopPropagation()
+                    setDropTarget(null)
+                  }}
+                >
+                  <CornerLeftUp size={15} />
+                  <span className="col-span-2 truncate">{crumbs.at(-2)?.name ?? '..'}</span>
+                </div>
+              )}
+              {denied && !error && (
+                <DeniedNotice atRoot={!path || path === '/'} onParent={goParent} onHome={() => void goHome()} onSudo={() => path && void load(path)} />
+              )}
+              {!error && !denied && visible.length === 0 && !loading && (
+                <div className="p-6 text-center text-xs text-fg-3">{t('Folder is empty. Drag files here to upload them.')}</div>
+              )}
+              {visible.map((entry) => (
+                <div
+                  key={entry.path}
+                  data-testid={`sftp-entry-${entry.name}`}
+                  role="option"
+                  aria-selected={selected.has(entry.path)}
+                  className={cn(
+                    'mx-1.5 h-7 rounded-md px-1.5 text-[13px]',
+                    COLUMNS,
+                    selected.has(entry.path) ? 'bg-selected' : 'hover:bg-hover',
+                    dropTarget === entry.path && 'bg-accent/15 ring-1 ring-accent ring-inset'
+                  )}
+                  title={`${entry.name}\n${entry.isDir ? t('Folder') : formatBytes(entry.size)} · ${formatDate(entry.mtime)}`}
+                  onMouseDown={(e) => {
+                    if (e.button === 0) selection.click(e, entry)
+                    if (e.button === 2 && !selected.has(entry.path)) selection.select(entry)
+                  }}
+                  onDoubleClick={() => open(entry)}
+                  onDragOver={(e) => {
+                    if (!entry.isDir || !isFileDrag(e)) return
+                    e.preventDefault()
+                    e.stopPropagation()
+                    e.dataTransfer.dropEffect = 'copy'
+                    setDropTarget(entry.path)
+                  }}
+                  onDrop={(e) => entry.isDir && onDrop(e, entry.path)}
+                >
+                  <FileIcon name={entry.name} isDir={entry.isDir} isLink={entry.isLink} />
+                  <span className={cn('truncate', entry.isDir && 'font-medium', entry.name.startsWith('.') && 'opacity-60')}>{entry.name}</span>
+                  <span className="hidden truncate text-right text-[11px] text-fg-3 tabular-nums @min-[300px]:block">{formatFileDate(entry.mtime)}</span>
+                  <span className="truncate text-right text-[11px] text-fg-3 tabular-nums">{entry.isDir ? '' : formatBytes(entry.size)}</span>
+                </div>
+              ))}
+            </div>
           </div>
         </ContextMenu.Trigger>
         <ContextMenu.Portal>
@@ -500,6 +543,39 @@ export function SftpPanel({ connId }: { connId: string }) {
       </ContextMenu.Root>
 
       <TransferList connId={connId} />
+      <div className="flex h-9 shrink-0 items-center gap-0.5 border-t border-line pr-1.5 pl-3.5 text-xs text-fg-3 tabular-nums" data-testid="sftp-summary">
+        {selectedEntries.length > 0 ? (
+          <>
+            <span className="mr-auto truncate">
+              <span className="font-semibold text-fg">{t('{count} selected', { count: selectedEntries.length })}</span>
+              {selectedEntries.some((e) => !e.isDir) && ` · ${formatBytes(selectedEntries.reduce((n, e) => n + (e.isDir ? 0 : e.size), 0))}`}
+            </span>
+            <IconButton label={t('Download …')} onClick={() => void download(selectedEntries)} data-testid="sftp-selection-download">
+              <Download size={15} />
+            </IconButton>
+            <IconButton label={t('Delete')} onClick={() => void remove(selectedEntries)} data-testid="sftp-selection-delete">
+              <Trash2 size={15} />
+            </IconButton>
+            <IconButton label={t('More actions')} onClick={(e) => openMenu(e.currentTarget)} data-testid="sftp-selection-more">
+              <Ellipsis size={15} />
+            </IconButton>
+          </>
+        ) : (
+          !error &&
+          !denied && (
+            <span className="truncate">
+              {t('Folders: {folders} · Files: {files}', { folders: visible.filter((e) => e.isDir).length, files: visible.filter((e) => !e.isDir).length })}
+            </span>
+          )
+        )}
+      </div>
+      {dropTarget !== null && path && (
+        <div className="pointer-events-none absolute inset-x-3 bottom-12 flex justify-center">
+          <span className="truncate rounded-full bg-accent px-3.5 py-1.5 text-xs font-semibold text-accent-fg shadow-pop" data-testid="sftp-drop-hint">
+            {t('Upload to “{name}”', { name: dropTarget === '.' ? (crumbs.at(-1)?.name ?? path) : (visible.find((e) => e.path === dropTarget)?.name ?? '') })}
+          </span>
+        </div>
+      )}
       {sudo.dialogs}
     </div>
   )

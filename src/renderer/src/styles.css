@@ -323,6 +323,14 @@
   initial-value: transparent;
 }
 
+/* Header of the file browser: runs out in the color of the session (--session) */
+.session-tint {
+  background: linear-gradient(color-mix(in srgb, var(--session) 28%, transparent), color-mix(in srgb, var(--session) 6%, transparent));
+}
+[data-theme='dark'] .session-tint {
+  background: linear-gradient(color-mix(in srgb, var(--session) 24%, transparent), color-mix(in srgb, var(--session) 5%, transparent));
+}
+
 /* Center of the tab, seen from the left edge of its content */
 @property --tab-x {
   syntax: '<length>';

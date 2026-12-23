@@ -1,5 +1,5 @@
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
-import { Ellipsis, X } from 'lucide-react'
+import { Ellipsis, Pencil, X } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { t } from '@shared/i18n'
 import { fitToolbar } from '@shared/toolbarFit'
@@ -114,7 +114,7 @@ export function PanelHeader({
   )
 }
 
-/** Folder path; a click opens a parent folder, a double-click edits the path */
+/** Folder path; a click opens a parent folder. The pencil, a click next to the path or a double-click edits it. */
 export function Breadcrumbs({ crumbs, onNavigate, onEdit }: { crumbs: readonly { name: string; path: string }[]; onNavigate: (p: string) => void; onEdit: () => void }) {
   const ref = useRef<HTMLDivElement>(null)
   const path = crumbs.at(-1)?.path
@@ -122,22 +122,34 @@ export function Breadcrumbs({ crumbs, onNavigate, onEdit }: { crumbs: readonly {
     if (ref.current) ref.current.scrollLeft = ref.current.scrollWidth
   }, [path])
   return (
-    <div
-      ref={ref}
-      className="flex h-6 items-center overflow-x-auto rounded-md bg-active px-1.5 font-mono text-xs whitespace-nowrap [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-      onDoubleClick={onEdit}
-      title={t('Double-click to edit')}
-    >
-      {crumbs.map((c, i) => (
-        <span key={c.path} className="flex items-center">
-          <button type="button" className={cn('rounded px-0.5 hover:text-fg', i === crumbs.length - 1 ? 'text-fg' : 'text-fg-2')} onClick={() => onNavigate(c.path)}>
-            {c.name}
-          </button>
-          {/* The root folder is a separator itself: "/" or "C:\\" */}
-          {i > 0 && i < crumbs.length - 1 && <span className="text-fg-3">/</span>}
-        </span>
-      ))}
-      <span className="min-w-4 flex-1 self-stretch" onClick={onEdit} />
+    <div className="group/path flex h-7 items-center rounded-md bg-active pr-0.5">
+      <div
+        ref={ref}
+        className="flex min-w-0 flex-1 items-center self-stretch overflow-x-auto pl-1.5 font-mono text-xs whitespace-nowrap [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        onDoubleClick={onEdit}
+        title={t('Double-click to edit')}
+      >
+        {crumbs.map((c, i) => (
+          <span key={c.path} className="flex items-center">
+            <button type="button" className={cn('rounded px-0.5 hover:text-fg', i === crumbs.length - 1 ? 'text-fg' : 'text-fg-2')} onClick={() => onNavigate(c.path)}>
+              {c.name}
+            </button>
+            {/* The root folder is a separator itself: "/" or "C:\\" */}
+            {i > 0 && i < crumbs.length - 1 && <span className="text-fg-3">/</span>}
+          </span>
+        ))}
+        <span className="min-w-4 flex-1 cursor-text self-stretch" onClick={onEdit} />
+      </div>
+      <button
+        type="button"
+        aria-label={t('Edit path')}
+        title={t('Edit path')}
+        onClick={onEdit}
+        data-testid="edit-path"
+        className="flex h-6 w-6 shrink-0 items-center justify-center rounded text-fg-3 transition-colors group-hover/path:text-fg-2 hover:bg-hover hover:text-fg!"
+      >
+        <Pencil size={12} />
+      </button>
     </div>
   )
 }
@@ -150,7 +162,7 @@ export function PathInput({ path, onDone }: { path: string; onDone: (path: strin
       defaultValue={path}
       spellCheck={false}
       aria-label={t('Folder path')}
-      className="h-6 w-full rounded-md border border-accent bg-input px-2 font-mono text-xs shadow-[var(--focus-ring)]"
+      className="h-7 w-full rounded-md border border-accent bg-input px-2 font-mono text-xs shadow-[var(--focus-ring)]"
       onBlur={() => onDone(null)}
       onKeyDown={(e) => {
         if (e.key === 'Escape') onDone(null)

@@ -39,6 +39,13 @@ function call<T>(fn: (cb: (err: Error | null | undefined, value?: T) => void) =>
 }
 
 const SFTP_NO_SUCH_FILE = 2
+
+/** null if the file does not exist. Other errors, such as a lost connection, must not make a transfer forget its unfinished file. */
+function goneOnly(err: unknown): null {
+  const { code } = err as { code?: unknown }
+  if (code === SFTP_NO_SUCH_FILE || code === 'ENOENT') return null
+  throw err
+}
 const CLEANUP_TIMEOUT_MS = 5000
 
 /** Deletes a file as well as possible; a lost connection may never answer */
@@ -148,7 +155,7 @@ export async function writeRemoteFile(sftp: SFTPWrapper, target: string, signal:
   const mode = old ? old.mode & 0o7777 : undefined
   // Follow links, so that the file is replaced and not the link to it
   const real = old ? await call<string>((cb) => sftp.realpath(target, cb)) : target
-  const started = unfinished?.temp ? await call<Stats>((cb) => sftp.stat(unfinished.temp!, cb)).catch(() => null) : null
+  const started = unfinished?.temp ? await call<Stats>((cb) => sftp.stat(unfinished.temp!, cb)).catch(goneOnly) : null
   const offset = started && unfinished && started.size >= unfinished.offset ? unfinished.offset : 0
   const temp = started ? unfinished!.temp! : posix.join(posix.dirname(real), tempName())
   if (started || !old || (await createLike(sftp, temp, old))) {
@@ -219,7 +226,7 @@ export async function writeLocalFile(target: string, signal: AbortSignal, write:
   const real = old ? await fs.realpath(target) : target
   // A read-only file stays as it is, also where the folder would allow replacing it
   if (old) await fs.access(real, fs.constants.W_OK)
-  const started = unfinished?.temp ? await fs.stat(unfinished.temp).catch(() => null) : null
+  const started = unfinished?.temp ? await fs.stat(unfinished.temp).catch(goneOnly) : null
   const offset = started && unfinished && started.size >= unfinished.offset ? unfinished.offset : 0
   const temp = started ? unfinished!.temp! : join(dirname(real), tempName())
   if (started || !old || (await createLocalLike(temp, old))) {

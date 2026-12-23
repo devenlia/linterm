@@ -452,8 +452,8 @@ function AppearancePage() {
           />
         </Row>
       </Section>
-      <Section id="defaultColors" description={t('Used for sessions without a color of their own. SFTP, Telnet and serial sessions use the color of SSH, VNC sessions the color of RDP, and commands the color of the local terminal.')}>
-        {(['sshColor', 'rdpColor', 'localColor'] as const).map((id) => (
+      <Section id="defaultColors" description={t('Used for sessions without a color of their own. Telnet and serial sessions use the color of SSH, VNC sessions the color of RDP, and commands the color of the local terminal.')}>
+        {(['sshColor', 'sftpColor', 'rdpColor', 'localColor'] as const).map((id) => (
           <Row key={id} id={id}>
             <ColorPicker label={t(ITEMS[id].label)} size={16} value={settings[id]} onChange={(c) => c && set(id, c)} />
           </Row>

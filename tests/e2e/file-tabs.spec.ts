@@ -272,9 +272,10 @@ test('File tab: permissions, bookmarks and names', async () => {
       await expect.poll(async () => (await fs.stat(join(remote, 'www', 'index.html'))).mode & 0o777).toBe(0o660)
     }
 
-    // Going up selects the folder that was open; the bookmark opens it again
+    // Going up selects the folder that was open, also while the old folder is about to be read again
     await page.getByTestId('remote-list').focus()
     await page.keyboard.press('Backspace')
+    await page.keyboard.press('Control+r')
     await expect(entry(page, 'remote', 'www')).toHaveAttribute('aria-selected', 'true')
     await page.getByTestId('remote-bookmarks').click()
     await page.getByTestId('remote-bookmark-/www').click()

@@ -19,7 +19,7 @@ describe('session color', () => {
   })
 
   it('uses the color of the most similar type for types without a setting', () => {
-    expect((['sftp', 'telnet', 'serial', 'vnc', 'command'] as const).map(colorTarget)).toEqual(['ssh', 'ssh', 'ssh', 'rdp', 'local'])
+    expect((['sftp', 'telnet', 'serial', 'vnc', 'command'] as const).map(colorTarget)).toEqual(['sftp', 'ssh', 'ssh', 'rdp', 'local'])
   })
 
   it('replaces unknown default colors in the settings file', () => {

@@ -636,7 +636,7 @@ export function activeIsFiles(s = useTabs.getState()): boolean {
 
 /** Hook: color of a tab. It follows the settings while the tab is open, unless the session has a color of its own */
 export function useConnColor(conn: Conn | undefined): SessionColor {
-  return useColor(colorTarget(conn?.kind ?? 'local'), conn?.color)
+  return useColor(conn?.filesOnly ? 'sftp' : colorTarget(conn?.kind ?? 'local'), conn?.color)
 }
 
 /** Verbindung des aktiven Terminals. */

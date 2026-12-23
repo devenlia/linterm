@@ -26,7 +26,7 @@ Open the settings with the gear in the sidebar or `Ctrl+,` (`⌘,` on macOS). Th
 
 ### Default colors
 
-Under **Settings › Appearance › Default colors** you select the colors of SSH sessions, RDP sessions and local terminals. They apply to all sessions without a [color of their own](./sessions#create-and-edit-sessions), also to open tabs. The defaults are gray for SSH, blue for RDP and teal for local terminals. SFTP, Telnet and serial sessions use the color of SSH, VNC sessions the color of RDP, and commands the color of the local terminal.
+Under **Settings › Appearance › Default colors** you select the colors of SSH, SFTP and RDP sessions and of local terminals. They apply to all sessions without a [color of their own](./sessions#create-and-edit-sessions), also to open tabs. The defaults are gray for SSH and SFTP, blue for RDP and teal for local terminals. Telnet and serial sessions use the color of SSH, VNC sessions the color of RDP, and commands the color of the local terminal.
 
 ![Dark mode with a connected session](../screenshots/dark.png)
 

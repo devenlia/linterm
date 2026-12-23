@@ -125,6 +125,7 @@ export const SETTINGS_ITEMS = {
   },
   tabStyle: { section: 'tabs', label: tk('Tab style') },
   sshColor: { section: 'defaultColors', label: tk('SSH'), keywords: ['color', 'Farbe'] },
+  sftpColor: { section: 'defaultColors', label: tk('SFTP'), keywords: ['color', 'Farbe'] },
   rdpColor: { section: 'defaultColors', label: tk('RDP'), keywords: ['color', 'Farbe'] },
   localColor: { section: 'defaultColors', label: tk('Local terminal'), keywords: ['color', 'Farbe'] },
   sessionTreeSort: {

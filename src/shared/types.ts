@@ -32,7 +32,7 @@ export const SESSION_COLORS = [
 export type SessionColor = (typeof SESSION_COLORS)[number]
 
 /** What has a default color in the settings */
-export type ColorTarget = 'ssh' | 'rdp' | 'local'
+export type ColorTarget = 'ssh' | 'sftp' | 'rdp' | 'local'
 
 /** 'sftp': an SSH connection that shows files instead of a terminal; older versions open such a session as SSH */
 export const PROTOCOLS = ['ssh', 'sftp', 'rdp', 'vnc', 'telnet', 'serial', 'command'] as const
@@ -45,7 +45,8 @@ export const loginProtocol = (protocol: Protocol): LoginProtocol | null =>
 /** The default color a tab or session uses: that of the most similar type with a setting */
 export function colorTarget(kind: Protocol | 'local' | 'remoting'): ColorTarget {
   if (kind === 'rdp' || kind === 'vnc' || kind === 'remoting') return 'rdp'
-  return kind === 'local' || kind === 'command' ? 'local' : 'ssh'
+  if (kind === 'local' || kind === 'command') return 'local'
+  return kind === 'sftp' ? 'sftp' : 'ssh'
 }
 
 /** Port that is used unless the session sets another one; serial ports and commands have none */
@@ -355,6 +356,7 @@ export const SettingsObjectSchema = z.object({
   terminalEditor: z.string().trim().refine(isValidEditorCommand).catch(DEFAULT_EDITOR),
   /** Colors of sessions without a color of their own, and of local terminals */
   sshColor: z.enum(SESSION_COLORS).catch('gray'),
+  sftpColor: z.enum(SESSION_COLORS).catch('gray'),
   rdpColor: z.enum(SESSION_COLORS).catch('blue'),
   localColor: z.enum(SESSION_COLORS).catch('teal'),
   /** Tabs je Gruppe als Leiste oder als kompaktes Menü */
@@ -397,7 +399,7 @@ export const SettingsObjectSchema = z.object({
 })
 
 /** Color of a session or local terminal: its own one, otherwise the default from the settings */
-export function resolveColor(settings: Pick<Settings, 'sshColor' | 'rdpColor' | 'localColor'>, target: ColorTarget, color?: SessionColor): SessionColor {
+export function resolveColor(settings: Pick<Settings, 'sshColor' | 'sftpColor' | 'rdpColor' | 'localColor'>, target: ColorTarget, color?: SessionColor): SessionColor {
   return color ?? settings[`${target}Color`]
 }
 

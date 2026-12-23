@@ -2,8 +2,6 @@ import { useCallback, useMemo, useRef, useState, type KeyboardEvent, type MouseE
 import { stepIndex, typeAheadIndex } from '@shared/fileNav'
 import type { RemoteEntry } from '@shared/types'
 
-const ROW_HEIGHT = 26
-
 export interface FileSelection {
   selected: ReadonlySet<string>
   /** The ".." entry is highlighted (it is never part of the selection) */
@@ -33,7 +31,7 @@ interface State {
 const NONE: State = { selected: new Set(), anchor: null, lead: null, parentActive: false }
 
 /** Selection of a file list by mouse and keyboard. The rows have the test IDs `<prefix>-entry-<name>`. */
-export function useFileSelection(prefix: string): FileSelection {
+export function useFileSelection(prefix: string, rowHeight = 26): FileSelection {
   const [state, setState] = useState<State>(NONE)
   const stateRef = useRef(state)
   stateRef.current = state
@@ -106,7 +104,7 @@ export function useFileSelection(prefix: string): FileSelection {
     const navigateByKey = (e: KeyboardEvent): boolean => {
       if (e.ctrlKey || e.metaKey || e.altKey) return false
       const { entries, hasParent } = rows.current
-      const page = Math.max(1, Math.floor((listRef.current?.clientHeight ?? 260) / ROW_HEIGHT) - 1)
+      const page = Math.max(1, Math.floor((listRef.current?.clientHeight ?? 260) / rowHeight) - 1)
       const steps: Record<string, number> = { ArrowDown: 1, ArrowUp: -1, PageDown: page, PageUp: -page, Home: -Infinity, End: Infinity }
       const step = steps[e.key]
       if (step !== undefined) {
@@ -132,7 +130,7 @@ export function useFileSelection(prefix: string): FileSelection {
     }
     const selectAll = (): void => setState((s) => ({ ...s, selected: new Set(rows.current.entries.map((x) => x.path)), parentActive: false }))
     return { click, select, selectParent, selectAll, navigateByKey }
-  }, [prefix])
+  }, [prefix, rowHeight])
 
   return useMemo(
     () => ({ selected: state.selected, parentActive: state.parentActive, listRef, setRows, clear, ...actions }),
