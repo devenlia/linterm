@@ -45,7 +45,7 @@ jobs:
           MACOS_PATHS: |
             \.github/workflows/ci\.yml
             package-lock\.json
-            src/main/index\.ts
+            src/main/(app|index)\.ts
             src/main/windowStyle\.ts
             src/main/local/.*
             src/main/sftp/Local(Edits|Files)\.ts
