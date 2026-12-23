@@ -1,6 +1,5 @@
 import { app, clipboard, dialog, ipcMain, nativeTheme, net, powerMonitor, shell, type BrowserWindow, type IpcMainInvokeEvent } from 'electron'
 import { z } from 'zod'
-import pkg from '../../package.json'
 import { MONITOR_COMMAND, parseStats, type MonitorCounters } from '@shared/monitor'
 import { IPC, type DesktopFiles, type SessionImportData, type StreamOpened } from '@shared/api'
 import { fetchLatestRelease, RELEASES_API_URL, type UpdateInfo } from '@shared/update'
@@ -140,6 +139,8 @@ const promptLog = makeLogger('prompt')
 
 interface Deps {
   win: BrowserWindow
+  /** Version of the application */
+  version: string
   sessionsFile: JsonFile<SessionsFile>
   sessions: { current: SessionsFile }
   settingsFile: JsonFile<Settings>
@@ -251,7 +252,7 @@ export function registerIpc(deps: Deps): void {
   /* ---------------- App / Fenster / Zwischenablage ---------------- */
 
   // Version aus package.json (app.getVersion() liefert im Entwicklungsmodus die Electron-Version)
-  handle(IPC.appVersion, [], () => pkg.version)
+  handle(IPC.appVersion, [], () => deps.version)
   handle(IPC.openExternal, [Str], async (url) => {
     if (/^https?:\/\//i.test(url)) await shell.openExternal(url)
   })
@@ -279,7 +280,7 @@ export function registerIpc(deps: Deps): void {
   const updateUrl = (process.env.LINTERM_E2E && process.env.LINTERM_UPDATE_URL) || RELEASES_API_URL
   handle(IPC.updateCheck, [], async (): Promise<Result<UpdateInfo>> => {
     try {
-      return { ok: true, value: await fetchLatestRelease((url, init) => net.fetch(url, init), pkg.version, updateUrl) }
+      return { ok: true, value: await fetchLatestRelease((url, init) => net.fetch(url, init), deps.version, updateUrl) }
     } catch (err) {
       return { ok: false, error: errorText(err) }
     }
@@ -823,7 +824,7 @@ export function registerIpc(deps: Deps): void {
       const { lines, dropped } = redactLogText(appLog.readAll(), new Redactor(await knownPrivateValues()))
       // First line: what the logs come from, without anything private
       const header = {
-        linterm: pkg.version,
+        linterm: deps.version,
         electron: process.versions.electron,
         chrome: process.versions.chrome,
         platform: process.platform,
