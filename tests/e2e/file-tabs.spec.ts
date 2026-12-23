@@ -2,6 +2,7 @@ import { mkdtempSync, promises as fs } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Locator, Page } from '@playwright/test'
+import { hasGnuFind } from '../support/platform'
 import { startTestServer, type TestServerOptions } from '../support/testServer'
 import { expect, expectTerminalFocus, launch, quitApp, readJsonFile, SHOTS, tempUserData, terminalText, test } from './helpers'
 
@@ -52,6 +53,16 @@ async function login(page: Page): Promise<void> {
 
 const entry = (page: Page, side: Side, name: string): Locator => page.getByTestId(`${side}-entry-${name}`)
 const transfer = (page: Page, name: string): Locator => page.getByTestId('transfer-queue').getByTestId(`transfer-${name}`)
+
+/** Uses a button in the header of a pane. In a small window (the screens of the CI runners) it is in the menu "More actions". */
+async function useTool(page: Page, side: Side, id: string): Promise<void> {
+  const toolbar = page.getByTestId(`${side}-toolbar`)
+  await expect(toolbar).toBeVisible()
+  const button = toolbar.getByTestId(`${side}-tool-${id}`)
+  if (await button.isVisible()) return button.click()
+  await toolbar.getByTestId(`${side}-tool-more`).click()
+  await page.getByTestId(`${side}-menu-${id}`).click()
+}
 
 async function goTo(page: Page, side: Side, path: string): Promise<void> {
   const pane = page.getByTestId(`${side}-pane`)
@@ -104,10 +115,10 @@ test('SFTP session: created in the editor, opens two panes without a terminal', 
     expect(await names()).toEqual(['big.log', 'index.html'])
 
     // The files of this computer can be hidden; the choice is kept
-    await page.getByTestId('remote-tool-local-pane').click()
+    await useTool(page, 'remote', 'local-pane')
     await expect(page.getByTestId('local-pane')).toHaveCount(0)
     await expect.poll(async () => (await readJsonFile<{ filesLocalPane?: boolean }>(join(ud, 'settings.json')))?.filesLocalPane).toBe(false)
-    await page.getByTestId('remote-tool-local-pane').click()
+    await useTool(page, 'remote', 'local-pane')
     await goTo(page, 'local', local)
     await expect(entry(page, 'local', 'a.txt')).toBeVisible()
 
@@ -282,6 +293,7 @@ test('File tab: permissions, bookmarks and names', async () => {
     await expect(entry(page, 'remote', 'index.html')).toBeVisible()
     await page.getByTestId('remote-bookmarks').click()
     await page.getByTestId('remote-bookmark-/www').getByRole('button', { name: 'Remove bookmark' }).click()
+    await expect(page.getByTestId('remote-bookmark-/www')).toHaveCount(0)
     await expect.poll(async () => (await readJsonFile<Workspace>(join(ud, 'workspace.json')))?.bookmarks ?? {}).toEqual({})
     await page.keyboard.press('Escape')
 
@@ -350,12 +362,12 @@ test('File tab: a file opened in a local program is uploaded when it is saved', 
   }
 })
 
-test('File tab: opened from an SSH session, sudo mode and narrow windows', async () => {
-  test.skip(process.platform === 'win32', 'The sudo replacement of the test server needs a Unix shell')
+test('File tab: opened from an SSH session, sudo mode', async () => {
+  test.skip(!hasGnuFind, 'needs a POSIX shell with GNU find to emulate the remote host')
   const root = await fs.realpath(mkdtempSync(join(tmpdir(), 'linterm-sudo-')))
   await fs.mkdir(join(root, 'protected'))
   await fs.writeFile(join(root, 'protected', 'secret.conf'), 'root only')
-  const { app, page, errors, close } = await setup({
+  const { page, errors, close } = await setup({
     protocol: 'ssh',
     settings: { sudoWarning: false },
     server: { root, realPaths: true, protectedPaths: [join(root, 'protected')], sudoPassword: 'sudo-pw' }
@@ -377,7 +389,16 @@ test('File tab: opened from an SSH session, sudo mode and narrow windows', async
     await expect(entry(page, 'remote', 'secret.conf')).toBeVisible()
     await page.getByTestId('sudo-badge').click()
     await expect(page.getByTestId('sftp-denied')).toBeVisible()
+    expect(errors).toEqual([])
+  } finally {
+    await close()
+  }
+})
 
+test('File tab: shows only the server in narrow windows', async () => {
+  const { app, page, errors, close, local } = await setup()
+  try {
+    await openTab(page, local)
     // Too narrow for two panes: only the server
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setSize(760, 600))
     await expect(page.getByTestId('local-pane')).toHaveCount(0)

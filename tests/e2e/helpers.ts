@@ -129,6 +129,7 @@ export async function quitApp(app: ElectronApplication, page: Page): Promise<voi
   const ok = page.getByTestId('confirm-ok')
   // No question when no terminal is open: then the window just closes
   const asked = await Promise.race([ok.waitFor({ timeout: 5000 }).then(() => true, () => false), closed.then(() => false)])
-  if (asked) await ok.click()
+  // The window can be gone before the click is reported as done
+  if (asked) await ok.click().catch((err: unknown) => { if (!page.isClosed()) throw err })
   await closed
 }
