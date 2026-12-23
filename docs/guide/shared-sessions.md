@@ -31,6 +31,7 @@ Everyone with write permission on a shared file decides which host its sessions 
 | --- | --- | --- |
 | Saved password of the default credentials | Not used. LinTerm asks for the password; select **Save password** to save it for that session. | Used, like for your own sessions. |
 | Start commands | Shown before they run for the first time and again after a change. | Run without asking, like for your own sessions. |
+| [Commands on this computer](./command) | Shown before they run for the first time and again after a change. | Run without asking, like for your own sessions. |
 | Key files on another computer (for example `\\server\share\key`) | Refused. Copy the key to your computer. | Allowed. |
 
 In both cases the username of the default credentials is used for sessions without their own username, and a password saved for a single session is used.

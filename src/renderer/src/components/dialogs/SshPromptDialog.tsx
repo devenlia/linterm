@@ -148,6 +148,44 @@ function PromptView({ prompt }: { prompt: PromptEvent }) {
     )
   }
 
+  if (req.kind === 'localCommand') {
+    return (
+      <Modal
+        open
+        onClose={cancel}
+        width={500}
+        icon={<ShieldAlert size={28} className={req.changed ? 'text-danger' : 'text-accent'} />}
+        title={req.changed ? t('The command has changed') : t('Run command on this computer?')}
+        description={
+          req.changed
+            ? t('The command of this session changed since you last allowed it. It runs on this computer with your rights. Run it only if you have verified the change.')
+            : req.shared
+              ? t('This session comes from a shared session file, which other people can change. Its command runs on this computer with your rights. Run it only if you trust it.')
+              : t('This session was imported. Its command runs on this computer with your rights. Run it only if you trust it.')
+        }
+        footer={
+          <>
+            <Button variant="ghost" onClick={cancel} data-testid="local-command-cancel">
+              {t('Do not run')}
+            </Button>
+            <Button variant={req.changed ? 'danger' : 'primary'} onClick={() => answer({ ok: true })} data-testid="local-command-run">
+              {t('Run')}
+            </Button>
+          </>
+        }
+      >
+        <div className="max-h-48 overflow-auto rounded-lg bg-window p-3 font-mono text-xs break-all whitespace-pre-wrap select-text" data-testid="local-command-text">
+          {req.command}
+        </div>
+        {req.dir && (
+          <p className="mt-2 text-xs break-all text-fg-2">
+            {t('Start directory')}: <span className="font-mono select-text">{req.dir}</span>
+          </p>
+        )}
+      </Modal>
+    )
+  }
+
   // Logins are shown in their tab
   return null
 }

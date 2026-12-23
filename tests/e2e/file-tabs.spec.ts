@@ -75,7 +75,7 @@ test('SFTP session: created in the editor, opens two panes without a terminal', 
   try {
     await page.getByTestId('new-menu').click()
     await page.getByTestId('new-session').click()
-    await page.getByRole('radio', { name: 'SFTP (files)' }).click()
+    await page.getByTestId('session-protocol').selectOption('sftp')
     await page.getByTestId('session-host').fill('127.0.0.1')
     await page.getByTestId('session-port').fill(String(server.port))
     await page.getByTestId('session-username').fill('tester')

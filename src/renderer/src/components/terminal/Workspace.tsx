@@ -12,7 +12,7 @@ import { useBroadcast, visibleShells } from '@/stores/broadcast'
 import { useDialogs } from '@/stores/dialogs'
 import { useCombinedTree } from '@/stores/shared'
 import { useSessions } from '@/stores/sessions'
-import { useUserAtHost, useSettings } from '@/stores/settings'
+import { sessionTarget, useUserAtHost, useSettings } from '@/stores/settings'
 import { activeConn, activeIsFiles, useTabs } from '@/stores/tabs'
 import { useWorkspace } from '@/stores/workspace'
 import { SftpPanel } from '../sftp/SftpPanel'
@@ -152,7 +152,7 @@ function EmptyState() {
             <h2 className="mt-6 mb-1 w-full px-3 text-left text-xs font-semibold text-fg-2">{used.length > 0 ? t('Recently used') : t('Sessions')}</h2>
             <div className="flex w-full flex-col" data-testid="empty-sessions">
               {sessions.map((s) => {
-                const target = userAt(s.config.username, s.config.host, s.config.protocol, s.config.credential)
+                const target = sessionTarget(s.config, userAt)
                 const at = recentAt?.[s.id]
                 return (
                   <button

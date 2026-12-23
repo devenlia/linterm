@@ -4,9 +4,9 @@
 
 ## The window
 
-- **Sidebar** on the left: the local terminal at the top, below it the [session tree](./sessions) with a search field. **+** creates sessions and folders and opens import and export.
+- **Sidebar** on the left: the local terminal and connected [serial ports](./serial) at the top, below them the [session tree](./sessions) with a search field. **+** creates sessions and folders and opens import and export.
 - **Start page** in the main area while no tab is open: a search field for sessions and connections and the recently used sessions.
-- **Tabs** in the main area: every tab has its own connection, and SSH, RDP and local terminals can be mixed freely.
+- **Tabs** in the main area: every tab has its own connection, and terminals, remote desktops and files can be mixed freely.
 - **Top bar**: buttons for the active tab, for example the file browser, splitting and [session actions](./ssh#send-saved-password).
 - **Status bar** at the bottom: CPU, memory, disk, load, uptime and network of the active Linux server. It can be turned off under **Settings › General › Status bar**.
 
@@ -42,7 +42,7 @@ The symbol on the left of a tab shows the type of the session: a terminal prompt
 | Rotating circle | The connection is being established or an action is running. |
 | Check mark, cross | The action succeeded or failed. |
 
-If a [color](./sessions#create-and-edit-sessions) is set for the session, the tab has this color. The active tab of a terminal fades into the terminal below it. While the session header is visible, the color of the tab continues in the header. A remote desktop has a line in this color below the tab bar.
+A tab has the [color of its session](./sessions#create-and-edit-sessions). Sessions without a color of their own and local terminals use the [default colors](./settings#default-colors). The active tab of a terminal fades into the terminal below it. While the session header is visible, the color of the tab continues in the header. A remote desktop has a line in this color below the tab bar.
 
 ### Tab menu
 

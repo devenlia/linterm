@@ -3,7 +3,8 @@ import type { SplitDirection } from '@shared/layout'
 import type { SettingsPageId } from '@shared/settingsIndex'
 import { isLoginPrompt } from '@shared/loginPrompts'
 import type { ConflictDecision, SyncItem, TransferConflict } from '@shared/files'
-import type { PromptEvent, PromptResponse, TreeNode } from '@shared/types'
+import type { SerialPort } from '@shared/serial'
+import type { PromptEvent, PromptResponse, SessionConfig, TreeNode } from '@shared/types'
 import { api } from '@/lib/util'
 import { useVault } from './vault'
 
@@ -90,8 +91,16 @@ export interface SessionImportRequest {
   unsupported: number
 }
 
+export type SessionPrefill = Partial<Pick<SessionConfig, 'protocol' | 'host' | 'port' | 'username' | 'serial' | 'serialDevice'> & { name: string }>
+
+export type SerialDialogRequest =
+  /** Before a port is opened, or to change its saved settings */
+  | { mode: 'open' | 'edit'; port: SerialPort }
+  /** Settings of the port that is open in a tab */
+  | { mode: 'tab'; termId: string }
+
 export type SessionEditorTarget =
-  | { mode: 'create'; parentId: string | null; prefill?: Partial<{ host: string; port: number; username: string }> }
+  | { mode: 'create'; parentId: string | null; prefill?: SessionPrefill }
   | { mode: 'edit'; sessionId: string }
 
 interface DialogState {
@@ -117,11 +126,13 @@ interface DialogState {
   conflict: ConflictRequest | null
   permissions: PermissionsRequest | null
   sync: SyncRequest | null
+  serialDialog: SerialDialogRequest | null
 
   openSessionEditor(target: SessionEditorTarget): void
   closeSessionEditor(): void
   setSettingsOpen(open: boolean, tab?: SettingsTab): void
   setConnectAs(sessionId: string | null): void
+  setSerialDialog(req: SerialDialogRequest | null): void
   setPaletteOpen(open: boolean, split?: SplitDirection): void
   setSearchPane(paneId: string | null): void
   openActionsManager(selectId?: string): void
@@ -152,12 +163,14 @@ export const useDialogs = create<DialogState>((set, get) => ({
   conflict: null,
   permissions: null,
   sync: null,
+  serialDialog: null,
 
   openSessionEditor: (target) => set({ sessionEditor: target, paletteOpen: false }),
   closeSessionEditor: () => set({ sessionEditor: null }),
   setSettingsOpen: (open, tab) => set((s) => ({ settingsOpen: open, paletteOpen: false, settingsTab: tab ?? s.settingsTab })),
   setPaletteOpen: (open, split) => set({ paletteOpen: open, paletteSplit: open ? (split ?? null) : null }),
   setConnectAs: (sessionId) => set({ connectAs: sessionId, paletteOpen: false }),
+  setSerialDialog: (req) => set({ serialDialog: req, paletteOpen: false }),
   setSearchPane: (paneId) => set({ searchPaneId: paneId }),
   openActionsManager: (selectId) => set({ actionsManager: selectId ?? true, paletteOpen: false }),
   closeActionsManager: () => set({ actionsManager: null, actionsFullscreen: false }),
@@ -283,6 +296,7 @@ export function anyModalOpen(): boolean {
     s.sessionImport ||
     s.conflict ||
     s.permissions ||
-    s.sync
+    s.sync ||
+    s.serialDialog
   )
 }

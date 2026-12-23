@@ -2,6 +2,7 @@ import type { ActionsFile } from './actions'
 import type { LogFields, LogLevel } from './appLog'
 import type { CompareResult, LocalEditEvent, LocalListing, SyncItem, TransferConflict, TransferOptions } from './files'
 import type { HostStats } from './monitor'
+import type { SerialOptions, SerialPort } from './serial'
 import type { LocalShell } from './shells'
 import type { UpdateInfo } from './update'
 import type { SharedOp, SharedSourceView } from './sharedSessions'
@@ -43,6 +44,18 @@ export interface SessionImportData {
   /** Entries that were recognized but cannot be imported, e.g. Telnet connections */
   unsupported: number
 }
+
+/** What a terminal without SSH is connected to */
+export type StreamSource =
+  | { kind: 'session'; sessionId: string }
+  /** A detected serial port, opened without a session */
+  | { kind: 'serial'; path: string; options: SerialOptions }
+
+export interface StreamOpened {
+  /** Serial connections: the port in use and its settings */
+  serial?: { path: string; options: SerialOptions }
+}
+
 export type ClipboardKind = 'clipboard' | 'selection'
 
 export interface MonitorEvent {
@@ -195,7 +208,7 @@ export interface LinTermApi {
     resize(paneId: string, cols: number, rows: number): void
     respondPrompt(requestId: string, response: PromptResponse): void
     onData(cb: (paneId: string, data: string) => void): Unsubscribe
-    onShellClosed(cb: (paneId: string) => void): Unsubscribe
+    onShellClosed(cb: (paneId: string, message?: string) => void): Unsubscribe
     onStatus(cb: (e: ConnStatusEvent) => void): Unsubscribe
     onStage(cb: (e: ConnStageEvent) => void): Unsubscribe
     onPrompt(cb: (e: PromptEvent) => void): Unsubscribe
@@ -309,6 +322,30 @@ export interface LinTermApi {
     /** Shows the last exported file in the file manager */
     showExported(): Promise<void>
   }
+  vnc: {
+    /** Connects and signs in to the VNC server of a session; the viewer then connects to `url` (valid once) */
+    connect(connId: string, sessionId: string): Promise<Result<{ url: string }>>
+    close(connId: string): void
+  }
+
+  stream: {
+    /**
+     * Opens the connection of a terminal without SSH: a serial port, a Telnet connection or a command on this
+     * computer. Input and output use ssh.write/onData, the end is reported with ssh.onShellClosed.
+     */
+    open(connId: string, paneId: string, source: StreamSource, cols: number, rows: number): Promise<Result<StreamOpened>>
+  }
+
+  serial: {
+    /** Serial ports of this computer */
+    list(): Promise<SerialPort[]>
+    /** Changes the settings of an open port */
+    update(paneId: string, options: SerialOptions): Promise<Result>
+    /** Turns the control lines on or off */
+    setLines(paneId: string, dtr: boolean, rts: boolean): Promise<Result>
+    sendBreak(paneId: string): Promise<Result>
+  }
+
   local: {
     /** Startet eine lokale Shell in diesem Bereich (Ein-/Ausgabe wie bei SSH über ssh.write/onData) */
     spawn(paneId: string, cols: number, rows: number, shellId?: string): Promise<Result>
@@ -444,6 +481,13 @@ export const IPC = {
   appLogOpenDir: 'appLog:openDir',
   appLogExport: 'appLog:export',
   appLogShowExported: 'appLog:showExported',
+  vncConnect: 'vnc:connect',
+  vncClose: 'vnc:close',
+  streamOpen: 'stream:open',
+  serialList: 'serial:list',
+  serialUpdate: 'serial:update',
+  serialLines: 'serial:lines',
+  serialBreak: 'serial:break',
   localSpawn: 'local:spawn',
   localShells: 'local:shells',
   actionsLoad: 'actions:load',

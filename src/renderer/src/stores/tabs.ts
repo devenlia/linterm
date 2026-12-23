@@ -5,8 +5,11 @@ import { newId } from '@shared/tree'
 import { isOneOffId } from '@shared/oneOff'
 import { addRecent, type SavedTab, type SavedTabs } from '@shared/workspace'
 import { isSharedId } from '@shared/sharedSessions'
-import { loginProtocol, type ConnectOverride, type ConnStatus, type SessionColor } from '@shared/types'
+import { colorTarget, DEFAULT_PORTS, hasHost, type ConnectOverride, type ConnStatus, type Protocol, type SessionColor } from '@shared/types'
 import { focusFileList, focusLoginForm, setFocusRestorer } from '@/lib/focus'
+import { addSerialDevice, portLabel, type SerialOptions, type SerialPort } from '@shared/serial'
+import type { StreamSource } from '@shared/api'
+import { vncConnect, vncDispose, vncFocus } from '@/lib/vnc'
 import { rdpConnect, rdpDispose, rdpFiles, rdpFocus } from '@/lib/rdp'
 import { api } from '@/lib/util'
 import {
@@ -29,7 +32,7 @@ import { anyModalOpen, confirmDialog, useDialogs } from './dialogs'
 import { getSession, whenSaved } from './sessions'
 import { shellLabel } from './localShells'
 import { useWorkspace } from './workspace'
-import { flushSettings, userAtHost, useSettings } from './settings'
+import { flushSettings, sessionTarget, useColor, userAtHost, useSettings } from './settings'
 import { toast } from './toasts'
 import { hasActiveTransfers } from './transfers'
 import { t, tk } from '@shared/i18n'
@@ -48,7 +51,9 @@ export interface Conn {
    * 'rdp' = Remotedesktop im Tab (IronRDP); 'remoting' = Windows action over PowerShell Remoting
    * (no lasting connection: each run signs in on its own, the session is an RDP session)
    */
-  kind: 'ssh' | 'local' | 'rdp' | 'remoting'
+  kind: Exclude<Protocol, 'sftp'> | 'local' | 'remoting'
+  /** Serial connections: port and settings in use. Without a session (`sessionId` empty) for ports opened from the list. */
+  serial?: { path: string; options: SerialOptions; deviceKey?: string }
   /** SFTP session: its tabs show files, and no commands are run on the server */
   filesOnly?: boolean
   /** Leer bei lokalen Verbindungen */
@@ -56,7 +61,8 @@ export interface Conn {
   /** „Verbinden als …“: einmalig anderer Benutzer/andere Anmeldung */
   override?: ConnectOverride
   label: string
-  color: SessionColor
+  /** Missing: the default color from the settings, see useConnColor */
+  color?: SessionColor
   status: ConnStatus
   message?: string
   /** Zuletzt im SFTP-Panel besuchter Ordner */
@@ -146,6 +152,8 @@ export interface TabsState {
   openFiles(sessionId: string): string | null
   /** Open a local terminal (shell on this computer); without `shell` the one from the settings */
   openLocal(groupId?: string, shell?: string): string
+  /** Terminal on a detected serial port; shows the tab that already uses the port, if there is one */
+  openSerial(port: SerialPort, options: SerialOptions, groupId?: string): string
   /** New terminal next to `termId`: same SSH connection, or another local shell. Not for remote desktops. */
   duplicate(termId: string): void
   closeTab(termId: string): Promise<void>
@@ -189,7 +197,13 @@ export const useTabs = create<TabsState>((set, get) => ({
   closed: [],
 
   openSession(sessionId, opts) {
-    const conn = newSshConn(sessionId, opts?.override)
+    // A serial port can only be open once
+    const inUse = serialTermOf((c) => c.sessionId === sessionId)
+    if (inUse) {
+      if (!opts?.background) get().activate(inUse)
+      return inUse
+    }
+    const conn = newSessionConn(sessionId, opts?.override)
     if (!conn) return null
     touchRecent(sessionId)
     set({ conns: { ...get().conns, [conn.id]: conn } })
@@ -216,6 +230,27 @@ export const useTabs = create<TabsState>((set, get) => ({
     return termId
   },
 
+  openSerial(port, options, groupId) {
+    const inUse = serialTermOf((c) => c.serial?.path === port.path)
+    if (inUse) {
+      get().activate(inUse)
+      return inUse
+    }
+    const conn: Conn = {
+      id: newId(),
+      kind: 'serial',
+      serial: { path: port.path, options, deviceKey: port.deviceKey },
+      sessionId: '',
+      label: portLabel(port.path),
+      status: 'idle',
+      sftpPath: null
+    }
+    set({ conns: { ...get().conns, [conn.id]: conn } })
+    const termId = addTerm(conn.id, groupId)
+    void connectConn(conn.id)
+    return termId
+  },
+
   duplicate(termId) {
     const term = get().terms[termId]
     const group = groupOf(termId)
@@ -223,8 +258,14 @@ export const useTabs = create<TabsState>((set, get) => ({
     const conn = get().conns[term.connId]
     if (!conn) return
     // A second remote desktop would take over the session; Windows action tabs only run their action
-    if (conn.kind === 'rdp' || conn.kind === 'remoting') return
-    const id = conn.kind === 'local' ? get().openLocal(group.id, conn.shell) : addTerm(conn.id, group.id, { files: term.files })
+    if (!canDuplicate(conn)) return
+    const id =
+      conn.kind === 'local'
+        ? get().openLocal(group.id, conn.shell)
+        : conn.kind === 'ssh'
+          ? addTerm(conn.id, group.id, { files: term.files })
+          : get().openSession(conn.sessionId, { groupId: group.id })
+    if (!id) return
     get().moveTo(id, group.id, group.tabs.indexOf(termId) + 1)
     if (conn.kind === 'ssh') startTermOnConn(conn, id)
   },
@@ -242,7 +283,11 @@ export const useTabs = create<TabsState>((set, get) => ({
             ? t('The editor will be closed. Unsaved changes will be lost.')
             : term?.files
               ? t('Running transfers will be cancelled.')
-              : t('The shell will be closed and all running programs will be terminated.'),
+              : closesOnlyConnection(connOfTerm(termId))
+                ? t('The connection will be closed.')
+                : connOfTerm(termId)?.kind === 'command'
+                  ? t('The command will be terminated.')
+                  : t('The shell will be closed and all running programs will be terminated.'),
         confirmLabel: t('Close'),
         danger: true
       })
@@ -335,7 +380,7 @@ export const useTabs = create<TabsState>((set, get) => ({
     for (const term of Object.values(terms)) {
       const conn = conns[term.connId]!
       if (conn.kind === 'local') void openShellFor(conn.id, term.id, false)
-      else if (conn.kind === 'ssh') markDead(term.id, t('Not connected.'), t('Enter: connect · Esc: close tab'), 'info')
+      else if (!isDesktop(conn)) markDead(term.id, t('Not connected.'), t('Enter: connect · Esc: close tab'), 'info')
     }
     const active = activeTermId()
     if (active) focusSoon(active)
@@ -421,17 +466,22 @@ export const useTabs = create<TabsState>((set, get) => ({
       if (conn?.kind === 'local') {
         conn = newLocalConn(conn.shell)
         isNew = true
-      } else if (conn?.kind === 'rdp') {
-        conn = newSshConn(conn.sessionId)
-        isNew = true
       } else if (conn?.kind === 'remoting') {
         return
+      } else if (conn?.kind === 'serial') {
+        toast.info(t('A serial port can be open in one tab only.'))
+        return
+      } else if (conn && conn.kind !== 'ssh') {
+        conn = newSessionConn(conn.sessionId)
+        isNew = true
       }
     } else if (target.type === 'local') {
       conn = newLocalConn(target.shell)
       isNew = true
     } else {
-      conn = newSshConn(target.sessionId, target.override)
+      const inUse = serialTermOf((c) => c.sessionId === target.sessionId)
+      if (inUse) return get().activate(inUse)
+      conn = newSessionConn(target.sessionId, target.override)
       isNew = true
     }
     if (!conn) return
@@ -458,7 +508,7 @@ export const useTabs = create<TabsState>((set, get) => ({
     const multi = ids.length > 1 && get().layout !== null
     let groupId: string | undefined
     ids.forEach((sessionId, i) => {
-      const conn = windows ? newRemotingConn(sessionId) : newSshConn(sessionId)
+      const conn = windows ? newRemotingConn(sessionId) : newSessionConn(sessionId)
       if (!conn) return
       set({ conns: { ...get().conns, [conn.id]: conn } })
       const action: TermAction = { actionId, name: def.name, params, secretsToken, state: 'pending' }
@@ -530,14 +580,22 @@ export const useTabs = create<TabsState>((set, get) => ({
             ? t('The connection is used by {count} tabs. It will be closed and all programs running in these tabs will be terminated.', { count })
             : conn.filesOnly
               ? t('The connection will be closed. Running transfers are interrupted and can be continued afterwards.')
-              : t('The connection will be closed and all running programs will be terminated.'),
+              : closesOnlyConnection(conn)
+                ? t('The connection will be closed.')
+                : conn.kind === 'command'
+                  ? t('The command will be terminated and started again.')
+                  : t('The connection will be closed and all running programs will be terminated.'),
         confirmLabel: t('Reconnect'),
         danger: true
       })
       // The connection may have ended or been closed while the question was open
       if (!ok || connecting.has(conn.id) || !get().conns[conn.id]) return
       if (conn.kind === 'rdp') api.rdp.close(conn.id)
-      else {
+      else if (conn.kind === 'vnc') api.vnc.close(conn.id)
+      else if (isStream(conn)) {
+        api.ssh.closeShell(termId)
+        endTermsOf(conn.id, t('Disconnected.'))
+      } else {
         endTermsOf(conn.id, t('Disconnected.'))
         await api.ssh.disconnect(conn.id)
       }
@@ -574,6 +632,11 @@ export function connOfTerm(termId: string | undefined, s = useTabs.getState()): 
 export function activeIsFiles(s = useTabs.getState()): boolean {
   const g = s.activeGroupId ? s.groups[s.activeGroupId] : undefined
   return !!(g && s.terms[g.active]?.files)
+}
+
+/** Hook: color of a tab. It follows the settings while the tab is open, unless the session has a color of its own */
+export function useConnColor(conn: Conn | undefined): SessionColor {
+  return useColor(colorTarget(conn?.kind ?? 'local'), conn?.color)
 }
 
 /** Verbindung des aktiven Terminals. */
@@ -629,12 +692,46 @@ export function allTermIds(s = useTabs.getState()): string[] {
 /* Interne Helfer                                                      */
 /* ------------------------------------------------------------------ */
 
-function newSshConn(sessionId: string, override?: ConnectOverride): Conn | undefined {
+/** SFTP sessions use an SSH connection */
+function connKind(protocol: Protocol): Exclude<Protocol, 'sftp'> {
+  return protocol === 'sftp' ? 'ssh' : protocol
+}
+
+/** Terminal without SSH: every tab has its own connection, which ends together with the terminal */
+export function isStream(conn: Pick<Conn, 'kind'>): boolean {
+  return conn.kind === 'serial' || conn.kind === 'telnet' || conn.kind === 'command'
+}
+
+/** Remote screen instead of a terminal */
+export function isDesktop(conn: Pick<Conn, 'kind'>): boolean {
+  return conn.kind === 'rdp' || conn.kind === 'vnc'
+}
+
+/** Whether a second tab can be opened next to the first one: never a second desktop or serial port */
+export function canDuplicate(conn: Pick<Conn, 'kind'>): boolean {
+  return !isDesktop(conn) && conn.kind !== 'remoting' && conn.kind !== 'serial'
+}
+
+/** No programs of the user depend on the connection as far as LinTerm knows */
+function closesOnlyConnection(conn: Conn | undefined): boolean {
+  return conn?.kind === 'serial' || conn?.kind === 'telnet' || conn?.kind === 'vnc'
+}
+
+/** Tab with an open or opening serial port */
+export function serialTermOf(match: (conn: Conn) => boolean, s = useTabs.getState()): string | null {
+  const term = Object.values(s.terms).find((x) => {
+    const conn = s.conns[x.connId]
+    return conn?.kind === 'serial' && (conn.status === 'ready' || conn.status === 'connecting') && match(conn)
+  })
+  return term?.id ?? null
+}
+
+function newSessionConn(sessionId: string, override?: ConnectOverride): Conn | undefined {
   const session = getSession(sessionId)
   if (!session) return undefined
   return {
     id: newId(),
-    kind: loginProtocol(session.config.protocol),
+    kind: connKind(session.config.protocol),
     ...(session.config.protocol === 'sftp' ? { filesOnly: true } : {}),
     sessionId,
     override,
@@ -652,20 +749,19 @@ function newRemotingConn(sessionId: string): Conn | undefined {
 }
 
 function newLocalConn(shell = useSettings.getState().settings.localShell): Conn {
-  return { id: newId(), kind: 'local', sessionId: '', label: shellLabel(shell) ?? t('Local'), color: 'none', status: 'ready', sftpPath: null, shell }
+  return { id: newId(), kind: 'local', sessionId: '', label: shellLabel(shell) ?? t('Local'), status: 'ready', sftpPath: null, shell }
 }
 
 /** Connection of a tab from the last start, not connected yet */
 function savedConn(tab: Extract<SavedTab, { kind: 'session' }>): Conn {
-  const conn = newSshConn(tab.sessionId, tab.override) ?? {
+  const conn = newSessionConn(tab.sessionId, tab.override) ?? {
     // A shared session file may not be reachable yet
     id: newId(),
-    kind: loginProtocol(tab.protocol),
+    kind: connKind(tab.protocol),
     ...(tab.protocol === 'sftp' ? { filesOnly: true } : {}),
     sessionId: tab.sessionId,
     override: tab.override,
     label: tab.label,
-    color: 'none' as const,
     status: 'idle' as const,
     sftpPath: null
   }
@@ -677,6 +773,8 @@ function savedTab(termId: string, s = useTabs.getState()): SavedTab | null {
   const term = s.terms[termId]
   const conn = term && s.conns[term.connId]
   if (!term || !conn || term.action || term.editor || conn.kind === 'remoting') return null
+  // Ports opened from the list have no session to come back to
+  if (conn.kind === 'serial' && !conn.sessionId) return null
   const base = { pinned: !!term.pinned, name: term.name }
   if (conn.kind === 'local') return { ...base, kind: 'local', shell: conn.shell }
   return { ...base, kind: 'session', sessionId: conn.sessionId, conn: conn.id, override: conn.override, label: conn.label, protocol: conn.filesOnly ? 'sftp' : conn.kind, files: term.files }
@@ -802,6 +900,7 @@ function removeTerm(termId: string): void {
   if (token && !Object.values(terms).some((tid) => tid.action?.secretsToken === token)) api.actions.releaseSecrets(token)
   disposePane(termId)
   rdpDispose(termId)
+  vncDispose(termId)
   if (useDialogs.getState().searchPaneId === termId) useDialogs.getState().setSearchPane(null)
   // Verbindung trennen, wenn kein Terminal sie mehr nutzt
   if (!Object.values(terms).some((tid) => tid.connId === term.connId)) dropConn(term.connId)
@@ -834,6 +933,7 @@ function dropConn(connId: string): void {
   useDialogs.getState().cancelSshPromptsFor(connId)
   if (c.kind === 'ssh') void api.ssh.disconnect(connId)
   if (c.kind === 'rdp') api.rdp.close(connId)
+  if (c.kind === 'vnc') api.vnc.close(connId)
 }
 
 function termsOfConn(connId: string): string[] {
@@ -854,7 +954,9 @@ function focusSoon(termId: string): void {
       // darf ihm der Fokus nicht weggenommen werden – sonst landen Eingaben im falschen Feld.
       if (anyModalOpen() || document.activeElement?.closest('[role="dialog"]:not([data-login-form]), [role="menu"]')) return
       if (focusLoginForm(termId) || focusFileList(termId)) return
-      if (connOfTerm(termId)?.kind === 'rdp') rdpFocus(termId)
+      const kind = connOfTerm(termId)?.kind
+      if (kind === 'rdp') rdpFocus(termId)
+      else if (kind === 'vnc') vncFocus(termId)
       else focusPane(termId)
     })
   )
@@ -873,7 +975,7 @@ export function rdpTermWithFiles(sessionId: string, s = useTabs.getState()): str
 /** Läuft in diesem Tab noch etwas (Shell oder RDP-Sitzung)? */
 export function isLive(termId: string): boolean {
   const conn = connOfTerm(termId)
-  if (conn?.kind === 'rdp') return conn.status === 'ready'
+  if (conn && isDesktop(conn)) return conn.status === 'ready'
   // The files of a connection that other tabs still use can be closed at any time
   if (conn && useTabs.getState().terms[termId]?.files) return termsOfConn(conn.id).length === 1 && hasActiveTransfers(conn.id)
   return getEntry(termId)?.state === 'live'
@@ -926,6 +1028,7 @@ async function connectConn(connId: string, from?: string): Promise<void> {
     for (const tid of termsOfConn(connId)) if (getEntry(tid)?.state !== 'live') void openShellFor(connId, tid, false)
     return
   }
+  if (conn.kind === 'serial' && !conn.sessionId) return connectStream(conn)
   const session = getSession(conn.sessionId)
   if (!session) {
     for (const tid of termsOfConn(connId)) markDead(tid, t('This session was deleted.'), t('Esc: close tab'))
@@ -933,6 +1036,8 @@ async function connectConn(connId: string, from?: string): Promise<void> {
     return
   }
   if (conn.kind === 'rdp') return connectRdp(conn)
+  if (conn.kind === 'vnc') return connectVnc(conn)
+  if (isStream(conn)) return connectStream(conn)
   connecting.add(connId)
   const ended = new Set(
     termsOfConn(connId).filter((tid) => {
@@ -976,6 +1081,88 @@ async function connectConn(connId: string, from?: string): Promise<void> {
   }
 }
 
+/** Serial port, Telnet connection or command: one terminal with a connection of its own */
+async function connectStream(conn: Conn): Promise<void> {
+  const connId = conn.id
+  const termId = termsOfConn(connId)[0]
+  const entry = termId ? getEntry(termId) : undefined
+  if (!termId || !entry || connecting.has(connId)) return
+  connecting.add(connId)
+  try {
+    setPaneState(termId, 'idle')
+    writeStatus(termId, 'info', streamStartText(conn))
+    patchConn(connId, { status: 'connecting', message: undefined })
+    await Promise.all([whenSaved(), flushSettings()])
+    if (!useTabs.getState().conns[connId]) return
+    const source: StreamSource =
+      conn.serial && !conn.sessionId ? { kind: 'serial', path: conn.serial.path, options: conn.serial.options } : { kind: 'session', sessionId: conn.sessionId }
+    // Input is accepted from the start: the device may answer before the result arrives here
+    const r = await api.stream.open(connId, termId, source, entry.term.cols, entry.term.rows)
+    if (!useTabs.getState().conns[connId] || !getEntry(termId)) {
+      if (r.ok) api.ssh.closeShell(termId)
+      return
+    }
+    if (!r.ok) {
+      patchConn(connId, { status: 'error', message: r.error })
+      markDead(termId, r.error, r.error === t('Cancelled') ? streamStartHint(conn) : t('Enter: retry · Esc: close tab'))
+      return
+    }
+    patchConn(connId, { status: 'ready', ...(r.value.serial ? { serial: { deviceKey: conn.serial?.deviceKey, ...r.value.serial } } : {}) })
+    setPaneState(termId, 'live')
+    if (activeTermId() === termId && !anyModalOpen()) focusSoon(termId)
+  } finally {
+    connecting.delete(connId)
+  }
+}
+
+function streamStartText(conn: Conn): string {
+  if (conn.kind === 'serial') return t('Opening {port} …', { port: connTarget(conn) })
+  return conn.kind === 'command' ? t('Starting “{command}” …', { command: connTarget(conn) }) : t('Connecting to {target} …', { target: connTarget(conn) })
+}
+
+function streamStartHint(conn: Conn): string {
+  return conn.kind === 'command' ? t('Enter: start · Esc: close tab') : t('Enter: connect · Esc: close tab')
+}
+
+/** Changes the settings of an open serial port; ports opened from the list keep them for the next time */
+export async function updateSerial(termId: string, options: SerialOptions): Promise<void> {
+  const conn = connOfTerm(termId)
+  if (!conn?.serial) return
+  const res = await api.serial.update(termId, options)
+  if (!res.ok) return void toast.error(t('The settings of the serial port were not changed.'), res.error)
+  patchConn(conn.id, { serial: { ...conn.serial, options } })
+  const { deviceKey } = conn.serial
+  if (deviceKey && !conn.sessionId) rememberSerialDevice(deviceKey, options)
+}
+
+export function rememberSerialDevice(deviceKey: string, options: SerialOptions): void {
+  const { settings, update } = useSettings.getState()
+  update({ serialDevices: addSerialDevice(settings.serialDevices, deviceKey, options) })
+}
+
+/** VNC: remote screen in the tab (noVNC) */
+async function connectVnc(conn: Conn): Promise<void> {
+  const termId = termsOfConn(conn.id)[0]
+  const session = getSession(conn.sessionId)
+  if (!termId || !session || connecting.has(conn.id)) return
+  connecting.add(conn.id)
+  try {
+    await Promise.all([whenSaved(), flushSettings()])
+    if (!useTabs.getState().conns[conn.id]) return
+    const c = session.config
+    await vncConnect(termId, conn.id, conn.sessionId, { viewOnly: !!c.vncViewOnly, clipboard: !c.vncNoClipboard }, (status, message) => {
+      if (!useTabs.getState().conns[conn.id]) return
+      patchConn(conn.id, { status, message })
+      if (status === 'ready') {
+        connecting.delete(conn.id)
+        if (activeTermId() === termId) requestAnimationFrame(() => vncFocus(termId))
+      }
+    })
+  } finally {
+    connecting.delete(conn.id)
+  }
+}
+
 /** RDP: Sitzung im Tab aufbauen (IronRDP). */
 async function connectRdp(conn: Conn): Promise<void> {
   const termId = termsOfConn(conn.id)[0]
@@ -1008,10 +1195,12 @@ async function connectRdp(conn: Conn): Promise<void> {
 /** Address of a connection, e.g. "alice@web-01.example.com:2222" */
 export function connTarget(conn: Conn): string {
   const session = getSession(conn.sessionId)
+  if (conn.serial) return portLabel(conn.serial.path)
   if (!session) return ''
+  if (!hasHost(session.config.protocol)) return sessionTarget(session.config)
   const { protocol, host, port, username, credential } = session.config
-  const address = conn.override?.username !== undefined ? userAtHost(conn.override.username, host, protocol) : userAtHost(username, host, protocol, credential)
-  return `${address}${port !== (protocol === 'rdp' ? 3389 : 22) ? ':' + port : ''}`
+  const address = conn.override?.username !== undefined ? userAtHost(conn.override.username, host, protocol) : protocol === 'telnet' ? host : userAtHost(username, host, protocol, credential)
+  return `${address}${port !== DEFAULT_PORTS[protocol] ? ':' + port : ''}`
 }
 
 /** Tab with a shell, not with an action or a file */
@@ -1111,7 +1300,7 @@ onCloseDead((termId) => removeTerm(termId))
 onRevive((termId) => {
   const conn = connOfTerm(termId)
   if (!conn || conn.status === 'connecting') return
-  if (conn.kind === 'rdp') {
+  if (isDesktop(conn) || isStream(conn)) {
     void connectConn(conn.id)
   } else if (conn.kind === 'local' || conn.status === 'ready') {
     setPaneState(termId, 'idle')
@@ -1204,8 +1393,16 @@ api.editor.onExit((termId, code, signal) => {
   markDead(termId, text, editorHint())
 })
 
-api.ssh.onShellClosed((termId) => {
+api.ssh.onShellClosed((termId, message) => {
   if (getEntry(termId)?.state !== 'live') return
+  const conn = connOfTerm(termId)
+  if (conn && isStream(conn)) {
+    const command = conn.kind === 'command'
+    const text = message ?? (command ? t('The command has ended.') : t('Disconnected.'))
+    patchConn(conn.id, { status: 'closed', message: text })
+    markDead(termId, text, command ? t('Enter: start again · Esc: close tab') : t('Enter: reconnect · Esc: close tab'), message ? 'error' : 'info')
+    return
+  }
   markDead(termId, t('Session ended.'), t('Enter: start a new shell · Esc: close tab'), 'info')
 })
 

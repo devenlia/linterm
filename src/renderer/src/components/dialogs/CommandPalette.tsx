@@ -1,5 +1,5 @@
 import * as Dialog from '@radix-ui/react-dialog'
-import { Columns2, FolderTree, PanelLeft, Plus, Rows2, Search, Settings as SettingsIcon, Settings2, SquareTerminal, Zap, Link2, KeyRound, Keyboard, Maximize2, PlugZap, RadioTower, Undo2 } from 'lucide-react'
+import { Columns2, FolderTree, PanelLeft, Plus, Rows2, Search, Settings as SettingsIcon, Settings2, SquareTerminal, Zap, Link2, KeyRound, Keyboard, Maximize2, PlugZap, RadioTower, Undo2, Cable } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { allSessions, folderPath } from '@shared/tree'
 import { sessionStatuses } from '@shared/connStatus'
@@ -15,12 +15,14 @@ import { useDialogs } from '@/stores/dialogs'
 import { useLocalShells } from '@/stores/localShells'
 import { useCombinedTree } from '@/stores/shared'
 import { useSessions } from '@/stores/sessions'
-import { userAtHost, useSettings } from '@/stores/settings'
+import { sessionTarget, useSettings } from '@/stores/settings'
 import { canBroadcast, useBroadcast } from '@/stores/broadcast'
-import { activeConn, activeIsFiles, activeTermId, useTabs } from '@/stores/tabs'
+import { activeConn, activeIsFiles, activeTermId, useTabs, isDesktop } from '@/stores/tabs'
 import { useWorkspace } from '@/stores/workspace'
 import { DialogExit, StatusDot } from '../ui'
 import { SessionIcon } from '../ui/SessionIcon'
+import { portLabel } from '@shared/serial'
+import { openSerialPort, useSerialPorts } from '@/stores/serialPorts'
 import { t, tk } from '@shared/i18n'
 
 interface Item {
@@ -68,6 +70,7 @@ function PaletteBody({ onClose }: { onClose: () => void }) {
   const split = useDialogs((s) => s.paletteSplit)
   const actionDefs = useActions((s) => s.actions)
   const shells = useLocalShells((s) => s.shells)
+  const ports = useSerialPorts((s) => s.ports)
   const conns = useTabs((s) => s.conns)
   const connected = useMemo(() => new Set([...sessionStatuses(Object.values(conns))].filter(([, status]) => status === 'ready').map(([id]) => id)), [conns])
 
@@ -78,7 +81,7 @@ function PaletteBody({ onClose }: { onClose: () => void }) {
     }
     const allItems: Item[] = allSessions(tree).map((s) => {
       const path = folderPath(tree, s.id)
-      const target = userAtHost(s.config.username, s.config.host, s.config.protocol, s.config.credential)
+      const target = sessionTarget(s.config)
       const score = query ? Math.max(fuzzyScore(s.name, query), fuzzyScore(target, query) - 5, fuzzyScore([...path, s.name].join(' '), query) - 10) : 0
       return {
         id: s.id,
@@ -113,6 +116,8 @@ function PaletteBody({ onClose }: { onClose: () => void }) {
     }
 
     const hasTerm = !!activeTermId()
+    const active = activeConn()
+    const desktop = active && isDesktop(active) ? active : undefined
     const actions: Item[] = [
       { id: 'local', title: t('Open local terminal'), icon: <SquareTerminal size={15} />, hint: shortcutLabel('L'), run: run(() => useTabs.getState().openLocal()) },
       ...(shells.length > 1
@@ -123,6 +128,13 @@ function PaletteBody({ onClose }: { onClose: () => void }) {
             run: run(() => useTabs.getState().openLocal(undefined, sh.id))
           }))
         : []),
+      ...ports.map((port) => ({
+        id: `serial:${port.path}`,
+        title: t('Open serial port {port}', { port: portLabel(port.path) }),
+        subtitle: port.name || undefined,
+        icon: <Cable size={15} />,
+        run: run(() => openSerialPort(port))
+      })),
       { id: 'new', title: t('New session …'), icon: <Plus size={15} />, hint: shortcutLabel('N'), run: run(() => useDialogs.getState().openSessionEditor({ mode: 'create', parentId: null })) },
       { id: 'sidebar', title: t('Toggle sidebar'), icon: <PanelLeft size={15} />, hint: shortcutLabel('B'), run: run(() => useSettings.getState().update({ sidebarVisible: !useSettings.getState().settings.sidebarVisible })) },
       { id: 'settings', title: t('Settings'), icon: <SettingsIcon size={15} />, run: run(() => useDialogs.getState().setSettingsOpen(true)) },
@@ -147,8 +159,8 @@ function PaletteBody({ onClose }: { onClose: () => void }) {
                   { id: 'send-password', title: t('Send saved password'), icon: <KeyRound size={15} />, hint: shortcutLabel('S'), run: run(() => void sendSavedPassword()) }
                 ]
               : []),
-            ...(activeConn()?.kind === 'rdp' && activeConn()?.status === 'ready'
-              ? [{ id: 'ctrl-alt-del', title: t('Send Ctrl+Alt+Del'), icon: <Keyboard size={15} />, hint: t('Ctrl+Alt+End'), run: run(() => sendCtrlAltDel()) }]
+            ...(desktop?.status === 'ready'
+              ? [{ id: 'ctrl-alt-del', title: t('Send Ctrl+Alt+Del'), icon: <Keyboard size={15} />, hint: desktop.kind === 'rdp' ? t('Ctrl+Alt+End') : undefined, run: run(() => sendCtrlAltDel()) }]
               : [])
           ]
         : []),
@@ -211,7 +223,7 @@ function PaletteBody({ onClose }: { onClose: () => void }) {
     const all = [...sessionItems, ...actionItems, ...actions, ...quickItems]
     if (!query) return [...sessionItems.slice(0, 50), ...actionItems, ...actions]
     return all.filter((i) => i.score >= 0).sort((a, b) => b.score - a.score).slice(0, 50)
-  }, [tree, query, onClose, split, actionDefs, shells, recent, connected])
+  }, [tree, query, onClose, split, actionDefs, shells, ports, recent, connected])
 
   useEffect(() => setIndex(0), [query])
   useEffect(() => {

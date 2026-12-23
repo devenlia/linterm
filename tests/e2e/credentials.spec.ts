@@ -86,11 +86,11 @@ test('Default usernames of older versions become credentials, with a default per
     await expect(page.getByTestId('session-login').locator('option:checked')).toHaveText('Default (Windows admin)')
     await expect(page.getByTestId('session-domain')).toHaveAttribute('placeholder', 'From the credentials (CORP)')
     await expect(page.getByTestId('session-username')).toHaveCount(0)
-    await page.getByRole('radio', { name: 'SSH (terminal)' }).click()
+    await page.getByTestId('session-protocol').selectOption('ssh')
     await expect(page.getByTestId('session-login').locator('option:checked')).toHaveText('Default (tester)')
 
     // A session can select other credentials, or use its own username
-    await page.getByRole('radio', { name: 'RDP (Remote Desktop)' }).click()
+    await page.getByTestId('session-protocol').selectOption('rdp')
     await page.getByTestId('session-login').selectOption({ label: 'tester' })
     await page.getByTestId('session-save').click()
     await expect(page.getByTestId('tree-item-Windows default')).toHaveAttribute('title', 'tester@192.0.2.11:3389')

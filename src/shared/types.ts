@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { LANGUAGES } from './i18n'
 import { SHELL_ID_MAX } from './shells'
+import { DEVICE_KEY_MAX, SERIAL_DEVICES_MAX, SerialOptionsSchema, TerminalInputSchema } from './serial'
 import { BUNDLED_FONT, FONT_SIZE_DEFAULT, FONT_SIZE_MAX, FONT_SIZE_MIN, LETTER_SPACING_MAX, LETTER_SPACING_MIN } from './fonts'
 import { DEFAULT_EDITOR, isValidEditorCommand } from './editor'
 import { DEFAULT_LOG_LEVEL, LOG_LEVELS } from './appLog'
@@ -18,7 +19,7 @@ export const AUTH_METHODS = ['password', 'key', 'agent'] as const
 export type AuthMethod = (typeof AUTH_METHODS)[number]
 
 export const SESSION_COLORS = [
-  'none',
+  'gray',
   'red',
   'orange',
   'yellow',
@@ -26,17 +27,37 @@ export const SESSION_COLORS = [
   'teal',
   'blue',
   'purple',
-  'pink',
-  'gray'
+  'pink'
 ] as const
 export type SessionColor = (typeof SESSION_COLORS)[number]
 
+/** What has a default color in the settings */
+export type ColorTarget = 'ssh' | 'rdp' | 'local'
+
 /** 'sftp': an SSH connection that shows files instead of a terminal; older versions open such a session as SSH */
-export const PROTOCOLS = ['ssh', 'sftp', 'rdp'] as const
+export const PROTOCOLS = ['ssh', 'sftp', 'rdp', 'vnc', 'telnet', 'serial', 'command'] as const
 export type Protocol = (typeof PROTOCOLS)[number]
-/** The protocol whose default credentials a session uses: SFTP sessions sign in like SSH sessions */
+/** The protocol whose default credentials a session uses: SFTP sessions sign in like SSH sessions; null: none */
 export type LoginProtocol = 'ssh' | 'rdp'
-export const loginProtocol = (protocol: Protocol): LoginProtocol => (protocol === 'rdp' ? 'rdp' : 'ssh')
+export const loginProtocol = (protocol: Protocol): LoginProtocol | null =>
+  protocol === 'rdp' ? 'rdp' : protocol === 'ssh' || protocol === 'sftp' ? 'ssh' : null
+
+/** The default color a tab or session uses: that of the most similar type with a setting */
+export function colorTarget(kind: Protocol | 'local' | 'remoting'): ColorTarget {
+  if (kind === 'rdp' || kind === 'vnc' || kind === 'remoting') return 'rdp'
+  return kind === 'local' || kind === 'command' ? 'local' : 'ssh'
+}
+
+/** Port that is used unless the session sets another one; serial ports and commands have none */
+export const DEFAULT_PORTS: Record<Protocol, number> = { ssh: 22, sftp: 22, rdp: 3389, vnc: 5900, telnet: 23, serial: 1, command: 1 }
+
+/** Whether the target of a session is a host in the network */
+export function hasHost(protocol: Protocol): boolean {
+  return protocol !== 'serial' && protocol !== 'command'
+}
+/** `host` of sessions that run a command: this computer */
+export const COMMAND_HOST = 'localhost'
+export const COMMAND_MAX = 8000
 
 export const RDP_RESOLUTIONS = ['dynamic', 'fullscreen', '1920x1080', '1600x900', '1366x768', '1280x720'] as const
 export type RdpResolution = (typeof RDP_RESOLUTIONS)[number]
@@ -65,7 +86,8 @@ export const SessionConfigSchema = z.object({
   username: z.string().trim(),
   auth: z.enum(AUTH_METHODS),
   keyPath: z.string().optional(),
-  color: z.enum(SESSION_COLORS).catch('none'),
+  /** Missing: the default color of the protocol from the settings (also for 'none' of earlier versions) */
+  color: z.enum(SESSION_COLORS).optional().catch(undefined),
   keepaliveSec: z.number().int().min(0).max(3600).catch(30),
   startDir: z.string().optional(),
   startCommand: z.string().optional(),
@@ -92,7 +114,23 @@ export const SessionConfigSchema = z.object({
    * session, or the default credentials of the protocol if it has none. Unknown IDs (e.g. a deleted profile or a
    * shared session from another user) count as missing.
    */
-  credential: z.string().max(64).optional().catch(undefined)
+  credential: z.string().max(64).optional().catch(undefined),
+  /** Serial port (`host` is the name of the port): speed, framing and terminal input */
+  serial: SerialOptionsSchema.optional().catch(undefined),
+  /** Serial port: the device, which is found again when it gets another port name */
+  serialDevice: z.string().max(DEVICE_KEY_MAX).optional().catch(undefined),
+  /** Telnet: send and receive all bytes unchanged, without the Telnet protocol */
+  telnetRaw: z.boolean().optional().catch(undefined),
+  /** Telnet: terminal input */
+  telnetInput: TerminalInputSchema.optional().catch(undefined),
+  /** VNC: show the desktop without sending keys and mouse movements */
+  vncViewOnly: z.boolean().optional().catch(undefined),
+  /** VNC: do not share the clipboard; missing → shared */
+  vncNoClipboard: z.boolean().optional().catch(undefined),
+  /** Command: program with its arguments, started on this computer without a shell (see shared/commandLine.ts) */
+  command: z.string().max(COMMAND_MAX).optional().catch(undefined),
+  /** Command: imported from a file, the user has to allow it before it runs for the first time */
+  commandImported: z.boolean().optional().catch(undefined)
 })
 export type SessionConfig = z.infer<typeof SessionConfigSchema>
 
@@ -277,6 +315,22 @@ export const SettingsObjectSchema = z.object({
    * Empty: the default shell of the user ($SHELL, or Windows PowerShell on Windows).
    */
   localShell: z.string().trim().max(SHELL_ID_MAX).catch(''),
+  /** Show serial ports of USB devices below the local terminal while they are plugged in */
+  showSerialPorts: z.boolean().catch(true),
+  /** Settings last used for a serial device (key: see SerialPort.deviceKey), newest last */
+  serialDevices: z
+    .record(z.string(), z.unknown())
+    .catch({})
+    .transform((all) =>
+      Object.fromEntries(
+        Object.entries(all)
+          .flatMap(([key, value]) => {
+            const r = SerialOptionsSchema.safeParse(value)
+            return r.success && key.length <= DEVICE_KEY_MAX ? [[key, r.data] as const] : []
+          })
+          .slice(-SERIAL_DEVICES_MAX)
+      )
+    ),
   /** Vor dem Schließen eines Tabs mit laufender Shell fragen */
   confirmCloseConnected: z.boolean().catch(true),
   /** Vor dem Beenden der App mit laufenden Shells fragen */
@@ -299,6 +353,10 @@ export const SettingsObjectSchema = z.object({
   filesLocalPane: z.boolean().catch(true),
   /** Command of the terminal editor on the server, e.g. nano or vim; '$EDITOR' is the default editor of the server */
   terminalEditor: z.string().trim().refine(isValidEditorCommand).catch(DEFAULT_EDITOR),
+  /** Colors of sessions without a color of their own, and of local terminals */
+  sshColor: z.enum(SESSION_COLORS).catch('gray'),
+  rdpColor: z.enum(SESSION_COLORS).catch('blue'),
+  localColor: z.enum(SESSION_COLORS).catch('teal'),
   /** Tabs je Gruppe als Leiste oder als kompaktes Menü */
   tabStyle: z.enum(['tabs', 'menu']).catch('tabs'),
   /** Tabs opened again at startup: all, only the pinned ones, or none */
@@ -337,6 +395,11 @@ export const SettingsObjectSchema = z.object({
         .slice(0, SHARED_SOURCES_MAX)
     )
 })
+
+/** Color of a session or local terminal: its own one, otherwise the default from the settings */
+export function resolveColor(settings: Pick<Settings, 'sshColor' | 'rdpColor' | 'localColor'>, target: ColorTarget, color?: SessionColor): SessionColor {
+  return color ?? settings[`${target}Color`]
+}
 
 /** IDs of the profiles created from the default usernames of older versions */
 export const MIGRATED_CREDENTIAL_IDS = { both: 'default', ssh: 'default-ssh', rdp: 'default-rdp' } as const
@@ -384,7 +447,8 @@ export function credentialById(settings: Pick<Settings, 'credentials'>, id: stri
 
 /** Default credential profile of a protocol; null if none is set */
 export function defaultCredentialFor(settings: CredentialSettings, protocol: Protocol): CredentialProfile | null {
-  return credentialById(settings, protocol === 'rdp' ? settings.rdpCredential : settings.sshCredential)
+  if (protocol === 'rdp') return credentialById(settings, settings.rdpCredential)
+  return protocol === 'ssh' ? credentialById(settings, settings.sshCredential) : null
 }
 
 /** Default username for sessions of a protocol without their own username; '' if none is set. */
@@ -509,6 +573,8 @@ export type PromptRequest =
     }
   /** Start command of a shared session that the user has not allowed yet, or that changed since */
   | { kind: 'startCommand'; host: string; command: string; changed: boolean }
+  /** Command of a shared or imported session that runs on this computer and that the user has not allowed yet */
+  | { kind: 'localCommand'; command: string; dir: string; shared: boolean; changed: boolean }
 
 export type PromptResponse =
   | { ok: false }

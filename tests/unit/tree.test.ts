@@ -15,7 +15,7 @@ import {
 } from '@shared/tree'
 import type { SessionConfig, TreeNode } from '@shared/types'
 
-const cfg: SessionConfig = { protocol: 'ssh', host: 'h', port: 22, username: 'u', auth: 'password', color: 'none', keepaliveSec: 30, rdpResolution: 'dynamic', rdpClipboard: true, rdpShareHome: false }
+const cfg: SessionConfig = { protocol: 'ssh', host: 'h', port: 22, username: 'u', auth: 'password', color: 'gray', keepaliveSec: 30, rdpResolution: 'dynamic', rdpClipboard: true, rdpShareHome: false }
 const s = (id: string): TreeNode => ({ id, kind: 'session', name: id, config: { ...cfg } })
 const f = (id: string, children: TreeNode[] = []): TreeNode => ({ id, kind: 'folder', name: id, children })
 

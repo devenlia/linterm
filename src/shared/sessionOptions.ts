@@ -1,3 +1,4 @@
+import { DEFAULT_TERMINAL_INPUT, type TerminalInput } from './serial'
 import { t } from './i18n'
 import type { SessionLogMode } from './sessionLog'
 import type { RdpResolution, RdpTokenMode } from './types'
@@ -37,6 +38,22 @@ export function terminalOptions(v: SessionOptionValues): OptionGroupSummary {
 /** Start directory and keepalive of an SFTP session */
 export function filesOptions(v: SessionOptionValues): OptionGroupSummary {
   return terminalOptions({ ...v, startCommand: '' })
+}
+
+/** What the keys of a serial or Telnet connection send */
+export function inputOptions(v: TerminalInput): OptionGroupSummary {
+  const set: string[] = []
+  if (v.newline !== DEFAULT_TERMINAL_INPUT.newline) set.push(t('Enter key'))
+  if (v.backspace !== DEFAULT_TERMINAL_INPUT.backspace) set.push(t('Backspace key'))
+  if (v.lineDelayMs !== DEFAULT_TERMINAL_INPUT.lineDelayMs) set.push(t('Pause when pasting'))
+  if (v.localEcho !== DEFAULT_TERMINAL_INPUT.localEcho) set.push(t('Local echo'))
+  return { customized: set.length > 0, summary: set.length > 0 ? set.join(', ') : t('Default') }
+}
+
+/** Display of a VNC session */
+export function vncOptions(v: { viewOnly: boolean; clipboard: boolean }): OptionGroupSummary {
+  const parts = [...(v.viewOnly ? [t('View only')] : []), v.clipboard ? t('Clipboard shared') : t('Clipboard not shared')]
+  return { customized: v.viewOnly || !v.clipboard, summary: parts.join(' · ') }
 }
 
 /** Session log of an SSH session; `globalLog` is the setting that "default" follows */

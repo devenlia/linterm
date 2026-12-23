@@ -1,5 +1,6 @@
 import { newId } from './tree'
-import { SessionConfigSchema, type FolderNode, type Protocol, type SessionNode, type TreeNode } from './types'
+import { DEFAULT_SERIAL_OPTIONS, isSerialPath, type FlowControl, type Parity, type SerialOptions } from './serial'
+import { DEFAULT_PORTS, SessionConfigSchema, type FolderNode, type Protocol, type SessionNode, type TreeNode } from './types'
 
 /**
  * Parsers for session files of other programs. All formats are plain text formats that are read with
@@ -12,7 +13,7 @@ export type ForeignFormat = (typeof FOREIGN_FORMATS)[number]
 
 export interface ForeignImport {
   tree: TreeNode[]
-  /** Entries that were recognized but cannot be imported, e.g. Telnet or serial connections */
+  /** Entries that were recognized but cannot be imported, e.g. FTP or rlogin connections */
   unsupported: number
 }
 
@@ -65,10 +66,12 @@ interface SessionFields {
   username?: string
   domain?: string
   keyPath?: string
+  serial?: SerialOptions
+  telnetRaw?: boolean
 }
 
 function makeSession(name: string, f: SessionFields): SessionNode | null {
-  const port = f.port && f.port >= 1 && f.port <= 65535 ? f.port : f.protocol === 'rdp' ? 3389 : 22
+  const port = f.port && f.port >= 1 && f.port <= 65535 ? f.port : DEFAULT_PORTS[f.protocol]
   const parsed = SessionConfigSchema.safeParse({
     protocol: f.protocol,
     host: f.host,
@@ -76,7 +79,9 @@ function makeSession(name: string, f: SessionFields): SessionNode | null {
     username: f.username ?? '',
     auth: f.keyPath ? 'key' : 'password',
     ...(f.keyPath ? { keyPath: f.keyPath } : {}),
-    ...(f.domain ? { domain: f.domain } : {})
+    ...(f.domain ? { domain: f.domain } : {}),
+    ...(f.serial ? { serial: f.serial } : {}),
+    ...(f.telnetRaw ? { telnetRaw: true } : {})
   })
   // Host names with spaces or control characters cannot be valid
   if (!parsed.success || /[\s\p{Cc}]/u.test(parsed.data.host)) return null
@@ -223,6 +228,29 @@ function regString(value: string): string {
   return value.replace(/\\(["\\])/g, '$1')
 }
 
+const PUTTY_PARITY: Record<string, Parity> = { '0': 'none', '1': 'odd', '2': 'even', '3': 'mark', '4': 'space' }
+/** 3 stands for DSR/DTR, which is not supported */
+const PUTTY_FLOW: Record<string, FlowControl> = { '1': 'xonxoff', '2': 'rtscts' }
+
+function puttySerial(name: string, values: Map<string, string>): SessionNode | null {
+  const line = (values.get('SerialLine') ?? '').trim().replace(/^\\\\\.\\/, '')
+  if (!isSerialPath(line)) return null
+  const number = (key: string, fallback: number): number => Number(values.get(key) ?? fallback)
+  return makeSession(name, {
+    protocol: 'serial',
+    host: line,
+    serial: {
+      ...DEFAULT_SERIAL_OPTIONS,
+      baudRate: number('SerialSpeed', 9600),
+      dataBits: number('SerialDataBits', 8) as SerialOptions['dataBits'],
+      // Stored in half bits
+      stopBits: (number('SerialStopHalfbits', 2) / 2) as SerialOptions['stopBits'],
+      parity: PUTTY_PARITY[values.get('SerialParity') ?? '0'] ?? 'none',
+      flowControl: PUTTY_FLOW[values.get('SerialFlowControl') ?? '0'] ?? 'none'
+    }
+  })
+}
+
 export function parsePuttyReg(text: string): ForeignImport {
   const sessions = new Map<string, Map<string, string>>()
   let current: Map<string, string> | null = null
@@ -248,10 +276,22 @@ export function parsePuttyReg(text: string): ForeignImport {
   const tree: TreeNode[] = []
   let unsupported = 0
   for (const [name, values] of sessions) {
+    const protocol = (values.get('Protocol') ?? 'ssh').toLowerCase()
+    if (protocol === 'serial' && name !== 'Default Settings') {
+      const session = puttySerial(name, values)
+      if (session) tree.push(session)
+      else unsupported++
+      continue
+    }
     const host = values.get('HostName')?.trim() ?? ''
     // "Default Settings" and sessions without a host are templates
     if (!host) continue
-    const protocol = (values.get('Protocol') ?? 'ssh').toLowerCase()
+    if (protocol === 'telnet' || protocol === 'raw') {
+      const session = makeSession(name, { protocol: 'telnet', host, port: toPort(values.get('PortNumber')), telnetRaw: protocol === 'raw' })
+      if (session) tree.push(session)
+      else unsupported++
+      continue
+    }
     if (protocol !== 'ssh') {
       unsupported++
       continue
@@ -275,8 +315,8 @@ export function parsePuttyReg(text: string): ForeignImport {
 /* MobaXterm session export (.mxtsessions)                             */
 /* ------------------------------------------------------------------ */
 
-/** Session types in MobaXterm bookmarks that LinTerm can open (0 SSH, 4 RDP, 7 SFTP) */
-const MOBA_TYPES: Record<string, Protocol> = { '0': 'ssh', '4': 'rdp', '7': 'sftp' }
+/** Session types in MobaXterm bookmarks that LinTerm can open (0 SSH, 4 RDP, 5 VNC, 7 SFTP) */
+const MOBA_TYPES: Record<string, Protocol> = { '0': 'ssh', '4': 'rdp', '5': 'vnc', '7': 'sftp' }
 
 /**
  * Bookmark sections ([Bookmarks], [Bookmarks_1] …) contain "SubRep" (folder path with backslashes) and
@@ -312,7 +352,8 @@ export function parseMobaXterm(text: string): ForeignImport {
       unsupported++
       continue
     }
-    const user = protocol === 'rdp' ? splitDomainUser(m[4]!.trim()) : { username: m[4]!.trim() }
+    // VNC sessions have another value in this place
+    const user = protocol === 'vnc' ? {} : protocol === 'rdp' ? splitDomainUser(m[4]!.trim()) : { username: m[4]!.trim() }
     const session = makeSession(key, { protocol, host: m[2]!.trim(), port: toPort(m[3]), ...user })
     if (session) folders.add(path, session)
     else unsupported++
@@ -359,13 +400,14 @@ export function parseRemmina(text: string): ForeignImport {
     if (inSection && eq > 0) values.set(line.slice(0, eq).trim(), line.slice(eq + 1).trim())
   }
   const protocol = (values.get('protocol') ?? '').toUpperCase()
-  const kind: Protocol | null = protocol === 'SSH' ? 'ssh' : protocol === 'SFTP' ? 'sftp' : protocol === 'RDP' ? 'rdp' : null
+  const kind: Protocol | null = protocol === 'SSH' ? 'ssh' : protocol === 'SFTP' ? 'sftp' : protocol === 'RDP' ? 'rdp' : protocol === 'VNC' ? 'vnc' : null
   if (!kind) return { tree: [], unsupported: 1 }
   // SSH profiles keep the server in "ssh_server" in older versions
   const { host, port } = splitHostPort(values.get('server') || values.get('ssh_server') || '')
   // ssh_auth: 0 password, 1 identity file, 2 agent, 3 automatic public key
   const sshAuth = values.get('ssh_auth')
-  const keyPath = kind !== 'rdp' && sshAuth === '1' ? values.get('ssh_privatekey') || undefined : undefined
+  const isSsh = kind === 'ssh' || kind === 'sftp'
+  const keyPath = isSsh && sshAuth === '1' ? values.get('ssh_privatekey') || undefined : undefined
   const session = makeSession(values.get('name') ?? '', {
     protocol: kind,
     host,
@@ -375,7 +417,7 @@ export function parseRemmina(text: string): ForeignImport {
     keyPath
   })
   if (!session) return { tree: [], unsupported: 1 }
-  if (kind !== 'rdp' && !keyPath && (sshAuth === '2' || sshAuth === '3')) session.config = { ...session.config, auth: 'agent' }
+  if (isSsh && !keyPath && (sshAuth === '2' || sshAuth === '3')) session.config = { ...session.config, auth: 'agent' }
   const folders = new FolderBuilder()
   folders.add((values.get('group') ?? '').split('/'), session)
   return { tree: folders.root, unsupported: 0 }

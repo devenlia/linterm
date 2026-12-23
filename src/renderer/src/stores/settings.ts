@@ -1,5 +1,6 @@
 import { create } from 'zustand'
-import { DEFAULT_SETTINGS, resolveLogin, type Protocol, type Settings } from '@shared/types'
+import { portLabel } from '@shared/serial'
+import { DEFAULT_SETTINGS, resolveColor, resolveLogin, type ColorTarget, type Protocol, type SessionColor, type SessionConfig, type Settings } from '@shared/types'
 import { resolveLocale, setLocale, type LanguagePref, type Locale } from '@shared/i18n'
 import { api } from '@/lib/util'
 import { toast } from './toasts'
@@ -107,6 +108,15 @@ export function userAtHost(username: string, host: string, protocol: Protocol, c
   return user ? `${user}@${host}` : host
 }
 
+/** What a session connects to, for lists and titles: user and host, the serial port or the command */
+export function sessionTarget(c: Pick<SessionConfig, 'protocol' | 'host' | 'username' | 'credential' | 'command'>, userAt = userAtHost): string {
+  if (c.protocol === 'command') return c.command ?? ''
+  if (c.protocol === 'serial') return portLabel(c.host)
+  // The login of these sessions takes place in the terminal or needs no username
+  if (c.protocol === 'telnet') return c.host
+  return userAt(c.username, c.host, c.protocol, c.credential)
+}
+
 /** Hook variant: updates when the credential profiles or defaults change. */
 export function useUserAtHost(): (username: string, host: string, protocol: Protocol, credential?: string) => string {
   const credentials = useSettings((s) => s.settings.credentials)
@@ -116,6 +126,11 @@ export function useUserAtHost(): (username: string, host: string, protocol: Prot
     const user = resolveLogin({ credentials, sshCredential, rdpCredential }, { protocol, username, credential }).username
     return user ? `${user}@${host}` : host
   }
+}
+
+/** Hook: color of a session or local terminal, with the default from the settings if it has none of its own */
+export function useColor(target: ColorTarget, color: SessionColor | undefined): SessionColor {
+  return useSettings((s) => resolveColor(s.settings, target, color))
 }
 
 media.addEventListener('change', () => {

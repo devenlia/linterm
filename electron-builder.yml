@@ -24,12 +24,16 @@ files:
   - package.json
   # Ballast der Laufzeit-Module weglassen (Quelltexte, Doku, Tests, Debug-Symbole)
   - '!**/node_modules/*/{src,deps,doc,docs,test,tests,example,examples,scripts,third_party}/**'
+  # The code of "debug" is in src (needed by the serial port library)
+  - '**/node_modules/debug/src/**'
   - '!**/node_modules/*/{*.md,*.markdown,LICENSE*.txt,CHANGELOG*,README*,binding.gyp,*.gyp,*.gypi,tsconfig*.json}'
   - '!**/node_modules/**/*.{pdb,map,ts,cc,h,c,cpp,obj,o,mk,lib,exp,ilk}'
   - '!**/node_modules/**/build/Release/obj.target/**'
   - '!**/node_modules/**/build/{Makefile,config.gypi,*.Makefile}'
   - '!**/node_modules/{nan,node-addon-api}/**'
   - '!**/node_modules/node-pty/lib/**/*.test.js'
+  - '!**/node_modules/@serialport/bindings-cpp/{src,binding.gyp,README.md}'
+  - '!**/node_modules/@serialport/bindings-cpp/prebuilds/{android-*,linux-arm,win32-ia32}/**'
   # Kopien nativer Module, die beim Neubauen entstehen (werden nicht geladen)
   - '!**/node_modules/{node-pty,cpu-features}/bin/**'
 
@@ -37,6 +41,8 @@ asarUnpack:
   - resources/**
   # node-pty braucht ausführbare Hilfsprogramme (spawn-helper, winpty-agent.exe) außerhalb des Archivs
   - '**/node_modules/node-pty/**'
+  # Native module of the serial ports, loaded from its folder
+  - '**/node_modules/@serialport/bindings-cpp/**'
 
 linux:
   target:
@@ -53,6 +59,7 @@ linux:
   files:
     # nur die Linux-Binärdateien (node-pty baut für Linux selbst, die Prebuilds sind für macOS/Windows)
     - '!**/node_modules/node-pty/prebuilds/**'
+    - '!**/node_modules/@serialport/bindings-cpp/prebuilds/{darwin,win32}-*/**'
 deb:
   depends:
     - libsecret-1-0
@@ -73,6 +80,9 @@ win:
     - '!**/node_modules/node-pty/build/**'
     - '!**/node_modules/node-pty/prebuilds/{darwin,linux}-*/**'
     - '!**/node_modules/node-pty/prebuilds/win32-arm64/**'
+    - '!**/node_modules/@serialport/bindings-cpp/build/**'
+    - '!**/node_modules/@serialport/bindings-cpp/prebuilds/{darwin,linux}-*/**'
+    - '!**/node_modules/@serialport/bindings-cpp/prebuilds/win32-arm64/**'
     - '!**/node_modules/ssh2/lib/protocol/crypto/build/**'
     - '!**/node_modules/cpu-features/build/**'
 nsis:
@@ -99,5 +109,7 @@ mac:
   files:
     - '!**/node_modules/node-pty/build/**'
     - '!**/node_modules/node-pty/prebuilds/{linux,win32}-*/**'
+    - '!**/node_modules/@serialport/bindings-cpp/build/**'
+    - '!**/node_modules/@serialport/bindings-cpp/prebuilds/{linux,win32}-*/**'
     - '!**/node_modules/ssh2/lib/protocol/crypto/build/**'
     - '!**/node_modules/cpu-features/build/**'

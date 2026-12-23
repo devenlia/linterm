@@ -1,12 +1,14 @@
-import { ArrowDown, ArrowUp, Clock, Cpu, Gauge, HardDrive, MemoryStick } from 'lucide-react'
+import { ArrowDown, ArrowUp, Clock, Cpu, Gauge, HardDrive, LockOpen, MemoryStick } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import type { MonitorEvent } from '@shared/api'
 import { formatRate, formatUptime } from '@shared/monitor'
 import { api, cn, formatBytes } from '@/lib/util'
 import { getSession } from '@/stores/sessions'
-import { userAtHost, useSettings } from '@/stores/settings'
+import { sessionTarget, userAtHost, useSettings } from '@/stores/settings'
 import { activeConn, useTabs } from '@/stores/tabs'
+import { SerialControls } from './SerialControls'
 import { StatusDot, Tip } from './ui'
+import { portLabel } from '@shared/serial'
 import { localeTag, t } from '@shared/i18n'
 
 /** Status bar with the server load of the active tab. */
@@ -20,14 +22,13 @@ export function StatusBar() {
 
   const ready = status === 'ready'
   const isLocal = conn?.kind === 'local'
-  const isRdp = conn?.kind === 'rdp'
+  /** Load of the server is only available for SSH and this computer */
+  const metrics = conn?.kind === 'local' || (conn?.kind === 'ssh' && !conn.filesOnly)
   const filesOnly = !!conn?.filesOnly
-  const isRemoting = conn?.kind === 'remoting'
   useEffect(() => {
     setData(null)
-    // Auslastung nur für SSH und lokale Terminals (RDP läuft in eigenem Fenster);
-    // the accounts of SFTP sessions often cannot run commands
-    if (!enabled || !ready || !connId || isRdp || isRemoting || filesOnly) return
+    // The accounts of SFTP sessions often cannot run commands
+    if (!enabled || !ready || !connId || !metrics) return
     const id = connId
     const off = api.monitor.onStats((e) => {
       if (e.connId === id) setData(e)
@@ -37,13 +38,15 @@ export function StatusBar() {
       off()
       api.monitor.stop(id)
     }
-  }, [enabled, ready, connId, isLocal, isRdp, isRemoting, filesOnly])
+  }, [enabled, ready, connId, isLocal, metrics])
 
-  if (!enabled || !conn) return null
+  // Always there for connections that are controlled here or that are not encrypted
+  const unencrypted = conn?.kind === 'telnet' || conn?.kind === 'vnc'
+  if (!conn || (!enabled && conn.kind !== 'serial' && !unencrypted)) return null
   const session = isLocal ? undefined : getSession(conn.sessionId)
-  const target = isLocal ? t('This computer') : session ? conn.override?.username !== undefined
+  const target = isLocal ? t('This computer') : conn.serial ? portLabel(conn.serial.path) : session ? conn.override?.username !== undefined
         ? userAtHost(conn.override.username, session.config.host, session.config.protocol)
-        : userAtHost(session.config.username, session.config.host, session.config.protocol, session.config.credential) : conn.label
+        : sessionTarget(session.config) : conn.label
   const s = data?.stats
 
   return (
@@ -55,14 +58,23 @@ export function StatusBar() {
         <StatusDot status={status} />
         <span className="truncate font-medium text-fg">{target}</span>
       </span>
-      {isRemoting ? (
+      {unencrypted && (
+        <span className="flex shrink-0 items-center gap-1.5 text-warning" data-testid="unencrypted">
+          <LockOpen size={12} /> {t('Unencrypted')}
+        </span>
+      )}
+      {conn.kind === 'remoting' ? (
         <span className="text-fg-3">{t('PowerShell Remoting')}</span>
-      ) : isRdp ? (
+      ) : conn.kind === 'serial' && ready ? (
+        <SerialControls key={conn.id} conn={conn} />
+      ) : conn.kind === 'rdp' ? (
         <span className="text-fg-3">{ready ? t('Remote desktop connected') : status === 'connecting' ? t('Connecting …') : t('Not connected')}</span>
       ) : ready && filesOnly ? (
         <span className="text-fg-3">{t('SFTP connected')}</span>
       ) : !ready ? (
         <span className="text-fg-3">{status === 'connecting' ? t('Connecting …') : t('Not connected')}</span>
+      ) : !metrics ? (
+        <span className="text-fg-3">{conn.kind === 'command' ? t('Running') : t('Connected')}</span>
       ) : data?.error && !s ? (
         <span className="text-fg-3" title={data.error}>
           {t('System metrics not available')}

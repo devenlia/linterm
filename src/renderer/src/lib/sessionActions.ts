@@ -1,6 +1,7 @@
 import { activeConn, activeIsFiles, activeTermId } from '@/stores/tabs'
 import { toast } from '@/stores/toasts'
 import { t } from '@shared/i18n'
+import { vncCtrlAltDel, vncFocus } from './vnc'
 import { rdpCtrlAltDel, rdpFocus } from './rdp'
 import { focusPane } from './terminals'
 import { api } from './util'
@@ -20,11 +21,16 @@ export async function sendSavedPassword(): Promise<void> {
   focusPane(termId)
 }
 
-/** Sends Ctrl+Alt+Del to the remote computer of the active RDP tab. */
+/** Sends Ctrl+Alt+Del to the remote computer of the active RDP or VNC tab. */
 export function sendCtrlAltDel(): void {
   const termId = activeTermId()
   const conn = activeConn()
-  if (!termId || conn?.kind !== 'rdp' || conn.status !== 'ready') return
+  if (!termId || conn?.status !== 'ready') return
+  if (conn.kind === 'vnc') {
+    vncCtrlAltDel(termId)
+    vncFocus(termId)
+  }
+  if (conn.kind !== 'rdp') return
   rdpCtrlAltDel(termId)
   rdpFocus(termId)
 }

@@ -11,7 +11,8 @@ import { useSessions } from '@/stores/sessions'
 import { useSettings } from '@/stores/settings'
 import { useCombinedTree } from '@/stores/shared'
 import { setTabFlow, useTabHeaders } from '@/stores/tabHeaders'
-import { connOfTerm, connTarget, isShell, useTabs } from '@/stores/tabs'
+import { connOfTerm, connTarget, isDesktop, isShell, useConnColor, useTabs } from '@/stores/tabs'
+import { PROTOCOL_ICONS } from '../ui/SessionIcon'
 import { LoginPrompt } from './LoginPrompt'
 
 /**
@@ -26,16 +27,15 @@ export function TabHeader({ termId }: { termId: string }) {
   const enabled = useSettings((s) => s.settings.showTabHeader)
   const terminalTheme = useSettings((s) => s.settings.terminalTheme)
   const appDark = useSettings((s) => s.dark)
+  const sessionColor = useConnColor(conn)
   const tree = useCombinedTree(useSessions((s) => s.tree))
 
   // The first connection of a terminal; later its output stays visible
   const connecting = enabled && conn?.kind === 'ssh' && conn.status === 'connecting' && isShell(termId) && !getEntry(termId)?.used
   const full = !!prompt || (!height && connecting)
-  const theme = conn?.kind === 'rdp' ? null : resolveTerminalTheme(terminalTheme, appDark)
+  const theme = conn && isDesktop(conn) ? null : resolveTerminalTheme(terminalTheme, appDark)
   const dark = theme ? isDarkTheme(theme) : appDark
-  // A large gray area looks like a shadow on a light background
-  const strength = conn?.color === 'gray' && !dark ? 0.5 : 1
-  const flow = (full ? 1 : height ? height.visible / height.total : 0) * strength
+  const flow = full ? 1 : height ? height.visible / height.total : 0
 
   useLayoutEffect(() => setTabFlow(termId, flow), [termId, flow])
   useLayoutEffect(() => () => setTabFlow(termId, 0), [termId])
@@ -43,9 +43,9 @@ export function TabHeader({ termId }: { termId: string }) {
   if (!conn || flow === 0) return null
 
   const background = theme?.background ?? 'var(--bg-content)'
-  const color = theme ? tabColor(conn.color, 'active', background, dark) : rdpTabColor(conn.color, dark)
-  const symbolColor = SESSION_COLOR_HEX[conn.color] ?? 'var(--text-2)'
-  const Symbol = conn.kind === 'rdp' || conn.kind === 'remoting' ? Monitor : Terminal
+  const color = theme ? tabColor(sessionColor, 'active', background, dark) : rdpTabColor(sessionColor, dark)
+  const symbolColor = SESSION_COLOR_HEX[sessionColor]
+  const Symbol = conn.kind === 'remoting' ? Monitor : conn.kind === 'local' ? Terminal : PROTOCOL_ICONS[conn.kind]
   const folder = folderPath(tree, conn.sessionId).join(' / ')
   const style = {
     ...(theme ? { '--bg-content': background } : {}),
@@ -53,7 +53,7 @@ export function TabHeader({ termId }: { termId: string }) {
   } as CSSProperties
   const glow = {
     height: full ? HEADER_HEIGHT : height?.visible,
-    '--flow': conn.color === 'none' ? 'transparent' : `color-mix(in srgb, ${color} ${Math.round(flow * 100)}%, ${background})`
+    '--flow': `color-mix(in srgb, ${color} ${Math.round(flow * 100)}%, ${background})`
   } as CSSProperties
 
   return (

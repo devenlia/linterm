@@ -109,18 +109,44 @@ describe('PuTTY registry export', () => {
     '"HostName"="192.0.2.30"',
     '"Protocol"="telnet"',
     '',
+    '[HKEY_CURRENT_USER\\Software\\SimonTatham\\PuTTY\\Sessions\\Printer]',
+    '"HostName"="192.0.2.32"',
+    '"PortNumber"=dword:0000238c',
+    '"Protocol"="raw"',
+    '',
+    '[HKEY_CURRENT_USER\\Software\\SimonTatham\\PuTTY\\Sessions\\Console]',
+    '"HostName"=""',
+    '"Protocol"="serial"',
+    '"SerialLine"="COM4"',
+    '"SerialSpeed"=dword:0001c200',
+    '"SerialDataBits"=dword:00000007',
+    '"SerialStopHalfbits"=dword:00000004',
+    '"SerialParity"=dword:00000002',
+    '"SerialFlowControl"=dword:00000002',
+    '',
+    '[HKEY_CURRENT_USER\\Software\\SimonTatham\\PuTTY\\Sessions\\Old%20Unix]',
+    '"HostName"="192.0.2.33"',
+    '"Protocol"="rlogin"',
+    '',
     '[HKEY_CURRENT_USER\\Software\\SimonTatham\\PuTTY\\Sessions\\Inline%20user]',
     '"HostName"="demo@192.0.2.31"',
     '"PortNumber"=dword:000008ae',
     ''
   ].join('\r\n')
 
-  it('imports SSH sessions and counts other protocols as unsupported', () => {
+  it('imports SSH, Telnet and serial sessions and counts other protocols as unsupported', () => {
     const r = parsePuttyReg(reg)
     expect(summary(r.tree)).toEqual([
       { name: 'Web server', protocol: 'ssh', host: 'web1.example.com', port: 22, username: 'alice', auth: 'key', keyPath: 'C:\\Users\\alice\\key.ppk' },
+      { name: 'Switch', protocol: 'telnet', host: '192.0.2.30', port: 23, username: '', auth: 'password' },
+      { name: 'Printer', protocol: 'telnet', host: '192.0.2.32', port: 9100, username: '', auth: 'password' },
+      { name: 'Console', protocol: 'serial', host: 'COM4', port: 1, username: '', auth: 'password' },
       { name: 'Inline user', protocol: 'ssh', host: '192.0.2.31', port: 2222, username: 'demo', auth: 'password' }
     ])
+    const config = (name: string) => r.tree.flatMap((n) => (n.kind === 'session' && n.name === name ? [n.config] : []))[0]
+    expect(config('Switch')?.telnetRaw).toBeUndefined()
+    expect(config('Printer')?.telnetRaw).toBe(true)
+    expect(config('Console')?.serial).toMatchObject({ baudRate: 115200, dataBits: 7, stopBits: 2, parity: 'even', flowControl: 'rtscts' })
     expect(r.unsupported).toBe(1)
   })
 })
@@ -141,14 +167,15 @@ describe('MobaXterm export', () => {
     ''
   ].join('\r\n')
 
-  it('imports SSH, SFTP and RDP sessions with their folders', () => {
+  it('imports SSH, SFTP, RDP and VNC sessions with their folders', () => {
     const r = parseMobaXterm(moba)
     expect(summary(r.tree)).toEqual([
       { name: 'web1', protocol: 'ssh', host: 'web1.example.com', port: 22, username: 'alice', auth: 'password' },
       { name: 'dc1', protocol: 'rdp', host: '192.0.2.40', port: 3389, username: 'alice', auth: 'password', domain: 'EXAMPLE' },
+      { name: 'vnc1', protocol: 'vnc', host: '192.0.2.41', port: 5900, username: '', auth: 'password' },
       { name: 'files', protocol: 'sftp', host: '192.0.2.42', port: 2222, username: 'demo', auth: 'password' }
     ])
-    expect(r.unsupported).toBe(1)
+    expect(r.unsupported).toBe(0)
     const prod = r.tree[1] as FolderNode
     expect(prod.name).toBe('Production')
     expect((prod.children[0] as FolderNode).name).toBe('Windows')
@@ -178,11 +205,14 @@ describe('Remmina profile', () => {
     expect((r.tree[0] as FolderNode).name).toBe('Office')
   })
 
-  it('imports an SSH profile with a key file and skips VNC', () => {
+  it('imports an SSH profile with a key file, a VNC profile, and skips other types', () => {
     const ssh = '[remmina]\nname=Shell\nprotocol=SSH\nserver=192.0.2.51:2200\nusername=demo\nssh_auth=1\nssh_privatekey=/home/demo/.ssh/id_ed25519\n'
     expect(summary(parseRemmina(ssh).tree)).toEqual([
       { name: 'Shell', protocol: 'ssh', host: '192.0.2.51', port: 2200, username: 'demo', auth: 'key', keyPath: '/home/demo/.ssh/id_ed25519' }
     ])
-    expect(parseRemmina('[remmina]\nprotocol=VNC\nserver=192.0.2.52\n')).toEqual({ tree: [], unsupported: 1 })
+    expect(summary(parseRemmina('[remmina]\nprotocol=VNC\nserver=192.0.2.52\n').tree)).toEqual([
+      { name: '192.0.2.52', protocol: 'vnc', host: '192.0.2.52', port: 5900, username: '', auth: 'password' }
+    ])
+    expect(parseRemmina('[remmina]\nprotocol=SPICE\nserver=192.0.2.52\n')).toEqual({ tree: [], unsupported: 1 })
   })
 })
