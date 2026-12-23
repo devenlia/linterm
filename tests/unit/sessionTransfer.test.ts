@@ -6,7 +6,8 @@ import {
   IMPORT_MAX_NODES,
   parseExport,
   prepareImport,
-  serializeExport
+  serializeExport,
+  withImportedCommands
 } from '@shared/sessionTransfer'
 import { allSessions } from '@shared/tree'
 import { isNetworkPath, SessionConfigSchema, type FolderNode, type SessionNode, type TreeNode } from '@shared/types'
@@ -162,6 +163,27 @@ describe('prepareImport', () => {
     expect(f.name).toBe('New folder')
     expect(f.children[0]!.name).toBe('a b')
     expect(r.withStartCommand).toBe(1)
+  })
+})
+
+describe('imported commands', () => {
+  const command = (id: string, line: string, extra: Partial<SessionNode['config']> = {}): SessionNode =>
+    session(id, 'localhost', { protocol: 'command', port: 1, username: '', command: line, ...extra })
+
+  it('marks them, so that they are shown before they run for the first time', () => {
+    const [c, s] = prepareImport([command('a', 'docker ps'), session('b', '192.0.2.10')], [], { skipExisting: false }).nodes as SessionNode[]
+    expect(c!.config.commandImported).toBe(true)
+    expect(s!.config).not.toHaveProperty('commandImported')
+  })
+
+  it('marks commands that are copied out of a shared file', () => {
+    const f = withImportedCommands(folder('f', 'Tools', [command('a', 'docker ps'), session('b', '192.0.2.10')])) as FolderNode
+    expect(f.children.map((n) => n.kind === 'session' && n.config.commandImported)).toEqual([true, undefined])
+  })
+
+  it('tells commands apart by their text', () => {
+    const r = prepareImport([command('a', 'docker ps'), command('b', 'docker images')], [command('c', 'docker ps')], { skipExisting: true })
+    expect(r).toMatchObject({ sessions: 1, skipped: 1 })
   })
 })
 

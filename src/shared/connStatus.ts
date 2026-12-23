@@ -1,8 +1,8 @@
-import type { ConnStatus } from './types'
+import type { ConnStatus, Protocol } from './types'
 
 /** Minimal view of an open connection, enough to derive the status shown in the session tree */
 export interface ConnStatusSource {
-  kind: 'ssh' | 'local' | 'rdp' | 'remoting'
+  kind: Protocol | 'local' | 'remoting'
   /** Empty for local terminals */
   sessionId: string
   status: ConnStatus
@@ -11,7 +11,7 @@ export interface ConnStatusSource {
 const RANK: Record<ConnStatus, number> = { ready: 4, connecting: 3, error: 2, closed: 2, idle: 1 }
 
 /**
- * Best connection status per session over all open connections (SSH and RDP).
+ * Best connection status per session over all open connections of all types.
  * Local terminals belong to no session and are ignored, as are Windows action tabs (they hold no connection).
  */
 export function sessionStatuses(conns: Iterable<ConnStatusSource>): Map<string, ConnStatus> {

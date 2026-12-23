@@ -30,6 +30,11 @@ export type SessionExportFile = z.infer<typeof SessionExportFileSchema>
 /** Usernames from the settings that are not written to an export */
 export type DefaultUsernames = Partial<Record<'ssh' | 'rdp', string>>
 
+function defaultUsername(protocol: SessionConfig['protocol'], defaults: DefaultUsernames): string | undefined {
+  const login = loginProtocol(protocol)
+  return login ? defaults[login]?.trim() : undefined
+}
+
 /** Imported key paths that point to another computer are dropped (see isNetworkPath) */
 function withoutNetworkKey(config: SessionConfig): SessionConfig {
   if (config.keyPath === undefined || !isNetworkPath(config.keyPath)) return config
@@ -55,7 +60,7 @@ export function stripDefaultUsernames(nodes: readonly TreeNode[], defaults: Defa
   return nodes.map((n) => {
     if (n.kind === 'folder') return { ...n, children: stripDefaultUsernames(n.children, defaults) }
     const config = withoutCredential(n.config)
-    const def = defaults[loginProtocol(config.protocol)]?.trim()
+    const def = defaultUsername(config.protocol, defaults)
     if (!def || config.username.trim() !== def) return config === n.config ? n : { ...n, config }
     return { ...n, config: { ...config, username: '' } }
   })
@@ -126,9 +131,23 @@ export function parseExport(text: string): { ok: true; tree: TreeNode[] } | { ok
  * Identifies the same target: protocol, host (case-insensitive), port and username. An empty username
  * stands for the default username of the protocol.
  */
-export function sessionKey(c: Pick<SessionConfig, 'protocol' | 'host' | 'port' | 'username'>, defaults: DefaultUsernames = {}): string {
-  const username = c.username.trim() || defaults[loginProtocol(c.protocol)]?.trim() || ''
-  return [c.protocol, c.host.trim().toLowerCase(), c.port, username].join('\u0000')
+export function sessionKey(c: Pick<SessionConfig, 'protocol' | 'host' | 'port' | 'username' | 'command' | 'startDir'>, defaults: DefaultUsernames = {}): string {
+  const username = c.username.trim() || defaultUsername(c.protocol, defaults) || ''
+  // Commands are no hosts: the same program with other arguments is another session
+  const target = c.protocol === 'command' ? JSON.stringify([c.command?.trim() ?? '', c.startDir?.trim() ?? '']) : c.host.trim().toLowerCase()
+  return [c.protocol, target, c.port, username].join('\u0000')
+}
+
+function importedConfig(c: SessionConfig): SessionConfig {
+  const config = withoutNetworkKey(withoutCredential(c))
+  // Someone else may have written the command, which runs on this computer: it is shown before it runs for the first time
+  return config.protocol === 'command' ? { ...config, commandImported: true } : config
+}
+
+/** Marks the commands of sessions that come from a file other people can change (see commandImported) */
+export function withImportedCommands(node: TreeNode): TreeNode {
+  if (node.kind === 'folder') return { ...node, children: node.children.map(withImportedCommands) }
+  return node.config.protocol === 'command' ? { ...node, config: { ...node.config, commandImported: true } } : node
 }
 
 export interface ImportOptions {
@@ -174,8 +193,8 @@ export function prepareImport(nodes: readonly TreeNode[], existing: readonly Tre
         }
         known.add(key)
         result.sessions++
-        if (node.config.startCommand?.trim()) result.withStartCommand++
-        out.push({ id: newId(), kind: 'session', name: cleanName(node.name, node.config.host), config: withoutNetworkKey(withoutCredential(node.config)) })
+        if (node.config.protocol !== 'command' && node.config.startCommand?.trim()) result.withStartCommand++
+        out.push({ id: newId(), kind: 'session', name: cleanName(node.name, node.config.host), config: importedConfig(node.config) })
       } else {
         const sessionsBefore = result.sessions
         const children = convert(node.children)

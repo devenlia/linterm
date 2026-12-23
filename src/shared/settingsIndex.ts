@@ -49,6 +49,7 @@ export const SETTINGS_SECTIONS = {
   tabHeader: { page: 'terminal', label: tk('Session header') },
   scrollback: { page: 'terminal', label: tk('Scrollback') },
   localShell: { page: 'terminal', label: tk('Local terminal') },
+  serialPorts: { page: 'terminal', label: tk('Serial ports') },
   credentialProfiles: { page: 'credentials', label: tk('Saved credentials') },
   sshUsername: { page: 'ssh', label: tk('Default credentials') },
   agent: { page: 'ssh', label: tk('SSH agent') },
@@ -193,7 +194,7 @@ export const SETTINGS_ITEMS = {
   showTabHeader: {
     section: 'tabHeader',
     label: tk('Show the session at the top after connecting'),
-    hint: tk('Name, address and folder of SSH sessions. The header scrolls with the output and disappears when the terminal is cleared.'),
+    hint: tk('Name, address and folder of the session. The header scrolls with the output and disappears when the terminal is cleared.'),
     keywords: ['welcome', 'banner', 'Willkommen', 'Kopfzeile']
   },
   scrollback: {
@@ -205,6 +206,12 @@ export const SETTINGS_ITEMS = {
     section: 'localShell',
     label: tk('Shell'),
     keywords: ['bash', 'zsh', 'PowerShell', 'WSL', 'cmd']
+  },
+  showSerialPorts: {
+    section: 'serialPorts',
+    label: tk('Show serial ports in the sidebar'),
+    hint: tk('USB devices with a serial port appear below the local terminal while they are plugged in.'),
+    keywords: ['COM', 'USB', 'RS-232', 'console', 'tty', 'Seriell', 'Konsole', 'Schnittstelle']
   },
   credentials: {
     section: 'credentialProfiles',
@@ -294,8 +301,8 @@ export const SETTINGS_ITEMS = {
   },
   sessionLog: {
     section: 'sessionLogs',
-    label: tk('Log all SSH sessions'),
-    hint: tk('Writes the terminal output of every SSH session to a file. Sessions can override this in their properties.'),
+    label: tk('Log all sessions'),
+    hint: tk('Writes the terminal output of every SSH, Telnet, serial and command session to a file. Sessions can override this in their properties.'),
     keywords: ['log', 'logging', 'record', 'Protokoll', 'aufzeichnen']
   },
   sessionLogLocal: { section: 'sessionLogs', label: tk('Log local terminals'), keywords: ['log', 'Protokoll'] },

@@ -120,7 +120,7 @@ function ActionsManager({ initial }: { initial: string | null }) {
                   data-testid="action-item"
                   className={cn(
                     'flex h-7 w-full items-center gap-2 rounded-md px-2 text-left text-[13px]',
-                    a.id === selected ? 'bg-accent text-accent-fg' : 'hover:bg-hover'
+                    a.id === selected ? 'bg-selected' : 'hover:bg-hover'
                   )}
                 >
                   <Zap size={13} className="shrink-0 opacity-70" />

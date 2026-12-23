@@ -29,6 +29,7 @@ test('Actions: listed in the settings, which open the actions manager', async ()
     await page.keyboard.press(`${mod}+Comma`)
     await page.getByTestId('settings-nav-actions').click()
     await expect(page.getByTestId('settings-page')).toHaveAttribute('data-page', 'actions')
+    const selection = await page.getByTestId('settings-nav-actions').evaluate((el) => el.ownerDocument.defaultView!.getComputedStyle(el).backgroundColor)
     await expect(page.getByTestId('settings-action')).toHaveCount(2)
     await expect(page.getByTestId('settings-actions-run')).toContainText('Run action')
     await page.screenshot({ path: join(SHOTS, '24-actions-settings.png') })
@@ -37,6 +38,8 @@ test('Actions: listed in the settings, which open the actions manager', async ()
     await page.getByTestId('settings-action').nth(1).click()
     await expect(page.getByTestId('action-title')).toHaveText('Collect diagnostics')
     await expect(page.getByTestId('settings-page')).toHaveCount(0)
+    // The selected action is marked like the selected page in the settings
+    await expect(page.getByRole('option', { name: 'Collect diagnostics' })).toHaveCSS('background-color', selection)
     await page.getByTestId('actions-done').click()
 
     // The search finds the page, and the button opens the manager
