@@ -39,7 +39,7 @@ export function tempUserData(settings: Record<string, unknown> = { updateCheck: 
   return dir
 }
 
-export async function launch(userData: string, extraEnv: Record<string, string> = {}): Promise<{ app: ElectronApplication; page: Page; errors: string[] }> {
+export async function launch(userData: string, extraEnv: Record<string, string> = {}, extraArgs: string[] = []): Promise<{ app: ElectronApplication; page: Page; errors: string[] }> {
   // VS Code setzt ELECTRON_RUN_AS_NODE – damit würde Electron als reines Node starten.
   const env: Record<string, string> = {}
   for (const [k, v] of Object.entries(process.env)) if (v !== undefined && k !== 'ELECTRON_RUN_AS_NODE') env[k] = v
@@ -55,7 +55,8 @@ export async function launch(userData: string, extraEnv: Record<string, string> 
       '--password-store=basic',
       // Feste Sprache (Englisch), unabhängig vom System
       '--lang=en-US',
-      ...(process.env.LINTERM_E2E_VISIBLE ? [] : ['--ozone-platform=headless', '--ozone-override-screen-size=1600,1000'])
+      ...(process.env.LINTERM_E2E_VISIBLE ? [] : ['--ozone-platform=headless', '--ozone-override-screen-size=1600,1000']),
+      ...extraArgs
     ],
     // Unter Linux bestimmt die Umgebung die Sprache (--lang wirkt dort nicht)
     env: { ...env, LANGUAGE: 'en_US:en', LANG: 'en_US.UTF-8', LC_ALL: 'en_US.UTF-8', LINTERM_USER_DATA: userData, LINTERM_E2E: '1', ...extraEnv }
