@@ -22,6 +22,12 @@ Windows actions (`src/main/actions/RemotingRunner.ts`, `src/shared/remoting.ts`)
 
 The editor runs on a new channel with a terminal (PTY) of the existing SSH connection (`src/main/ssh/TerminalEditor.ts`, `src/shared/editor.ts`). File names come from the server and are untrusted, and the login shell can be any shell, so the small script that starts the editor is sent hex encoded and decoded by `sh` with `awk`; the command line itself again contains no `'`, `\` or line breaks. In sudo mode, the password of the file browser's sudo mode answers the sudo prompt (detected by a random marker) through the terminal.
 
+## How file transfers work
+
+`src/main/sftp/SftpService.ts` keeps one queue per connection and runs three transfers at a time. A file is always written under a temporary name in the target folder and then replaces the target (`replaceFile.ts`), so a cancelled or failed transfer never damages an existing file. `copyFile.ts` sends several requests at the same time and remembers up to which position everything has been written. A paused or interrupted transfer continues from there, but only if size and time of the source are unchanged. Names from the server are checked before they are used in a local path.
+
+Files edited in a local program (`LocalEdits.ts`) are downloaded into a private temporary folder, watched, and uploaded after each change, unless the file on the server has changed since. The program is started with an argument list, never through a shell, and the downloaded file is only passed to it as an argument.
+
 ## How RDP works
 
 IronRDP runs as WebAssembly in the UI and cannot open TCP connections there. That is why the main process contains a small proxy for the *RDCleanPath* protocol (`src/main/rdp/`): it only listens on `127.0.0.1`, only accepts one-time tickets for the approved destination, passes the X.224 negotiation through, performs the TLS handshake (including certificate verification) and then tunnels the data.
