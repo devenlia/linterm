@@ -17,6 +17,7 @@ Under **Settings › File browser › Layout**, the file browser is shown next t
 - **Rename, delete, create folders** from the context menu and the toolbar. On narrow windows, buttons that do not fit move into the **…** menu.
 - **Hidden files** can be shown with the toolbar button.
 - Transfers show their progress and can be cancelled.
+- If a transfer that overwrites a file is cancelled or fails, the previous file is kept.
 
 ## Keyboard navigation
 

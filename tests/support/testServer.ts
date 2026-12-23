@@ -416,8 +416,26 @@ function serveSftp(sftp: SFTPWrapper, opts: TestServerOptions): void {
     if (!h || h.kind !== 'file') return sftp.status(reqid, STATUS_CODE.FAILURE)
     sftp.attrs(reqid, toAttrs(await h.fd.stat()))
   })
-  sftp.on('SETSTAT', (reqid) => sftp.status(reqid, STATUS_CODE.OK))
-  sftp.on('FSETSTAT', (reqid) => sftp.status(reqid, STATUS_CODE.OK))
+  // Permissions are applied; owner and times are accepted without effect
+  sftp.on('SETSTAT', async (reqid, path, attrs) => {
+    if (denied(real(path), false)) return deny(reqid)
+    try {
+      if (attrs.mode !== undefined) await fs.chmod(real(path), attrs.mode & 0o7777)
+      sftp.status(reqid, STATUS_CODE.OK)
+    } catch (e) {
+      fail(reqid, e)
+    }
+  })
+  sftp.on('FSETSTAT', async (reqid, handle, attrs) => {
+    const h = getHandle(handle)
+    if (!h || h.kind !== 'file') return sftp.status(reqid, STATUS_CODE.FAILURE)
+    try {
+      if (attrs.mode !== undefined) await h.fd.chmod(attrs.mode & 0o7777)
+      sftp.status(reqid, STATUS_CODE.OK)
+    } catch (e) {
+      fail(reqid, e)
+    }
+  })
   sftp.on('OPENDIR', async (reqid, path) => {
     if (denied(real(path), true)) return deny(reqid)
     try {
