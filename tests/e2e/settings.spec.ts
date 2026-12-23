@@ -20,6 +20,11 @@ test('settings: pages in the sidebar, search across all pages, collapsed advance
   await expect(content).toHaveAttribute('data-page', 'terminal')
   await expect(page.getByTestId('font-size')).toBeVisible()
 
+  // Labels of segmented controls stay on one line and are not cut off
+  const contextMenu = content.getByRole('radio', { name: 'Context menu' })
+  await expect(contextMenu).toBeVisible()
+  expect(await contextMenu.evaluate((el) => el.scrollHeight <= el.clientHeight && el.scrollWidth <= el.clientWidth)).toBe(true)
+
   // Rarely changed settings are collapsed and the dialog remembers when they are opened
   await expect(page.getByTestId('line-height')).toHaveCount(0)
   await page.getByTestId('settings-advanced-font').click()
