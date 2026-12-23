@@ -359,6 +359,28 @@ function GeneralPage() {
           </Select>
         </Row>
       </Section>
+      <Section id="startup">
+        <Row
+          id="restoreTabs"
+          hint={
+            settings.restoreTabs === 'off'
+              ? t('LinTerm starts without open tabs.')
+              : settings.restoreTabs === 'pinned'
+                ? t('Opens the tabs that were pinned when LinTerm was closed. SSH and RDP tabs connect when you press Enter in them.')
+                : t('Opens all tabs that were open when LinTerm was closed. SSH and RDP tabs connect when you press Enter in them.')
+          }
+        >
+          <Segmented
+            value={settings.restoreTabs}
+            onChange={(v) => set('restoreTabs', v)}
+            options={[
+              { value: 'all', label: <span data-testid="restore-all">{t('All')}</span> },
+              { value: 'pinned', label: <span data-testid="restore-pinned">{t('Pinned')}</span> },
+              { value: 'off', label: <span data-testid="restore-off">{t('Off')}</span> }
+            ]}
+          />
+        </Row>
+      </Section>
       <Section id="confirmations">
         <SettingSwitch id="confirmCloseConnected" checked={settings.confirmCloseConnected} onChange={(v) => set('confirmCloseConnected', v)} />
         <SettingSwitch id="confirmQuit" checked={settings.confirmQuit} onChange={(v) => set('confirmQuit', v)} />

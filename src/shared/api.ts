@@ -4,6 +4,7 @@ import type { HostStats } from './monitor'
 import type { LocalShell } from './shells'
 import type { UpdateInfo } from './update'
 import type { SharedOp, SharedSourceView } from './sharedSessions'
+import type { WorkspaceFile } from './workspace'
 import type {
   AgentStatus,
   RdpPrepared,
@@ -130,6 +131,12 @@ export interface LinTermApi {
   settings: {
     load(): Promise<Settings>
     save(data: Settings): Promise<Result>
+  }
+
+  /** Open tabs and recently used sessions */
+  workspace: {
+    load(): Promise<WorkspaceFile>
+    save(data: WorkspaceFile): Promise<Result>
   }
 
   secrets: {
@@ -359,6 +366,8 @@ export const IPC = {
   sharedChanged: 'shared:changed',
   settingsLoad: 'settings:load',
   settingsSave: 'settings:save',
+  workspaceLoad: 'workspace:load',
+  workspaceSave: 'workspace:save',
   secretsInfo: 'secrets:info',
   secretsHas: 'secrets:has',
   secretsSet: 'secrets:set',

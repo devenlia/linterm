@@ -59,6 +59,11 @@ const api: LinTermApi = {
     save: (data) => invoke(IPC.settingsSave, data)
   },
 
+  workspace: {
+    load: () => invoke(IPC.workspaceLoad),
+    save: (data) => invoke(IPC.workspaceSave, data)
+  },
+
   secrets: {
     info: () => invoke(IPC.secretsInfo),
     has: (id) => invoke(IPC.secretsHas, id),

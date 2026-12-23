@@ -1,11 +1,12 @@
 import { Group as PanelGroup, Panel, Separator } from 'react-resizable-panels'
-import { Plus, SquareTerminal } from 'lucide-react'
+import { Plus, RadioTower, SquareTerminal } from 'lucide-react'
 import logo from '@/assets/logo.png'
 import { useState } from 'react'
 import { paneIds, type PaneLayout } from '@shared/layout'
 import { allSessions } from '@shared/tree'
 import { startHorizontalDrag } from '@/lib/hooks'
 import { cn, SESSION_COLOR_HEX, shortcutLabel } from '@/lib/util'
+import { useBroadcast, visibleShells } from '@/stores/broadcast'
 import { useDialogs } from '@/stores/dialogs'
 import { useCombinedTree } from '@/stores/shared'
 import { useSessions } from '@/stores/sessions'
@@ -31,8 +32,11 @@ export function Workspace() {
 
   return (
     <div className="relative flex min-h-0 flex-1">
-      <div className="relative min-w-0 flex-1">
-        <LayoutNode node={layout} multi={multi} />
+      <div className="flex min-w-0 flex-1 flex-col">
+        <BroadcastBar />
+        <div className="relative min-h-0 flex-1">
+          <LayoutNode node={layout} multi={multi} />
+        </div>
       </div>
       {sftpOpen && sftpRight && connId && (
         <div className="relative flex shrink-0 border-l border-line" style={{ width: liveWidth ?? sftpWidth }}>
@@ -49,6 +53,23 @@ export function Workspace() {
         </div>
       )}
       <DragGhost />
+    </div>
+  )
+}
+
+/** Shown as long as input goes to several terminals, also in full screen */
+function BroadcastBar() {
+  const on = useBroadcast((s) => s.on)
+  const excluded = useBroadcast((s) => s.excluded)
+  const count = useTabs((s) => (on ? visibleShells(s).filter((id) => !excluded.has(id)).length : 0))
+  if (!on) return null
+  return (
+    <div role="status" className="flex h-8 shrink-0 items-center gap-2 border-b border-line bg-warning/20 px-3 text-xs text-fg" data-testid="broadcast-bar">
+      <RadioTower size={14} className="shrink-0 text-warning" />
+      <span className="min-w-0 flex-1 truncate">{t('Input is sent to {count} terminals, including passwords and pasted text.', { count })}</span>
+      <Button size="sm" onClick={() => useBroadcast.getState().setOn(false)} data-testid="broadcast-stop">
+        {t('Stop')}
+      </Button>
     </div>
   )
 }

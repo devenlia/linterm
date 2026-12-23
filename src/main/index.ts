@@ -2,6 +2,7 @@ import { join } from 'node:path'
 import { app, BrowserWindow, Menu, nativeTheme, safeStorage, screen, shell } from 'electron'
 import { DEFAULT_SETTINGS, SettingsSchema, SessionsFileSchema, DEFAULT_SESSIONS_FILE, WindowStateSchema } from '@shared/types'
 import { ensureUniqueIds } from '@shared/tree'
+import { DEFAULT_WORKSPACE_FILE, WorkspaceFileSchema } from '@shared/workspace'
 import { ActionsFileSchema, DEFAULT_ACTIONS_FILE } from '@shared/actions'
 import { resolveLocale, setLocale } from '@shared/i18n'
 import { keyringName } from '@shared/keyring'
@@ -46,6 +47,7 @@ async function main(): Promise<void> {
   const dir = app.getPath('userData')
   const sessionsFile = new JsonFile(join(dir, 'sessions.json'), SessionsFileSchema, () => structuredClone(DEFAULT_SESSIONS_FILE))
   const settingsFile = new JsonFile(join(dir, 'settings.json'), SettingsSchema, () => ({ ...DEFAULT_SETTINGS }))
+  const workspaceFile = new JsonFile(join(dir, 'workspace.json'), WorkspaceFileSchema, () => structuredClone(DEFAULT_WORKSPACE_FILE))
   const windowFile = new JsonFile(join(dir, 'window.json'), WindowStateSchema, () => WindowStateSchema.parse({}))
   // Set by registerIpc once the window exists
   const vaultHooks: { prompt: MasterPasswordPrompt; changed: (state: VaultState) => void } = {
@@ -93,7 +95,7 @@ async function main(): Promise<void> {
   const winState = await windowFile.load()
   const win = createWindow(winState)
 
-  registerIpc({ win, sessionsFile, sessions, settingsFile, settings, actionsFile, actions, secrets, vaultHooks, knownHosts })
+  registerIpc({ win, sessionsFile, sessions, settingsFile, settings, workspaceFile, actionsFile, actions, secrets, vaultHooks, knownHosts })
   // Scale of the user interface; applied after every load because a reload resets it
   win.webContents.on('did-finish-load', () => win.webContents.setZoomFactor(settings.current.uiScale / 100))
 

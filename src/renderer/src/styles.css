@@ -9,6 +9,8 @@
   --bg-window: #eef1f4;
   --bg-sidebar: #e4e8ec;
   --bg-content: #fbfcfd;
+  --bg-strip: #d5dbe1;
+  --bg-tab: #e6eaee;
   --bg-elevated: #ffffff;
   --bg-input: #ffffff;
   --bg-hover: rgba(15, 40, 60, 0.05);
@@ -46,6 +48,8 @@
   --bg-window: #12161b;
   --bg-sidebar: #171c22;
   --bg-content: #0e1216;
+  --bg-strip: #07090c;
+  --bg-tab: #1a2027;
   --bg-elevated: #1e242b;
   --bg-input: #151a20;
   --bg-hover: rgba(160, 200, 230, 0.06);
@@ -81,6 +85,8 @@
   --color-window: var(--bg-window);
   --color-sidebar: var(--bg-sidebar);
   --color-content: var(--bg-content);
+  --color-strip: var(--bg-strip);
+  --color-tab: var(--bg-tab);
   --color-elevated: var(--bg-elevated);
   --color-input: var(--bg-input);
   --color-hover: var(--bg-hover);
@@ -297,4 +303,63 @@
     animation-duration: 1ms !important;
     transition-duration: 1ms !important;
   }
+}
+
+/* Tab in its normal state */
+.tab-face {
+  background-color: var(--tab-rest);
+  transition:
+    color 180ms ease-out,
+    opacity 180ms ease-out,
+    background-color 180ms ease-out;
+}
+[role='tab']:hover > .tab-face {
+  background-color: color-mix(in srgb, var(--text) 6%, var(--tab-rest));
+}
+
+/*
+ * Active tab, fades in above the normal state: runs into the terminal below, with corners curved outwards at the
+ * bottom. One surface for the tab and these corners, so that the color fades out evenly in both.
+ */
+.tab-shape {
+  position: absolute;
+  top: 5px;
+  bottom: 0;
+  left: -8px;
+  right: -8px;
+  pointer-events: none;
+  opacity: 0;
+  /*
+   * The stops follow a curve that starts and ends softly (smoothstep) and is steepest just below the middle,
+   * because a plain gradient shows a visible edge where it begins.
+   */
+  background: linear-gradient(
+    to bottom,
+    var(--tab-color) 20%,
+    color-mix(in srgb, var(--tab-color) 97.2%, var(--tab-end)) 28%,
+    color-mix(in srgb, var(--tab-color) 89.6%, var(--tab-end)) 36%,
+    color-mix(in srgb, var(--tab-color) 78.4%, var(--tab-end)) 44%,
+    color-mix(in srgb, var(--tab-color) 64.8%, var(--tab-end)) 52%,
+    color-mix(in srgb, var(--tab-color) 50%, var(--tab-end)) 60%,
+    color-mix(in srgb, var(--tab-color) 35.2%, var(--tab-end)) 68%,
+    color-mix(in srgb, var(--tab-color) 21.6%, var(--tab-end)) 76%,
+    color-mix(in srgb, var(--tab-color) 10.4%, var(--tab-end)) 84%,
+    color-mix(in srgb, var(--tab-color) 2.8%, var(--tab-end)) 92%,
+    var(--tab-end)
+  );
+  clip-path: shape(
+    from 0 100%,
+    arc to 10px calc(100% - 10px) of 10px ccw,
+    vline to 8px,
+    arc to 18px 0 of 8px cw,
+    hline to calc(100% - 18px),
+    arc to calc(100% - 10px) 8px of 8px cw,
+    vline to calc(100% - 10px),
+    arc to 100% 100% of 10px ccw,
+    close
+  );
+  transition: opacity 180ms ease-out;
+}
+.tab-shape[data-active] {
+  opacity: 1;
 }

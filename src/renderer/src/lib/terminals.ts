@@ -6,6 +6,7 @@ import { WebLinksAddon } from '@xterm/addon-web-links'
 import { WebglAddon } from '@xterm/addon-webgl'
 import type { Settings } from '@shared/types'
 import { terminalFontStack, WheelZoom, zoomFontSize } from '@shared/fonts'
+import { isTerminalReport } from '@shared/broadcast'
 import { RendererRecovery } from '@shared/rendererRecovery'
 import { terminalMouseAction, type TerminalMouseAction } from '@shared/terminalMouse'
 import { useSettings } from '@/stores/settings'
@@ -37,7 +38,12 @@ export interface TermEntry {
   recovery: RendererRecovery
   resizeObserver: ResizeObserver | null
   fitFrame: number
+  /** Output before this time does not count as activity */
+  quietUntil: number
 }
+
+/** Output that follows a start or a new size within this time is a redraw, not news */
+const QUIET_MS = 1500
 
 const entries = new Map<string, TermEntry>()
 
@@ -45,6 +51,8 @@ type Handler = (paneId: string) => void
 let reviveHandler: Handler = () => undefined
 let closeDeadHandler: Handler = () => undefined
 let focusHandler: Handler = () => undefined
+let activityHandler: Handler = () => undefined
+let inputTargets: (paneId: string) => readonly string[] = (paneId) => [paneId]
 let shortcutFilter: (e: KeyboardEvent) => boolean = () => false
 
 /** Wird aufgerufen, wenn in einem beendeten Bereich Enter gedrückt wird. */
@@ -58,6 +66,14 @@ export function onCloseDead(fn: Handler): void {
 /** Wird aufgerufen, wenn ein Terminal den Fokus bekommt. */
 export function onTerminalFocus(fn: Handler): void {
   focusHandler = fn
+}
+/** Called for output of a terminal, except right after it started or changed its size (then shells redraw their prompt). */
+export function onTerminalActivity(fn: Handler): void {
+  activityHandler = fn
+}
+/** Sets the terminals that receive input typed or pasted in a terminal (default: only the terminal itself) */
+export function setInputTargets(fn: (paneId: string) => readonly string[]): void {
+  inputTargets = fn
 }
 /** Gibt true zurück, wenn die Taste ein App-Kürzel ist (geht dann nicht ans Terminal). */
 export function setShortcutFilter(fn: (e: KeyboardEvent) => boolean): void {
@@ -130,19 +146,23 @@ export function createPane(paneId: string, tabId: string): TermEntry {
     webgl: null,
     recovery: new RendererRecovery(),
     resizeObserver: null,
-    fitFrame: 0
+    fitFrame: 0,
+    quietUntil: 0
   }
   entries.set(paneId, entry)
 
   term.onData((data) => {
-    if (entry.state === 'live') api.ssh.write(paneId, data)
-    else if (entry.state === 'dead' && data === '\x1b') closeDeadHandler(paneId)
+    if (entry.state === 'live') {
+      const targets = isTerminalReport(data) ? [paneId] : inputTargets(paneId)
+      for (const id of targets) if (entries.get(id)?.state === 'live') api.ssh.write(id, data)
+    } else if (entry.state === 'dead' && data === '\x1b') closeDeadHandler(paneId)
     else if (entry.state === 'dead' && data.includes('\r')) reviveHandler(paneId)
   })
   term.onBinary((data) => {
     if (entry.state === 'live') api.ssh.write(paneId, data)
   })
   term.onResize(({ cols, rows }) => {
+    entry.quietUntil = Date.now() + QUIET_MS
     if (entry.state === 'live') api.ssh.resize(paneId, cols, rows)
   })
   term.onSelectionChange(() => {
@@ -365,7 +385,10 @@ export function setPaneState(paneId: string, state: PaneState): void {
   const entry = entries.get(paneId)
   if (!entry) return
   entry.state = state
-  if (state === 'live') api.ssh.resize(paneId, entry.term.cols, entry.term.rows)
+  if (state === 'live') {
+    entry.quietUntil = Date.now() + QUIET_MS
+    api.ssh.resize(paneId, entry.term.cols, entry.term.rows)
+  }
 }
 
 const DIM = '\x1b[2m'
@@ -439,7 +462,10 @@ document.addEventListener('visibilitychange', () => {
 
 /* Eingehende Daten verteilen */
 api.ssh.onData((paneId, data) => {
-  entries.get(paneId)?.term.write(data)
+  const entry = entries.get(paneId)
+  if (!entry) return
+  entry.term.write(data)
+  if (entry.state === 'live' && Date.now() > entry.quietUntil) activityHandler(paneId)
 })
 
 /* Einstellungen live auf alle Terminals anwenden */

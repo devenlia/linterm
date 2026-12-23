@@ -34,6 +34,7 @@ export type SettingsPageId = (typeof SETTINGS_PAGES)[number]['id']
 
 export const SETTINGS_SECTIONS = {
   language: { page: 'general', label: tk('Language') },
+  startup: { page: 'general', label: tk('Startup') },
   confirmations: { page: 'general', label: tk('Confirmations') },
   statusBar: { page: 'general', label: tk('Status bar') },
   updates: { page: 'general', label: tk('Updates') },
@@ -81,6 +82,11 @@ export const SETTINGS_ITEMS = {
     section: 'language',
     label: tk('Language'),
     keywords: ['locale', 'Sprache', 'English', 'Deutsch']
+  },
+  restoreTabs: {
+    section: 'startup',
+    label: tk('Open tabs from the last start'),
+    keywords: ['restore', 'session', 'pinned', 'start', 'wiederherstellen', 'angepinnt', 'Programmstart']
   },
   confirmCloseConnected: {
     section: 'confirmations',

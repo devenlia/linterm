@@ -1,9 +1,12 @@
 import * as Dialog from '@radix-ui/react-dialog'
-import { Columns2, FolderTree, PanelLeft, Plus, Rows2, Search, Settings as SettingsIcon, Settings2, SquareTerminal, Zap, Link2, KeyRound, Keyboard, Maximize2 } from 'lucide-react'
+import { Columns2, FolderTree, PanelLeft, Plus, Rows2, Search, Settings as SettingsIcon, Settings2, SquareTerminal, Zap, Link2, KeyRound, Keyboard, Maximize2, PlugZap, RadioTower, Undo2 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { allSessions, folderPath } from '@shared/tree'
+import { oneOffId, parseTarget } from '@shared/oneOff'
+import { RECENT_MAX } from '@shared/workspace'
 import { restoreFocusAfterDialog } from '@/lib/focus'
 import { enterFullscreen, fullScreenShortcut } from '@/lib/fullscreen'
+import { reopenTabShortcut } from '@/lib/shortcuts'
 import { sendCtrlAltDel, sendSavedPassword } from '@/lib/sessionActions'
 import { cn, fuzzyScore, SESSION_COLOR_HEX, shortcutLabel } from '@/lib/util'
 import { useActions } from '@/stores/actions'
@@ -12,7 +15,9 @@ import { useLocalShells } from '@/stores/localShells'
 import { useCombinedTree } from '@/stores/shared'
 import { useSessions } from '@/stores/sessions'
 import { userAtHost, useSettings } from '@/stores/settings'
+import { canBroadcast, useBroadcast } from '@/stores/broadcast'
 import { activeConn, activeTermId, useTabs } from '@/stores/tabs'
+import { useWorkspace } from '@/stores/workspace'
 import { t, tk } from '@shared/i18n'
 
 interface Item {
@@ -23,19 +28,10 @@ interface Item {
   hint?: string
   run: () => void
   score: number
-  section: 'Sessions' | 'Commands' | 'Actions'
+  section: 'Recent' | 'Sessions' | 'Commands' | 'Actions'
 }
 
-const SECTION_LABEL = { Sessions: tk('Sessions'), Commands: tk('Commands'), Actions: tk('Actions') }
-
-/** Erkennt "user@host[:port]" für Schnellverbindungen. */
-function parseQuick(q: string): { username?: string; host: string; port?: number } | null {
-  const m = /^(?:([^@\s]+)@)?([a-zA-Z0-9.\-_]+|\[[0-9a-fA-F:]+\])(?::(\d{1,5}))?$/.exec(q.trim())
-  if (!m || !m[2] || (!m[1] && !m[2].includes('.') && !m[3])) return null
-  const port = m[3] ? Number(m[3]) : undefined
-  if (port !== undefined && (port < 1 || port > 65535)) return null
-  return { username: m[1], host: m[2].replace(/^\[|\]$/g, ''), port }
-}
+const SECTION_LABEL = { Recent: tk('Recently used'), Sessions: tk('Sessions'), Commands: tk('Commands'), Actions: tk('Actions') }
 
 export function CommandPalette() {
   const open = useDialogs((s) => s.paletteOpen)
@@ -62,6 +58,7 @@ function PaletteBody({ onClose }: { onClose: () => void }) {
   const [index, setIndex] = useState(0)
   const listRef = useRef<HTMLDivElement>(null)
   const tree = useCombinedTree(useSessions((s) => s.tree))
+  const recent = useWorkspace((s) => s.data.recent)
   const split = useDialogs((s) => s.paletteSplit)
   const actionDefs = useActions((s) => s.actions)
   const shells = useLocalShells((s) => s.shells)
@@ -71,7 +68,7 @@ function PaletteBody({ onClose }: { onClose: () => void }) {
       onClose()
       fn()
     }
-    const sessionItems: Item[] = allSessions(tree).map((s) => {
+    const allItems: Item[] = allSessions(tree).map((s) => {
       const path = folderPath(tree, s.id)
       const target = userAtHost(s.config.username, s.config.host, s.config.protocol, s.config.credential)
       const score = query ? Math.max(fuzzyScore(s.name, query), fuzzyScore(target, query) - 5, fuzzyScore([...path, s.name].join(' '), query) - 10) : 0
@@ -85,6 +82,12 @@ function PaletteBody({ onClose }: { onClose: () => void }) {
         score
       }
     })
+
+    // Without a search, the sessions used last come first
+    const recentItems = query
+      ? []
+      : recent.flatMap((id) => allItems.filter((i) => i.id === id)).slice(0, RECENT_MAX).map((i): Item => ({ ...i, section: 'Recent' }))
+    const sessionItems = [...recentItems, ...allItems.filter((i) => !recentItems.some((r) => r.id === i.id))]
 
     if (split) {
       // Auswahl für eine neue Gruppe: Sessions plus „gleiche Verbindung“ / „lokal“
@@ -118,6 +121,16 @@ function PaletteBody({ onClose }: { onClose: () => void }) {
         ? [
             { id: 'split-h', title: t('Split right (same connection)'), icon: <Columns2 size={15} />, hint: shortcutLabel('D'), run: run(() => useTabs.getState().split('horizontal')) },
             { id: 'split-v', title: t('Split down (same connection)'), icon: <Rows2 size={15} />, hint: shortcutLabel('E'), run: run(() => useTabs.getState().split('vertical')) },
+            ...(canBroadcast()
+              ? [
+                  {
+                    id: 'broadcast',
+                    title: useBroadcast.getState().on ? t('Stop sending input to all terminals') : t('Send input to all terminals'),
+                    icon: <RadioTower size={15} />,
+                    run: run(() => useBroadcast.getState().setOn(!useBroadcast.getState().on))
+                  }
+                ]
+              : []),
             { id: 'fullscreen', title: t('Full screen'), icon: <Maximize2 size={15} />, hint: fullScreenShortcut(), run: run(() => void enterFullscreen()) },
             ...(activeConn()?.kind === 'ssh'
               ? [
@@ -129,6 +142,9 @@ function PaletteBody({ onClose }: { onClose: () => void }) {
               ? [{ id: 'ctrl-alt-del', title: t('Send Ctrl+Alt+Del'), icon: <Keyboard size={15} />, hint: t('Ctrl+Alt+End'), run: run(() => sendCtrlAltDel()) }]
               : [])
           ]
+        : []),
+      ...(useTabs.getState().closed.length > 0
+        ? [{ id: 'reopen', title: t('Reopen closed tab'), icon: <Undo2 size={15} />, hint: reopenTabShortcut(), run: run(() => useTabs.getState().reopenClosed()) }]
         : []),
       { id: 'actions', title: t('Manage actions …'), icon: <Settings2 size={15} />, run: run(() => useDialogs.getState().openActionsManager()) }
     ].map((a) => ({ ...a, section: 'Commands' as const, score: query ? fuzzyScore(a.title, query) : 0 }))
@@ -149,20 +165,34 @@ function PaletteBody({ onClose }: { onClose: () => void }) {
           }))
         : []
 
-    const quick = parseQuick(query)
+    const quick = parseTarget(query)
+    const onceId = quick && oneOffId(quick)
     const quickItems: Item[] = quick
       ? [
+          ...(onceId
+            ? [
+                {
+                  id: 'connect-once',
+                  section: 'Commands' as const,
+                  title: t('Connect to {target}', { target: query.trim() }),
+                  subtitle: t('Once, without saving a session'),
+                  icon: <PlugZap size={15} />,
+                  score: 2001,
+                  run: run(() => useTabs.getState().openSession(onceId))
+                }
+              ]
+            : []),
           {
             id: 'quick',
             section: 'Commands',
             title: t('Create new session for {target} …', { target: query.trim() }),
-            icon: <Zap size={15} />,
+            icon: <Plus size={15} />,
             score: 2000,
             run: run(() =>
               useDialogs.getState().openSessionEditor({
                 mode: 'create',
                 parentId: null,
-                prefill: { host: quick.host, username: quick.username, port: quick.port }
+                prefill: { host: quick.host, username: quick.username || undefined, port: quick.port }
               })
             )
           }
@@ -172,7 +202,7 @@ function PaletteBody({ onClose }: { onClose: () => void }) {
     const all = [...sessionItems, ...actionItems, ...actions, ...quickItems]
     if (!query) return [...sessionItems.slice(0, 50), ...actionItems, ...actions]
     return all.filter((i) => i.score >= 0).sort((a, b) => b.score - a.score).slice(0, 50)
-  }, [tree, query, onClose, split, actionDefs, shells])
+  }, [tree, query, onClose, split, actionDefs, shells, recent])
 
   useEffect(() => setIndex(0), [query])
   useEffect(() => {

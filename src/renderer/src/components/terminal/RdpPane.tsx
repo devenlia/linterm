@@ -2,20 +2,26 @@ import { Files, Loader2, MonitorX, RotateCw, X } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef } from 'react'
 import { rdpAttach, rdpDetach, rdpFiles } from '@/lib/rdp'
 import { dismissRemoteFiles, saveRemoteFiles, useRemoteFiles } from '@/lib/rdpFiles'
-import { cn } from '@/lib/util'
+import { cn, rdpTabColor } from '@/lib/util'
 import { getSession } from '@/stores/sessions'
+import { useSettings } from '@/stores/settings'
 import { connOfTerm, useTabs } from '@/stores/tabs'
 import { Button } from '../ui'
 import { t } from '@shared/i18n'
 
 /** Remotedesktop im Tab. Die Sitzung selbst lebt außerhalb von React (siehe lib/rdp). */
-export function RdpPane({ termId, dimmed }: { termId: string; dimmed: boolean }) {
+export function RdpPane({ termId, dimmed, tabLine }: { termId: string; dimmed: boolean; tabLine: boolean }) {
   const hostRef = useRef<HTMLDivElement>(null)
   const conn = useTabs((s) => connOfTerm(termId, s))
+  // Continues the color of the tab; without a session color the tab has none either
+  const line = tabLine && !!conn && conn.color !== 'none'
+  const dark = useSettings((s) => s.dark)
   const overlayRef = useRef<HTMLDivElement>(null)
   const status = conn?.status
   const host = conn ? getSession(conn.sessionId)?.config.host : undefined
-  const ended = status === 'error' || status === 'closed'
+  // Tabs opened again at startup wait for the user to connect
+  const waiting = status === 'idle' && !!conn?.message
+  const ended = status === 'error' || status === 'closed' || waiting
   const remote = useRemoteFiles((s) => s.byTerm[termId])
 
   useLayoutEffect(() => {
@@ -30,7 +36,7 @@ export function RdpPane({ termId, dimmed }: { termId: string; dimmed: boolean })
     if (ended) overlayRef.current?.focus()
   }, [ended])
 
-  const reconnect = (): void => useTabs.getState().reconnect(termId)
+  const reconnect = (): void => void useTabs.getState().reconnect(termId)
   const close = (): void => void useTabs.getState().closeTab(termId)
 
   return (
@@ -39,7 +45,8 @@ export function RdpPane({ termId, dimmed }: { termId: string; dimmed: boolean })
       data-testid={`pane-${termId}`}
       onMouseDown={() => useTabs.getState().activate(termId)}
     >
-      <div ref={hostRef} className="absolute inset-0" />
+      {line && <div className="absolute inset-x-0 top-0 h-[3px]" style={{ background: rdpTabColor(conn.color, dark) }} data-testid="rdp-tab-line" />}
+      <div ref={hostRef} className={cn('absolute inset-0', line && 'top-[3px]')} />
       {dimmed && <div className="pointer-events-none absolute inset-0 bg-black/[0.12]" />}
 
       {remote && (
@@ -86,7 +93,7 @@ export function RdpPane({ termId, dimmed }: { termId: string; dimmed: boolean })
             if (e.key === 'Enter') reconnect()
             if (e.key === 'Escape') close()
           }}
-          className="absolute inset-0 z-20 flex items-center justify-center bg-content/95 p-6 outline-none"
+          className={cn('absolute inset-0 z-20 flex items-center justify-center bg-content/95 p-6 outline-none', line && 'top-[3px]')}
         >
           <div className="flex max-w-md flex-col items-center gap-3 text-center">
             {ended ? (
@@ -100,14 +107,14 @@ export function RdpPane({ termId, dimmed }: { termId: string; dimmed: boolean })
             {ended && (
               <div className="flex gap-2">
                 <Button variant="primary" onClick={reconnect} data-testid="rdp-reconnect">
-                  <RotateCw size={13} /> {t('Reconnect')}
+                  <RotateCw size={13} /> {waiting ? t('Connect') : t('Reconnect')}
                 </Button>
                 <Button onClick={close}>
                   <X size={13} /> {t('Close tab')}
                 </Button>
               </div>
             )}
-            {ended && <div className="text-xs text-fg-3">{t('Enter: reconnect · Esc: close tab')}</div>}
+            {ended && <div className="text-xs text-fg-3">{waiting ? t('Enter: connect · Esc: close tab') : t('Enter: reconnect · Esc: close tab')}</div>}
           </div>
         </div>
       )}

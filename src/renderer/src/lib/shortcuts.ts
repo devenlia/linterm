@@ -1,11 +1,12 @@
 import { isFullScreenKey } from '@shared/fullscreen'
-import { isMac } from './util'
+import { isMac, shortcutLabel } from './util'
 
 export type ShortcutAction =
   | 'palette'
   | 'newSession'
   | 'localTerminal'
   | 'closeActive'
+  | 'reopenTab'
   | 'splitRight'
   | 'splitDown'
   | 'search'
@@ -52,6 +53,7 @@ export function matchShortcut(e: KeyboardEvent): ShortcutAction | null {
   if (isMac && e.shiftKey) {
     if (e.code === 'BracketRight') return 'nextTab'
     if (e.code === 'BracketLeft') return 'prevTab'
+    if (e.code === 'KeyT') return 'reopenTab'
     return null
   }
 
@@ -66,6 +68,9 @@ export function matchShortcut(e: KeyboardEvent): ShortcutAction | null {
       return 'localTerminal'
     case 'KeyW':
       return 'closeActive'
+    case 'KeyZ':
+      // On macOS this is undo in text fields; there the shortcut is ⌘⇧T
+      return isMac ? null : 'reopenTab'
     case 'KeyD':
       return 'splitRight'
     case 'KeyE':
@@ -86,4 +91,16 @@ export function matchShortcut(e: KeyboardEvent): ShortcutAction | null {
   const digit = /^Digit([1-9])$/.exec(e.code)
   if (digit) return { tabIndex: Number(digit[1]) - 1 }
   return null
+}
+
+/** Label of the shortcut that opens a closed tab again */
+export function reopenTabShortcut(): string {
+  return isMac ? '⌘⇧T' : shortcutLabel('Z')
+}
+
+/** Text fields use Ctrl+Shift+Z to redo (the hidden text field of a terminal does not count) */
+export function isRedoInTextField(action: ShortcutAction, e: KeyboardEvent): boolean {
+  if (action !== 'reopenTab' || isMac || !(e.target instanceof HTMLElement)) return false
+  if (e.target.classList.contains('xterm-helper-textarea')) return false
+  return e.target.isContentEditable || e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement
 }

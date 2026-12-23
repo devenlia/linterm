@@ -834,6 +834,20 @@ describe('Agent verweigert, Benutzername abfragen, Verbinden als, Wiederverbinde
     h.ssh.disconnect('c1')
   })
 
+  it('one-off connection: requests the password when no key is available and never saves it', async () => {
+    server = await startTestServer({ root, password: 'pw' })
+    const id = `once:tester@127.0.0.1:${server.port}`
+    const h = harness(server.port, { auth: 'agent' }, undefined, { agentUseSystem: false, agentTryDefaultKeys: false }, { id })
+    h.respond.fn = trustAnd('pw', true)
+    expect((await h.ssh.connect('c1', id)).ok).toBe(true)
+    const pw = h.prompts.find((p) => p.kind === 'password')
+    expect(pw?.kind === 'password' && pw.canSave).toBe(false)
+    expect(await h.secrets.get(id, 'password')).toBeUndefined()
+    // No session to save other passwords for, e.g. for sudo
+    expect(h.ssh.sessionIdOf('c1')).toBeUndefined()
+    h.ssh.disconnect('c1')
+  })
+
   it('verbindet nach dem Trennen beliebig oft erneut (gespeichertes Passwort)', async () => {
     server = await startTestServer({ root, password: 'pw' })
     const h = harness(server.port)

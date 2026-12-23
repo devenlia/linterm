@@ -2,7 +2,10 @@ import type { ITheme } from '@xterm/xterm'
 import type { TerminalThemeName } from '@shared/types'
 import { tk } from '@shared/i18n'
 
-const graphite: ITheme = {
+/** All themes define their background as #rrggbb */
+export type TerminalTheme = ITheme & { background: string }
+
+const graphite: TerminalTheme = {
   background: '#0e1216',
   foreground: '#e6ebf0',
   cursor: '#2dd4bf',
@@ -26,7 +29,7 @@ const graphite: ITheme = {
   brightWhite: '#ffffff'
 }
 
-const paper: ITheme = {
+const paper: TerminalTheme = {
   background: '#fbfcfd',
   foreground: '#14191f',
   cursor: '#0f766e',
@@ -50,7 +53,7 @@ const paper: ITheme = {
   brightWhite: '#3a3a3c'
 }
 
-const midnight: ITheme = {
+const midnight: TerminalTheme = {
   background: '#0f1117',
   foreground: '#c9d1d9',
   cursor: '#58a6ff',
@@ -74,7 +77,7 @@ const midnight: ITheme = {
   brightWhite: '#f0f6fc'
 }
 
-const solarizedDark: ITheme = {
+const solarizedDark: TerminalTheme = {
   background: '#002b36',
   foreground: '#93a1a1',
   cursor: '#268bd2',
@@ -98,7 +101,7 @@ const solarizedDark: ITheme = {
   brightWhite: '#fdf6e3'
 }
 
-const solarizedLight: ITheme = {
+const solarizedLight: TerminalTheme = {
   background: '#fdf6e3',
   foreground: '#586e75',
   cursor: '#268bd2',
@@ -123,7 +126,7 @@ const solarizedLight: ITheme = {
 }
 
 /** Pure black background, saturated colors that all reach at least 7:1 against it */
-const contrastDark: ITheme = {
+const contrastDark: TerminalTheme = {
   background: '#000000',
   foreground: '#ffffff',
   cursor: '#ffff00',
@@ -148,7 +151,7 @@ const contrastDark: ITheme = {
 }
 
 /** Pure white background, dark colors that all reach at least 7:1 against it */
-const contrastLight: ITheme = {
+const contrastLight: TerminalTheme = {
   background: '#ffffff',
   foreground: '#000000',
   cursor: '#0000c0',
@@ -183,7 +186,10 @@ export const TERMINAL_THEME_LABEL: Record<TerminalThemeName, string> = {
   'contrast-light': tk('High contrast (light)')
 }
 
-export function resolveTerminalTheme(name: TerminalThemeName, appDark: boolean): ITheme {
+/** Dark background (by the brightness of its green part, which counts most) */
+export const isDarkTheme = (theme: TerminalTheme): boolean => parseInt(theme.background.slice(3, 5), 16) < 0x80
+
+export function resolveTerminalTheme(name: TerminalThemeName, appDark: boolean): TerminalTheme {
   switch (name) {
     case 'graphite':
       return graphite

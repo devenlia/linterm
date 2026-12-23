@@ -73,7 +73,7 @@ LinTerm handles SSH keys, passwords and remote sessions. Treat every change as s
 
 ## User data and compatibility
 
-- Files in the user data folder (`sessions.json`, `settings.json`, `actions.json`, `known_hosts.json`, `trusted_commands.json`, `secrets.json`, `window.json`) are a public contract. Changes must stay **backward compatible**: new fields optional with defaults, old files still load, never silently drop user data. If a format really has to change, add a migration with a test.
+- Files in the user data folder (`sessions.json`, `settings.json`, `actions.json`, `known_hosts.json`, `trusted_commands.json`, `secrets.json`, `window.json`, `workspace.json`) are a public contract. Changes must stay **backward compatible**: new fields optional with defaults, old files still load, never silently drop user data. If a format really has to change, add a migration with a test.
 - Never change the app ID `com.devenlia.linterm`, the product name or the user data location – that would lose users' sessions.
 
 ## Dependencies
