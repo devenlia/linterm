@@ -609,6 +609,8 @@ export const de: Record<string, string> = {
   'Local terminal': 'Lokales Terminal',
   'Open local terminal': 'Lokales Terminal öffnen',
   'New session …': 'Neue Sitzung …',
+  'Collapse': 'Zuklappen',
+  'Expand': 'Aufklappen',
   'Toggle sidebar': 'Seitenleiste ein-/ausblenden',
   'Split right (same connection)': 'Rechts teilen (gleiche Verbindung)',
   'Split down (same connection)': 'Unten teilen (gleiche Verbindung)',
