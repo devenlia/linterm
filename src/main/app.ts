@@ -9,7 +9,8 @@ import { keyringName } from '@shared/keyring'
 import { JsonFile } from './store/JsonFile'
 import { Secrets, type MasterPasswordPrompt } from './store/Secrets'
 import type { VaultState } from '@shared/types'
-import { KnownHosts } from './ssh/KnownHosts'
+import { KnownHosts, type HostKeyRules } from './ssh/KnownHosts'
+import type { OpenSocket } from './net/connectTcp'
 import { registerIpc } from './ipc'
 import { allowAll, isBlocked, type Policy } from './policy'
 import { applyPolicy } from '@shared/policy'
@@ -27,6 +28,10 @@ export interface AppInfo {
   version: string
   /** Restrictions set by an administrator; without it, everything is allowed */
   policy?: Policy
+  /** Host keys approved by an administrator */
+  hostKeyRules?: HostKeyRules
+  /** Another way to servers than direct connections, e.g. a gateway */
+  openSocket?: OpenSocket
 }
 
 /** Starts the application: one instance per user data folder, services, window and IPC. */
@@ -97,7 +102,7 @@ async function main(info: AppInfo): Promise<void> {
       allowed: () => !isBlocked(policy, 'savedPasswords')
     }
   )
-  const knownHosts = new KnownHosts(join(dir, 'known_hosts.json'))
+  const knownHosts = new KnownHosts(join(dir, 'known_hosts.json'), info.hostKeyRules)
   const actionsFile = new JsonFile(join(dir, 'actions.json'), ActionsFileSchema, () => structuredClone(DEFAULT_ACTIONS_FILE))
 
   // Session-Daten einmal laden und im Speicher halten (Quelle für SSH-Verbindungen).
@@ -109,7 +114,7 @@ async function main(info: AppInfo): Promise<void> {
   const winState = await windowFile.load()
   const win = createWindow(winState, info.name)
 
-  registerIpc({ win, version: info.version, policy, sessionsFile, sessions, settingsFile, userSettings, settings, workspaceFile, actionsFile, actions, secrets, vaultHooks, knownHosts })
+  registerIpc({ win, version: info.version, policy, sessionsFile, sessions, settingsFile, userSettings, settings, workspaceFile, actionsFile, actions, secrets, vaultHooks, knownHosts, openSocket: info.openSocket })
   // Scale of the user interface; applied after every load because a reload resets it
   win.webContents.on('did-finish-load', () => win.webContents.setZoomFactor(settings.current.uiScale / 100))
 

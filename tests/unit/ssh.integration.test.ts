@@ -1,3 +1,4 @@
+import net from 'node:net'
 import { existsSync, mkdtempSync, promises as fs, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -13,6 +14,7 @@ import { autoUnlock } from '../support/vault'
 import { genKey } from '../support/keys'
 import { recordingLogger } from '../support/logger'
 import { startRefusingAgent } from '../support/refusingAgent'
+import type { OpenSocket } from '../../src/main/net/connectTcp'
 import { startTestServer, type TestServer } from '../support/testServer'
 
 const enc: Encryptor = {
@@ -63,7 +65,7 @@ function harness(
   base: Partial<SessionConfig> = {},
   handshakeTimeoutMs?: number,
   settingsPatch: Partial<Settings> = {},
-  opts: { id?: string; startCommands?: StartCommandTrust } = {}
+  opts: { id?: string; startCommands?: StartCommandTrust; approved?: string[]; openSocket?: OpenSocket } = {}
 ): Harness {
   let session: SessionNode = {
     id: opts.id ?? 'sess-1',
@@ -79,7 +81,7 @@ function harness(
   const respond: { fn: Responder } = { fn: () => ({ ok: false }) }
   const settings: Settings = { ...DEFAULT_SETTINGS, agentUseSystem: false, ...settingsPatch }
   const secrets = new Secrets(join(dir, 'secrets.json'), enc, autoUnlock())
-  const knownHosts = new KnownHosts(join(dir, 'known_hosts.json'))
+  const knownHosts = new KnownHosts(join(dir, 'known_hosts.json'), { approved: () => opts.approved })
   const rec = recordingLogger()
   const ssh = new SshManager({
     getSession: async (id) => (id === session.id ? session : undefined),
@@ -88,6 +90,7 @@ function harness(
     knownHosts,
     log: rec.log,
     handshakeTimeoutMs,
+    openSocket: opts.openSocket,
     ...(opts.startCommands ? { startCommands: opts.startCommands } : {}),
     events: {
       status: (e) => statuses.push(e),
@@ -149,6 +152,68 @@ async function waitFor(fn: () => boolean, ms = 4000): Promise<void> {
     await new Promise((r) => setTimeout(r, 20))
   }
 }
+
+describe('Host keys approved by an administrator', () => {
+  it('are accepted without a question; any other key is refused, whatever the user answers', async () => {
+    server = await startTestServer({ root, password: 'pw' })
+    const first = harness(server.port)
+    first.respond.fn = trustAnd('pw')
+    expect((await first.ssh.connect('a', 'sess-1')).ok).toBe(true)
+    first.ssh.disconnect('a')
+    const { fingerprint: genuine } = (await first.knownHosts.get('127.0.0.1', server.port))!
+
+    // The user accepted the key before, but it is not the approved one
+    const refused = harness(server.port, {}, undefined, {}, { approved: ['SHA256:other'] })
+    refused.respond.fn = trustAnd('pw')
+    expect((await refused.ssh.connect('a', 'sess-1')).ok).toBe(false)
+    expect(refused.prompts).toEqual([expect.objectContaining({ kind: 'hostKey', approved: ['SHA256:other'], fingerprint: genuine })])
+
+    const accepted = harness(server.port, {}, undefined, {}, { approved: ['SHA256:other', genuine] })
+    accepted.respond.fn = trustAnd('pw')
+    expect((await accepted.ssh.connect('a', 'sess-1')).ok).toBe(true)
+    expect(accepted.prompts.map((p) => p.kind)).toEqual(['password'])
+    accepted.ssh.disconnect('a')
+  })
+})
+
+describe('Another way to the server', () => {
+  it('is used instead of a direct connection', async () => {
+    server = await startTestServer({ root, password: 'pw' })
+    const port = server.port
+    const targets: unknown[] = []
+    // The address of the session does not exist; only the provided socket leads to the server
+    const h = harness(22, { host: 'behind.gateway.invalid' }, undefined, {}, {
+      openSocket: (target) => {
+        targets.push(target)
+        return new Promise((resolve) => {
+          const s = net.connect(port, '127.0.0.1', () => resolve(s))
+        })
+      }
+    })
+    h.respond.fn = trustAnd('pw')
+    expect((await h.ssh.connect('a', 'sess-1')).ok).toBe(true)
+    expect(targets).toEqual([{ protocol: 'ssh', host: 'behind.gateway.invalid', port: 22 }])
+    h.ssh.disconnect('a')
+  })
+
+  it('reports its error and is cancelled with the connection', async () => {
+    const failing = harness(22, {}, undefined, {}, { openSocket: () => Promise.reject(new Error('The gateway refused the connection.')) })
+    expect(await failing.ssh.connect('a', 'sess-1')).toMatchObject({ ok: false, error: expect.stringContaining('The gateway refused the connection.') as string })
+
+    const opened: AbortSignal[] = []
+    const waiting = harness(22, {}, undefined, {}, {
+      openSocket: (_target, s) => {
+        opened.push(s)
+        return new Promise((_resolve, reject) => s.addEventListener('abort', () => reject(new Error('aborted'))))
+      }
+    })
+    const result = waiting.ssh.connect('a', 'sess-1')
+    await waitFor(() => opened.length > 0)
+    waiting.ssh.disconnect('a')
+    expect((await result).ok).toBe(false)
+    expect(opened[0]!.aborted).toBe(true)
+  })
+})
 
 describe('Connection log', () => {
   it('logs the steps with timings and why the connection ended, without the password', async () => {

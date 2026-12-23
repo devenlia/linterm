@@ -59,5 +59,7 @@ describe('requests of the user interface', () => {
     expect(isChannelBlocked(p, IPC.actionsRunRemoting)).toBe(true)
     expect(isChannelBlocked(p, IPC.sftpUpload)).toBe(false)
     expect(isChannelBlocked(p, IPC.sshConnect)).toBe(false)
+    const offline = fixedPolicy({ ...NO_POLICY, blocked: ['connections'] })
+    for (const c of [IPC.sshConnect, IPC.rdpPrepare, IPC.vncConnect, IPC.streamOpen]) expect(isChannelBlocked(offline, c)).toBe(true)
   })
 })

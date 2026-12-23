@@ -3,7 +3,7 @@ import { t } from '@shared/i18n'
 import type { TerminalInput } from '@shared/serial'
 import type { Stream, StreamEvents } from '../stream/StreamTerminals'
 import { LineSender } from '../stream/LineSender'
-import { connectTcp, describeTcpError } from '../net/connectTcp'
+import { connectTcp, describeTcpError, type OpenSocket } from '../net/connectTcp'
 import { TelnetCodec } from './TelnetCodec'
 
 export interface TelnetOptions {
@@ -46,8 +46,8 @@ export class TelnetConnection implements Stream {
     })
   }
 
-  static async open(o: TelnetOptions, events: StreamEvents, signal: AbortSignal): Promise<TelnetConnection> {
-    return new TelnetConnection(await connectTcp(o.host, o.port, signal), o, events)
+  static async open(o: TelnetOptions, events: StreamEvents, signal: AbortSignal, openSocket?: OpenSocket): Promise<TelnetConnection> {
+    return new TelnetConnection(await connectTcp({ protocol: 'telnet', host: o.host, port: o.port }, signal, openSocket), o, events)
   }
 
   write(data: string): void {

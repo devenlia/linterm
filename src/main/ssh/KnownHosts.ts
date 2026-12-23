@@ -30,8 +30,18 @@ export function hostKeyId(host: string, port: number): string {
   return `${host.toLowerCase()}:${port}`
 }
 
+/**
+ * Host keys that an administrator approved, checked before the stored ones. `undefined`: there is no
+ * rule for this host. A key that is not among the approved ones is refused; the user cannot accept it.
+ * `host` starts with "rdp:" for the certificate of a remote desktop.
+ */
+export interface HostKeyRules {
+  approved(host: string, port: number): readonly string[] | undefined
+}
+
 /** Where confirmed host keys are looked up and stored. */
 export interface HostKeyStore {
+  rules?: HostKeyRules
   get(host: string, port: number): Promise<{ fingerprint: string } | undefined>
   trust(host: string, port: number, type: string, fp: string): Promise<void>
 }
@@ -47,8 +57,8 @@ export interface PresentedKey {
 }
 
 /**
- * The only place that decides whether the key of a server is accepted: a stored key is accepted without
- * a question, an unknown or changed key only after the user confirmed it. A confirmed key is stored.
+ * The only place that decides whether the key of a server is accepted: rules of an administrator are
+ * final. Otherwise, a stored key is accepted without a question, an unknown or changed key only after the user confirmed it. A confirmed key is stored.
  */
 export async function verifyHostKey(
   store: HostKeyStore,
@@ -59,6 +69,13 @@ export async function verifyHostKey(
   const rdp = key.protocol === 'rdp'
   // An SSH server and a remote desktop on the same host and port number have separate entries
   const storedHost = rdp ? `rdp:${host}` : host
+  const approved = store.rules?.approved(storedHost, port)
+  if (approved?.includes(fp)) return true
+  if (approved) {
+    // Only informs the user: no answer accepts the key
+    await ask({ kind: 'hostKey', host, port, keyType: rdp ? `${t('TLS certificate')} (${key.description})` : key.description, fingerprint: fp, approved: [...approved] })
+    return false
+  }
   const known = await store.get(storedHost, port)
   if (known?.fingerprint === fp) return true
   const res = await ask({
@@ -78,7 +95,10 @@ export class KnownHosts implements HostKeyStore {
   private readonly file: JsonFile<KnownHostsFile>
   private data: KnownHostsFile | null = null
 
-  constructor(path: string) {
+  constructor(
+    path: string,
+    readonly rules?: HostKeyRules
+  ) {
     this.file = new JsonFile(path, KnownHostsSchema, () => ({ version: 1, hosts: {} }))
   }
 

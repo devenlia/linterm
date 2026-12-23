@@ -31,6 +31,7 @@ import { isUntrustedShared } from '@shared/sharedSessions'
 import { isOneOffId } from '@shared/oneOff'
 import { defaultKeyPaths, resolveAgentSocket } from './agent'
 import { fingerprint, keyType, verifyHostKey, type HostKeyStore } from './KnownHosts'
+import type { OpenSocket } from '../net/connectTcp'
 import { t } from '@shared/i18n'
 import { errorFields, type LogFields } from '@shared/appLog'
 import { logger, type Logger } from '../log/AppLog'
@@ -73,6 +74,8 @@ interface Connection {
   sftp: Promise<SFTPWrapper> | null
   /** Vom Benutzer beendet (Tab geschlossen) – keine Fehlermeldungen mehr senden. */
   cancelled: boolean
+  /** Ends the attempt while another way to the server (`openSocket`) is being opened */
+  opening?: AbortController
   connecting: Promise<Result> | null
   session: SessionNode | null
   override: ConnectOverride | undefined
@@ -203,6 +206,8 @@ export class SshManager {
       handshakeTimeoutMs?: number
       /** Start commands of shared sessions that the user allowed; without it, the user is asked every time */
       startCommands?: Pick<StartCommandTrust, 'check' | 'trust'>
+      /** Another way to the server than a direct connection */
+      openSocket?: OpenSocket
     }
   ) {}
 
@@ -433,6 +438,7 @@ export class SshManager {
         settled = true
         conn.timer?.stop()
         conn.timer = null
+        conn.opening?.abort()
         reject(err)
       }
 
@@ -491,11 +497,29 @@ export class SshManager {
         }
       })
 
-      try {
-        client.connect(config)
-      } catch (err) {
-        fail(err)
+      const { openSocket } = this.deps
+      if (!openSocket) {
+        try {
+          client.connect(config)
+        } catch (err) {
+          fail(err)
+        }
+        return
       }
+      const opening = (conn.opening = new AbortController())
+      openSocket({ protocol: 'ssh', host: config.host ?? '', port: config.port ?? 22 }, opening.signal).then((sock) => {
+        // Cancelled or timed out meanwhile
+        if (settled || conn.cancelled || conn.client !== client) {
+          sock.destroy()
+          return fail(new Error(t('Cancelled')))
+        }
+        try {
+          client.connect({ ...config, sock })
+        } catch (err) {
+          sock.destroy()
+          fail(err)
+        }
+      }, fail)
     })
   }
 
@@ -588,6 +612,7 @@ export class SshManager {
     conn.cancelled = true
     this.cancelAsks(conn)
     conn.timer?.stop()
+    conn.opening?.abort()
     for (const shell of conn.shells.values()) {
       this.paneConn.delete(shell.paneId)
       try {

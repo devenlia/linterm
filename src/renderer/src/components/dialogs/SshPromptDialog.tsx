@@ -25,6 +25,38 @@ function PromptView({ prompt }: { prompt: PromptEvent }) {
     const changed = !!req.previousFingerprint
     // RDP: TLS-Zertifikat statt SSH-Host-Schlüssel
     const isCert = req.keyType.startsWith(t('TLS certificate'))
+    if (req.approved) {
+      return (
+        <Modal
+          open
+          onClose={cancel}
+          width={500}
+          icon={<ShieldAlert size={28} className="text-danger" />}
+          title={isCert ? t('Certificate not approved') : t('Host key not approved')}
+          description={t('The server {host}:{port} presented a key that your administrator has not approved. The connection was refused. Contact your administrator.', { host: req.host, port: req.port })}
+          footer={
+            <Button variant="primary" onClick={cancel} autoFocus data-testid="hostkey-refused-close">
+              {t('Close')}
+            </Button>
+          }
+        >
+          <div className="flex flex-col gap-2 rounded-lg bg-window p-3 font-mono text-xs" data-testid="hostkey-refused">
+            <div>
+              <div className="mb-0.5 font-sans text-[11px] text-fg-3">{t('Presented fingerprint')}</div>
+              <span className="break-all select-text">{req.fingerprint}</span>
+            </div>
+            <div>
+              <div className="mb-0.5 font-sans text-[11px] text-fg-3">{t('Approved fingerprints')}</div>
+              {req.approved.map((fp) => (
+                <div key={fp} className="break-all select-text">
+                  {fp}
+                </div>
+              ))}
+            </div>
+          </div>
+        </Modal>
+      )
+    }
     return (
       <Modal
         open

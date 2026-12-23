@@ -15,6 +15,7 @@ import {
 import { t } from '@shared/i18n'
 import { errorFields, type LogFields } from '@shared/appLog'
 import { logger, type Logger } from '../log/AppLog'
+import type { OpenSocket } from '../net/connectTcp'
 
 /**
  * Lokaler RDCleanPath-Proxy für IronRDP.
@@ -60,7 +61,10 @@ export class RdpProxy {
   /** Offene Tunnel je Verbindung (zum Beenden beim Schließen des Tabs) */
   private readonly active = new Map<string, Set<() => void>>()
 
-  constructor(private readonly log: Logger = logger('rdp')) {}
+  constructor(
+    private readonly log: Logger = logger('rdp'),
+    private readonly openSocket?: OpenSocket
+  ) {}
 
   /** Number of open tunnels (including those being set up) */
   get openCount(): number {
@@ -158,6 +162,7 @@ export class RdpProxy {
     let tcp: net.Socket | null = null
     let secure: tls.TLSSocket | null = null
     let ended = false
+    const cancelled = new AbortController()
     const startedAt = Date.now()
     let stage = 'connecting'
     let connectedAt = 0
@@ -179,6 +184,7 @@ export class RdpProxy {
       } else {
         this.log.debug('Remote desktop connection was not established', { ...cause, stage, durationMs: now - startedAt })
       }
+      cancelled.abort()
       secure?.destroy()
       tcp?.destroy()
       if (ws.readyState === ws.OPEN || ws.readyState === ws.CONNECTING) ws.close()
@@ -189,11 +195,8 @@ export class RdpProxy {
     set.add(endByApp)
     this.active.set(ticket.connId, set)
     ws.on('close', () => end('viewer'))
-
-    /** Steps 1 to 3. Returns null if the server refused the negotiation (already reported) or the tunnel was closed. */
-    const open = async (rsaKeyExchange: boolean): Promise<{ x224Response: Buffer; serverAddr: string; secure: tls.TLSSocket } | null> => {
-      // 1) TCP-Verbindung
-      const sock = await new Promise<net.Socket>((resolve, reject) => {
+    const direct = (): Promise<net.Socket> =>
+      new Promise((resolve, reject) => {
         const s = net.connect({ host: ticket.host, port: ticket.port })
         const timer = setTimeout(() => {
           s.destroy()
@@ -208,6 +211,11 @@ export class RdpProxy {
           reject(e)
         })
       })
+
+    /** Steps 1 to 3. Returns null if the server refused the negotiation (already reported) or the tunnel was closed. */
+    const open = async (rsaKeyExchange: boolean): Promise<{ x224Response: Buffer; serverAddr: string; secure: tls.TLSSocket } | null> => {
+      // 1) TCP-Verbindung
+      const sock = await (this.openSocket ? this.openSocket({ protocol: 'rdp', host: ticket.host, port: ticket.port }, cancelled.signal) : direct())
       tcp = sock
       if (ended) {
         sock.destroy()
