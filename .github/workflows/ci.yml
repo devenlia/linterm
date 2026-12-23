@@ -1,9 +1,10 @@
 # Checks on Linux, Windows and macOS:
 # type check, linter, unit/integration tests and end-to-end tests of the real app.
 #
-# Pull requests, pushes to main, the nightly run and manual runs all run every check on all three
-# systems. Running the Windows and macOS end-to-end tests only on main let pull requests pass that
-# then broke main, so a green pull request now means the same as a green main.
+# Linux and Windows run on every trigger. GitHub often has no free macOS runner, so macOS runs only
+# on pushes to main, on manual runs, and on pull requests that change code that behaves differently
+# on macOS (the list is in the job "changes"). To test any other branch on macOS, start this workflow by hand.
+# Release packages for macOS are built separately by release.yml.
 name: CI
 
 on:
@@ -18,10 +19,57 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}-${{ github.event_name }}
-  cancel-in-progress: true
+  # A new push to a pull request cancels its previous run. All other runs get a group of their own,
+  # so they are never cancelled and never wait for each other.
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  changes:
+    name: Detect macOS changes
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      pull-requests: read
+    outputs:
+      macos: ${{ steps.filter.outputs.macos }}
+    steps:
+      - name: Check the changed files
+        id: filter
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          # Regular expressions for whole paths, one per line
+          MACOS_PATHS: |
+            \.github/workflows/ci\.yml
+            package-lock\.json
+            src/main/index\.ts
+            src/main/windowStyle\.ts
+            src/main/local/.*
+            src/main/sftp/Local(Edits|Files)\.ts
+            src/main/ssh/agent\.ts
+            src/main/store/Secrets\.ts
+            src/renderer/src/components/WindowControls\.tsx
+            src/renderer/src/lib/(fullscreen|rdpKeyboard|shortcuts)\.ts
+            src/shared/(fullscreen|keyring|shells)\.ts
+            tests/e2e/(fullscreen|local|local-shells|rdp-keyboard)\.spec\.ts
+            tests/support/platform\.ts
+        run: |
+          # If the list cannot be read, run macOS to be safe
+          if ! files=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files?per_page=100" --jq '.[] | .filename, (.previous_filename // empty)'); then
+            echo "::warning::The changed files could not be read; macOS runs"
+            echo "macos=true" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          if matches=$(grep -xE "${MACOS_PATHS%$'\n'}" <<< "$files"); then
+            echo "macOS runs because of:"; echo "$matches"
+            echo "macos=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::No macOS-specific code changed; the macOS job is skipped"
+            echo "macos=false" >> "$GITHUB_OUTPUT"
+          fi
+
   test:
     name: ${{ matrix.name }}
     strategy:
@@ -32,11 +80,9 @@ jobs:
             os: ubuntu-24.04
           - name: Windows
             os: windows-2022
-          - name: macOS
-            os: macos-15
     runs-on: ${{ matrix.os }}
     timeout-minutes: 40
-    steps:
+    steps: &test-steps
       # Keep LF line endings on Windows so that lint and file-based tests see the same files everywhere
       - name: Keep line endings
         if: runner.os == 'Windows'
@@ -79,6 +125,19 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: e2e-results-${{ matrix.name }}
+          name: e2e-results-${{ runner.os }}
           path: test-results/
           retention-days: 7
+
+  macos:
+    # "macOS" is a required check. It must stay a job of its own with a fixed name: a skipped job then
+    # counts as passed, while a skipped matrix job or workflow never reports the check and blocks the merge.
+    name: macOS
+    needs: changes
+    # Also runs if the job "changes" was skipped (no pull request) or failed
+    if: >-
+      !cancelled() && (github.event_name == 'push' || github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'pull_request' && needs.changes.outputs.macos != 'false'))
+    runs-on: macos-15
+    timeout-minutes: 40
+    steps: *test-steps
