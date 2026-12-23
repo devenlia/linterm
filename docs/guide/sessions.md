@@ -7,7 +7,7 @@ The session tree in the sidebar holds all saved connections. Sessions can be org
 ## Folders and symbols
 
 - Click the arrow or the folder symbol, or double-click the folder, to open or close it. A closed folder shows the number of sessions in it, including its subfolders.
-- The symbol of a session shows its type, a prompt for SSH, sheets of paper for SFTP and a monitor for RDP, in the color of the session.
+- The symbol of a session shows its type, for example a prompt for SSH, sheets of paper for SFTP and a monitor for RDP, in the color of the session.
 - Connected sessions are marked with a green dot.
 
 ## Create and edit sessions
@@ -19,7 +19,7 @@ The session tree in the sidebar holds all saved connections. Sessions can be org
 | Field | Description |
 |---|---|
 | Display name | Name in the tree and on the tab. |
-| Connection type | SSH (terminal), SFTP (files) or RDP (Remote Desktop). An SFTP session opens a [file tab](./files#file-tabs) without a terminal. |
+| Connection type | SSH (terminal), SFTP (files), RDP (Remote Desktop), [VNC](./vnc) (screen), [Telnet or raw TCP](./telnet), [serial port](./serial) or [command on this computer](./command). An SFTP session opens a [file tab](./files#file-tabs) without a terminal. |
 | Host, port | Entries in the form `user@host:port` are split automatically. |
 | Credentials | The default credentials, other [saved credentials](./credentials) or the username of this session. Shown when saved credentials exist. |
 | Username | Leave empty to use the default credentials from the settings, or to be asked when connecting. |
@@ -29,10 +29,10 @@ The session tree in the sidebar holds all saved connections. Sessions can be org
 | Start directory | SSH and SFTP. The folder that is opened after login. |
 | Start command | SSH only. The command runs after login, for example `tmux attach \|\| tmux`. |
 | Keepalive | Seconds between keepalive messages. Enter 0 to turn keepalive off. |
-| Session log | SSH only. Follows the settings, or logs or does not log this session. See [Logs](./logs). |
+| Session log | Sessions with a terminal. Follows the settings, or logs or does not log this session. See [Logs](./logs). |
 | Notes | Free text for your own notes. |
 
-RDP sessions have further options, see [Remote desktop](./rdp#session-options).
+The editor only shows the fields that apply to the connection type. The options of the other types are described on their pages: [RDP](./rdp#session-options), [VNC](./vnc#session-options), [Telnet](./telnet), [serial port](./serial#settings-of-a-port) and [command](./command).
 
 ## Connect
 
@@ -43,7 +43,7 @@ RDP sessions have further options, see [Remote desktop](./rdp#session-options).
 
 ## Full screen
 
-Full screen shows only the open sessions (SSH, RDP and local terminals) on the whole screen: the window goes into full screen, and the sidebar, the top bar, the status bar and the tab bar are hidden. When the view is split, each part keeps its tab bar.
+Full screen shows only the open sessions (terminals, files and remote desktops) on the whole screen: the window goes into full screen, and the sidebar, the top bar, the status bar and the tab bar are hidden. When the view is split, each part keeps its tab bar.
 
 - Start it with the **Full screen** button in the top bar, with `F11` (`⌃⌘F` on macOS) or from the command palette.
 - End it with the same shortcut or with **Exit full screen**. The bar with this button appears for a moment when full screen starts and whenever you move the pointer to the top edge of the screen.

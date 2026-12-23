@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_SETTINGS, resolveColor, SessionConfigSchema, SettingsSchema } from '@shared/types'
+import { DEFAULT_SETTINGS, colorTarget, resolveColor, SessionConfigSchema, SettingsSchema } from '@shared/types'
 
 const config = { protocol: 'ssh', host: 'example.com', port: 22, username: 'alice', auth: 'password' }
 
@@ -16,6 +16,10 @@ describe('session color', () => {
     expect(resolveColor(DEFAULT_SETTINGS, 'local')).toBe('teal')
     expect(resolveColor({ ...DEFAULT_SETTINGS, sshColor: 'pink' }, 'ssh')).toBe('pink')
     expect(resolveColor(DEFAULT_SETTINGS, 'rdp', 'red')).toBe('red')
+  })
+
+  it('uses the color of the most similar type for types without a setting', () => {
+    expect((['sftp', 'telnet', 'serial', 'vnc', 'command'] as const).map(colorTarget)).toEqual(['sftp', 'ssh', 'ssh', 'rdp', 'local'])
   })
 
   it('replaces unknown default colors in the settings file', () => {

@@ -15,11 +15,13 @@ import { textDialog, useDialogs } from '@/stores/dialogs'
 import { useWaitsForLogin } from '@/stores/loginPrompts'
 import { useSettings } from '@/stores/settings'
 import { useTabHeaders } from '@/stores/tabHeaders'
-import { connOfTerm, groupOf, termTitle, termTooltip, useConnColor, useTabs, type DropSide, type Group } from '@/stores/tabs'
+import { PROTOCOL_ICONS, PROTOCOL_NAMES } from '../ui/SessionIcon'
+import { canDuplicate, connOfTerm, groupOf, isDesktop, termTitle, termTooltip, useConnColor, useTabs, type DropSide, type Group } from '@/stores/tabs'
 import { Kbd, menuContentClass, menuItemClass, menuSeparatorClass } from '../ui'
 import { LocalShellSubmenu } from '../LocalShellSubmenu'
 import { FilesPane } from '../files/FilesPane'
 import { RdpPane } from './RdpPane'
+import { VncPane } from './VncPane'
 import { TerminalPane } from './TerminalPane'
 import { t } from '@shared/i18n'
 import { tabsToClose } from '@shared/tabGroup'
@@ -150,6 +152,8 @@ export function GroupView({ group, multi }: { group: Group; multi: boolean }) {
           <div key={id} data-pane-of={id} className={cn('absolute inset-0', id !== group.active && 'invisible pointer-events-none')}>
             {kinds[id] === 'rdp' ? (
               <RdpPane termId={id} dimmed={multi && !isActive} tabLine={strip} />
+            ) : kinds[id] === 'vnc' ? (
+              <VncPane termId={id} dimmed={multi && !isActive} tabLine={strip} />
             ) : kinds[id] === 'files' ? (
               <FilesPane termId={id} active={id === group.active} dimmed={multi && !isActive} />
             ) : (
@@ -289,9 +293,8 @@ function TabContextMenu({ termId, children }: { termId: string; children: ReactN
   const tabs = groupOf(termId, s.groups)?.tabs ?? []
   const conn = connOfTerm(termId, s)
   const shell = !s.terms[termId]?.action && !s.terms[termId]?.editor
-  // Not for remote desktops: a second connection would take over the session
-  const canDuplicate = conn?.kind === 'local' || conn?.kind === 'ssh'
-  const canReconnect = shell && (conn?.kind === 'ssh' || conn?.kind === 'rdp')
+  const duplicable = !!conn && canDuplicate(conn)
+  const canReconnect = shell && !!conn && conn.kind !== 'local' && conn.kind !== 'remoting'
   const nothing = (scope: 'others' | 'left' | 'right'): boolean => tabsToClose(tabs, termId, scope, (id) => !!s.terms[id]?.pinned).length === 0
   // Entries without an icon keep their text aligned with the others
   const noIcon = <span className="w-3.5 shrink-0" />
@@ -301,7 +304,7 @@ function TabContextMenu({ termId, children }: { termId: string; children: ReactN
       <ContextMenu.Trigger asChild>{children}</ContextMenu.Trigger>
       <ContextMenu.Portal>
         <ContextMenu.Content className={menuContentClass} data-testid="tab-context-menu" onCloseAutoFocus={restoreFocusAfterDialog}>
-          {canDuplicate && (
+          {duplicable && (
             <>
               <ContextMenu.Item className={menuItemClass} onSelect={() => s.duplicate(termId)} data-testid="tab-duplicate">
                 <Copy size={14} /> {t('Duplicate')}
@@ -375,7 +378,7 @@ function TabButton({
   const terminalTheme = useSettings((x) => x.settings.terminalTheme)
   const dark = useSettings((x) => x.dark)
   // The active tab has the colors of the terminal below, which may differ from those of the app
-  const theme = conn?.kind === 'rdp' || (s.terms[termId]?.files && conn?.status === 'ready') ? null : resolveTerminalTheme(terminalTheme, dark)
+  const theme = (conn && isDesktop(conn)) || (s.terms[termId]?.files && conn?.status === 'ready') ? null : resolveTerminalTheme(terminalTheme, dark)
   const flow = useTabHeaders((x) => x.flow[termId] ?? 0)
   const activeColor = theme ? tabColor(sessionColor, 'active', theme.background, isDarkTheme(theme)) : rdpTabColor(sessionColor, dark)
   const colors = {
@@ -477,7 +480,10 @@ function TermIndicator({ termId }: { termId: string }) {
   else if (term?.files) icon = <Files size={15} className="opacity-85" data-testid="tab-type-files" aria-label={t('Files')} />
   else if (conn?.kind === 'rdp') icon = <Monitor size={16} className="opacity-85" data-testid="tab-type-rdp" aria-label="RDP" />
   else if (conn?.kind === 'local') icon = <Laptop size={16} className="opacity-85" data-testid="tab-type-local" aria-label={t('Local terminal')} />
-  else icon = <Terminal size={16} strokeWidth={2.4} className="opacity-85" data-testid="tab-type-ssh" aria-label="SSH" />
+  else if (conn && conn.kind !== 'ssh' && conn.kind !== 'remoting') {
+    const Icon = PROTOCOL_ICONS[conn.kind]
+    icon = <Icon size={16} className="opacity-85" data-testid={`tab-type-${conn.kind}`} aria-label={t(PROTOCOL_NAMES[conn.kind])} />
+  } else icon = <Terminal size={16} strokeWidth={2.4} className="opacity-85" data-testid="tab-type-ssh" aria-label="SSH" />
   return <span className="relative flex h-4 w-4 shrink-0 items-center justify-center">{icon}</span>
 }
 

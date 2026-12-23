@@ -384,7 +384,9 @@ export function knownValuesOfTree(tree: readonly TreeNode[]): KnownValue[] {
         continue
       }
       const c = node.config
-      out.push({ category: 'session', value: node.name }, { category: 'host', value: c.host }, { category: 'user', value: c.username })
+      out.push({ category: 'session', value: node.name }, { category: 'user', value: c.username })
+      if (c.protocol !== 'command') out.push({ category: 'host', value: c.host })
+      if (c.command) out.push({ category: 'path', value: c.command })
       if (c.keyPath) out.push({ category: 'path', value: c.keyPath })
       if (c.startDir) out.push({ category: 'path', value: c.startDir })
       if (c.domain) out.push({ category: 'host', value: c.domain })

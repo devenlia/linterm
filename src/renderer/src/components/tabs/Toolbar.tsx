@@ -10,7 +10,7 @@ import { useActions } from '@/stores/actions'
 import { useDialogs } from '@/stores/dialogs'
 import { useSettings } from '@/stores/settings'
 import { canBroadcast, useBroadcast } from '@/stores/broadcast'
-import { activeConn, activeIsFiles, activeTermId, termTitle, useTabs, type SplitTarget } from '@/stores/tabs'
+import { activeConn, activeIsFiles, activeTermId, isDesktop, termTitle, useTabs, type SplitTarget } from '@/stores/tabs'
 import { IconButton, menuContentClass, menuItemClass, menuSeparatorClass, StatusDot } from '../ui'
 import { SplitTargetItems } from '../terminal/SplitTargetItems'
 import { WindowControls, WindowsControlsSpacer } from '../WindowControls'
@@ -85,7 +85,7 @@ export function Toolbar() {
   )
 }
 
-/** Actions for the session of the active tab (SSH: send saved password, RDP: Ctrl+Alt+Del) */
+/** Actions for the session of the active tab (SSH: send saved password, RDP and VNC: Ctrl+Alt+Del) */
 function SessionActions() {
   const conn = useTabs((s) => activeConn(s))
   const termId = useTabs((s) => (s.activeGroupId ? s.groups[s.activeGroupId]?.active : undefined))
@@ -93,7 +93,7 @@ function SessionActions() {
   const ready = conn?.status === 'ready'
   const isFiles = useTabs((s) => activeIsFiles(s))
   // SFTP sessions run no commands; file tabs of SSH sessions have no prompt that asks for a password
-  if ((conn?.kind !== 'ssh' && conn?.kind !== 'rdp') || conn.filesOnly) return null
+  if (!conn || (conn.kind !== 'ssh' && !isDesktop(conn)) || conn.filesOnly) return null
 
   return (
     <div className="flex shrink-0 items-center gap-0.5" role="group" aria-label={t('Session actions')} data-testid="session-actions">
@@ -113,7 +113,7 @@ function SessionActions() {
       ) : (
         <IconButton
           label={t('Send Ctrl+Alt+Del')}
-          shortcut={t('Ctrl+Alt+End')}
+          shortcut={conn.kind === 'rdp' ? t('Ctrl+Alt+End') : undefined}
           disabled={!ready}
           onClick={sendCtrlAltDel}
           data-testid="send-ctrl-alt-del"

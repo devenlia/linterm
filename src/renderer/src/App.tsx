@@ -27,6 +27,7 @@ import { PendingDialog } from './components/dialogs/PendingDialog'
 import { RunActionDialog } from './components/dialogs/RunActionDialog'
 import { SessionEditor } from './components/dialogs/SessionEditor'
 import { SettingsDialog } from './components/dialogs/SettingsDialog'
+import { SerialDialog } from './components/dialogs/SerialDialog'
 import { SshPromptDialog } from './components/dialogs/SshPromptDialog'
 import { MasterPasswordDialog } from './components/dialogs/MasterPasswordDialog'
 import { Sidebar } from './components/sidebar/Sidebar'
@@ -273,6 +274,7 @@ export function App() {
         <ActionsDialog />
         <RunActionDialog />
         <SshPromptDialog />
+        <SerialDialog />
         <MasterPasswordDialog />
         <ConflictDialog />
         <PermissionsDialog />

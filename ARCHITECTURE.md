@@ -32,13 +32,23 @@ Files edited in a local program (`LocalEdits.ts`) are downloaded into a private 
 
 IronRDP runs as WebAssembly in the UI and cannot open TCP connections there. That is why the main process contains a small proxy for the *RDCleanPath* protocol (`src/main/rdp/`): it only listens on `127.0.0.1`, only accepts one-time tickets for the approved destination, passes the X.224 negotiation through, performs the TLS handshake (including certificate verification) and then tunnels the data.
 
+## How VNC works
+
+noVNC draws the screen in the UI. Like for RDP, a small proxy in the main process (`src/main/vnc/`) opens the TCP connection: it only listens on `127.0.0.1` and only accepts one-time tickets for the approved destination. The proxy performs the login with the server itself (no login, VNC password or macOS account) and offers the UI a connection without a login, so the password never reaches the UI. noVNC is licensed under the MPL-2.0 and used unmodified; its license text ships in `resources/licenses/`. Update the version there when the package is updated.
+
+## How Telnet, serial ports and commands work
+
+These sessions are streams (`src/main/stream/StreamTerminals.ts`) that use the same terminal in the UI as SSH. Telnet (`src/main/telnet/`) is a small implementation of its own; it negotiates echo, terminal type and window size and refuses other options. Serial ports (`src/main/serial/`) use the native module `serialport`, which is loaded when it is needed. The library reports no hotplug events, so the UI asks for the list of ports every two seconds while the window is visible; on Linux and macOS, the ports are only read again when the device files in `/dev` have changed.
+
+Commands are split into arguments (`src/shared/commandLine.ts`) and started without a shell. Commands of imported sessions (`commandImported`) and of untrusted shared files need an approval first, which the main process stores and checks (`trusted_commands.json`).
+
 ## Structure
 
 ```
 src/
-  main/        main process: SSH (ssh2), SFTP, sudo, actions, RDP proxy, local shells (node-pty), storage
+  main/        main process: SSH (ssh2), SFTP, sudo, actions, RDP and VNC proxy, Telnet, serial ports, local shells and commands (node-pty), storage
   preload/     narrow, typed bridge to the UI (contextIsolation, sandbox)
-  renderer/    UI: React, Tailwind, Radix UI, xterm.js, IronRDP
+  renderer/    UI: React, Tailwind, Radix UI, xterm.js, IronRDP, noVNC
   shared/      shared types, schemas (zod), pure logic (tree, layout, load, actions), translations
 tests/
   unit/        Vitest: logic and integration against the test SSH server

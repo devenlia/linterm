@@ -5,13 +5,16 @@
  *   npm run docs:screenshots -- -g palette    only those whose title contains "palette"
  *
  * Needs Linux with openssl, nano and script (util-linux). The picture of a remote desktop needs a real
- * RDP server and is skipped without LINTERM_DOCS_RDP=<host>:<port>:<username>:<password>.
+ * RDP server and is skipped without LINTERM_DOCS_RDP=<host>:<port>:<username>:<password>, the picture of a
+ * VNC screen without LINTERM_DOCS_VNC=<host>:<port>:<VNC password>. The serial port is only taken by a user
+ * who can create /dev/ttyUSB0, for example in a container.
  */
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
+import { accessSync, chmodSync, constants, existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import type { ElectronApplication, Page } from '@playwright/test'
 import { selfSignedCert, startFakeRdp } from '../support/fakeRdp'
+import { startSerialDevice } from '../support/serialDevice'
 import { startTestServer, type TestServer, type TestServerOptions } from '../support/testServer'
 import { expect, expectTerminalFocus, launch, tempUserData, terminalText, test } from '../e2e/helpers'
 
@@ -517,6 +520,92 @@ test('rdp-editor', async () => {
   // The group is open because the session has its own setting
   await page.getByTestId('session-options-token').scrollIntoViewIfNeeded()
   await shot(page, 'rdp-editor')
+})
+
+const NETWORK = [
+  folder(
+    'Network',
+    session('core-switch', { protocol: 'telnet', host: '192.0.2.20', port: 23, username: '' }),
+    session('firewall'),
+    session('Workstation', { protocol: 'vnc', port: 5900, username: '' })
+  ),
+  folder('Tools', session('Web container', { protocol: 'command', host: 'localhost', command: 'docker exec -it web sh', commandImported: true }))
+]
+
+test('telnet-editor and command-editor', async () => {
+  const { page } = await start({ tree: NETWORK })
+  await page.getByTestId('new-menu').click()
+  await page.getByTestId('new-session').click()
+  await page.getByTestId('session-protocol').selectOption('telnet')
+  await page.getByTestId('session-host').fill('192.0.2.21')
+  await page.getByTestId('session-name').fill('access-switch')
+  await shot(page, 'telnet-editor')
+  await page.getByTestId('session-protocol').selectOption('command')
+  await page.getByTestId('session-command').fill('docker exec -it web sh')
+  await page.getByTestId('session-name').fill('Web container')
+  await shot(page, 'command-editor')
+})
+
+test('command-prompt', async () => {
+  const { page } = await start({ tree: NETWORK })
+  await page.getByTestId('tree-item-Web container').dblclick()
+  await expect(page.getByTestId('local-command-text')).toBeVisible()
+  await shot(page, 'command-prompt')
+  await page.getByTestId('local-command-cancel').click()
+})
+
+test('serial and serial-editor', async () => {
+  const path = '/dev/ttyUSB0'
+  test.skip(existsSync(path) || !writable('/dev'), 'needs a user who can create /dev/ttyUSB0')
+  const list = join(mkdtempSync(join(tmpdir(), 'linterm-ports-')), 'ports.json')
+  writeFileSync(list, JSON.stringify([{ path, pnpId: 'usb-Example_USB_Serial_X1-if00-port0', serialNumber: 'X1', vendorId: '0403', productId: '6001' }]))
+  const { page } = await start({ tree: NETWORK, env: { LINTERM_SERIAL_PORTS_FILE: list } })
+  const device = await startSerialDevice()
+  symlinkSync(device.path, path)
+  try {
+    await page.getByTestId('sidebar-serial-ttyUSB0').click()
+    await page.getByTestId('serial-dialog-submit').click()
+    await expect(page.getByTestId('serial-open')).toBeVisible()
+    device.send(
+      [
+        'Press RETURN to get started.', '', 'core-switch>show version', 'Switch software, version 15.2', 'Uptime is 41 weeks, 3 days, 2 hours', '',
+        '24 Gigabit Ethernet interfaces', '512K bytes of flash memory', '', 'core-switch>'
+      ].join('\r\n')
+    )
+    await expect.poll(() => terminalText(page)).toContain('flash memory')
+    await shot(page, 'serial')
+    await page.getByTestId('sidebar-serial-ttyUSB0').click({ button: 'right' })
+    await page.getByTestId('serial-save-session').click()
+    await page.getByTestId('session-name').fill('core-switch console')
+    await shot(page, 'serial-editor')
+  } finally {
+    rmSync(path, { force: true })
+    device.unplug()
+  }
+})
+
+function writable(dir: string): boolean {
+  try {
+    accessSync(dir, constants.W_OK)
+    return true
+  } catch {
+    return false
+  }
+}
+
+test('vnc', async () => {
+  const target = process.env.LINTERM_DOCS_VNC
+  test.skip(!target, 'needs a VNC server in LINTERM_DOCS_VNC')
+  const [host = '', port = '', password = ''] = target!.split(':')
+  const { app, page } = await start({ tree: NETWORK })
+  await redirect(app, Number(port), host)
+  await page.getByTestId('tree-item-Workstation').dblclick()
+  await page.getByTestId('prompt-password').fill(password)
+  await page.getByTestId('prompt-submit').click()
+  await expect(page.getByTestId('tab-type-vnc')).toBeVisible()
+  await expect(page.getByTestId('vnc-overlay')).toHaveCount(0)
+  await page.waitForTimeout(1500)
+  await shot(page, 'vnc')
 })
 
 test('rdp-desktop', async () => {

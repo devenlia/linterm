@@ -4,7 +4,7 @@ import { Link2, Server, SquareTerminal } from 'lucide-react'
 import type { SplitDirection } from '@shared/layout'
 import { shortcutLabel } from '@/lib/util'
 import { useDialogs } from '@/stores/dialogs'
-import type { SplitTarget } from '@/stores/tabs'
+import { activeConn, useTabs, type SplitTarget } from '@/stores/tabs'
 import { Kbd, menuItemClass } from '../ui'
 import { t } from '@shared/i18n'
 
@@ -18,11 +18,15 @@ export function SplitTargetItems({
   split: (target: SplitTarget) => void
   direction: SplitDirection
 }) {
+  // A serial port can only be open once
+  const serial = useTabs((s) => activeConn(s)?.kind === 'serial')
   return (
     <>
-      <Item className={menuItemClass} onSelect={() => split({ type: 'same' })} data-testid="split-same">
-        <Link2 size={14} /> {t('Same connection')} <Kbd>{shortcutLabel(direction === 'horizontal' ? 'D' : 'E')}</Kbd>
-      </Item>
+      {!serial && (
+        <Item className={menuItemClass} onSelect={() => split({ type: 'same' })} data-testid="split-same">
+          <Link2 size={14} /> {t('Same connection')} <Kbd>{shortcutLabel(direction === 'horizontal' ? 'D' : 'E')}</Kbd>
+        </Item>
+      )}
       <Item className={menuItemClass} onSelect={() => split({ type: 'local' })} data-testid="split-local">
         <SquareTerminal size={14} /> {t('Local terminal')}
       </Item>

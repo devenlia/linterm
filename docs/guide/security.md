@@ -23,11 +23,19 @@ Passwords saved by version 1.1 and earlier, which were protected by the keyring 
 
 Saved passwords never leave the main process of LinTerm, which handles connections. The user interface runs sandboxed and without access to the file system. Release builds turn off the Electron options that would let other programs run their own code as LinTerm (for example `ELECTRON_RUN_AS_NODE` on Linux and macOS, `NODE_OPTIONS` and the debugger).
 
-The exception is RDP: IronRDP performs the login in the user interface, so the RDP password and a two-factor token are passed there for the connection. They are not stored there.
+The exception is RDP: IronRDP performs the login in the user interface, so the RDP password and a two-factor token are passed there for the connection. They are not stored there. VNC passwords stay in the main process, which performs the login.
 
 ## Host keys and certificates
 
 SSH host keys and RDP certificates are confirmed on first contact and verified on every later connection. LinTerm never accepts a changed key or certificate without asking. See [Host keys](./ssh#host-keys) and [Certificates](./rdp#certificates).
+
+## Unencrypted connections
+
+[VNC](./vnc), [Telnet](./telnet) and raw TCP connections are not encrypted, because the protocols do not provide it or LinTerm does not support the encrypted variant. LinTerm shows **Unencrypted** in the session editor and in the status bar of these connections. Use them in trusted networks or over a VPN only.
+
+## Commands on this computer
+
+Commands of imported sessions and of untrusted shared files are shown before they run on your computer. See [Commands from other people](./command#commands-from-other-people).
 
 ## Privacy
 

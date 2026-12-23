@@ -1,4 +1,4 @@
-import { CheckCircle2, ChevronRight, KeyRound, XCircle } from 'lucide-react'
+import { CheckCircle2, ChevronRight, KeyRound, XCircle, LockOpen } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import type { AgentStatus } from '@shared/types'
 import type { SessionLogMode } from '@shared/sessionLog'
@@ -7,13 +7,19 @@ import {
   credentialById,
   credentialLabel,
   defaultCredentialFor,
+  COMMAND_HOST,
+  COMMAND_MAX,
+  DEFAULT_PORTS,
+  hasHost,
   loginProtocol,
+  PROTOCOLS,
   RDP_RESOLUTIONS,
   type AuthMethod,
   type Protocol,
   type RdpResolution,
   type RdpTokenFormat,
   type RdpTokenMode,
+  colorTarget,
   type SessionColor,
   type SessionConfig
 } from '@shared/types'
@@ -27,8 +33,21 @@ import { toast } from '@/stores/toasts'
 import { ColorPicker } from '../ui/ColorPicker'
 import { Button, Checkbox, Field, Input, Modal, Segmented, Select, Switch } from '../ui'
 import { RdpTokenFormatEditor } from './RdpTokenFormatEditor'
-import { DEFAULT_KEEPALIVE_SEC, displayOptions, filesOptions, notesOptions, sessionLogOptions, terminalOptions, tokenOptions, type OptionGroupSummary } from '@shared/sessionOptions'
-import { t } from '@shared/i18n'
+import { DEFAULT_KEEPALIVE_SEC, displayOptions, filesOptions, inputOptions, notesOptions, sessionLogOptions, terminalOptions, tokenOptions, vncOptions, type OptionGroupSummary } from '@shared/sessionOptions'
+import { splitCommand } from '@shared/commandLine'
+import {
+  DEFAULT_SERIAL_OPTIONS,
+  DEFAULT_TERMINAL_INPUT,
+  isSerialPath,
+  portLabel,
+  resolvePort,
+  SERIAL_PATH_MAX,
+  type SerialOptions,
+  type TerminalInput
+} from '@shared/serial'
+import { useSerialPorts, useSerialPortWatch } from '@/stores/serialPorts'
+import { SerialPortFields, TerminalInputFields } from '../SerialFields'
+import { t, tk } from '@shared/i18n'
 
 interface FormState {
   protocol: Protocol
@@ -59,6 +78,13 @@ interface FormState {
   password: string
   /** gespeichertes Passwort/Passphrase entfernen */
   clearSecret: boolean
+  serial: SerialOptions
+  serialDevice: string | undefined
+  telnetRaw: boolean
+  telnetInput: TerminalInput
+  vncViewOnly: boolean
+  vncClipboard: boolean
+  command: string
   /** '' default credentials of the protocol, OWN_LOGIN the username of the session, else the ID of a credential profile */
   login: string
 }
@@ -90,7 +116,30 @@ const EMPTY: FormState = {
   sessionLog: 'default',
   password: '',
   clearSecret: false,
+  serial: DEFAULT_SERIAL_OPTIONS,
+  serialDevice: undefined,
+  telnetRaw: false,
+  telnetInput: DEFAULT_TERMINAL_INPUT,
+  vncViewOnly: false,
+  vncClipboard: true,
+  command: '',
   login: ''
+}
+
+const PROTOCOL_LABELS: Record<Protocol, string> = {
+  ssh: tk('SSH (terminal)'),
+  sftp: tk('SFTP (files)'),
+  rdp: tk('RDP (Remote Desktop)'),
+  vnc: tk('VNC (screen)'),
+  telnet: tk('Telnet or raw TCP'),
+  serial: tk('Serial port'),
+  command: tk('Command on this computer')
+}
+
+/** Name of a session without its own name */
+function fallbackName(c: SessionConfig): string {
+  if (c.protocol === 'serial') return portLabel(c.host)
+  return c.protocol === 'command' ? (c.command ?? '').slice(0, 60) : c.host
 }
 
 /** Erkennt Eingaben wie "user@host:2222" im Host-Feld. */
@@ -174,13 +223,30 @@ function EditorForm({ target, onClose }: { target: SessionEditorTarget; onClose:
         startCommand: c.startCommand ?? '',
         notes: c.notes ?? '',
         sessionLog: c.sessionLog ?? 'default',
+        serial: c.serial ?? DEFAULT_SERIAL_OPTIONS,
+        serialDevice: c.serialDevice,
+        telnetRaw: !!c.telnetRaw,
+        telnetInput: c.telnetInput ?? DEFAULT_TERMINAL_INPUT,
+        vncViewOnly: !!c.vncViewOnly,
+        vncClipboard: !c.vncNoClipboard,
+        command: c.command ?? '',
         login: c.credential && credentialById(useSettings.getState().settings, c.credential) ? c.credential : c.username.trim() ? OWN_LOGIN : ''
       }
     }
     const pre = target.mode === 'create' ? target.prefill : undefined
-    return { ...EMPTY, host: pre?.host ?? '', port: String(pre?.port ?? 22), username: pre?.username ?? '', login: pre?.username ? OWN_LOGIN : '' }
+    return {
+      ...EMPTY,
+      protocol: pre?.protocol ?? 'ssh',
+      name: pre?.name ?? '',
+      host: pre?.host ?? '',
+      port: String(pre?.port ?? DEFAULT_PORTS[pre?.protocol ?? 'ssh']),
+      username: pre?.username ?? '',
+      login: pre?.username ? OWN_LOGIN : '',
+      serial: pre?.serial ?? DEFAULT_SERIAL_OPTIONS,
+      serialDevice: pre?.serialDevice
+    }
   })
-  const defaultColor = useColor(form.protocol, undefined)
+  const defaultColor = useColor(colorTarget(form.protocol), undefined)
   const globalLog = useSettings((s) => s.settings.sessionLog)
   const [touched, setTouched] = useState(false)
   const [saved, setSaved] = useState<{ password: boolean; passphrase: boolean }>({ password: false, passphrase: false })
@@ -193,14 +259,20 @@ function EditorForm({ target, onClose }: { target: SessionEditorTarget; onClose:
 
   const isRdp = form.protocol === 'rdp'
   const isSftp = form.protocol === 'sftp'
+  const isVnc = form.protocol === 'vnc'
+  const isTelnet = form.protocol === 'telnet'
+  const isSerial = form.protocol === 'serial'
+  const isCommand = form.protocol === 'command'
+  const login = loginProtocol(form.protocol)
+  const isSsh = login === 'ssh'
   const profiles = useSettings((s) => s.settings.credentials)
-  const defaultProfile = useSettings((s) => defaultCredentialFor(s.settings, loginProtocol(form.protocol)))
+  const defaultProfile = useSettings((s) => (login ? defaultCredentialFor(s.settings, login) : null))
   // Sessions in shared files are used by other people too: they cannot refer to personal credential profiles
   const sharedId = session?.id ?? (target.mode === 'create' ? target.parentId : null) ?? ''
   const isShared = sharedId.startsWith('shared:')
   const selectable = isShared ? [] : profiles
   // Without any credentials the editor shows only the username, as in earlier versions (empty: default or ask)
-  const showLoginSelect = profiles.length > 0
+  const showLoginSelect = !!login && profiles.length > 0
   const loginMode = !showLoginSelect ? OWN_LOGIN : form.login !== OWN_LOGIN && form.login && !selectable.some((p) => p.id === form.login) ? '' : form.login
   const loginProfile = loginMode === OWN_LOGIN ? null : loginMode ? (profiles.find((p) => p.id === loginMode) ?? null) : defaultProfile
   const resolvedUser = loginMode === OWN_LOGIN ? form.username.trim() || (showLoginSelect ? '' : (defaultProfile?.username ?? '')) : (loginProfile?.username ?? '')
@@ -211,17 +283,32 @@ function EditorForm({ target, onClose }: { target: SessionEditorTarget; onClose:
   const port = Number(form.port)
   const keepalive = Number(form.keepaliveSec)
   const errors = {
-    host: !form.host.trim() ? t('Enter a host.') : /\s/.test(form.host.trim()) ? t('The host must not contain spaces.') : null,
-    port: !Number.isInteger(port) || port < 1 || port > 65535 ? t('The port must be between 1 and 65535.') : null,
-    keyPath: !isRdp && form.auth === 'key' && !form.keyPath.trim() ? t('Select a key file.') : null,
+    host: isCommand
+      ? null
+      : isSerial
+        ? !form.host.trim()
+          ? t('Select a serial port.')
+          : !isSerialPath(form.host.trim())
+            ? t('Enter the name of a serial port, for example COM3 or /dev/ttyUSB0.')
+            : null
+        : !form.host.trim()
+          ? t('Enter a host.')
+          : /\s/.test(form.host.trim())
+            ? t('The host must not contain spaces.')
+            : null,
+    command: !isCommand || splitCommand(form.command).ok ? null : form.command.trim() ? t('A quotation mark in the command is not closed.') : t('Enter a command.'),
+    port: !hasHost(form.protocol) ? null : !Number.isInteger(port) || port < 1 || port > 65535 ? t('The port must be between 1 and 65535.') : null,
+    keyPath: isSsh && form.auth === 'key' && !form.keyPath.trim() ? t('Select a key file.') : null,
     keepalive: !Number.isInteger(keepalive) || keepalive < 0 || keepalive > 3600 ? t('Enter a value from 0 to 3600.') : null,
     username:
       showLoginSelect && loginMode === OWN_LOGIN && !form.username.trim() && !(isRdp && form.rdpServerLogon) ? t('Enter a username.') : null
   }
+  /** Sessions with a terminal can write a log */
+  const hasLog = form.protocol === 'ssh' || isTelnet || isSerial || isCommand
   const valid = !Object.values(errors).some(Boolean)
 
   // RDP: password, unless the user signs in on the logon screen of the server
-  const secretKind = isRdp ? (form.rdpServerLogon ? null : 'password') : form.auth === 'password' ? 'password' : form.auth === 'key' ? 'passphrase' : null
+  const secretKind = isVnc ? 'password' : !login ? null : isRdp ? (form.rdpServerLogon ? null : 'password') : form.auth === 'password' ? 'password' : form.auth === 'key' ? 'passphrase' : null
   const hasSavedSecret = secretKind ? saved[secretKind] && !form.clearSecret : false
 
   const submit = async (connect: boolean): Promise<void> => {
@@ -229,12 +316,12 @@ function EditorForm({ target, onClose }: { target: SessionEditorTarget; onClose:
     if (!valid) return
     const config: SessionConfig = {
       protocol: form.protocol,
-      host: form.host.trim(),
-      port,
-      username: loginMode === OWN_LOGIN ? form.username.trim() : '',
-      credential: loginMode && loginMode !== OWN_LOGIN ? loginMode : undefined,
-      auth: isRdp ? 'password' : form.auth,
-      keyPath: !isRdp && form.auth === 'key' ? form.keyPath.trim() : undefined,
+      host: isCommand ? COMMAND_HOST : form.host.trim(),
+      port: hasHost(form.protocol) ? port : DEFAULT_PORTS[form.protocol],
+      username: (login || isVnc) && loginMode === OWN_LOGIN ? form.username.trim() : '',
+      credential: login && loginMode && loginMode !== OWN_LOGIN ? loginMode : undefined,
+      auth: isSsh ? form.auth : 'password',
+      keyPath: isSsh && form.auth === 'key' ? form.keyPath.trim() : undefined,
       domain: isRdp && form.domain.trim() ? form.domain.trim() : undefined,
       // „Vollbild“ älterer Sessions → an den Tab anpassen
       rdpResolution: form.rdpResolution === 'fullscreen' ? 'dynamic' : form.rdpResolution,
@@ -245,12 +332,16 @@ function EditorForm({ target, onClose }: { target: SessionEditorTarget; onClose:
       rdpTokenFormat: tokenAvailable && form.rdpToken !== 'off' && form.rdpTokenOwnFormat ? (form.rdpTokenFormat ?? globalTokenFormat) : undefined,
       color: form.color,
       keepaliveSec: keepalive,
-      startDir: form.startDir.trim() || undefined,
-      startCommand: isSftp ? undefined : form.startCommand.trim() || undefined,
+      startDir: isSsh || isCommand || isRdp ? form.startDir.trim() || undefined : undefined,
+      startCommand: isSftp || !login ? undefined : form.startCommand.trim() || undefined,
       notes: form.notes.trim() || undefined,
-      sessionLog: form.protocol === 'ssh' && form.sessionLog !== 'default' ? form.sessionLog : undefined
+      sessionLog: hasLog && form.sessionLog !== 'default' ? form.sessionLog : undefined,
+      ...(isSerial ? { serial: form.serial, serialDevice: form.serialDevice } : {}),
+      ...(isTelnet ? { telnetRaw: form.telnetRaw || undefined, telnetInput: form.telnetInput } : {}),
+      ...(isVnc ? { vncViewOnly: form.vncViewOnly || undefined, vncNoClipboard: form.vncClipboard ? undefined : true } : {}),
+      ...(isCommand ? { command: form.command.trim() } : {})
     }
-    const name = form.name.trim() || config.host
+    const name = form.name.trim() || fallbackName(config)
     const store = useSessions.getState()
     let id: string
     if (session) {
@@ -308,28 +399,76 @@ function EditorForm({ target, onClose }: { target: SessionEditorTarget; onClose:
           void submit(false)
         }}
       >
-        <Field label={t('Connection type')} group>
-          <Segmented<Protocol>
-            // Three labels of different length
-            className="[&>button]:flex-auto"
+        <Field
+          label={t('Connection type')}
+          hint={
+            isTelnet || isVnc ? (
+              <span className="flex items-start gap-1.5" data-testid="unencrypted-hint">
+                <LockOpen size={13} className="mt-px shrink-0 text-warning" />
+                {t('Unencrypted: other devices in the network can read the data, for example passwords. Use it in trusted networks only.')}
+              </span>
+            ) : undefined
+          }
+        >
+          <Select
             value={form.protocol}
-            onChange={(v) =>
+            data-testid="session-protocol"
+            onChange={(e) => {
+              const v = e.target.value as Protocol
               setForm((f) => ({
                 ...f,
                 protocol: v,
+                // Host names and serial ports have nothing in common
+                host: hasHost(v) === hasHost(f.protocol) && v !== 'command' ? f.host : '',
                 // Standard-Port mitwechseln, solange er nicht angepasst wurde
-                port: v === 'rdp' && f.port === '22' ? '3389' : v !== 'rdp' && f.port === '3389' ? '22' : f.port
+                port: f.port === String(DEFAULT_PORTS[f.protocol]) ? String(DEFAULT_PORTS[v]) : f.port
               }))
-            }
-            options={[
-              { value: 'ssh', label: t('SSH (terminal)') },
-              { value: 'sftp', label: t('SFTP (files)') },
-              { value: 'rdp', label: t('RDP (Remote Desktop)') }
-            ]}
-          />
+            }}
+          >
+            {PROTOCOLS.map((p) => (
+              <option key={p} value={p}>
+                {t(PROTOCOL_LABELS[p])}
+              </option>
+            ))}
+          </Select>
         </Field>
 
-        <div className="grid grid-cols-[1fr_88px] gap-3">
+        {isSerial && (
+          <>
+            <SerialPortSelect
+              value={form.host}
+              device={form.serialDevice}
+              error={touched ? errors.host : null}
+              onChange={(host, serialDevice) => setForm((f) => ({ ...f, host, serialDevice }))}
+            />
+            <SerialPortFields value={form.serial} onChange={(v) => set('serial', v)} />
+          </>
+        )}
+
+        {isCommand && (
+          <>
+            <Field
+              label={t('Command')}
+              error={touched ? errors.command : null}
+              hint={t('Program with its arguments, for example “docker exec -it web sh”. It starts directly, without a shell. For pipes and variables, use “bash -c "…"”.')}
+            >
+              <Input
+                autoFocus
+                value={form.command}
+                invalid={touched && !!errors.command}
+                maxLength={COMMAND_MAX}
+                className="font-mono"
+                data-testid="session-command"
+                onChange={(e) => set('command', e.target.value)}
+              />
+            </Field>
+            <Field label={t('Start directory')} hint={t('Leave empty to use the home folder.')}>
+              <Input value={form.startDir} placeholder="~/projects" data-testid="session-start-dir" onChange={(e) => set('startDir', e.target.value)} />
+            </Field>
+          </>
+        )}
+
+        {hasHost(form.protocol) && <div className="grid grid-cols-[1fr_88px] gap-3">
           <Field label={t('Host')} error={touched ? errors.host : null} hint={t('Entries in the format “user@host:port” are split automatically.')}>
             <Input
               autoFocus
@@ -355,9 +494,9 @@ function EditorForm({ target, onClose }: { target: SessionEditorTarget; onClose:
           <Field label={t('Port')} error={touched ? errors.port : null}>
             <Input value={form.port} inputMode="numeric" invalid={touched && !!errors.port} data-testid="session-port" onChange={(e) => set('port', e.target.value.replace(/\D/g, ''))} />
           </Field>
-        </div>
+        </div>}
 
-        <div className="grid grid-cols-2 gap-3">
+        <div className={cn('grid gap-3', (login || isVnc) && 'grid-cols-2')}>
           {showLoginSelect ? (
             <Field label={t('Credentials')}>
               <Select value={loginMode} onChange={(e) => set('login', e.target.value)} data-testid="session-login">
@@ -372,11 +511,15 @@ function EditorForm({ target, onClose }: { target: SessionEditorTarget; onClose:
                 <option value={OWN_LOGIN}>{t('Username of this session')}</option>
               </Select>
             </Field>
-          ) : (
+          ) : isVnc ? (
+            <Field label={t('Username')} hint={t('Only for Macs: login with a macOS account')}>
+              <Input value={form.username} placeholder={t('Optional')} data-testid="session-username" onChange={(e) => set('username', e.target.value)} />
+            </Field>
+          ) : !login ? null : (
             <UsernameField form={form} set={set} defaultUser={defaultProfile?.username ?? ''} isRdp={isRdp} error={null} askWhenEmpty />
           )}
           <Field label={t('Display name')}>
-            <Input value={form.name} placeholder={form.host || t('Optional')} data-testid="session-name" onChange={(e) => set('name', e.target.value)} />
+            <Input value={form.name} placeholder={(isCommand ? '' : isSerial ? portLabel(form.host) : form.host) || t('Optional')} data-testid="session-name" onChange={(e) => set('name', e.target.value)} />
           </Field>
         </div>
 
@@ -421,7 +564,9 @@ function EditorForm({ target, onClose }: { target: SessionEditorTarget; onClose:
           </Field>
         )}
 
-        {!isRdp && <Field label={t('Login')} group>
+        {isTelnet && <Switch label={t('Raw TCP connection')} description={t('Sends and receives the data unchanged, without the Telnet protocol.')} checked={form.telnetRaw} onChange={(v) => set('telnetRaw', v)} />}
+
+        {isSsh && <Field label={t('Login')} group>
           <Segmented<AuthMethod>
             value={form.auth}
             onChange={(v) => setForm((f) => ({ ...f, auth: v, password: '', clearSecret: false }))}
@@ -433,7 +578,7 @@ function EditorForm({ target, onClose }: { target: SessionEditorTarget; onClose:
           />
         </Field>}
 
-        {!isRdp && form.auth === 'key' && (
+        {isSsh && form.auth === 'key' && (
           <Field label={t('Private key file')} error={touched ? errors.keyPath : null}>
             <div className="flex gap-2">
               <Input value={form.keyPath} placeholder="~/.ssh/id_ed25519" invalid={touched && !!errors.keyPath} onChange={(e) => set('keyPath', e.target.value)} />
@@ -449,7 +594,7 @@ function EditorForm({ target, onClose }: { target: SessionEditorTarget; onClose:
           </Field>
         )}
 
-        {!isRdp && form.auth === 'agent' && <AgentHint />}
+        {isSsh && form.auth === 'agent' && <AgentHint />}
 
         {secretKind && (
           <Field
@@ -485,7 +630,22 @@ function EditorForm({ target, onClose }: { target: SessionEditorTarget; onClose:
 
         <div className="flex flex-col gap-1.5">
           <span className="text-xs font-medium text-fg-2">{t('Options')}</span>
-          {!isRdp && (
+          {(isTelnet || isSerial) && (
+            <OptionGroup id="input" title={t('Keyboard and pasting')} info={inputOptions(isSerial ? form.serial : form.telnetInput)}>
+              {isSerial ? (
+                <TerminalInputFields value={form.serial} onChange={(v) => set('serial', v)} />
+              ) : (
+                <TerminalInputFields value={form.telnetInput} onChange={(v) => set('telnetInput', v)} />
+              )}
+            </OptionGroup>
+          )}
+          {isVnc && (
+            <OptionGroup id="display" title={t('Display')} info={vncOptions({ viewOnly: form.vncViewOnly, clipboard: form.vncClipboard })}>
+              <Switch label={t('View only')} description={t('Mouse and keyboard input is not sent.')} checked={form.vncViewOnly} onChange={(v) => set('vncViewOnly', v)} />
+              <Switch label={t('Share clipboard')} checked={form.vncClipboard} onChange={(v) => set('vncClipboard', v)} />
+            </OptionGroup>
+          )}
+          {isSsh && (
             <OptionGroup
               id={isSftp ? 'files' : 'terminal'}
               title={isSftp ? t('Files') : t('Terminal')}
@@ -512,7 +672,7 @@ function EditorForm({ target, onClose }: { target: SessionEditorTarget; onClose:
               )}
             </OptionGroup>
           )}
-          {form.protocol === 'ssh' && (
+          {hasLog && (
             <OptionGroup id="log" title={t('Session log')} info={sessionLogOptions(form, globalLog)}>
               <Field
                 label={t('Session log')}
@@ -604,6 +764,66 @@ function EditorForm({ target, onClose }: { target: SessionEditorTarget; onClose:
         <button type="submit" hidden />
       </form>
     </Modal>
+  )
+}
+
+const OTHER_PORT = 'other'
+
+/** Detected serial ports, or the name of another one */
+function SerialPortSelect({
+  value,
+  device,
+  error,
+  onChange
+}: {
+  value: string
+  device: string | undefined
+  error: string | null
+  onChange: (path: string, deviceKey: string | undefined) => void
+}) {
+  const ports = useSerialPorts((s) => s.ports)
+  useSerialPortWatch(true)
+  const [typing, setTyping] = useState(false)
+  // The device may have another port name now than when the session was saved
+  const current = resolvePort(ports, value, device)
+  const listed = ports.some((p) => p.path === current)
+  return (
+    <>
+      <Field label={t('Serial port')} error={typing ? null : error}>
+        <Select
+          value={typing ? OTHER_PORT : current}
+          data-testid="session-serial-port"
+          onChange={(e) => {
+            setTyping(e.target.value === OTHER_PORT)
+            if (e.target.value === OTHER_PORT) return onChange(value, undefined)
+            const port = ports.find((p) => p.path === e.target.value)
+            onChange(e.target.value, port ? port.deviceKey : device)
+          }}
+        >
+          {!value && !typing && <option value="">{ports.length > 0 ? t('Select …') : t('No serial ports found')}</option>}
+          {ports.map((p) => (
+            <option key={p.path} value={p.path}>
+              {p.name ? `${portLabel(p.path)} · ${p.name}` : portLabel(p.path)}
+            </option>
+          ))}
+          {value && !listed && !typing && <option value={value}>{t('{port} (not connected)', { port: portLabel(value) })}</option>}
+          <option value={OTHER_PORT}>{t('Other port …')}</option>
+        </Select>
+      </Field>
+      {typing && (
+        <Field label={t('Name of the port')} error={error}>
+          <Input
+            autoFocus
+            value={value}
+            invalid={!!error}
+            maxLength={SERIAL_PATH_MAX}
+            placeholder={api.platform === 'win32' ? 'COM3' : api.platform === 'darwin' ? '/dev/cu.usbserial-1410' : '/dev/ttyUSB0'}
+            data-testid="session-serial-path"
+            onChange={(e) => onChange(e.target.value, undefined)}
+          />
+        </Field>
+      )}
+    </>
   )
 }
 

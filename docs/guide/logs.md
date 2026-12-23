@@ -2,9 +2,9 @@
 
 ## Session logs
 
-Session logs write the terminal output of SSH sessions to files. They are off by default and are set up under **Settings › Logging › Session logs**.
+Session logs write the terminal output of SSH, Telnet and serial sessions and of [commands](./command) to files. They are off by default and are set up under **Settings › Logging › Session logs**.
 
-- **Log all SSH sessions** logs every SSH session. Each session can override this in its properties (**Session log**: log or do not log).
+- **Log all sessions** logs every SSH, Telnet, serial and command session. Each session can override this in its properties (**Session log**: log or do not log).
 - **Log local terminals** also logs local terminals.
 - **Folder**: by default the `session-logs` folder in the [user data folder](./installation#where-linterm-stores-its-data).
 - **File name** with placeholders `{session}`, `{host}`, `{port}`, `{user}`, `{date}` and `{time}`. Use `/` to create subfolders.

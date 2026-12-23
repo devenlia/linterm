@@ -17,6 +17,8 @@ import { IconButton, menuContentClass, menuItemClass, menuSeparatorClass, Segmen
 import { LocalShellSubmenu } from '../LocalShellSubmenu'
 import { SftpPanel } from '../sftp/SftpPanel'
 import { WindowControls } from '../WindowControls'
+import { SerialPortSubmenu } from '../SerialPortSubmenu'
+import { SerialPortEntries } from './SerialPortEntries'
 import { LocalTerminalMenuItems } from './LocalTerminalMenuItems'
 import { editWhenReady, SessionTree } from './SessionTree'
 import { exportSessions, importSessions } from '../dialogs/SessionImportDialog'
@@ -145,6 +147,7 @@ export function Sidebar() {
                     <SquareTerminal size={14} /> {t('Local terminal')}
                   </DropdownMenu.Item>
                   <LocalShellSubmenu onSelect={(shell) => useTabs.getState().openLocal(undefined, shell)} />
+                  <SerialPortSubmenu />
                   <DropdownMenu.Item className={menuItemClass} data-testid="open-actions" onSelect={() => useDialogs.getState().openActionsManager()}>
                     <Zap size={14} /> {t('Manage actions …')}
                   </DropdownMenu.Item>
@@ -302,6 +305,7 @@ function LocalTerminalEntry() {
           </ContextMenu.Content>
         </ContextMenu.Portal>
       </ContextMenu.Root>
+      <SerialPortEntries />
       <div className="mx-1 mt-1.5 h-px bg-line" />
     </div>
   )

@@ -56,7 +56,7 @@ test('session logs: all SSH sessions are logged when turned on, unless a session
     await expect(page.getByTestId('tree-item-Web')).toBeVisible()
     await page.keyboard.press(process.platform === 'darwin' ? 'Meta+Comma' : 'Control+Comma')
     await page.getByTestId('settings-nav-logging').click()
-    await page.getByText('Log all SSH sessions').click()
+    await page.getByText('Log all sessions').click()
     await page.getByText('Time stamp on every line').click()
     await expect(page.getByText(logDir)).toBeVisible()
     await page.getByTestId('settings-advanced-sessionLogs').click()

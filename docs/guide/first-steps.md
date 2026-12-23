@@ -4,9 +4,9 @@
 
 ## The window
 
-- **Sidebar** on the left: the local terminal at the top, below it the [session tree](./sessions) with a search field. **+** creates sessions and folders and opens import and export.
+- **Sidebar** on the left: the local terminal and connected [serial ports](./serial) at the top, below them the [session tree](./sessions) with a search field. **+** creates sessions and folders and opens import and export.
 - **Start page** in the main area while no tab is open: a search field for sessions and connections and the recently used sessions.
-- **Tabs** in the main area: every tab has its own connection, and SSH, RDP and local terminals can be mixed freely.
+- **Tabs** in the main area: every tab has its own connection, and terminals, remote desktops and files can be mixed freely.
 - **Top bar**: buttons for the active tab, for example the file browser, splitting and [session actions](./ssh#send-saved-password).
 - **Status bar** at the bottom: CPU, memory, disk, load, uptime and network of the active Linux server. It can be turned off under **Settings › General › Status bar**.
 
@@ -24,7 +24,7 @@ If a username, password, passphrase or one-time token is required, LinTerm asks 
 
 ![Login in the tab](../screenshots/login.png)
 
-After connecting, the name, address and folder of an SSH session stay at the top of the terminal, with shortcuts for splitting, files and the search. This header scrolls with the output and disappears when the terminal is cleared, for example with `clear`. It can be turned off under **Settings › Terminal › Session header**.
+After connecting, the name, address and folder of a session stay at the top of the terminal, with shortcuts for splitting, files (SSH) and the search. This header scrolls with the output and disappears when the terminal is cleared, for example with `clear`. It can be turned off under **Settings › Terminal › Session header**. On Windows, [commands](./command) have no header.
 
 For a one-off connection without a saved session, open the command palette with `Ctrl+⇧+P`, type `user@host` or `user@host:port` and press Enter. LinTerm uses the SSH agent and the default keys, and otherwise asks for the password. Neither the connection nor the password is saved.
 
@@ -36,7 +36,7 @@ For a one-off connection without a saved session, open the command palette with 
 
 ### Symbols on tabs
 
-The symbol on the left of a tab shows the type of the session: a terminal prompt for SSH, sheets of paper for SFTP, a monitor for remote desktops and a laptop for local terminals. It is replaced while there is something to report:
+The symbol on the left of a tab shows the type of the session: a terminal prompt for SSH, sheets of paper for SFTP, a monitor for remote desktops and a laptop for local terminals. The other [connection types](./sessions#create-and-edit-sessions) have a symbol of their own, the same as in the session tree. It is replaced while there is something to report:
 
 | Symbol | Meaning |
 |---|---|
