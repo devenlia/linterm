@@ -21,6 +21,14 @@ export function focusLoginForm(termId: string): boolean {
   return true
 }
 
+/** Gives the focus to the file list of a file tab. Returns false when the tab shows no files. */
+export function focusFileList(termId: string): boolean {
+  const view = document.querySelector<HTMLElement>(`[data-files-view="${CSS.escape(termId)}"]`)
+  if (!view) return false
+  if (!view.contains(document.activeElement)) view.querySelector<HTMLElement>('[data-pane-current="true"] [role="listbox"]')?.focus()
+  return true
+}
+
 /** Gives the focus to the active terminal or remote desktop, e.g. after the button that had it was hidden */
 export function focusActiveTerminal(): void {
   restore()

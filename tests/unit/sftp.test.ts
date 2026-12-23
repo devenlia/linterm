@@ -96,6 +96,14 @@ async function listFiles(root: string): Promise<string[]> {
 const fileStats = (size: number) => ({ isDirectory: () => false, isFile: () => true, size, mode: 0o100644 })
 const dirStats = { isDirectory: () => true, isFile: () => false, size: 0, mode: 0o040755 }
 
+/** Every file on the fake server has this content */
+const payloadFile = {
+  open: (_path: string, _flags: string, cb: (err: Error | null, handle?: Buffer) => void) => cb(null, Buffer.from('h')),
+  read: (_h: Buffer, buffer: Buffer, off: number, len: number, position: number, cb: (err: Error | null, n?: number) => void) =>
+    cb(null, Buffer.from(PAYLOAD).subarray(position, position + len).copy(buffer, off)),
+  close: (_h: Buffer, cb: (err: Error | null) => void) => cb(null)
+}
+
 /** SFTP-Gegenstelle: "/evil" ist ein Ordner mit einer harmlosen Datei und bösartigen Namen. */
 function evilSftp(): SFTPWrapper {
   const fake = {
@@ -108,7 +116,7 @@ function evilSftp(): SFTPWrapper {
           ? ['ok.txt', ...EVIL_NAMES].map((filename) => ({ filename, longname: filename, attrs: fileStats(PAYLOAD.length) }))
           : []
       ),
-    createReadStream: () => Readable.from([Buffer.from(PAYLOAD)])
+    ...payloadFile
   }
   return fake as unknown as SFTPWrapper
 }
@@ -117,7 +125,7 @@ function evilSftp(): SFTPWrapper {
 function evilSudoFs(): SudoFs {
   const fake = {
     stat: async (_c: string, _pw: string, path: string) =>
-      path === '/evil' ? { isDir: true, isFile: false, size: 0, mode: 0o755 } : { isDir: false, isFile: true, size: PAYLOAD.length, mode: 0o644 },
+      path === '/evil' ? { isDir: true, isFile: false, size: 0, mode: 0o755, mtime: 0 } : { isDir: false, isFile: true, size: PAYLOAD.length, mode: 0o644, mtime: 0 },
     list: async (_c: string, _pw: string, path: string): Promise<RemoteEntry[]> =>
       path === '/evil'
         ? ['ok.txt', ...EVIL_NAMES].map((name) => ({ name, path: posix.join(path, name), isDir: false, isLink: false, size: PAYLOAD.length, mtime: 0, mode: 0o100644 }))
@@ -135,6 +143,7 @@ describe('SftpService.download mit bösartigen Dateinamen', () => {
     const sftp = new SftpService({
       getSftp: async () => evilSftp(),
       onTransfer: () => undefined,
+      trash: async () => undefined,
       confirm: async () => true,
       sudoPassword: () => (sudo ? 'pw' : undefined),
       sudoFs: evilSudoFs()
@@ -155,9 +164,10 @@ describe('SftpService.download mit bösartigen Dateinamen', () => {
           stat: (path: string, cb: (err: Error | null, st?: unknown) => void) => cb(null, path === '/ok' ? dirStats : fileStats(PAYLOAD.length)),
           readdir: (_path: string, cb: (err: Error | null, list?: unknown) => void) =>
             cb(null, ['.', '..', 'a.txt', '.hidden', 'x y.md'].map((filename) => ({ filename, longname: filename, attrs: fileStats(PAYLOAD.length) }))),
-          createReadStream: () => Readable.from([Buffer.from(PAYLOAD)])
+          ...payloadFile
         }) as unknown as SFTPWrapper,
       onTransfer: () => undefined,
+      trash: async () => undefined,
       confirm: async () => true
     })
 

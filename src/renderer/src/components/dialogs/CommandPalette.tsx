@@ -17,7 +17,7 @@ import { useCombinedTree } from '@/stores/shared'
 import { useSessions } from '@/stores/sessions'
 import { userAtHost, useSettings } from '@/stores/settings'
 import { canBroadcast, useBroadcast } from '@/stores/broadcast'
-import { activeConn, activeTermId, useTabs } from '@/stores/tabs'
+import { activeConn, activeIsFiles, activeTermId, useTabs } from '@/stores/tabs'
 import { useWorkspace } from '@/stores/workspace'
 import { DialogExit, StatusDot } from '../ui'
 import { SessionIcon } from '../ui/SessionIcon'
@@ -141,7 +141,7 @@ function PaletteBody({ onClose }: { onClose: () => void }) {
                 ]
               : []),
             { id: 'fullscreen', title: t('Full screen'), icon: <Maximize2 size={15} />, hint: fullScreenShortcut(), run: run(() => void enterFullscreen()) },
-            ...(activeConn()?.kind === 'ssh'
+            ...(activeConn()?.kind === 'ssh' && !activeIsFiles()
               ? [
                   { id: 'sftp', title: t('Toggle files (SFTP)'), icon: <FolderTree size={15} />, hint: shortcutLabel('O'), run: run(() => useTabs.getState().toggleSftp()) },
                   { id: 'send-password', title: t('Send saved password'), icon: <KeyRound size={15} />, hint: shortcutLabel('S'), run: run(() => void sendSavedPassword()) }
@@ -162,7 +162,7 @@ function PaletteBody({ onClose }: { onClose: () => void }) {
     const termId = activeTermId()
     const conn = activeConn()
     const actionItems: Item[] =
-      termId && conn?.kind === 'ssh'
+      termId && conn?.kind === 'ssh' && !conn.filesOnly
         ? actionDefs.map((a) => ({
             id: `action:${a.id}`,
             section: 'Actions' as const,

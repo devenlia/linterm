@@ -13,7 +13,7 @@ import { useDialogs } from '@/stores/dialogs'
 import { useCombinedTree } from '@/stores/shared'
 import { useSessions } from '@/stores/sessions'
 import { useUserAtHost, useSettings } from '@/stores/settings'
-import { activeConn, useTabs } from '@/stores/tabs'
+import { activeConn, activeIsFiles, useTabs } from '@/stores/tabs'
 import { useWorkspace } from '@/stores/workspace'
 import { SftpPanel } from '../sftp/SftpPanel'
 import { Button } from '../ui'
@@ -23,7 +23,8 @@ import { t } from '@shared/i18n'
 
 export function Workspace() {
   const layout = useTabs((s) => s.layout)
-  const sftpOpen = useTabs((s) => s.sftpOpen)
+  // File tabs show the files themselves
+  const sftpOpen = useTabs((s) => s.sftpOpen && !activeIsFiles(s))
   // SFTP folgt dem aktiven Terminal (nur SSH)
   const connId = useTabs((s) => activeConn(s)?.id)
   const sftpWidth = useSettings((s) => s.settings.sftpWidth)

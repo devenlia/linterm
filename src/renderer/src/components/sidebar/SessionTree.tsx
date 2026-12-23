@@ -1,6 +1,6 @@
 import * as ContextMenu from '@radix-ui/react-context-menu'
 import { Tree, type CursorProps, type NodeApi, type NodeRendererProps, type TreeApi } from 'react-arborist'
-import { ChevronRight, Columns2, Folder, FolderInput, FolderOpen, FolderPlus, Pencil, Play, Plus, Copy, Trash2, TextCursorInput, PlugZap, UserRoundCog, FileInput, FileOutput, Users, Lock, CloudOff, RefreshCw, Settings2 } from 'lucide-react'
+import { ChevronRight, Columns2, Files, Folder, FolderInput, FolderOpen, FolderPlus, Pencil, Play, Plus, Copy, Trash2, TextCursorInput, PlugZap, UserRoundCog, FileInput, FileOutput, Users, Lock, CloudOff, RefreshCw, Settings2 } from 'lucide-react'
 import { TouchBackend } from 'react-dnd-touch-backend'
 import type { BackendFactory } from 'dnd-core'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -576,12 +576,17 @@ function ItemMenu({
               <Columns2 size={14} /> {t('Open on the right')}
             </ContextMenu.Item>
           )}
+          {node.config.protocol === 'ssh' && (
+            <ContextMenu.Item className={menuItemClass} onSelect={() => useTabs.getState().openFiles(node.id)} data-testid="open-files">
+              <Files size={14} /> {t('Open files')}
+            </ContextMenu.Item>
+          )}
           {node.config.protocol !== 'rdp' && (
           <ContextMenu.Item className={menuItemClass} onSelect={() => useDialogs.getState().setConnectAs(node.id)}>
             <UserRoundCog size={14} /> {t('Connect as …')}
           </ContextMenu.Item>
           )}
-          <ActionSubmenu target={{ kind: 'sessions', sessionIds: selectedSessionIds() }} />
+          {node.config.protocol !== 'sftp' && <ActionSubmenu target={{ kind: 'sessions', sessionIds: selectedSessionIds() }} />}
           {!readOnly && (
             <ContextMenu.Item className={menuItemClass} onSelect={() => openSessionEditor({ mode: 'edit', sessionId: node.id })}>
               <Pencil size={14} /> {t('Edit …')}

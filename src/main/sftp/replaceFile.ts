@@ -13,18 +13,43 @@ import { t } from '@shared/i18n'
  * - Existing file: the new content goes to a temporary file next to it, which replaces the old file at the end.
  * - Existing file that cannot be replaced this way without changing its owner, or in a folder that does not
  *   allow new files: written in place. A copy of the old content is kept and written back on failure.
+ *
+ * With `Unfinished`, the temporary file of an interrupted transfer is kept and continued by the next attempt.
  */
 
-/** Writes the new content to `path`. `mode`: permissions of the file that is replaced, undefined for a new file */
-export type WriteContent = (path: string, mode?: number) => Promise<void>
+/** Writes the new content to `path`, from `offset` on. `mode`: permissions of the replaced file, undefined for a new file */
+export type WriteContent = (path: string, mode: number | undefined, offset: number) => Promise<void>
+
+/** Unfinished file of an interrupted transfer that can be continued later */
+export interface Unfinished {
+  /** Temporary file next to the target; null when there is none */
+  temp: string | null
+  /** The temporary file is complete up to this position */
+  offset: number
+  /** Asked when the transfer fails: keep the temporary file (paused, connection lost) or remove it (cancelled) */
+  keep(): boolean
+}
 
 const tempName = (): string => `.linterm-${randomUUID()}.part`
+/** Unfinished file of a transfer, possibly of another LinTerm */
+export const isTempName = (name: string): boolean => /^\.linterm-[0-9a-f-]{36}\.part$/.test(name)
 
 function call<T>(fn: (cb: (err: Error | null | undefined, value?: T) => void) => void): Promise<T> {
   return new Promise((resolve, reject) => fn((err, value) => (err ? reject(err) : resolve(value as T))))
 }
 
 const SFTP_NO_SUCH_FILE = 2
+const CLEANUP_TIMEOUT_MS = 5000
+
+/** Deletes a file as well as possible; a lost connection may never answer */
+export async function tryUnlink(sftp: SFTPWrapper, path: string): Promise<void> {
+  let timer: NodeJS.Timeout | undefined
+  await Promise.race([
+    call<void>((cb) => sftp.unlink(path, cb)).catch(() => undefined),
+    new Promise<void>((resolve) => (timer = setTimeout(resolve, CLEANUP_TIMEOUT_MS)))
+  ])
+  clearTimeout(timer)
+}
 
 /** Keeps the old content in a private folder on this computer while `write` changes the file in place. */
 async function withBackup(save: (backup: string) => Promise<void>, write: () => Promise<void>, restore: (backup: string) => Promise<void>): Promise<void> {
@@ -103,41 +128,46 @@ async function renameOver(sftp: SFTPWrapper, temp: string, target: string): Prom
   await call<void>((cb) => sftp.unlink(aside, cb)).catch(() => undefined)
 }
 
-export async function writeRemoteFile(sftp: SFTPWrapper, target: string, signal: AbortSignal, write: WriteContent): Promise<void> {
+export async function writeRemoteFile(sftp: SFTPWrapper, target: string, signal: AbortSignal, write: WriteContent, unfinished?: Unfinished): Promise<void> {
   let old: Stats | null = null
   try {
     old = await call<Stats>((cb) => sftp.stat(target, cb))
   } catch (err) {
     // Unknown whether the file exists: write it, but never remove it
-    if ((err as { code?: unknown }).code !== SFTP_NO_SUCH_FILE) return write(target)
+    if ((err as { code?: unknown }).code !== SFTP_NO_SUCH_FILE) return write(target, undefined, 0)
   }
-  if (!old) {
+  if (!old && !unfinished) {
     try {
-      return await write(target)
+      return await write(target, undefined, 0)
     } catch (err) {
-      await call<void>((cb) => sftp.unlink(target, cb)).catch(() => undefined)
+      await tryUnlink(sftp, target)
       throw err
     }
   }
 
-  const mode = old.mode & 0o7777
+  const mode = old ? old.mode & 0o7777 : undefined
   // Follow links, so that the file is replaced and not the link to it
-  const real = await call<string>((cb) => sftp.realpath(target, cb))
-  const temp = posix.join(posix.dirname(real), tempName())
-  if (await createLike(sftp, temp, old)) {
+  const real = old ? await call<string>((cb) => sftp.realpath(target, cb)) : target
+  const started = unfinished?.temp ? await call<Stats>((cb) => sftp.stat(unfinished.temp!, cb)).catch(() => null) : null
+  const offset = started && unfinished && started.size >= unfinished.offset ? unfinished.offset : 0
+  const temp = started ? unfinished!.temp! : posix.join(posix.dirname(real), tempName())
+  if (started || !old || (await createLike(sftp, temp, old))) {
     try {
-      await write(temp, mode)
+      await write(temp, mode, offset)
       signal.throwIfAborted()
-      await renameOver(sftp, temp, real)
+      if (old) await renameOver(sftp, temp, real)
+      else await call<void>((cb) => sftp.rename(temp, real, cb))
+      if (unfinished) unfinished.temp = null
     } catch (err) {
-      await call<void>((cb) => sftp.unlink(temp, cb)).catch(() => undefined)
+      if (unfinished) unfinished.temp = unfinished.keep() ? temp : null
+      if (!unfinished?.temp) await tryUnlink(sftp, temp)
       throw err
     }
     return
   }
   await withBackup(
     (backup) => pipeline(sftp.createReadStream(real), createWriteStream(backup, { mode: 0o600 }), { signal }),
-    () => write(real, mode),
+    () => write(real, mode, 0),
     (backup) => pipeline(createReadStream(backup), sftp.createWriteStream(real, { mode }))
   )
 }
@@ -169,41 +199,45 @@ async function createLocalLike(path: string, old: LocalStats): Promise<boolean> 
   return false
 }
 
-export async function writeLocalFile(target: string, signal: AbortSignal, write: WriteContent): Promise<void> {
+export async function writeLocalFile(target: string, signal: AbortSignal, write: WriteContent, unfinished?: Unfinished): Promise<void> {
   let old: LocalStats | null = null
   try {
     old = await fs.stat(target)
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err
   }
-  if (!old) {
+  if (!old && !unfinished) {
     try {
-      return await write(target)
+      return await write(target, undefined, 0)
     } catch (err) {
       await fs.unlink(target).catch(() => undefined)
       throw err
     }
   }
 
-  const mode = old.mode & 0o7777
-  const real = await fs.realpath(target)
+  const mode = old ? old.mode & 0o7777 : undefined
+  const real = old ? await fs.realpath(target) : target
   // A read-only file stays as it is, also where the folder would allow replacing it
-  await fs.access(real, fs.constants.W_OK)
-  const temp = join(dirname(real), tempName())
-  if (await createLocalLike(temp, old)) {
+  if (old) await fs.access(real, fs.constants.W_OK)
+  const started = unfinished?.temp ? await fs.stat(unfinished.temp).catch(() => null) : null
+  const offset = started && unfinished && started.size >= unfinished.offset ? unfinished.offset : 0
+  const temp = started ? unfinished!.temp! : join(dirname(real), tempName())
+  if (started || !old || (await createLocalLike(temp, old))) {
     try {
-      await write(temp, mode)
+      await write(temp, mode, offset)
       signal.throwIfAborted()
       await fs.rename(temp, real)
+      if (unfinished) unfinished.temp = null
     } catch (err) {
-      await fs.unlink(temp).catch(() => undefined)
+      if (unfinished) unfinished.temp = unfinished.keep() ? temp : null
+      if (!unfinished?.temp) await fs.unlink(temp).catch(() => undefined)
       throw err
     }
     return
   }
   await withBackup(
     (backup) => fs.copyFile(real, backup),
-    () => write(real, mode),
+    () => write(real, mode, 0),
     (backup) => pipeline(createReadStream(backup), createWriteStream(real))
   )
 }

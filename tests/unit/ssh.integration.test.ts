@@ -102,7 +102,8 @@ function harness(
   const sftp = new SftpService({
     getSftp: (connId) => ssh.getSftp(connId),
     onTransfer: (e) => transfers.push(e),
-    confirm: async () => true
+    confirm: async () => true,
+    trash: async () => undefined
   })
   return {
     ssh,
@@ -583,7 +584,8 @@ describe('SFTP', () => {
     h.respond.fn = trustAnd('pw')
     await h.ssh.connect('c1', 'sess-1')
     let asked = 0
-    const sftp = new SftpService({ getSftp: (c) => h.ssh.getSftp(c), onTransfer: () => undefined, confirm: async () => (asked++, false) })
+    const sftp = new SftpService({ getSftp: (c) => h.ssh.getSftp(c), onTransfer: () => undefined,
+      trash: async () => undefined, confirm: async () => (asked++, false) })
     await fs.writeFile(join(root, 'x.txt'), 'remote')
     await fs.writeFile(join(dir, 'x.txt'), 'lokal')
     expect((await sftp.upload('c1', [join(dir, 'x.txt')], '/')).ok).toBe(true)
@@ -927,6 +929,7 @@ describe.skipIf(!hasGnuFind)('Dateibrowser mit sudo', () => {
     const sftp = new SftpService({
       getSftp: (c) => h.ssh.getSftp(c),
       onTransfer: () => undefined,
+      trash: async () => undefined,
       confirm: async () => true,
       sudoPassword: (c) => passwords.get(c),
       sudoFs

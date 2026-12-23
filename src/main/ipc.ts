@@ -63,7 +63,10 @@ import type { VaultState } from '@shared/types'
 import type { KnownHosts } from './ssh/KnownHosts'
 import { agentStatus, checkPassphrase, defaultKeyPaths, findLocalKeys, inspectKey } from './ssh/agent'
 import { SshManager } from './ssh/SshManager'
+import { editorCommand, LocalEdits } from './sftp/LocalEdits'
+import { listLocal, makeLocalDir, renameLocal, trashLocal } from './sftp/LocalFiles'
 import { SftpService } from './sftp/SftpService'
+import { CONFLICT_DECISIONS, SYNC_ACTIONS } from '@shared/files'
 import { SudoError, SudoFs } from './sftp/SudoFs'
 import { RdpProxy } from './rdp/RdpProxy'
 import { RdpFileSaver } from './rdp/RdpFileSaver'
@@ -166,6 +169,9 @@ function isFailure(value: unknown): value is { ok: false; error: string } {
 function errorText(err: unknown): string {
   return err instanceof Error ? err.message : String(err)
 }
+
+/** How long closing a connection waits for unfinished files to be removed */
+const CLEANUP_LIMIT_MS = 2000
 
 export function registerIpc(deps: Deps): void {
   const { win } = deps
@@ -855,7 +861,8 @@ export function registerIpc(deps: Deps): void {
           logger.stopConnection(e.connId)
           sudoPasswords.delete(e.connId)
           actionSudo.delete(e.connId)
-        }
+          sftp.connectionLost(e.connId)
+        } else localEdits.retry(e.connId)
         send(IPC.sshStatus, e)
       },
       stage: (e) => {
@@ -1034,12 +1041,16 @@ export function registerIpc(deps: Deps): void {
     })
     return ssh.connect(connId, sessionId, override)
   })
-  handle(IPC.sshDisconnect, [Id], (connId) => {
-    sudoPasswords.delete(connId)
+  handle(IPC.sshDisconnect, [Id], async (connId) => {
     actionSudo.delete(connId)
     if (monitor?.connId === connId) stopMonitor()
-    sftp.cancelAllFor(connId)
     logger.stopConnection(connId)
+    if (sftp.hasTransfers(connId) || localEdits.has(connId)) {
+      // Unfinished files can only be removed while the connection is open; a server that does not answer must not delay this
+      const cleanUp = localEdits.close(connId).then(() => sftp.closeConnection(connId))
+      await Promise.race([cleanUp.catch(() => undefined), new Promise((resolve) => setTimeout(resolve, CLEANUP_LIMIT_MS))])
+    }
+    sudoPasswords.delete(connId)
     ssh.disconnect(connId)
   })
   handle(IPC.sshOpenShell, [Id, Id, Dim, Dim, z.boolean()], async (connId, paneId, cols, rows, runStartup) => {
@@ -1409,23 +1420,36 @@ export function registerIpc(deps: Deps): void {
   const sudoPasswords = new Map<string, string>()
   const sudoFs = new SudoFs((connId, cmd) => ssh.execStream(connId, cmd))
 
+  const confirmOverwrite = async (message: string, detail: string): Promise<boolean> => {
+    if (win.isDestroyed()) return false
+    const res = await dialog.showMessageBox(win, {
+      type: 'question',
+      buttons: [t('Overwrite'), t('Cancel')],
+      defaultId: 1,
+      cancelId: 1,
+      message,
+      detail
+    })
+    return res.response === 0
+  }
+
   const sftp = new SftpService({
     getSftp: (connId) => ssh.getSftp(connId),
     sudoPassword: (connId) => sudoPasswords.get(connId),
     sudoFs,
     onTransfer: (e) => send(IPC.sftpTransfer, e),
-    confirm: async (message, detail) => {
-      if (win.isDestroyed()) return false
-      const res = await dialog.showMessageBox(win, {
-        type: 'question',
-        buttons: [t('Overwrite'), t('Cancel')],
-        defaultId: 1,
-        cancelId: 1,
-        message,
-        detail
-      })
-      return res.response === 0
-    }
+    trash: (path) => shell.trashItem(path),
+    confirm: confirmOverwrite
+  })
+
+  const localEdits = new LocalEdits({
+    fetch: (connId, remote, path) => sftp.fetchFile(connId, remote, path),
+    store: (connId, path, remote) => sftp.storeFile(connId, path, remote),
+    state: (connId, remote) => sftp.remoteState(connId, remote),
+    confirmOverwrite: (name) =>
+      confirmOverwrite(t('“{name}” was changed on the server since it was opened.', { name }), t('Overwriting replaces the version on the server with your version.')),
+    editor: () => editorCommand(deps.settings.current.localEditor),
+    onEvent: (e) => send(IPC.sftpLocalEdit, e)
   })
 
   const Path = z.string().min(1).max(4096)
@@ -1435,11 +1459,42 @@ export function registerIpc(deps: Deps): void {
   handle(IPC.sftpMkdir, [Id, Path], (connId, path) => sftp.mkdir(connId, path))
   handle(IPC.sftpRename, [Id, Path, Path], (connId, from, to) => sftp.rename(connId, from, to))
   handle(IPC.sftpRemove, [Id, Paths], (connId, paths) => sftp.remove(connId, paths))
-  handle(IPC.sftpUpload, [Id, Paths, Path], (connId, local, dir) => sftp.upload(connId, local, dir))
-  handle(IPC.sftpDownload, [Id, Paths, Path], (connId, remote, dir) =>
-    sftp.download(connId, remote, dir)
-  )
+  const Options = z
+    .object({ decisions: z.record(z.string().min(1).max(4096), z.enum(CONFLICT_DECISIONS)).optional(), keepTimes: z.boolean().optional() })
+    .optional()
+  const Direction = z.enum(['upload', 'download'])
+  handle(IPC.sftpUpload, [Id, Paths, Path, Options], (connId, local, dir, options) => sftp.upload(connId, local, dir, options))
+  handle(IPC.sftpDownload, [Id, Paths, Path, Options], (connId, remote, dir, options) => sftp.download(connId, remote, dir, options))
+  handle(IPC.sftpConflicts, [Id, Direction, Paths, Path], (connId, direction, sources, dir) => sftp.conflicts(connId, direction, sources, dir))
   on(IPC.sftpCancel, [Id], (id) => sftp.cancel(id))
+  on(IPC.sftpPause, [Id], (id) => sftp.pause(id))
+  on(IPC.sftpResume, [Id], (id) => sftp.resume(id))
+  on(IPC.sftpForget, [z.array(Id).max(10_000)], (ids) => sftp.forget(ids))
+  handle(IPC.sftpChmod, [Id, Paths, z.number().int().min(0).max(0o7777), z.boolean()], (connId, paths, mode, recursive) =>
+    sftp.chmod(connId, paths, mode, recursive)
+  )
+  handle(IPC.sftpCompare, [Id, Path, Path], (connId, localDir, remoteDir) => sftp.compare(connId, localDir, remoteDir))
+  handle(
+    IPC.sftpSync,
+    [Id, Path, Path, z.array(z.object({ path: Path, action: z.enum(SYNC_ACTIONS) })).min(1).max(100_000)],
+    (connId, localDir, remoteDir, items) => sftp.sync(connId, localDir, remoteDir, items)
+  )
+  handle(IPC.sftpEditLocally, [Id, Path], (connId, path) => localEdits.open(connId, path))
+
+  handle(IPC.localFilesHome, [], () => app.getPath('home'))
+  handle(IPC.localFilesList, [Path], (path) => listLocal(path))
+  handle(IPC.localFilesMkdir, [Path, z.string().max(255)], (dir, name) => makeLocalDir(dir, name))
+  handle(IPC.localFilesRename, [Path, z.string().max(255)], (path, name) => renameLocal(path, name))
+  handle(IPC.localFilesTrash, [Paths], (paths) => trashLocal(paths, (path) => shell.trashItem(path)))
+  handle(IPC.localFilesPickProgram, [], async () => {
+    const res = await dialog.showOpenDialog(win, {
+      title: t('Select program'),
+      ...(process.platform === 'win32' ? { filters: [{ name: t('Programs'), extensions: ['exe'] }] } : {}),
+      ...(process.platform === 'darwin' ? { defaultPath: '/Applications' } : process.platform === 'linux' ? { defaultPath: '/usr/bin' } : {}),
+      properties: ['openFile']
+    })
+    return res.canceled ? null : (res.filePaths[0] ?? null)
+  })
 
   handle(IPC.sftpSudoState, [Id], async (connId) => {
     const sessionId = ssh.sessionIdOf(connId)
@@ -1538,6 +1593,7 @@ export function registerIpc(deps: Deps): void {
     stopMonitor()
     local.closeAll()
     cancelPendingPrompts()
+    void localEdits.close()
     ssh.disconnectAll()
   })
 }

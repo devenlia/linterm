@@ -10,7 +10,7 @@ import {
   removeNodes,
   updateNode
 } from '@shared/tree'
-import type { FolderNode, Protocol, SessionConfig, SessionNode, TreeNode } from '@shared/types'
+import { loginProtocol, type FolderNode, type SessionConfig, type SessionNode, type TreeNode } from '@shared/types'
 import { api } from '@/lib/util'
 import { toast } from './toasts'
 import { t } from '@shared/i18n'
@@ -46,7 +46,7 @@ interface SessionsState {
   /** Appends imported nodes (with new IDs) to a folder or the top level; the toast offers to undo it */
   insertImported(parentId: string | null, nodes: TreeNode[]): void
   /** Clears the username of all sessions of the protocol with exactly one of these usernames, so they use the default. */
-  useDefaultUsernameFor(usernames: string[], protocol: Protocol): number
+  useDefaultUsernameFor(usernames: string[], protocol: 'ssh' | 'rdp'): number
 }
 
 let saveChain: Promise<unknown> = Promise.resolve()
@@ -261,7 +261,7 @@ export const useSessions = create<SessionsState>((set, get) => ({
     const walk = (nodes: readonly TreeNode[]): TreeNode[] =>
       nodes.map((n) => {
         if (n.kind === 'folder') return { ...n, children: walk(n.children) }
-        if (n.config.protocol !== protocol || n.config.credential || !names.has(n.config.username.trim())) return n
+        if (loginProtocol(n.config.protocol) !== protocol || n.config.credential || !names.has(n.config.username.trim())) return n
         count++
         return { ...n, config: { ...n.config, username: '' } }
       })

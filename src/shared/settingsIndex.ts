@@ -251,10 +251,22 @@ export const SETTINGS_ITEMS = {
     label: tk('Position'),
     keywords: ['SFTP', 'sidebar', 'Seitenleiste']
   },
+  filesLocalPane: {
+    section: 'filesLayout',
+    label: tk('Show files of this computer in file tabs'),
+    hint: tk('Shown to the left of the files on the server. Narrow tabs show only the files on the server.'),
+    keywords: ['SFTP', 'two panes', 'local', 'zweispaltig', 'lokal']
+  },
   sftpFileAction: {
     section: 'filesOpen',
     label: tk('Double-click on a file'),
     keywords: ['SFTP', 'download', 'herunterladen']
+  },
+  localEditor: {
+    section: 'filesOpen',
+    label: tk('Local program for editing'),
+    hint: tk('Opens files with “Edit in local program”. Saved changes are uploaded automatically.'),
+    keywords: ['SFTP', 'Notepad', 'VS Code', 'editor', 'edit', 'bearbeiten']
   },
   terminalEditor: {
     section: 'filesOpen',

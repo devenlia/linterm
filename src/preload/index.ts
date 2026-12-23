@@ -181,15 +181,33 @@ const api: LinTermApi = {
     onStats: (cb) => subscribe(IPC.monitorStats, cb)
   },
 
+  localFiles: {
+    home: () => invoke(IPC.localFilesHome),
+    list: (path) => invoke(IPC.localFilesList, path),
+    mkdir: (dir, name) => invoke(IPC.localFilesMkdir, dir, name),
+    rename: (path, name) => invoke(IPC.localFilesRename, path, name),
+    trash: (paths) => invoke(IPC.localFilesTrash, paths),
+    pickProgram: () => invoke(IPC.localFilesPickProgram)
+  },
+
   sftp: {
     home: (connId) => invoke(IPC.sftpHome, connId),
     list: (connId, path) => invoke(IPC.sftpList, connId, path),
     mkdir: (connId, path) => invoke(IPC.sftpMkdir, connId, path),
     rename: (connId, from, to) => invoke(IPC.sftpRename, connId, from, to),
     remove: (connId, paths) => invoke(IPC.sftpRemove, connId, paths),
-    upload: (connId, localPaths, remoteDir) => invoke(IPC.sftpUpload, connId, localPaths, remoteDir),
-    download: (connId, remotePaths, localDir) => invoke(IPC.sftpDownload, connId, remotePaths, localDir),
+    upload: (connId, localPaths, remoteDir, options) => invoke(IPC.sftpUpload, connId, localPaths, remoteDir, options),
+    download: (connId, remotePaths, localDir, options) => invoke(IPC.sftpDownload, connId, remotePaths, localDir, options),
+    conflicts: (connId, direction, sources, targetDir) => invoke(IPC.sftpConflicts, connId, direction, sources, targetDir),
     cancelTransfer: (id) => send(IPC.sftpCancel, id),
+    pauseTransfer: (id) => send(IPC.sftpPause, id),
+    resumeTransfer: (id) => send(IPC.sftpResume, id),
+    forgetTransfers: (ids) => send(IPC.sftpForget, ids),
+    chmod: (connId, paths, mode, recursive) => invoke(IPC.sftpChmod, connId, paths, mode, recursive),
+    compare: (connId, localDir, remoteDir) => invoke(IPC.sftpCompare, connId, localDir, remoteDir),
+    sync: (connId, localDir, remoteDir, items) => invoke(IPC.sftpSync, connId, localDir, remoteDir, items),
+    editLocally: (connId, path) => invoke(IPC.sftpEditLocally, connId, path),
+    onLocalEdit: (cb) => subscribe(IPC.sftpLocalEdit, cb),
     sudoState: (connId) => invoke(IPC.sftpSudoState, connId),
     sudoEnable: (connId, password, save) => invoke(IPC.sftpSudoEnable, connId, password, save),
     sudoDisable: (connId) => invoke(IPC.sftpSudoDisable, connId),

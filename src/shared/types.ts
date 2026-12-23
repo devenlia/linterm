@@ -31,8 +31,12 @@ export const SESSION_COLORS = [
 ] as const
 export type SessionColor = (typeof SESSION_COLORS)[number]
 
-export const PROTOCOLS = ['ssh', 'rdp'] as const
+/** 'sftp': an SSH connection that shows files instead of a terminal; older versions open such a session as SSH */
+export const PROTOCOLS = ['ssh', 'sftp', 'rdp'] as const
 export type Protocol = (typeof PROTOCOLS)[number]
+/** The protocol whose default credentials a session uses: SFTP sessions sign in like SSH sessions */
+export type LoginProtocol = 'ssh' | 'rdp'
+export const loginProtocol = (protocol: Protocol): LoginProtocol => (protocol === 'rdp' ? 'rdp' : 'ssh')
 
 export const RDP_RESOLUTIONS = ['dynamic', 'fullscreen', '1920x1080', '1600x900', '1366x768', '1280x720'] as const
 export type RdpResolution = (typeof RDP_RESOLUTIONS)[number]
@@ -285,8 +289,12 @@ export const SettingsObjectSchema = z.object({
   /** Order of the session list: by name (sessions or folders first) or the order set by drag and drop */
   sessionTreeSort: z.enum(TREE_SORTS).catch('name-sessions-first'),
   showHiddenFiles: z.boolean().catch(false),
-  /** Double-click (or Enter) on a file in the file browser: open it in a terminal editor, or download it */
-  sftpFileAction: z.enum(['editor', 'download']).catch('editor'),
+  /** Double-click (or Enter) on a remote file: open it in a terminal editor, in a local program, or download it */
+  sftpFileAction: z.enum(['editor', 'local', 'download']).catch('editor'),
+  /** Program on this computer that edits remote files (path to the program); empty: the default text editor */
+  localEditor: z.string().trim().max(1000).catch(''),
+  /** File tabs show the files of this computer next to those of the server */
+  filesLocalPane: z.boolean().catch(true),
   /** Command of the terminal editor on the server, e.g. nano or vim; '$EDITOR' is the default editor of the server */
   terminalEditor: z.string().trim().refine(isValidEditorCommand).catch(DEFAULT_EDITOR),
   /** Tabs je Gruppe als Leiste oder als kompaktes Menü */
@@ -552,15 +560,20 @@ export interface RemoteEntry {
 }
 
 export type TransferDirection = 'upload' | 'download'
-export type TransferStatus = 'running' | 'done' | 'error' | 'cancelled'
+export type TransferStatus = 'waiting' | 'running' | 'paused' | 'done' | 'error' | 'cancelled'
 
 export interface TransferEvent {
   id: string
   connId: string
   direction: TransferDirection
   name: string
+  /** Folder the files are written to */
+  targetDir: string
   bytes: number
   total: number
+  /** Files of a folder transfer; 1 for a single file, 0 while the size is not known yet */
+  filesDone: number
+  filesTotal: number
   status: TransferStatus
   message?: string
 }

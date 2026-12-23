@@ -10,6 +10,8 @@ export type RestoreTabs = (typeof RESTORE_TABS)[number]
 
 export const TAB_NAME_MAX = 100
 export const RECENT_MAX = 5
+export const BOOKMARKS_MAX = 50
+export const LOCAL_BOOKMARKS = 'local'
 
 const IdSchema = z.string().min(1).max(200)
 const TabBase = {
@@ -29,7 +31,9 @@ export const SavedTabSchema = z.discriminatedUnion('kind', [
     override: ConnectOverrideSchema.optional().catch(undefined),
     /** Shown while the session is not available, e.g. when a shared session file cannot be reached */
     label: z.string().max(500).catch(''),
-    protocol: z.enum(PROTOCOLS).catch('ssh')
+    protocol: z.enum(PROTOCOLS).catch('ssh'),
+    /** The tab shows the files of an SSH session instead of a terminal */
+    files: z.boolean().optional().catch(undefined)
   }),
   z.object({ ...TabBase, kind: z.literal('local'), shell: z.string().max(1000).optional().catch(undefined) })
 ])
@@ -58,7 +62,9 @@ export const WorkspaceFileSchema = z.object({
   /** IDs of the sessions opened last, newest first */
   recent: z.array(IdSchema).max(50).catch([]),
   /** When these sessions were opened last (milliseconds since 1970) */
-  recentAt: z.record(IdSchema, z.number().int().min(0)).optional().catch(undefined)
+  recentAt: z.record(IdSchema, z.number().int().min(0)).optional().catch(undefined),
+  /** Bookmarked folders in file tabs: per session on the server, and LOCAL_BOOKMARKS for this computer */
+  bookmarks: z.record(IdSchema, z.array(z.string().min(1).max(4096)).max(BOOKMARKS_MAX)).optional().catch(undefined)
 })
 export type WorkspaceFile = z.infer<typeof WorkspaceFileSchema>
 

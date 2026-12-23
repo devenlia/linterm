@@ -15,11 +15,14 @@ import { useWorkspace } from '@/stores/workspace'
 import { flushSettings, useLocale, useSettings } from '@/stores/settings'
 import { startTabRestore } from '@/lib/restoreTabs'
 import { useUpdateCheck } from '@/lib/updates'
-import { activeConn, activeGroup, activeTermId, allTermIds, isLive, useTabs } from '@/stores/tabs'
+import { activeConn, activeGroup, activeIsFiles, activeTermId, allTermIds, isLive, useTabs } from '@/stores/tabs'
 import { ActionsDialog } from './components/dialogs/ActionsDialog'
 import { CommandPalette } from './components/dialogs/CommandPalette'
 import { ConnectAsDialog } from './components/dialogs/ConnectAsDialog'
 import { SessionImportDialog } from './components/dialogs/SessionImportDialog'
+import { ConflictDialog } from './components/files/ConflictDialog'
+import { PermissionsDialog } from './components/files/PermissionsDialog'
+import { SyncDialog } from './components/files/SyncDialog'
 import { PendingDialog } from './components/dialogs/PendingDialog'
 import { RunActionDialog } from './components/dialogs/RunActionDialog'
 import { SessionEditor } from './components/dialogs/SessionEditor'
@@ -78,7 +81,7 @@ function runShortcut(action: ShortcutAction): void {
       if (termId) tabs.split('vertical')
       break
     case 'search':
-      if (termId) dialogs.setSearchPane(dialogs.searchPaneId === termId ? null : termId)
+      if (termId && !activeIsFiles()) dialogs.setSearchPane(dialogs.searchPaneId === termId ? null : termId)
       break
     case 'toggleSidebar': {
       const s = useSettings.getState()
@@ -86,7 +89,7 @@ function runShortcut(action: ShortcutAction): void {
       break
     }
     case 'toggleSftp':
-      if (activeConn()?.kind === 'ssh') tabs.toggleSftp()
+      if (activeConn()?.kind === 'ssh' && !activeIsFiles()) tabs.toggleSftp()
       break
     case 'sendPassword':
       void sendSavedPassword()
@@ -271,6 +274,9 @@ export function App() {
         <RunActionDialog />
         <SshPromptDialog />
         <MasterPasswordDialog />
+        <ConflictDialog />
+        <PermissionsDialog />
+        <SyncDialog />
         <PendingDialog />
         <Toasts />
       </Fragment>

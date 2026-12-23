@@ -1,6 +1,6 @@
 import * as ContextMenu from '@radix-ui/react-context-menu'
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
-import { Check, ChevronDown, Columns2, Copy, FilePen, KeyRound, Laptop, Loader2, Monitor, Pin, PinOff, Plus, RadioTower, RotateCw, Server, SquareTerminal, Terminal, TextCursorInput, Undo2, Unplug, X } from 'lucide-react'
+import { Check, ChevronDown, Columns2, Copy, FilePen, Files, KeyRound, Laptop, Loader2, Monitor, Pin, PinOff, Plus, RadioTower, RotateCw, Server, SquareTerminal, Terminal, TextCursorInput, Undo2, Unplug, X } from 'lucide-react'
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { create } from 'zustand'
 import { useShallow } from 'zustand/react/shallow'
@@ -17,6 +17,7 @@ import { useSettings } from '@/stores/settings'
 import { connOfTerm, groupOf, termTitle, termTooltip, useTabs, type DropSide, type Group } from '@/stores/tabs'
 import { Kbd, menuContentClass, menuItemClass, menuSeparatorClass } from '../ui'
 import { LocalShellSubmenu } from '../LocalShellSubmenu'
+import { FilesPane } from '../files/FilesPane'
 import { RdpPane } from './RdpPane'
 import { TerminalPane } from './TerminalPane'
 import { t } from '@shared/i18n'
@@ -137,7 +138,7 @@ export function GroupView({ group, multi }: { group: Group; multi: boolean }) {
   const strip = useFullscreen((s) => !s.on || multi)
   // Art der Verbindung je Tab (RDP wird anders dargestellt als Terminals)
   const kinds = useTabs(
-    useShallow((s) => Object.fromEntries(group.tabs.map((id) => [id, connOfTerm(id, s)?.kind ?? 'ssh'])))
+    useShallow((s) => Object.fromEntries(group.tabs.map((id) => [id, s.terms[id]?.files ? 'files' : (connOfTerm(id, s)?.kind ?? 'ssh')])))
   )
 
   return (
@@ -148,6 +149,8 @@ export function GroupView({ group, multi }: { group: Group; multi: boolean }) {
           <div key={id} className={cn('absolute inset-0', id !== group.active && 'invisible pointer-events-none')}>
             {kinds[id] === 'rdp' ? (
               <RdpPane termId={id} dimmed={multi && !isActive} tabLine={strip} />
+            ) : kinds[id] === 'files' ? (
+              <FilesPane termId={id} active={id === group.active} dimmed={multi && !isActive} />
             ) : (
               <TerminalPane paneId={id} active={id === group.active} dimmed={multi && !isActive} />
             )}
@@ -345,7 +348,7 @@ function TabButton({
   const terminalTheme = useSettings((x) => x.settings.terminalTheme)
   const dark = useSettings((x) => x.dark)
   // The active tab has the colors of the terminal below, which may differ from those of the app
-  const theme = conn?.kind === 'rdp' ? null : resolveTerminalTheme(terminalTheme, dark)
+  const theme = conn?.kind === 'rdp' || (s.terms[termId]?.files && conn?.status === 'ready') ? null : resolveTerminalTheme(terminalTheme, dark)
   const color = conn && conn.color !== 'none'
   const activeColor = theme ? tabColor(conn?.color, 'active', theme.background, isDarkTheme(theme)) : rdpTabColor(conn?.color, dark)
   const colors = {
@@ -443,6 +446,7 @@ function TermIndicator({ termId }: { termId: string }) {
     icon = <Unplug size={14} className={status === 'idle' ? 'opacity-70' : 'text-danger'} data-testid="tab-disconnected" aria-label={t('Disconnected')} />
   else if (term?.activity) icon = <ActivityDot />
   else if (term?.editor) icon = <FilePen size={14} className="text-accent" data-testid="editor-tab-icon" aria-label={t('Terminal editor')} />
+  else if (term?.files) icon = <Files size={15} className="opacity-85" data-testid="tab-type-files" aria-label={t('Files')} />
   else if (conn?.kind === 'rdp') icon = <Monitor size={16} className="opacity-85" data-testid="tab-type-rdp" aria-label="RDP" />
   else if (conn?.kind === 'local') icon = <Laptop size={16} className="opacity-85" data-testid="tab-type-local" aria-label={t('Local terminal')} />
   else icon = <Terminal size={16} strokeWidth={2.4} className="opacity-85" data-testid="tab-type-ssh" aria-label="SSH" />

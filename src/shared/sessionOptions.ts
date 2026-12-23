@@ -34,6 +34,11 @@ export function terminalOptions(v: SessionOptionValues): OptionGroupSummary {
   return { customized: set.length > 0, summary: set.length > 0 ? set.join(', ') : t('Default') }
 }
 
+/** Start directory and keepalive of an SFTP session */
+export function filesOptions(v: SessionOptionValues): OptionGroupSummary {
+  return terminalOptions({ ...v, startCommand: '' })
+}
+
 /** Session log of an SSH session; `globalLog` is the setting that "default" follows */
 export function sessionLogOptions(v: SessionOptionValues, globalLog: boolean): OptionGroupSummary {
   if (v.sessionLog === 'default') return { customized: false, summary: globalLog ? t('As in the settings: log') : t('As in the settings: do not log') }

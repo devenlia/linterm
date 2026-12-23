@@ -276,7 +276,7 @@ export function parsePuttyReg(text: string): ForeignImport {
 /* ------------------------------------------------------------------ */
 
 /** Session types in MobaXterm bookmarks that LinTerm can open (0 SSH, 4 RDP, 7 SFTP) */
-const MOBA_TYPES: Record<string, Protocol> = { '0': 'ssh', '4': 'rdp', '7': 'ssh' }
+const MOBA_TYPES: Record<string, Protocol> = { '0': 'ssh', '4': 'rdp', '7': 'sftp' }
 
 /**
  * Bookmark sections ([Bookmarks], [Bookmarks_1] …) contain "SubRep" (folder path with backslashes) and
@@ -359,13 +359,13 @@ export function parseRemmina(text: string): ForeignImport {
     if (inSection && eq > 0) values.set(line.slice(0, eq).trim(), line.slice(eq + 1).trim())
   }
   const protocol = (values.get('protocol') ?? '').toUpperCase()
-  const kind: Protocol | null = protocol === 'SSH' || protocol === 'SFTP' ? 'ssh' : protocol === 'RDP' ? 'rdp' : null
+  const kind: Protocol | null = protocol === 'SSH' ? 'ssh' : protocol === 'SFTP' ? 'sftp' : protocol === 'RDP' ? 'rdp' : null
   if (!kind) return { tree: [], unsupported: 1 }
   // SSH profiles keep the server in "ssh_server" in older versions
   const { host, port } = splitHostPort(values.get('server') || values.get('ssh_server') || '')
   // ssh_auth: 0 password, 1 identity file, 2 agent, 3 automatic public key
   const sshAuth = values.get('ssh_auth')
-  const keyPath = kind === 'ssh' && sshAuth === '1' ? values.get('ssh_privatekey') || undefined : undefined
+  const keyPath = kind !== 'rdp' && sshAuth === '1' ? values.get('ssh_privatekey') || undefined : undefined
   const session = makeSession(values.get('name') ?? '', {
     protocol: kind,
     host,
@@ -375,7 +375,7 @@ export function parseRemmina(text: string): ForeignImport {
     keyPath
   })
   if (!session) return { tree: [], unsupported: 1 }
-  if (kind === 'ssh' && !keyPath && (sshAuth === '2' || sshAuth === '3')) session.config = { ...session.config, auth: 'agent' }
+  if (kind !== 'rdp' && !keyPath && (sshAuth === '2' || sshAuth === '3')) session.config = { ...session.config, auth: 'agent' }
   const folders = new FolderBuilder()
   folders.add((values.get('group') ?? '').split('/'), session)
   return { tree: folders.root, unsupported: 0 }

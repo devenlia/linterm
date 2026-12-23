@@ -21,11 +21,13 @@ export function StatusBar() {
   const ready = status === 'ready'
   const isLocal = conn?.kind === 'local'
   const isRdp = conn?.kind === 'rdp'
+  const filesOnly = !!conn?.filesOnly
   const isRemoting = conn?.kind === 'remoting'
   useEffect(() => {
     setData(null)
-    // Auslastung nur für SSH und lokale Terminals (RDP läuft in eigenem Fenster)
-    if (!enabled || !ready || !connId || isRdp || isRemoting) return
+    // Auslastung nur für SSH und lokale Terminals (RDP läuft in eigenem Fenster);
+    // the accounts of SFTP sessions often cannot run commands
+    if (!enabled || !ready || !connId || isRdp || isRemoting || filesOnly) return
     const id = connId
     const off = api.monitor.onStats((e) => {
       if (e.connId === id) setData(e)
@@ -35,7 +37,7 @@ export function StatusBar() {
       off()
       api.monitor.stop(id)
     }
-  }, [enabled, ready, connId, isLocal, isRdp, isRemoting])
+  }, [enabled, ready, connId, isLocal, isRdp, isRemoting, filesOnly])
 
   if (!enabled || !conn) return null
   const session = isLocal ? undefined : getSession(conn.sessionId)
@@ -57,6 +59,8 @@ export function StatusBar() {
         <span className="text-fg-3">{t('PowerShell Remoting')}</span>
       ) : isRdp ? (
         <span className="text-fg-3">{ready ? t('Remote desktop connected') : status === 'connecting' ? t('Connecting …') : t('Not connected')}</span>
+      ) : ready && filesOnly ? (
+        <span className="text-fg-3">{t('SFTP connected')}</span>
       ) : !ready ? (
         <span className="text-fg-3">{status === 'connecting' ? t('Connecting …') : t('Not connected')}</span>
       ) : data?.error && !s ? (
