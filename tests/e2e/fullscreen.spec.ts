@@ -170,6 +170,8 @@ test('Full screen: the action editor fills the window, Escape steps back', async
     expect(await windowFullScreen(app)).toBe(false)
 
     // Typing goes on where it was; the editor is the same, so undo still knows the text typed before
+    // The editor undoes changes less than half a second apart in one step
+    await page.waitForTimeout(600)
     await page.keyboard.type(' two $PORT')
     await expect(editor).toContainText('echo one two $PORT')
 

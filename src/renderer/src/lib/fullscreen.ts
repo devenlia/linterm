@@ -14,16 +14,47 @@ let ownWindowFullScreen = false
 
 export const fullScreenShortcut = (): string => fullScreenShortcutLabel(isMac)
 
+/**
+ * The window changes one after the other: on macOS each change is animated for about a second, and a request
+ * made meanwhile would be based on the state before the change.
+ */
+let windowChanges: Promise<void> = Promise.resolve()
+/** The window is leaving full screen because this mode ended (not through the system) */
+let leavingWindow = false
+
+/** Brings the window in line with the mode as it is once the earlier changes are done. */
+async function syncWindow(): Promise<void> {
+  if (useFullscreen.getState().on) {
+    // A window that is already in full screen (e.g. through the macOS window button) stays as it is
+    if (ownWindowFullScreen || (await api.window.isFullScreen())) return
+    ownWindowFullScreen = true
+    // If the window manager refuses, the mode still hides the app's controls inside the window
+    await api.window.setFullScreen(true)
+    return
+  }
+  if (!ownWindowFullScreen) return
+  ownWindowFullScreen = false
+  leavingWindow = true
+  try {
+    await api.window.setFullScreen(false)
+  } finally {
+    leavingWindow = false
+  }
+}
+
+function queueSync(): Promise<void> {
+  const next = windowChanges.then(syncWindow)
+  // A failed request must not block the later ones; the caller still sees the error
+  windowChanges = next.catch(() => undefined)
+  return next
+}
+
 export async function enterFullscreen(): Promise<void> {
   if (useFullscreen.getState().on) return
   useFullscreen.setState({ on: true })
   // The toolbar button that started it is hidden now
   focusActiveTerminal()
-  // A window that is already in full screen (e.g. through the macOS window button) stays as it is
-  if (await api.window.isFullScreen()) return
-  ownWindowFullScreen = true
-  // If the window manager refuses, the mode still hides the app's controls inside the window
-  await api.window.setFullScreen(true)
+  await queueSync()
 }
 
 export async function exitFullscreen(): Promise<void> {
@@ -31,9 +62,7 @@ export async function exitFullscreen(): Promise<void> {
   useFullscreen.setState({ on: false })
   // The bar with the button that ended it is gone
   focusActiveTerminal()
-  if (!ownWindowFullScreen) return
-  ownWindowFullScreen = false
-  await api.window.setFullScreen(false)
+  await queueSync()
 }
 
 export function toggleFullscreen(): void {
@@ -42,7 +71,8 @@ export function toggleFullscreen(): void {
 
 // The window left full screen by other means (e.g. the window manager or the macOS window button): the mode ends too
 api.window.onFullScreenChange((on) => {
-  if (on || !useFullscreen.getState().on) return
+  // The end of an exit requested by this mode says nothing about full screen started again meanwhile
+  if (on || leavingWindow || !useFullscreen.getState().on) return
   ownWindowFullScreen = false
   useFullscreen.setState({ on: false })
 })

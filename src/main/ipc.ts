@@ -264,8 +264,8 @@ export function registerIpc(deps: Deps): void {
         win.off('leave-full-screen', done)
         resolve()
       }
-      // Some window managers ignore the request: do not wait forever
-      const timer = setTimeout(done, 1500)
+      // Some window managers ignore the request: do not wait forever (the animation on macOS takes about a second)
+      const timer = setTimeout(done, 3000)
       if (on) win.once('enter-full-screen', done)
       else win.once('leave-full-screen', done)
     })
