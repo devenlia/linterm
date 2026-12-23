@@ -71,8 +71,8 @@ Packages for Linux (`.deb`, AppImage), Windows (installer, ZIP) and macOS (`.dmg
 The next steps aim at use in companies and larger teams. Open an issue to discuss an item before starting on it.
 
 - Signed Windows packages, so SmartScreen does not warn and AppLocker or Intune rules can allow LinTerm by publisher
-- Shared, centrally maintained known hosts and import of an existing `~/.ssh/known_hosts`
-- A local log of every action run, and an extra confirmation before an action runs on many hosts
+- Import of an existing `~/.ssh/known_hosts`
+- An extra confirmation before an action runs on many hosts
 
 ## Contributing
 
