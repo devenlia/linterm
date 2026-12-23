@@ -582,6 +582,9 @@ function PasswordsSection() {
         </div>
       </Item>
       {state !== 'off' && (
+        <SettingSwitch id="masterPasswordAtStart" checked={settings.masterPasswordAtStart} onChange={(v) => set('masterPasswordAtStart', v)} />
+      )}
+      {state !== 'off' && (
         <Row id="masterPasswordAutoLock">
           <Select
             value={settings.masterPasswordAutoLock}
