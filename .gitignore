@@ -9,3 +9,4 @@ playwright-report
 *.tsbuildinfo
 docs/.vitepress/cache
 docs/.vitepress/dist
+docs/.versions
