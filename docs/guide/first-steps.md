@@ -17,7 +17,7 @@
 
 On the first connection to an SSH host, LinTerm shows the host key fingerprint and asks you to confirm it. See [Host keys](./ssh#host-keys).
 
-For a one-off connection without a saved session, open the command palette with `Ctrl+⇧+P` and type `user@host`.
+For a one-off connection without a saved session, open the command palette with `Ctrl+⇧+P`, type `user@host` or `user@host:port` and press Enter. LinTerm uses the SSH agent and the default keys, and otherwise asks for the password. Neither the connection nor the password is saved.
 
 ## Tabs and groups
 
@@ -25,12 +25,30 @@ For a one-off connection without a saved session, open the command palette with 
 - `Ctrl+⇧+D` and `Ctrl+⇧+E` split the active SSH tab right or down. The new pane uses the same connection without a new login.
 - `Ctrl+Tab` and `Ctrl+⇧+Tab` switch between tabs, `Ctrl+⇧+1` to `9` jump to a tab.
 
-### Close and pin tabs
+### Symbols on tabs
+
+The symbol on the left of a tab shows the type of the session: a terminal prompt for SSH, a monitor for remote desktops and a terminal window for local terminals. It is replaced while there is something to report:
+
+| Symbol | Meaning |
+|---|---|
+| Dot | New output since the tab was last opened. |
+| Unplugged connector | Disconnected. It is red when the connection failed or ended. |
+| Rotating circle | The connection is being established or an action is running. |
+| Check mark, cross | The action succeeded or failed. |
+
+If a [color](./sessions#create-and-edit-sessions) is set for the session, it is shown at the top of the tab.
+
+### Tab menu
 
 Right-click a tab to open its menu:
 
 | Command | Effect |
 |---|---|
+| **Duplicate** | Opens the same session in a new tab next to it. SSH tabs share the connection, so no new login is required. Not available for remote desktops. |
+| **Split right** | Opens the same session in a new pane next to it. Not available for remote desktops. |
+| **Rename tab …** | Changes the name of the tab only, not of the session. |
+| **Reconnect** | Closes the connection and establishes it again. All tabs that use the connection are reconnected. Finished actions do not run again. |
+| **Reopen closed tab** | Opens the tab closed last again, also with `Ctrl+⇧+Z` (`⌘⇧T` on macOS). |
 | **Pin**, **Unpin** | Moves the tab to the pinned tabs at the start of the tab bar, or back to the other tabs. A pinned tab shows a pin instead of the close button; select the pin to unpin the tab. |
 | **Close** | Closes the tab, also when it is pinned. |
 | **Close others** | Closes all other tabs. |
@@ -40,11 +58,15 @@ Right-click a tab to open its menu:
 - The commands apply to the tab bar of the tab. Tabs in other groups stay open.
 - If any of the tabs are still connected or running, LinTerm asks once before it closes them. The question can be turned off under **Settings › General**.
 - With the tab style **Menu**, right-click the tab menu; the commands then apply to the active tab.
-- Pins last until the tab is closed or LinTerm quits.
+- Pins last until the tab is closed. To keep them after a restart, see below.
+
+### Open tabs from the last start
+
+Under **Settings › General › Startup**, select which tabs LinTerm opens when it starts: **All**, **Pinned** or **Off**. The default is **Off**. SSH and RDP tabs open disconnected; press Enter in a tab to connect.
 
 ## Command palette
 
-`Ctrl+⇧+P` (`⌘P` on macOS) opens the command palette. It finds sessions and commands, for example “Open local terminal”, “Toggle files (SFTP)” or “New session …”.
+`Ctrl+⇧+P` (`⌘P` on macOS) opens the command palette. It lists the recently used sessions first and finds sessions and commands, for example “Open local terminal”, “Toggle files (SFTP)” or “New session …”.
 
 ![Command palette](../screenshots/palette.png)
 

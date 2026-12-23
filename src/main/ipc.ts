@@ -30,6 +30,8 @@ import {
 } from '@shared/sessionTransfer'
 import { decodeText, detectFormat, parseForeign } from '@shared/sessionImporters'
 import { isUntrustedShared, parseSharedId, sharedIdPrefix, SharedOpSchema } from '@shared/sharedSessions'
+import { isOneOffId, oneOffSession } from '@shared/oneOff'
+import { WorkspaceFileSchema, type WorkspaceFile } from '@shared/workspace'
 import { applyRdpToken, normalizeRdpToken, rdpTokenFormatFor } from '@shared/rdpToken'
 import {
   agentKeySecretId,
@@ -117,6 +119,7 @@ interface Deps {
   sessions: { current: SessionsFile }
   settingsFile: JsonFile<Settings>
   settings: { current: Settings }
+  workspaceFile: JsonFile<WorkspaceFile>
   actionsFile: JsonFile<ActionsFile>
   actions: { current: ActionsFile }
   secrets: Secrets
@@ -404,6 +407,7 @@ export function registerIpc(deps: Deps): void {
 
   /** Session by ID, personal or from a shared file (prefixed ID; saved passwords use the same ID) */
   const findSession = (id: string): SessionNode | undefined => {
+    if (isOneOffId(id)) return oneOffSession(id)
     const ref = parseSharedId(id)
     if (!ref) return allSessions(deps.sessions.current.tree).find((s) => s.id === id)
     if (!ref.node) return undefined
@@ -492,6 +496,18 @@ export function registerIpc(deps: Deps): void {
       return { ok: false, error: errorText(err) }
     }
   }
+
+  /* ---------------- Open tabs and recently used sessions ---------------- */
+
+  handle(IPC.workspaceLoad, [], () => deps.workspaceFile.load())
+  handle(IPC.workspaceSave, [WorkspaceFileSchema], async (data): Promise<Result> => {
+    try {
+      await deps.workspaceFile.save(data)
+      return { ok: true, value: undefined }
+    } catch (err) {
+      return { ok: false, error: t('Saving failed: {msg}', { msg: errorText(err) }) }
+    }
+  })
 
   /* ---------------- Passwörter ---------------- */
 
@@ -1003,7 +1019,8 @@ export function registerIpc(deps: Deps): void {
     const session = findSession(sessionId)
     sshLog.info('Connecting', {
       connId,
-      session: session?.name ?? null,
+      // The name of a one-off connection is its target, which the export replaces only in the other fields
+      session: isOneOffId(sessionId) ? null : (session?.name ?? null),
       host: session?.config.host ?? null,
       port: session?.config.port ?? null,
       method: override?.auth ?? session?.config.auth ?? null

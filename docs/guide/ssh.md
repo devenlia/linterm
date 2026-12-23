@@ -46,6 +46,14 @@ Confirmed host keys are stored in `known_hosts.json` in the [user data folder](.
 
 ![Terminal appearance settings](../screenshots/settings-terminal.png)
 
+## Input for all terminals
+
+When the view is split into at least two terminals, **Send input to all terminals** in the top bar sends everything you type or paste to all visible SSH and local terminals, for example to run the same command on several servers.
+
+- An orange bar shows how many terminals receive the input, and these terminals have an orange frame. The input includes passwords.
+- To leave out a terminal, select the button in its tab bar. Select it again to include the terminal.
+- Select **Stop** to end it. It also ends when fewer than two terminals are visible, and it is always off when LinTerm starts.
+
 ## Send saved password
 
 The key button in the top bar (`Ctrl+⇧+S`) sends a saved password to a password prompt in the terminal, for example `[sudo] password for alice:`.

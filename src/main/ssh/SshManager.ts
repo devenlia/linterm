@@ -28,6 +28,7 @@ import { agentKeySecretId, credentialSecretId, defaultKeySecretId, isNetworkPath
 import type { Secrets } from '../store/Secrets'
 import type { StartCommandTrust } from '../store/StartCommandTrust'
 import { isUntrustedShared } from '@shared/sharedSessions'
+import { isOneOffId } from '@shared/oneOff'
 import { defaultKeyPaths, resolveAgentSocket } from './agent'
 import { fingerprint, keyType, type KnownHosts } from './KnownHosts'
 import { t } from '@shared/i18n'
@@ -256,8 +257,10 @@ export class SshManager {
     }
     // „Verbinden als …“: einmalige Abweichung, die Session selbst bleibt unverändert
     const ov = conn.override
-    const ephemeral = !!ov && (ov.username !== undefined || ov.auth !== undefined || ov.keyPath !== undefined)
-    const effective: SessionNode = ephemeral
+    const overridden = !!ov && (ov.username !== undefined || ov.auth !== undefined || ov.keyPath !== undefined)
+    const oneOff = isOneOffId(session.id)
+    const ephemeral = overridden || oneOff
+    const effective: SessionNode = overridden
       ? {
           ...session,
           config: {
@@ -292,10 +295,10 @@ export class SshManager {
     // for (and can be saved for that session)
     const untrustedShared = isUntrustedShared(session.id, settings.sharedSources)
     const profileSecret = login.profile && !untrustedShared ? credentialSecretId(login.profile.id) : null
-    const auth = new AuthFlow(this, conn, effective, username, agentPlan, ephemeral, profileSecret, untrustedShared)
+    const auth = new AuthFlow(this, conn, effective, username, agentPlan, ephemeral, profileSecret, untrustedShared, oneOff)
 
     try {
-      if (cfg.auth === 'agent' && !agentPlan.socket && agentPlan.keys.length === 0) {
+      if (cfg.auth === 'agent' && !oneOff && !agentPlan.socket && agentPlan.keys.length === 0) {
         throw new Error(
           t('No SSH agent was found and no keys are available. Add keys under Settings › SSH.')
         )
@@ -795,10 +798,10 @@ export class SshManager {
     return this.paneConn.get(paneId)
   }
 
-  /** Session einer Verbindung (für gespeicherte Geheimnisse); undefined bei „Verbinden als …“. */
+  /** Session einer Verbindung (für gespeicherte Geheimnisse); undefined bei „Verbinden als …“ and for one-off connections. */
   sessionIdOf(connId: string): string | undefined {
     const conn = this.conns.get(connId)
-    if (!conn || conn.override) return undefined
+    if (!conn || conn.override || isOneOffId(conn.sessionId)) return undefined
     return conn.sessionId
   }
 
@@ -949,7 +952,9 @@ class AuthFlow {
     /** Saved password of the credential profile the login comes from; tried after the session's own one */
     private readonly profileSecretId: string | null = null,
     /** Session of a shared file the user does not trust: key files on other computers are refused */
-    private readonly untrustedShared = false
+    private readonly untrustedShared = false,
+    /** One-off connection without a selected login method: after the keys, the password is requested */
+    private readonly passwordAfterKeys = false
   ) {}
 
   /** Username used for the login (may have been asked for) */
@@ -1034,6 +1039,10 @@ class AuthFlow {
         // Kaputte/fehlende Datei → nächsten Schlüssel probieren
         this.agentKeyErrors.push((err as Error).message)
       }
+    }
+    if (this.passwordAfterKeys) {
+      if (left === null || left.includes('password')) return this.password()
+      if (left.includes('keyboard-interactive') && this.kbdAttempts < MAX_AUTH_ATTEMPTS) return this.keyboardInteractive()
     }
     const refusedHint = this.agentRefused ? ' ' + t('The system agent refused to sign. The key may be locked in the agent.') : ''
     this.failure ??=

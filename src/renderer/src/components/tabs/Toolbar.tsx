@@ -1,14 +1,16 @@
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
-import { Columns2, FolderTree, Keyboard, KeyRound, Maximize2, PanelLeftOpen, Plus, Rows2, Settings2, SquareTerminal, Zap } from 'lucide-react'
+import { Columns2, FolderTree, Keyboard, KeyRound, Maximize2, PanelLeftOpen, Plus, RadioTower, Rows2, Settings2, SquareTerminal, Zap } from 'lucide-react'
 import type { SplitDirection } from '@shared/layout'
 import { enterFullscreen, fullScreenShortcut } from '@/lib/fullscreen'
 import { sendCtrlAltDel, sendSavedPassword } from '@/lib/sessionActions'
+import { focusPane } from '@/lib/terminals'
 import { cn, shortcutLabel } from '@/lib/util'
 import { usePasswordPrompts } from '@/stores/passwordPrompts'
 import { useActions } from '@/stores/actions'
 import { useDialogs } from '@/stores/dialogs'
 import { useSettings } from '@/stores/settings'
-import { activeConn, termTitle, useTabs, type SplitTarget } from '@/stores/tabs'
+import { canBroadcast, useBroadcast } from '@/stores/broadcast'
+import { activeConn, activeTermId, termTitle, useTabs, type SplitTarget } from '@/stores/tabs'
 import { IconButton, menuContentClass, menuItemClass, menuSeparatorClass, StatusDot } from '../ui'
 import { SplitTargetItems } from '../terminal/SplitTargetItems'
 import { WindowControls, WindowsControlsSpacer } from '../WindowControls'
@@ -60,6 +62,7 @@ export function Toolbar() {
             <div className="mx-1 h-4 w-px bg-line" />
             <SplitButton direction="horizontal" />
             <SplitButton direction="vertical" />
+            <BroadcastButton />
             <IconButton
               label={t('Files (SFTP)')}
               shortcut={shortcutLabel('O')}
@@ -155,6 +158,27 @@ function ActionsButton({ termId }: { termId: string }) {
         </DropdownMenu.Content>
       </DropdownMenu.Portal>
     </DropdownMenu.Root>
+  )
+}
+
+/** Sends input to all terminals of a split view; only shown while there are several */
+function BroadcastButton() {
+  const available = useTabs((s) => canBroadcast(s))
+  const on = useBroadcast((s) => s.on)
+  if (!available) return null
+  return (
+    <IconButton
+      label={on ? t('Stop sending input to all terminals') : t('Send input to all terminals')}
+      active={on}
+      onClick={() => {
+        useBroadcast.getState().setOn(!on)
+        const id = activeTermId()
+        if (id) focusPane(id)
+      }}
+      data-testid="toggle-broadcast"
+    >
+      <RadioTower size={16} />
+    </IconButton>
   )
 }
 

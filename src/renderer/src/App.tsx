@@ -1,7 +1,7 @@
 import { useShared } from './stores/shared'
 import * as Tooltip from '@radix-ui/react-tooltip'
 import { Fragment, useEffect, useState } from 'react'
-import { matchShortcut, type ShortcutAction } from '@/lib/shortcuts'
+import { isRedoInTextField, matchShortcut, type ShortcutAction } from '@/lib/shortcuts'
 import { exitFullscreen, toggleFullscreen, useFullscreen } from '@/lib/fullscreen'
 import { sendSavedPassword } from '@/lib/sessionActions'
 import { setShortcutFilter, zoomTerminals } from '@/lib/terminals'
@@ -10,7 +10,9 @@ import { anyModalOpen, confirmDialog, useDialogs } from '@/stores/dialogs'
 import { useActions } from '@/stores/actions'
 import { useSessions } from '@/stores/sessions'
 import { useLocalShells } from '@/stores/localShells'
+import { useWorkspace } from '@/stores/workspace'
 import { flushSettings, useLocale, useSettings } from '@/stores/settings'
+import { startTabRestore } from '@/lib/restoreTabs'
 import { useUpdateCheck } from '@/lib/updates'
 import { activeConn, activeGroup, activeTermId, allTermIds, isLive, useTabs } from '@/stores/tabs'
 import { ActionsDialog } from './components/dialogs/ActionsDialog'
@@ -64,6 +66,9 @@ function runShortcut(action: ShortcutAction): void {
       break
     case 'closeActive':
       tabs.closeActive()
+      break
+    case 'reopenTab':
+      tabs.reopenClosed()
       break
     case 'splitRight':
       if (termId) tabs.split('horizontal')
@@ -122,7 +127,7 @@ function useGlobalShortcuts(): void {
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
       const action = matchShortcut(e)
-      if (!action) return
+      if (!action || isRedoInTextField(action, e)) return
       e.preventDefault()
       e.stopPropagation()
       // Holding a zoom key keeps zooming; other shortcuts run once
@@ -189,9 +194,10 @@ export function App() {
   useEffect(() => {
     // Not awaited: detecting WSL distributions can take a moment and is only needed for the shell menus
     void useLocalShells.getState().refresh()
-    void Promise.all([useSettings.getState().load(), useSessions.getState().load(), useShared.getState().load(), useActions.getState().load(), loadFonts()]).finally(() =>
+    void Promise.all([useSettings.getState().load(), useSessions.getState().load(), useShared.getState().load(), useActions.getState().load(), useWorkspace.getState().load(), loadFonts()]).finally(() => {
+      startTabRestore()
       setReady(true)
-    )
+    })
   }, [])
 
   useGlobalShortcuts()

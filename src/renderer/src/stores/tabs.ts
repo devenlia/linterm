@@ -2,6 +2,9 @@ import { create } from 'zustand'
 import { paneIds, removePane, splitPane, type PaneLayout, type SplitDirection } from '@shared/layout'
 import { pinnedFirst, tabsToClose, type CloseScope } from '@shared/tabGroup'
 import { newId } from '@shared/tree'
+import { isOneOffId } from '@shared/oneOff'
+import { addRecent, type SavedTab, type SavedTabs } from '@shared/workspace'
+import { isSharedId } from '@shared/sharedSessions'
 import type { ConnectOverride, ConnStatus, SessionColor } from '@shared/types'
 import { setFocusRestorer } from '@/lib/focus'
 import { rdpConnect, rdpDispose, rdpFiles, rdpFocus } from '@/lib/rdp'
@@ -13,6 +16,7 @@ import {
   getEntry,
   onCloseDead,
   onRevive,
+  onTerminalActivity,
   onTerminalFocus,
   setPaneState,
   writeStatus,
@@ -23,6 +27,7 @@ import { actionPlatform, protocolForPlatform } from '@shared/actions'
 import { anyModalOpen, confirmDialog, useDialogs } from './dialogs'
 import { getSession, whenSaved } from './sessions'
 import { shellLabel } from './localShells'
+import { useWorkspace } from './workspace'
 import { flushSettings, userAtHost, useSettings } from './settings'
 import { toast } from './toasts'
 import { t, tk } from '@shared/i18n'
@@ -70,7 +75,19 @@ export interface Term {
   editor?: TermEditor
   /** Pinned tabs come first in their group and stay open when several tabs are closed at once */
   pinned?: boolean
+  /** Name given by the user, shown instead of the session name */
+  name?: string
+  /** New output since the tab was last visible */
+  activity?: boolean
 }
+
+/** A closed tab that can be opened again */
+export interface ClosedTab {
+  tab: SavedTab
+  groupId: string
+  index: number
+}
+const CLOSED_MAX = 20
 
 export interface TermEditor {
   /** Path on the server */
@@ -107,7 +124,7 @@ export type SplitTarget =
 
 export type DropSide = 'left' | 'right' | 'top' | 'bottom'
 
-interface TabsState {
+export interface TabsState {
   terms: Record<string, Term>
   groups: Record<string, Group>
   /** Blätter = Gruppen-IDs; null = nichts offen */
@@ -115,16 +132,23 @@ interface TabsState {
   activeGroupId: string | null
   conns: Record<string, Conn>
   sftpOpen: boolean
+  /** Tabs closed since the start, newest last */
+  closed: ClosedTab[]
 
   openSession(sessionId: string, opts?: { background?: boolean; override?: ConnectOverride; groupId?: string }): string | null
   /** Open a local terminal (shell on this computer); without `shell` the one from the settings */
   openLocal(groupId?: string, shell?: string): string
-  /** Neues Terminal mit gleicher Verbindung wie `termId` in derselben Gruppe */
+  /** New terminal next to `termId`: same SSH connection, or another local shell. Not for remote desktops. */
   duplicate(termId: string): void
   closeTab(termId: string): Promise<void>
   /** Close the other tabs of the group, or those on one side; pinned tabs stay open */
   closeTabs(termId: string, scope: CloseScope): Promise<void>
   setPinned(termId: string, pinned: boolean): void
+  /** Empty name: back to the name of the session */
+  rename(termId: string, name: string): void
+  reopenClosed(): void
+  /** Opens the tabs of the last start; SSH and RDP tabs stay disconnected until the user connects them */
+  restore(saved: SavedTabs): void
   closeActive(): void
   activate(termId: string): void
   cycleTab(delta: number): void
@@ -143,7 +167,8 @@ interface TabsState {
   openEditor(connId: string, path: string, sudo: boolean): string | null
   toggleSftp(open?: boolean): void
   setSftpPath(connId: string, path: string): void
-  reconnect(termId: string): void
+  /** Connect again; an active connection is closed first, after a confirmation */
+  reconnect(termId: string): Promise<void>
 }
 
 export const useTabs = create<TabsState>((set, get) => ({
@@ -153,10 +178,12 @@ export const useTabs = create<TabsState>((set, get) => ({
   activeGroupId: null,
   conns: {},
   sftpOpen: false,
+  closed: [],
 
   openSession(sessionId, opts) {
     const conn = newSshConn(sessionId, opts?.override)
     if (!conn) return null
+    touchRecent(sessionId)
     set({ conns: { ...get().conns, [conn.id]: conn } })
     const termId = addTerm(conn.id, opts?.groupId, { activate: !opts?.background })
     void connectConn(conn.id)
@@ -177,18 +204,11 @@ export const useTabs = create<TabsState>((set, get) => ({
     if (!term || !group) return
     const conn = get().conns[term.connId]
     if (!conn) return
-    if (conn.kind === 'local') {
-      get().openLocal(group.id, conn.shell)
-      return
-    }
-    // Windows action tabs only run their action
-    if (conn.kind === 'remoting') return
-    if (conn.kind === 'rdp') {
-      get().openSession(conn.sessionId, { groupId: group.id })
-      return
-    }
-    const id = addTerm(conn.id, group.id)
-    startTermOnConn(conn, id)
+    // A second remote desktop would take over the session; Windows action tabs only run their action
+    if (conn.kind === 'rdp' || conn.kind === 'remoting') return
+    const id = conn.kind === 'local' ? get().openLocal(group.id, conn.shell) : addTerm(conn.id, group.id)
+    get().moveTo(id, group.id, group.tabs.indexOf(termId) + 1)
+    if (conn.kind === 'ssh') startTermOnConn(conn, id)
   },
 
   async closeTab(termId) {
@@ -240,6 +260,65 @@ export const useTabs = create<TabsState>((set, get) => ({
     if (!term || !group) return
     set({ terms: { ...get().terms, [termId]: { ...term, pinned } } })
     set({ groups: { ...get().groups, [group.id]: { ...group, tabs: pinnedFirst(group.tabs, isPinned) } } })
+  },
+
+  rename(termId, name) {
+    const term = get().terms[termId]
+    if (term) set({ terms: { ...get().terms, [termId]: { ...term, name: name.trim() || undefined } } })
+  },
+
+  reopenClosed() {
+    const closed = [...get().closed]
+    let last = closed.pop()
+    // Sessions deleted in the meantime cannot be opened again
+    while (last && last.tab.kind === 'session' && !getSession(last.tab.sessionId)) last = closed.pop()
+    set({ closed })
+    if (!last) return
+    const { tab, index } = last
+    const groupId = get().groups[last.groupId] ? last.groupId : undefined
+    let termId: string | null
+    const shared = tab.kind === 'session' ? get().conns[tab.conn] : undefined
+    if (tab.kind === 'local') termId = get().openLocal(groupId, tab.shell)
+    else if (shared?.kind === 'ssh') {
+      // Another tab still uses the connection: no new login
+      termId = addTerm(shared.id, groupId)
+      startTermOnConn(shared, termId)
+    } else termId = get().openSession(tab.sessionId, { groupId, override: tab.override })
+    if (!termId) return
+    if (tab.name) get().rename(termId, tab.name)
+    if (groupId) get().moveTo(termId, groupId, index)
+    if (tab.pinned) get().setPinned(termId, true)
+  },
+
+  restore(saved) {
+    const terms: Record<string, Term> = {}
+    const conns: Record<string, Conn> = {}
+    const groups: Record<string, Group> = {}
+    /** Saved connection → restored connection */
+    const connIds = new Map<string, string>()
+    for (const g of saved.groups) {
+      const tabs: string[] = []
+      for (const tab of g.tabs) {
+        const known = tab.kind === 'session' ? connIds.get(tab.conn) : undefined
+        const conn = known ? conns[known]! : tab.kind === 'local' ? newLocalConn(tab.shell) : savedConn(tab)
+        conns[conn.id] = conn
+        if (tab.kind === 'session' && conn.kind === 'ssh') connIds.set(tab.conn, conn.id)
+        const termId = newId()
+        createPane(termId, termId)
+        const used = Object.values(terms).filter((x) => conns[x.connId]?.label === conn.label)
+        terms[termId] = { id: termId, connId: conn.id, seq: used.length + 1, pinned: tab.pinned, name: tab.name }
+        tabs.push(termId)
+      }
+      groups[g.id] = { id: g.id, tabs: pinnedFirst(tabs, (id) => !!terms[id]?.pinned), active: tabs[g.active] ?? tabs[0]! }
+    }
+    set({ terms, conns, groups, layout: saved.layout, activeGroupId: saved.activeGroup })
+    for (const term of Object.values(terms)) {
+      const conn = conns[term.connId]!
+      if (conn.kind === 'local') void openShellFor(conn.id, term.id, false)
+      else if (conn.kind === 'ssh') markDead(term.id, t('Not connected.'), t('Enter: connect · Esc: close tab'), 'info')
+    }
+    const active = activeTermId()
+    if (active) focusSoon(active)
   },
 
   closeActive() {
@@ -336,6 +415,7 @@ export const useTabs = create<TabsState>((set, get) => ({
       isNew = true
     }
     if (!conn) return
+    if (target.type === 'session') touchRecent(target.sessionId)
     if (isNew) set({ conns: { ...get().conns, [conn.id]: conn } })
     const termId = newId()
     createPane(termId, termId)
@@ -412,14 +492,35 @@ export const useTabs = create<TabsState>((set, get) => ({
     patchConn(connId, { sftpPath: path })
   },
 
-  reconnect(termId) {
+  async reconnect(termId) {
     const conn = connOfTerm(termId)
     if (!conn || conn.status === 'connecting') return
     if (conn.kind === 'local') {
       if (getEntry(termId)?.state !== 'live') void openShellFor(conn.id, termId, false)
       return
     }
-    if (conn.status !== 'ready') void connectConn(conn.id)
+    if (conn.kind === 'remoting') return
+    if (conn.status === 'ready') {
+      const count = termsOfConn(conn.id).length
+      const ok = await confirmDialog({
+        title: t('Reconnect “{name}”?', { name: conn.label }),
+        message:
+          count > 1
+            ? t('The connection is used by {count} tabs. It will be closed and all programs running in these tabs will be terminated.', { count })
+            : t('The connection will be closed and all running programs will be terminated.'),
+        confirmLabel: t('Reconnect'),
+        danger: true
+      })
+      // The connection may have ended or been closed while the question was open
+      if (!ok || connecting.has(conn.id) || !get().conns[conn.id]) return
+      if (conn.kind === 'rdp') api.rdp.close(conn.id)
+      else {
+        endTermsOf(conn.id, t('Disconnected.'))
+        await api.ssh.disconnect(conn.id)
+      }
+      patchConn(conn.id, { status: 'closed' })
+    }
+    void connectConn(conn.id, termId)
   }
 }))
 
@@ -459,16 +560,19 @@ export function termTitle(termId: string, s = useTabs.getState()): string {
   if (!conn) return 'Terminal'
   const base = seq > 1 ? `${conn.label} (${seq})` : conn.label
   const term = s.terms[termId]
+  if (term?.name) return term.name
   // Session name in parentheses: same-named files from different hosts stay apart (also side by side)
   if (term?.editor) return `${term.editor.name} (${conn.label})`
   return term?.action ? `${term.action.name} · ${base}` : base
 }
 
-/** Tooltip of a tab: the title, for editor tabs also the full path of the file. */
+/** Tooltip of a tab: the title, for editor tabs also the full path of the file, for renamed tabs also the session. */
 export function termTooltip(termId: string, s = useTabs.getState()): string {
   const editor = s.terms[termId]?.editor
   const title = termTitle(termId, s)
-  return editor ? `${title}\n${editor.path}` : title
+  if (editor) return `${title}\n${editor.path}`
+  const label = connOfTerm(termId, s)?.label
+  return s.terms[termId]?.name && label ? `${title}\n${label}` : title
 }
 
 /** Kleinste freie Nummer unter den Terminals mit gleichem Namen. */
@@ -518,6 +622,60 @@ function newRemotingConn(sessionId: string): Conn | undefined {
 
 function newLocalConn(shell = useSettings.getState().settings.localShell): Conn {
   return { id: newId(), kind: 'local', sessionId: '', label: shellLabel(shell) ?? t('Local'), color: 'none', status: 'ready', sftpPath: null, shell }
+}
+
+/** Connection of a tab from the last start, not connected yet */
+function savedConn(tab: Extract<SavedTab, { kind: 'session' }>): Conn {
+  const conn = newSshConn(tab.sessionId, tab.override) ?? {
+    // A shared session file may not be reachable yet
+    id: newId(),
+    kind: tab.protocol,
+    sessionId: tab.sessionId,
+    override: tab.override,
+    label: tab.label,
+    color: 'none' as const,
+    status: 'idle' as const,
+    sftpPath: null
+  }
+  return { ...conn, message: t('Not connected.') }
+}
+
+/** What is needed to open the tab again; null for tabs that only run an action or edit a file */
+function savedTab(termId: string, s = useTabs.getState()): SavedTab | null {
+  const term = s.terms[termId]
+  const conn = term && s.conns[term.connId]
+  if (!term || !conn || term.action || term.editor || conn.kind === 'remoting') return null
+  const base = { pinned: !!term.pinned, name: term.name }
+  if (conn.kind === 'local') return { ...base, kind: 'local', shell: conn.shell }
+  return { ...base, kind: 'session', sessionId: conn.sessionId, conn: conn.id, override: conn.override, label: conn.label, protocol: conn.kind }
+}
+
+/** The open tabs for the next start. One-off connections are not saved. */
+export function snapshotTabs(s = useTabs.getState()): SavedTabs | null {
+  let layout = s.layout
+  if (!layout) return null
+  const groups: SavedTabs['groups'] = []
+  for (const id of paneIds(layout)) {
+    const group = s.groups[id]
+    const kept = (group?.tabs ?? []).flatMap((termId) => {
+      const tab = savedTab(termId, s)
+      return tab && !(tab.kind === 'session' && isOneOffId(tab.sessionId)) ? [{ termId, tab }] : []
+    })
+    if (kept.length === 0) layout = layout && removePane(layout, id)
+    else groups.push({ id, tabs: kept.map((k) => k.tab), active: Math.max(0, kept.findIndex((k) => k.termId === group?.active)) })
+  }
+  return layout ? { layout, groups, activeGroup: groups.some((g) => g.id === s.activeGroupId) ? s.activeGroupId : null } : null
+}
+
+/** Whether a saved tab can be opened: deleted sessions are left out, sessions of unreachable shared files are kept */
+export function canRestore(tab: SavedTab): boolean {
+  return tab.kind === 'local' || isSharedId(tab.sessionId) || !!getSession(tab.sessionId)
+}
+
+function touchRecent(sessionId: string): void {
+  if (isOneOffId(sessionId)) return
+  const { data, save } = useWorkspace.getState()
+  save({ recent: addRecent(data.recent, sessionId) })
 }
 
 /** Neues Terminal in eine (bestehende oder neue) Gruppe legen. */
@@ -590,6 +748,9 @@ function removeTerm(termId: string): void {
   const s = useTabs.getState()
   const term = s.terms[termId]
   if (!term) return
+  const group = groupOf(termId, s.groups)
+  const tab = savedTab(termId, s)
+  if (group && tab) useTabs.setState({ closed: [...s.closed, { tab, groupId: group.id, index: group.tabs.indexOf(termId) }].slice(-CLOSED_MAX) })
   detachTerm(termId)
   const terms = { ...useTabs.getState().terms }
   delete terms[termId]
@@ -700,7 +861,20 @@ function isTypingElsewhere(): boolean {
 
 const connecting = new Set<string>()
 
-async function connectConn(connId: string): Promise<void> {
+/** Marks everything that runs on a connection as ended */
+function endTermsOf(connId: string, text: string): void {
+  for (const tid of termsOfConn(connId)) {
+    const action = useTabs.getState().terms[tid]?.action
+    if (action && (action.state === 'running' || action.state === 'pending')) patchAction(tid, { state: 'failed' })
+    if (getEntry(tid)?.state === 'live') markDead(tid, text, t('Enter: reconnect · Esc: close tab'))
+  }
+}
+
+/**
+ * Connects and starts the tabs of the connection. Actions and editors that already ended start again
+ * only in the tab the user connected from (`from`): a script must never run a second time on its own.
+ */
+async function connectConn(connId: string, from?: string): Promise<void> {
   if (connecting.has(connId)) return
   const conn = useTabs.getState().conns[connId]
   if (!conn) return
@@ -716,10 +890,17 @@ async function connectConn(connId: string): Promise<void> {
   }
   if (conn.kind === 'rdp') return connectRdp(conn)
   connecting.add(connId)
+  const ended = new Set(
+    termsOfConn(connId).filter((tid) => {
+      const term = useTabs.getState().terms[tid]
+      return tid !== from && !!(term?.action || term?.editor) && getEntry(tid)?.state === 'dead'
+    })
+  )
+  const waiting = (): string[] => termsOfConn(connId).filter((tid) => !ended.has(tid))
   try {
     const { host, port, username, credential } = session.config
     const target = `${conn.override?.username !== undefined ? userAtHost(conn.override.username, host, 'ssh') : userAtHost(username, host, 'ssh', credential)}${port !== 22 ? ':' + port : ''}`
-    for (const tid of termsOfConn(connId)) {
+    for (const tid of waiting()) {
       setPaneState(tid, 'idle')
       writeStatus(tid, 'info', t('Connecting to {target} …', { target }))
     }
@@ -731,7 +912,7 @@ async function connectConn(connId: string): Promise<void> {
     if (!useTabs.getState().conns[connId]) return
     if (!result.ok) {
       patchConn(connId, { status: 'error', message: result.error })
-      for (const tid of termsOfConn(connId)) {
+      for (const tid of waiting()) {
         if (useTabs.getState().terms[tid]?.action) patchAction(tid, { state: 'failed' })
         markDead(tid, result.error, result.error === t('Cancelled') ? t('Enter: connect · Esc: close tab') : t('Enter: retry · Esc: close tab'))
       }
@@ -739,7 +920,7 @@ async function connectConn(connId: string): Promise<void> {
     }
     patchConn(connId, { status: 'ready' })
     let first = true
-    for (const tid of termsOfConn(connId)) {
+    for (const tid of waiting()) {
       await openShellFor(connId, tid, first)
       first = false
     }
@@ -868,8 +1049,26 @@ onRevive((termId) => {
     setPaneState(termId, 'idle')
     void openShellFor(conn.id, termId, false)
   } else {
-    void connectConn(conn.id)
+    void connectConn(conn.id, termId)
   }
+})
+
+onTerminalActivity((termId) => {
+  const s = useTabs.getState()
+  const term = s.terms[termId]
+  // Action tabs show their own state
+  if (!term || term.activity || term.action || groupOf(termId, s.groups)?.active === termId) return
+  useTabs.setState({ terms: { ...s.terms, [termId]: { ...term, activity: true } } })
+})
+
+// A tab that becomes visible has no news anymore
+useTabs.subscribe((s, prev) => {
+  if (s.groups === prev.groups) return
+  const seen = Object.values(s.groups).filter((g) => s.terms[g.active]?.activity)
+  if (seen.length === 0) return
+  const terms = { ...s.terms }
+  for (const g of seen) terms[g.active] = { ...terms[g.active]!, activity: false }
+  useTabs.setState({ terms })
 })
 
 setFocusRestorer(() => {
@@ -891,11 +1090,7 @@ onTerminalFocus((termId) => {
 api.ssh.onStatus((e) => {
   if (e.status !== 'closed' || !useTabs.getState().conns[e.connId]) return
   patchConn(e.connId, { status: 'closed', message: e.message })
-  for (const tid of termsOfConn(e.connId)) {
-    const action = useTabs.getState().terms[tid]?.action
-    if (action && (action.state === 'running' || action.state === 'pending')) patchAction(tid, { state: 'failed' })
-    if (getEntry(tid)?.state === 'live') markDead(tid, e.message ?? t('Disconnected.'), t('Enter: reconnect · Esc: close tab'))
-  }
+  endTermsOf(e.connId, e.message ?? t('Disconnected.'))
 })
 
 const STAGE_TEXT: Record<string, string> = {

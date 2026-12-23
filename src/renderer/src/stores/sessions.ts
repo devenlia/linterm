@@ -16,6 +16,7 @@ import { toast } from './toasts'
 import { t } from '@shared/i18n'
 import { copyOps, isSharedId, parseSharedId, sharedNodeId } from '@shared/sharedSessions'
 import { cloneWithNewIds } from '@shared/tree'
+import { isOneOffId, oneOffSession } from '@shared/oneOff'
 import { confirmDialog } from './dialogs'
 import { combinedTree, sharedViewFor, useShared, whenSharedApplied } from './shared'
 
@@ -311,6 +312,7 @@ function childCount(tree: readonly TreeNode[], parentId: string): number {
 }
 
 export function getSession(id: string): SessionNode | undefined {
+  if (isOneOffId(id)) return oneOffSession(id)
   const n = findNode(combinedTree(useSessions.getState().tree), id)
   return n?.kind === 'session' ? n : undefined
 }

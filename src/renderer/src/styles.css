@@ -9,6 +9,8 @@
   --bg-window: #eef1f4;
   --bg-sidebar: #e4e8ec;
   --bg-content: #fbfcfd;
+  --bg-strip: #d5dbe1;
+  --bg-tab: #e6eaee;
   --bg-elevated: #ffffff;
   --bg-input: #ffffff;
   --bg-hover: rgba(15, 40, 60, 0.05);
@@ -46,6 +48,8 @@
   --bg-window: #12161b;
   --bg-sidebar: #171c22;
   --bg-content: #0e1216;
+  --bg-strip: #07090c;
+  --bg-tab: #1a2027;
   --bg-elevated: #1e242b;
   --bg-input: #151a20;
   --bg-hover: rgba(160, 200, 230, 0.06);
@@ -81,6 +85,8 @@
   --color-window: var(--bg-window);
   --color-sidebar: var(--bg-sidebar);
   --color-content: var(--bg-content);
+  --color-strip: var(--bg-strip);
+  --color-tab: var(--bg-tab);
   --color-elevated: var(--bg-elevated);
   --color-input: var(--bg-input);
   --color-hover: var(--bg-hover);
@@ -297,4 +303,23 @@
     animation-duration: 1ms !important;
     transition-duration: 1ms !important;
   }
+}
+
+/* Active tab: runs into the terminal below, with corners curved outwards at the bottom */
+.tab-active::before,
+.tab-active::after {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  width: 8px;
+  height: 8px;
+  pointer-events: none;
+}
+.tab-active::before {
+  right: 100%;
+  background: radial-gradient(circle at 0 0, transparent 7.5px, var(--tab-bg) 8px);
+}
+.tab-active::after {
+  left: 100%;
+  background: radial-gradient(circle at 100% 0, transparent 7.5px, var(--tab-bg) 8px);
 }

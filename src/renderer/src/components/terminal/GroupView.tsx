@@ -1,21 +1,25 @@
 import * as ContextMenu from '@radix-ui/react-context-menu'
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
-import { Check, ChevronDown, Copy, FilePen, Loader2, Pin, PinOff, Plus, Server, SquareTerminal, X } from 'lucide-react'
-import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
+import { Check, ChevronDown, Columns2, Copy, FilePen, Loader2, Pin, PinOff, Plus, RadioTower, RotateCw, Server, SquareTerminal, TextCursorInput, Undo2, Unplug, X } from 'lucide-react'
+import { Fragment, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { create } from 'zustand'
 import { useShallow } from 'zustand/react/shallow'
 import { restoreFocusAfterDialog } from '@/lib/focus'
 import { useFullscreen } from '@/lib/fullscreen'
+import { reopenTabShortcut } from '@/lib/shortcuts'
+import { resolveTerminalTheme } from '@/lib/terminalThemes'
 import { cn, SESSION_COLOR_HEX, shortcutLabel } from '@/lib/util'
-import { useDialogs } from '@/stores/dialogs'
+import { useBroadcast, visibleShells } from '@/stores/broadcast'
+import { textDialog, useDialogs } from '@/stores/dialogs'
 import { useSettings } from '@/stores/settings'
 import { connOfTerm, groupOf, termTitle, termTooltip, useTabs, type DropSide, type Group } from '@/stores/tabs'
-import { Kbd, menuContentClass, menuItemClass, menuSeparatorClass, StatusDot } from '../ui'
+import { Kbd, menuContentClass, menuItemClass, menuSeparatorClass, SessionBadge } from '../ui'
 import { LocalShellSubmenu } from '../LocalShellSubmenu'
 import { RdpPane } from './RdpPane'
 import { TerminalPane } from './TerminalPane'
 import { t } from '@shared/i18n'
 import { tabsToClose } from '@shared/tabGroup'
+import { TAB_NAME_MAX } from '@shared/workspace'
 
 /* ------------------------------------------------------------------ */
 /* Ziehen von Tabs (Zeiger-Ereignisse statt HTML5-DnD → auch Wayland)  */
@@ -183,13 +187,13 @@ function TabStrip({ group, active, dropIndex }: { group: Group; active: boolean;
   }, [group.active, group.tabs.length])
 
   return (
-    <div className="flex h-7 shrink-0 items-center border-b border-line bg-window pl-1">
+    <div className="flex h-10 shrink-0 items-center bg-strip">
       <div
         ref={stripRef}
         role="tablist"
         data-group-strip={group.id}
         data-testid="tab-strip"
-        className="flex h-full min-w-0 flex-1 items-center gap-0.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        className="flex h-full min-w-0 flex-1 items-center overflow-x-auto px-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         onWheel={(e) => {
           if (stripRef.current && Math.abs(e.deltaY) > Math.abs(e.deltaX)) stripRef.current.scrollLeft += e.deltaY
         }}
@@ -199,7 +203,7 @@ function TabStrip({ group, active, dropIndex }: { group: Group; active: boolean;
         ) : (
           group.tabs.map((id, i) => (
             <Fragment key={id}>
-              {i > 0 && i === pinnedCount && <span className="mx-1 h-3.5 w-px shrink-0 bg-line" data-testid="pinned-separator" />}
+              {i > 0 && i === pinnedCount && <span className="mx-1.5 h-4 w-px shrink-0 bg-line-strong" data-testid="pinned-separator" />}
               <TabButton
                 termId={id}
                 index={i}
@@ -214,9 +218,23 @@ function TabStrip({ group, active, dropIndex }: { group: Group; active: boolean;
         {/* freie Fläche hinter den Tabs ist ebenfalls Ablageziel (ans Ende) */}
         <div className="h-full min-w-6 flex-1" />
       </div>
+      <BroadcastToggle termId={group.active} />
       <NewTabButton group={group} />
     </div>
   )
+}
+
+async function renameTab(termId: string): Promise<void> {
+  const name = await textDialog({
+    title: t('Rename tab'),
+    message: t('Leave empty to use the original name.'),
+    label: t('Name'),
+    initial: termTitle(termId),
+    confirmLabel: t('Rename'),
+    validate: (v) => (v.trim().length > TAB_NAME_MAX ? t('Enter at most {count} characters.', { count: TAB_NAME_MAX }) : null)
+  })
+  // Unchanged: keep following the name of the session
+  if (name !== null && name !== termTitle(termId)) useTabs.getState().rename(termId, name)
 }
 
 /** Context menu of a tab (also of the compact tab menu, for its active tab). */
@@ -224,6 +242,11 @@ function TabContextMenu({ termId, children }: { termId: string; children: ReactN
   const s = useTabs()
   const pinned = !!s.terms[termId]?.pinned
   const tabs = groupOf(termId, s.groups)?.tabs ?? []
+  const conn = connOfTerm(termId, s)
+  const shell = !s.terms[termId]?.action && !s.terms[termId]?.editor
+  // Not for remote desktops: a second connection would take over the session
+  const canDuplicate = conn?.kind === 'local' || conn?.kind === 'ssh'
+  const canReconnect = shell && (conn?.kind === 'ssh' || conn?.kind === 'rdp')
   const nothing = (scope: 'others' | 'left' | 'right'): boolean => tabsToClose(tabs, termId, scope, (id) => !!s.terms[id]?.pinned).length === 0
   // Entries without an icon keep their text aligned with the others
   const noIcon = <span className="w-3.5 shrink-0" />
@@ -233,6 +256,32 @@ function TabContextMenu({ termId, children }: { termId: string; children: ReactN
       <ContextMenu.Trigger asChild>{children}</ContextMenu.Trigger>
       <ContextMenu.Portal>
         <ContextMenu.Content className={menuContentClass} data-testid="tab-context-menu" onCloseAutoFocus={restoreFocusAfterDialog}>
+          {canDuplicate && (
+            <>
+              <ContextMenu.Item className={menuItemClass} onSelect={() => s.duplicate(termId)} data-testid="tab-duplicate">
+                <Copy size={14} /> {t('Duplicate')}
+              </ContextMenu.Item>
+              <ContextMenu.Item
+                className={menuItemClass}
+                onSelect={() => {
+                  s.activate(termId)
+                  s.split('horizontal')
+                }}
+                data-testid="tab-split"
+              >
+                <Columns2 size={14} /> {t('Split right')} <Kbd>{shortcutLabel('D')}</Kbd>
+              </ContextMenu.Item>
+            </>
+          )}
+          <ContextMenu.Item className={menuItemClass} onSelect={() => void renameTab(termId)} data-testid="tab-rename">
+            <TextCursorInput size={14} /> {t('Rename tab …')}
+          </ContextMenu.Item>
+          {canReconnect && (
+            <ContextMenu.Item className={menuItemClass} disabled={conn?.status === 'connecting'} onSelect={() => void s.reconnect(termId)} data-testid="tab-reconnect">
+              <RotateCw size={14} /> {conn?.status === 'idle' ? t('Connect') : t('Reconnect')}
+            </ContextMenu.Item>
+          )}
+          <ContextMenu.Separator className={menuSeparatorClass} />
           <ContextMenu.Item className={menuItemClass} onSelect={() => s.setPinned(termId, !pinned)} data-testid="tab-pin">
             {pinned ? <PinOff size={14} /> : <Pin size={14} />} {pinned ? t('Unpin') : t('Pin')}
           </ContextMenu.Item>
@@ -248,6 +297,10 @@ function TabContextMenu({ termId, children }: { termId: string; children: ReactN
           </ContextMenu.Item>
           <ContextMenu.Item className={menuItemClass} disabled={nothing('right')} onSelect={() => void s.closeTabs(termId, 'right')} data-testid="tab-close-right">
             {noIcon} {t('Close tabs to the right')}
+          </ContextMenu.Item>
+          <ContextMenu.Separator className={menuSeparatorClass} />
+          <ContextMenu.Item className={menuItemClass} disabled={s.closed.length === 0} onSelect={() => s.reopenClosed()} data-testid="tab-reopen">
+            <Undo2 size={14} /> {t('Reopen closed tab')} <Kbd>{reopenTabShortcut()}</Kbd>
           </ContextMenu.Item>
         </ContextMenu.Content>
       </ContextMenu.Portal>
@@ -272,8 +325,18 @@ function TabButton({
 }) {
   const s = useTabs()
   const conn = connOfTerm(termId, s)
-  const color = conn ? SESSION_COLOR_HEX[conn.color] : null
   const title = termTitle(termId, s)
+  const terminalTheme = useSettings((x) => x.settings.terminalTheme)
+  const dark = useSettings((x) => x.dark)
+  // The active tab has the colors of the terminal below, which may differ from those of the app
+  const theme = conn?.kind === 'rdp' ? null : resolveTerminalTheme(terminalTheme, dark)
+  const color = conn && SESSION_COLOR_HEX[conn.color]
+  const colors = {
+    '--tab-bg': selected ? (theme?.background ?? 'var(--bg-content)') : 'var(--bg-tab)',
+    color: selected ? theme?.foreground : undefined,
+    // Color of the session: pale at the top, fading into the background of the tab
+    backgroundImage: color ? `linear-gradient(to bottom, color-mix(in srgb, ${color} ${selected ? 45 : 32}%, var(--tab-bg)), var(--tab-bg) 85%)` : undefined
+  }
   const pinned = !!s.terms[termId]?.pinned
 
   return (
@@ -286,6 +349,7 @@ function TabButton({
         data-testid={`tab-${index}`}
         data-title={title}
         data-pinned={pinned || undefined}
+        data-activity={s.terms[termId]?.activity || undefined}
         onPointerDown={(e) => startTabDrag(e, termId, () => useTabs.getState().activate(termId))}
         onAuxClick={(e) => {
           if (e.button === 1) {
@@ -294,60 +358,93 @@ function TabButton({
             if (!pinned) void useTabs.getState().closeTab(termId)
           }
         }}
-        className={cn(
-          'group relative flex h-[22px] max-w-[200px] shrink-0 cursor-default items-center gap-1.5 rounded-md pr-0.5 pl-2 text-xs select-none',
-          !pinned && 'min-w-[72px]',
-          selected
-            ? cn('bg-elevated shadow-[0_0.5px_2px_rgba(0,0,0,0.12),0_0_0_0.5px_var(--border)]', groupActive ? 'font-medium text-fg' : 'text-fg-2')
-            : 'text-fg-2 hover:bg-hover',
-          dragging && 'opacity-50'
-        )}
+        // The whole height of the bar can be clicked, also above and below the visible tab
+        className={cn('group relative flex h-full max-w-[240px] shrink-0 cursor-default px-0.5 text-[13px] select-none', selected ? 'z-10 items-end' : 'items-center', dragging && 'opacity-50')}
       >
-        {marker && <span className={cn('absolute top-0.5 bottom-0.5 w-0.5 rounded bg-accent', marker === 'left' ? '-left-[2px]' : '-right-[2px]')} />}
-        {color && <span className="absolute top-1 bottom-1 left-0.5 w-[2px] rounded-full" style={{ background: color }} />}
-        <TermIndicator termId={termId} status={conn?.status} className="h-1.5 w-1.5" />
-        <span className="min-w-0 flex-1 truncate">{title}</span>
-        <button
-          type="button"
-          aria-label={pinned ? t('Unpin tab') : t('Close tab')}
-          title={pinned ? t('Unpin tab') : undefined}
-          data-testid={pinned ? `tab-unpin-${index}` : `tab-close-${index}`}
-          onPointerDown={(e) => e.stopPropagation()}
-          onClick={(e) => {
-            e.stopPropagation()
-            if (pinned) useTabs.getState().setPinned(termId, false)
-            else void useTabs.getState().closeTab(termId)
-          }}
+        {marker && <span className={cn('absolute top-1.5 bottom-1.5 z-20 w-0.5 rounded bg-accent', marker === 'left' ? '-left-px' : '-right-px')} />}
+        <div
+          style={colors as CSSProperties}
           className={cn(
-            'flex h-4 w-4 shrink-0 items-center justify-center rounded text-fg-3 hover:bg-active hover:text-fg',
-            selected || pinned ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'
+            'relative flex w-full items-center gap-2 bg-(--tab-bg) pr-1 pl-2.5',
+            !pinned && 'min-w-[112px]',
+            selected
+              ? cn('tab-active h-[34px] rounded-t-lg', groupActive ? 'font-semibold' : 'opacity-85')
+              : 'h-[30px] rounded-lg text-fg-2 group-hover:text-fg'
           )}
         >
-          {pinned ? <Pin size={11} /> : <X size={11} />}
-        </button>
+          <TermIndicator termId={termId} />
+          <span className="min-w-0 flex-1 truncate">{title}</span>
+          <button
+            type="button"
+            aria-label={pinned ? t('Unpin tab') : t('Close tab')}
+            title={pinned ? t('Unpin tab') : undefined}
+            data-testid={pinned ? `tab-unpin-${index}` : `tab-close-${index}`}
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={(e) => {
+              e.stopPropagation()
+              if (pinned) useTabs.getState().setPinned(termId, false)
+              else void useTabs.getState().closeTab(termId)
+            }}
+            className={cn(
+              'flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-md hover:bg-current/15',
+              selected || pinned ? 'opacity-70 hover:opacity-100' : 'opacity-0 group-hover:opacity-70 hover:opacity-100!'
+            )}
+          >
+            {pinned ? <Pin size={13} /> : <X size={14} />}
+          </button>
+        </div>
       </div>
     </TabContextMenu>
   )
 }
 
-/** Status eines Tabs: Verbindungspunkt, bei Aktionen Fortschritt/Ergebnis. */
-function TermIndicator({ termId, status, className }: { termId: string; status?: string; className?: string }) {
-  const state = useTabs((s) => s.terms[termId]?.action?.state)
-  const editor = useTabs((s) => !!s.terms[termId]?.editor)
-  if (editor) {
-    return (
-      <FilePen
-        size={11}
-        className={cn('shrink-0', status === 'ready' ? 'text-accent' : 'text-fg-3')}
-        data-testid="editor-tab-icon"
-        aria-label={t('Terminal editor')}
-      />
-    )
-  }
-  if (!state) return <StatusDot status={status} className={className} />
-  if (state === 'ok') return <Check size={11} strokeWidth={3} className="shrink-0 text-success" data-testid="action-state-ok" aria-label={t('Succeeded')} />
-  if (state === 'failed') return <X size={11} strokeWidth={3} className="shrink-0 text-danger" data-testid="action-state-failed" aria-label={t('Failed')} />
-  return <Loader2 size={11} className="shrink-0 animate-spin text-accent" data-testid="action-state-running" aria-label={t('Running')} />
+function ActivityDot() {
+  return <span className="h-2 w-2 shrink-0 rounded-full bg-accent" role="img" aria-label={t('New output')} title={t('New output')} data-testid="tab-activity" />
+}
+
+/**
+ * The one symbol of a tab: what is worth knowing (state of an action, disconnected, connecting, new output),
+ * otherwise the type of the session.
+ */
+function TermIndicator({ termId }: { termId: string }) {
+  const term = useTabs((s) => s.terms[termId])
+  const conn = useTabs((s) => connOfTerm(termId, s))
+  const status = conn?.status
+  const state = term?.action?.state
+  let icon: ReactNode
+  if (state === 'ok') icon = <Check size={14} strokeWidth={3} className="text-success" data-testid="action-state-ok" aria-label={t('Succeeded')} />
+  else if (state === 'failed') icon = <X size={14} strokeWidth={3} className="text-danger" data-testid="action-state-failed" aria-label={t('Failed')} />
+  else if (state) icon = <Loader2 size={14} className="animate-spin text-accent" data-testid="action-state-running" aria-label={t('Running')} />
+  else if (status === 'connecting') icon = <Loader2 size={14} className="animate-spin opacity-70" data-testid="tab-connecting" aria-label={t('Connecting')} />
+  else if (status === 'error' || status === 'closed' || status === 'idle')
+    // Not connected yet (tab from the last start) is no problem and therefore not red
+    icon = <Unplug size={14} className={status === 'idle' ? 'opacity-70' : 'text-danger'} data-testid="tab-disconnected" aria-label={t('Disconnected')} />
+  else if (term?.activity) icon = <ActivityDot />
+  else if (term?.editor) icon = <FilePen size={14} className="text-accent" data-testid="editor-tab-icon" aria-label={t('Terminal editor')} />
+  else icon = <SessionBadge kind={conn?.kind === 'local' || conn?.kind === 'rdp' ? conn.kind : 'ssh'} />
+  return <span className="flex h-[15px] w-[15px] shrink-0 items-center justify-center">{icon}</span>
+}
+
+/** While input goes to several terminals: leaves out the terminal of this group or includes it again */
+function BroadcastToggle({ termId }: { termId: string }) {
+  const on = useBroadcast((s) => s.on)
+  const excluded = useBroadcast((s) => s.excluded.has(termId))
+  const shell = useTabs((s) => on && visibleShells(s).includes(termId))
+  if (!on || !shell) return null
+  const label = excluded ? t('Send input to this terminal') : t('Do not send input to this terminal')
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      aria-pressed={!excluded}
+      title={label}
+      data-testid="broadcast-include"
+      onClick={() => useBroadcast.getState().setExcluded(termId, !excluded)}
+      className={cn('ml-1 flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-md hover:bg-hover', excluded ? 'text-fg-3 opacity-60' : 'bg-warning/25 text-warning')}
+    >
+      <RadioTower size={15} />
+    </button>
+  )
 }
 
 /** „+“ am Ende der Leiste: neuer Tab in dieser Gruppe. */
@@ -364,9 +461,9 @@ function NewTabButton({ group }: { group: Group }) {
           aria-label={t('New tab')}
           title={t('New tab')}
           data-testid="new-tab"
-          className="mx-1 flex h-5 w-5 shrink-0 items-center justify-center rounded text-fg-3 hover:bg-hover hover:text-fg data-[state=open]:bg-active"
+          className="mx-1.5 flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-md text-fg-2 hover:bg-hover hover:text-fg data-[state=open]:bg-active"
         >
-          <Plus size={13} />
+          <Plus size={16} />
         </button>
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
@@ -387,7 +484,7 @@ function NewTabButton({ group }: { group: Group }) {
               useDialogs.getState().setPaletteOpen(true)
             }}
           >
-            <Server size={14} /> Session …
+            <Server size={14} /> {t('Other session …')}
           </DropdownMenu.Item>
         </DropdownMenu.Content>
       </DropdownMenu.Portal>
@@ -399,8 +496,7 @@ function NewTabButton({ group }: { group: Group }) {
 function TabMenu({ group, active, highlight }: { group: Group; active: boolean; highlight: boolean }) {
   const s = useTabs()
   const current = group.active
-  const conn = connOfTerm(current, s)
-  const color = conn ? SESSION_COLOR_HEX[conn.color] : null
+  const news = group.tabs.some((id) => s.terms[id]?.activity)
   const index = group.tabs.indexOf(current)
   const [open, setOpen] = useState(false)
   const focusGroup = (): void => {
@@ -426,13 +522,12 @@ function TabMenu({ group, active, highlight }: { group: Group; active: boolean; 
               })
             }}
             className={cn(
-              'flex h-[22px] max-w-[280px] min-w-0 items-center gap-1.5 rounded-md px-2 text-xs transition-colors hover:bg-hover aria-expanded:bg-active',
+              'flex h-[30px] max-w-[320px] min-w-0 items-center gap-2 rounded-lg bg-tab px-2.5 text-[13px] transition-colors hover:bg-hover aria-expanded:bg-active',
               active ? 'font-medium text-fg' : 'text-fg-2',
               highlight && 'ring-2 ring-accent'
             )}
           >
-            {color && <span className="h-2.5 w-[3px] shrink-0 rounded-full" style={{ background: color }} />}
-            <TermIndicator termId={current} status={conn?.status} className="h-1.5 w-1.5" />
+            <TermIndicator termId={current} />
             {s.terms[current]?.pinned && <Pin size={11} className="shrink-0 text-fg-3" aria-label={t('Pinned')} />}
             <span className="truncate">{termTitle(current, s)}</span>
             {group.tabs.length > 1 && (
@@ -440,6 +535,7 @@ function TabMenu({ group, active, highlight }: { group: Group; active: boolean; 
                 {index + 1}/{group.tabs.length}
               </span>
             )}
+            {news && <ActivityDot />}
             <ChevronDown size={12} className="shrink-0 text-fg-3" />
           </button>
         </DropdownMenu.Trigger>
@@ -448,7 +544,7 @@ function TabMenu({ group, active, highlight }: { group: Group; active: boolean; 
         <DropdownMenu.Content align="start" sideOffset={4} className={cn(menuContentClass, 'max-h-[60vh] min-w-[240px] overflow-y-auto')}>
           {group.tabs.map((id, i) => (
             <DropdownMenu.Item key={id} className={cn(menuItemClass, 'group pr-1')} onSelect={() => useTabs.getState().activate(id)} data-testid={`menu-tab-${i}`}>
-              <TermIndicator termId={id} status={connOfTerm(id, s)?.status} />
+              <TermIndicator termId={id} />
               <span className={cn('min-w-0 flex-1 truncate', id === current && 'font-semibold')}>{termTitle(id, s)}</span>
               {s.terms[id]?.pinned && <Pin size={11} className="shrink-0" aria-label={t('Pinned')} />}
               {i < 9 && <Kbd>{i + 1}</Kbd>}

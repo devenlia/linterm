@@ -8,6 +8,7 @@ On Linux and Windows, most shortcuts use `Ctrl+⇧` (Ctrl+Shift), so they do not
 | New session | `Ctrl+⇧+N` | `⌘N` |
 | Local terminal | `Ctrl+⇧+L` | `⌘L` |
 | Close tab | `Ctrl+⇧+W` | `⌘W` |
+| Reopen closed tab | `Ctrl+⇧+Z` | `⌘⇧T` |
 | Split right (same connection) | `Ctrl+⇧+D` | `⌘D` |
 | Split down (same connection) | `Ctrl+⇧+E` | `⌘E` |
 | Find in terminal | `Ctrl+⇧+F` | `⌘F` |

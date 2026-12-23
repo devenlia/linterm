@@ -19,7 +19,7 @@ The session tree in the sidebar holds all saved connections. Sessions can be org
 | Username | Leave empty to use the default credentials from the settings, or to be asked when connecting. |
 | Login | SSH: password, SSH key or SSH agent. Two-factor prompts of the server are shown when connecting. See [SSH](./ssh#authentication). |
 | Password | Optional. Saved encrypted with the [master password](./security). Leave empty to be asked when connecting. |
-| Color | Marks the session in the tree and on its tab, for example red for production. |
+| Color | Marks the session in the tree and at the top of its tab, for example red for production. |
 | Start directory, start command | SSH only. The command runs after login, for example `tmux attach \|\| tmux`. |
 | Keepalive | Seconds between keepalive messages. Enter 0 to turn keepalive off. |
 | Session log | Follows the settings, or logs or does not log this session. See [Logs](./logs). |

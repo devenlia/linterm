@@ -6,7 +6,7 @@ Open the settings with the gear in the sidebar or `Ctrl+,` (`⌘,` on macOS). Th
 
 | Page | Contents |
 |---|---|
-| **General** | Language, confirmations before closing tabs and quitting, server load in the status bar, [update check](./installation#updates). |
+| **General** | Language, confirmations before closing tabs and quitting, server load in the status bar, [update check](./installation#updates), [tabs opened at startup](./first-steps#open-tabs-from-the-last-start). |
 | **Appearance** | Theme (system, light, dark), interface size, tab style, [sort order of the session list](./sessions#sort-order). |
 | **Security** | [Master password](./security#master-password) and automatic lock. |
 | **Terminal** | Font and colors, cursor, [mouse and clipboard](./ssh#terminal), scrollback, [shell of the local terminal](./local-terminal). |

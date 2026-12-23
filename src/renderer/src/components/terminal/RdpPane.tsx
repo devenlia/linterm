@@ -15,7 +15,9 @@ export function RdpPane({ termId, dimmed }: { termId: string; dimmed: boolean })
   const overlayRef = useRef<HTMLDivElement>(null)
   const status = conn?.status
   const host = conn ? getSession(conn.sessionId)?.config.host : undefined
-  const ended = status === 'error' || status === 'closed'
+  // Tabs opened again at startup wait for the user to connect
+  const waiting = status === 'idle' && !!conn?.message
+  const ended = status === 'error' || status === 'closed' || waiting
   const remote = useRemoteFiles((s) => s.byTerm[termId])
 
   useLayoutEffect(() => {
@@ -30,7 +32,7 @@ export function RdpPane({ termId, dimmed }: { termId: string; dimmed: boolean })
     if (ended) overlayRef.current?.focus()
   }, [ended])
 
-  const reconnect = (): void => useTabs.getState().reconnect(termId)
+  const reconnect = (): void => void useTabs.getState().reconnect(termId)
   const close = (): void => void useTabs.getState().closeTab(termId)
 
   return (
@@ -100,14 +102,14 @@ export function RdpPane({ termId, dimmed }: { termId: string; dimmed: boolean })
             {ended && (
               <div className="flex gap-2">
                 <Button variant="primary" onClick={reconnect} data-testid="rdp-reconnect">
-                  <RotateCw size={13} /> {t('Reconnect')}
+                  <RotateCw size={13} /> {waiting ? t('Connect') : t('Reconnect')}
                 </Button>
                 <Button onClick={close}>
                   <X size={13} /> {t('Close tab')}
                 </Button>
               </div>
             )}
-            {ended && <div className="text-xs text-fg-3">{t('Enter: reconnect · Esc: close tab')}</div>}
+            {ended && <div className="text-xs text-fg-3">{waiting ? t('Enter: connect · Esc: close tab') : t('Enter: reconnect · Esc: close tab')}</div>}
           </div>
         </div>
       )}
