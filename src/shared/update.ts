@@ -8,7 +8,7 @@ import { t } from './i18n'
  */
 
 export const RELEASES_API_URL = 'https://api.github.com/repos/devenlia/linterm/releases/latest'
-export const RELEASE_PAGE_URL = 'https://github.com/devenlia/linterm/releases/tag/'
+const RELEASE_PAGE_URL = 'https://github.com/devenlia/linterm/releases/tag/'
 export const UPDATE_CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000
 const TIMEOUT_MS = 15_000
 const MAX_RESPONSE_BYTES = 1024 * 1024

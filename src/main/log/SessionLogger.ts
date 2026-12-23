@@ -17,7 +17,7 @@ export interface LogTarget extends LogFileVars {
 }
 
 /** Output kept in memory while the file is opened or the disk is slower than the output. */
-export const MAX_PENDING_BYTES = 4 * 1024 * 1024
+const MAX_PENDING_BYTES = 4 * 1024 * 1024
 const MAX_NUMBERED_FILES = 1000
 
 type LogSettings = Pick<

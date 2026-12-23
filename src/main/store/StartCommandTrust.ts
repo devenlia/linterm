@@ -9,7 +9,7 @@ const TrustedCommandsSchema = z.object({
 })
 type TrustedCommandsFile = z.infer<typeof TrustedCommandsSchema>
 
-export function startCommandHash(command: string): string {
+function startCommandHash(command: string): string {
   return createHash('sha256').update(command, 'utf8').digest('hex')
 }
 

@@ -376,7 +376,7 @@ export function tlsOptions(rsaKeyExchange: boolean): tls.ConnectionOptions {
 }
 
 /** TLS 1.2 cipher suites with RSA key exchange, strongest first (OpenSSL names, also understood by BoringSSL). */
-export const RSA_KEY_EXCHANGE_CIPHERS = 'AES256-GCM-SHA384:AES128-GCM-SHA256:AES256-SHA:AES128-SHA'
+const RSA_KEY_EXCHANGE_CIPHERS = 'AES256-GCM-SHA384:AES128-GCM-SHA256:AES256-SHA:AES128-SHA'
 
 /** The server certificate's key usage does not allow the negotiated key exchange (see tlsOptions). */
 export function isKeyUsageError(err: unknown): boolean {

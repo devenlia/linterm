@@ -1,11 +1,11 @@
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
 import { StringDecoder } from 'node:string_decoder'
-import { builtinVars, MarkerFilter, missingParamsError, randomTag, runVars, SecretMasker, type ActionDef } from '@shared/actions'
+import { builtinVars, MarkerFilter, randomTag, runVars, SecretMasker, type ActionDef } from '@shared/actions'
 import { ClixmlFilter, remotingLauncherArgs, remotingMarkers, remotingRequest } from '@shared/remoting'
 import type { Result } from '@shared/types'
 import { t } from '@shared/i18n'
 import { expandHome } from '../ssh/SshManager'
-import { readActionFiles } from './ActionRunner'
+import { readRunInput } from './ActionRunner'
 
 /** Sign-in for PowerShell Remoting */
 export interface RemotingLogin {
@@ -37,7 +37,7 @@ export interface RemotingRunRequest {
 }
 
 /** Port of PowerShell Remoting over HTTP; HTTPS is not offered yet */
-export const WINRM_HTTP_PORT = 5985
+const WINRM_HTTP_PORT = 5985
 
 /** Runs Windows actions over PowerShell Remoting with the PowerShell of this computer (see shared/remoting.ts). */
 export class RemotingRunner {
@@ -67,17 +67,9 @@ export class RemotingRunner {
     this.cancel(paneId)
     const exe = this.deps.powershell()
     if (!exe) return { ok: false, error: t('Windows actions run over PowerShell Remoting, which LinTerm can only use on Windows. Copy the action to the remote desktop instead.') }
-    const files = await readActionFiles(action, false)
-    if (!files.ok) return files
-    const secretValues: string[] = []
-    for (const p of action.params) {
-      if (!p.secret) continue
-      const v = req.secrets?.[p.name]
-      if (v === undefined) return { ok: false, error: t('No value is available for the secret parameter “{name}”. Run the action again from the menu and enter the value.', { name: p.label || p.name }) }
-      secretValues.push(v)
-    }
-    const missing = missingParamsError(action.params, req.params)
-    if (missing) return { ok: false, error: missing }
+    const input = await readRunInput(req, false)
+    if (!input.ok) return input
+    const { secretValues } = input.value
 
     const ctrl = new AbortController()
     const run: { ctrl: AbortController; proc: ChildProcessWithoutNullStreams | null } = { ctrl, proc: null }

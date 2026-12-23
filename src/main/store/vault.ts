@@ -41,7 +41,7 @@ function scrypt(password: string, salt: Buffer, params: KdfParams): Promise<Buff
 }
 
 /** iv | tag | ciphertext */
-export function seal(key: Buffer, plain: Buffer, aad: Buffer): Buffer {
+function seal(key: Buffer, plain: Buffer, aad: Buffer): Buffer {
   const iv = randomBytes(IV_LEN)
   const cipher = createCipheriv('aes-256-gcm', key, iv)
   cipher.setAAD(aad)
@@ -50,7 +50,7 @@ export function seal(key: Buffer, plain: Buffer, aad: Buffer): Buffer {
 }
 
 /** Throws if the data was changed or the key is wrong. */
-export function open(key: Buffer, sealed: Buffer, aad: Buffer): Buffer {
+function open(key: Buffer, sealed: Buffer, aad: Buffer): Buffer {
   if (sealed.length < IV_LEN + TAG_LEN) throw new Error('Invalid encrypted data')
   const decipher = createDecipheriv('aes-256-gcm', key, sealed.subarray(0, IV_LEN))
   decipher.setAAD(aad)
@@ -59,7 +59,7 @@ export function open(key: Buffer, sealed: Buffer, aad: Buffer): Buffer {
 }
 
 /** Binds a value to its entry so that encrypted values cannot be swapped between sessions. */
-export const entryAad = (id: string, kind: string): Buffer => Buffer.from(`linterm-entry-v1\0${id}\0${kind}`)
+const entryAad = (id: string, kind: string): Buffer => Buffer.from(`linterm-entry-v1\0${id}\0${kind}`)
 
 export function encryptEntry(dataKey: Buffer, id: string, kind: string, value: string): string {
   return seal(dataKey, Buffer.from(value, 'utf8'), entryAad(id, kind)).toString('base64')

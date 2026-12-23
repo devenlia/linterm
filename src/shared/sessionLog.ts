@@ -20,8 +20,8 @@ export const LOG_FILE_NAME_MAX = 200
 export const LOG_SIZE_LIMITS = [10, 50, 100, 500, 1000, 0] as const
 export const DEFAULT_LOG_SIZE_MB = 100
 
-export const LOG_PLACEHOLDERS = ['session', 'host', 'port', 'user', 'date', 'time'] as const
-export type LogPlaceholder = (typeof LOG_PLACEHOLDERS)[number]
+const LOG_PLACEHOLDERS = ['session', 'host', 'port', 'user', 'date', 'time'] as const
+type LogPlaceholder = (typeof LOG_PLACEHOLDERS)[number]
 export type LogFileVars = Record<Exclude<LogPlaceholder, 'date' | 'time'>, string>
 
 /** Whether a session is logged: its own setting, otherwise the global one. */
@@ -34,12 +34,12 @@ export function sessionLogEnabled(mode: SessionLogMode | undefined, globalEnable
 const pad = (n: number, len = 2): string => String(n).padStart(len, '0')
 
 /** Local date as YYYY-MM-DD */
-export function formatLogDate(d: Date): string {
+function formatLogDate(d: Date): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
 }
 
 /** Local time as HH:MM:SS (with `sep` between the parts) */
-export function formatLogTime(d: Date, sep = ':'): string {
+function formatLogTime(d: Date, sep = ':'): string {
   return [d.getHours(), d.getMinutes(), d.getSeconds()].map((n) => pad(n)).join(sep)
 }
 
