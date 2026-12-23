@@ -7,8 +7,8 @@ import { useShallow } from 'zustand/react/shallow'
 import { restoreFocusAfterDialog } from '@/lib/focus'
 import { useFullscreen } from '@/lib/fullscreen'
 import { reopenTabShortcut } from '@/lib/shortcuts'
-import { resolveTerminalTheme } from '@/lib/terminalThemes'
-import { cn, rdpTabColor, shortcutLabel, tintColor } from '@/lib/util'
+import { isDarkTheme, resolveTerminalTheme } from '@/lib/terminalThemes'
+import { cn, rdpTabColor, shortcutLabel, tabColor } from '@/lib/util'
 import { useBroadcast, visibleShells } from '@/stores/broadcast'
 import { textDialog, useDialogs } from '@/stores/dialogs'
 import { useSettings } from '@/stores/settings'
@@ -331,9 +331,9 @@ function TabButton({
   // The active tab has the colors of the terminal below, which may differ from those of the app
   const theme = conn?.kind === 'rdp' ? null : resolveTerminalTheme(terminalTheme, dark)
   const color = conn && conn.color !== 'none'
-  const activeColor = theme ? tintColor(conn?.color, 33, theme.background ?? 'var(--bg-content)') : rdpTabColor(conn?.color)
+  const activeColor = theme ? tabColor(conn?.color, 'active', theme.background, isDarkTheme(theme)) : rdpTabColor(conn?.color, dark)
   const colors = {
-    '--tab-rest': tintColor(conn?.color, 20, 'var(--bg-tab)'),
+    '--tab-rest': tabColor(conn?.color, 'rest', 'var(--bg-tab)', dark),
     '--tab-color': activeColor,
     // The active tab of a terminal fades into the terminal below the title; a remote desktop keeps the full color
     '--tab-end': theme?.background ?? activeColor,

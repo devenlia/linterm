@@ -4,6 +4,7 @@ import { rdpAttach, rdpDetach, rdpFiles } from '@/lib/rdp'
 import { dismissRemoteFiles, saveRemoteFiles, useRemoteFiles } from '@/lib/rdpFiles'
 import { cn, rdpTabColor } from '@/lib/util'
 import { getSession } from '@/stores/sessions'
+import { useSettings } from '@/stores/settings'
 import { connOfTerm, useTabs } from '@/stores/tabs'
 import { Button } from '../ui'
 import { t } from '@shared/i18n'
@@ -14,6 +15,7 @@ export function RdpPane({ termId, dimmed, tabLine }: { termId: string; dimmed: b
   const conn = useTabs((s) => connOfTerm(termId, s))
   // Continues the color of the tab; without a session color the tab has none either
   const line = tabLine && !!conn && conn.color !== 'none'
+  const dark = useSettings((s) => s.dark)
   const overlayRef = useRef<HTMLDivElement>(null)
   const status = conn?.status
   const host = conn ? getSession(conn.sessionId)?.config.host : undefined
@@ -43,7 +45,7 @@ export function RdpPane({ termId, dimmed, tabLine }: { termId: string; dimmed: b
       data-testid={`pane-${termId}`}
       onMouseDown={() => useTabs.getState().activate(termId)}
     >
-      {line && <div className="absolute inset-x-0 top-0 h-[3px]" style={{ background: rdpTabColor(conn.color) }} data-testid="rdp-tab-line" />}
+      {line && <div className="absolute inset-x-0 top-0 h-[3px]" style={{ background: rdpTabColor(conn.color, dark) }} data-testid="rdp-tab-line" />}
       <div ref={hostRef} className={cn('absolute inset-0', line && 'top-[3px]')} />
       {dimmed && <div className="pointer-events-none absolute inset-0 bg-black/[0.12]" />}
 

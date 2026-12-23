@@ -21,14 +21,25 @@ export const SESSION_COLOR_HEX: Record<SessionColor, string | null> = {
   gray: '#94a3b8'
 }
 
-/** Pale session color on a background, or the background alone when the session has no color */
-export function tintColor(color: SessionColor | undefined, percent: number, background: string): string {
+/** Share of the session color in the background of a tab. On dark backgrounds the same share looks much stronger. */
+const TAB_TINT = { light: { active: 33, rest: 20 }, dark: { active: 23, rest: 13 } }
+/** Bright colors stand out more on dark backgrounds; gray needs more to differ from the light tab bar */
+const TAB_TINT_FACTOR: Record<'light' | 'dark', Partial<Record<SessionColor, number>>> = {
+  light: { gray: 1.8 },
+  dark: { green: 0.75, teal: 0.75, yellow: 0.75 }
+}
+
+/** Background of a tab: a little of the session color, or the background alone when the session has no color */
+export function tabColor(color: SessionColor | undefined, state: 'active' | 'rest', background: string, dark: boolean): string {
   const hex = color && SESSION_COLOR_HEX[color]
-  return hex ? `color-mix(in srgb, ${hex} ${percent}%, ${background})` : background
+  if (!hex) return background
+  const mode = dark ? 'dark' : 'light'
+  const share = Math.round(TAB_TINT[mode][state] * (TAB_TINT_FACTOR[mode][color] ?? 1))
+  return `color-mix(in srgb, ${hex} ${share}%, ${background})`
 }
 
 /** Color of the active tab of a remote desktop, also used for the line below the tab bar */
-export const rdpTabColor = (color: SessionColor | undefined): string => tintColor(color, 33, 'var(--bg-content)')
+export const rdpTabColor = (color: SessionColor | undefined, dark: boolean): string => tabColor(color, 'active', 'var(--bg-content)', dark)
 
 export const SESSION_COLOR_LABEL: Record<SessionColor, string> = {
   none: tk('None'),
