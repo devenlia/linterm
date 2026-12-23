@@ -34,6 +34,13 @@ test('Telnet: created in the editor, marked as unencrypted, connects again', asy
     await expect.poll(() => terminalText(page)).toContain('switch login:')
     await expect(page.getByTestId('tab-type-telnet')).toBeVisible()
     await expect(page.getByTestId('unencrypted')).toBeVisible()
+    // The same header as for SSH, without the shortcut for files
+    const header = page.getByTestId('tab-header')
+    await expect(header).toHaveAttribute('data-state', 'ready')
+    await expect(header).toContainText('Old switch')
+    await expect(header).toContainText(`127.0.0.1:${server.port}`)
+    await expect(page.getByTestId('tab-header-shortcuts')).not.toContainText('Files')
+    expect(await terminalText(page)).toMatch(/^\n{3,}/)
     await expectTerminalFocus(page)
     await page.keyboard.type('admin')
     await page.keyboard.press('Enter')
@@ -68,6 +75,7 @@ test('command: runs on this computer without a shell', async () => {
     // Own command: no question; nothing is expanded
     await expect.poll(() => terminalText(page)).toContain('started $HOME')
     await expect.poll(() => terminalText(page)).toContain('The command has ended.')
+    await expect(page.getByTestId('tab-header')).toContainText('Tool')
     await expect(page.getByTestId('tree-item-Tool').getByTestId('session-type-command')).toBeVisible()
     expect(errors).toEqual([])
   } finally {

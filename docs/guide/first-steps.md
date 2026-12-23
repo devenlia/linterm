@@ -20,7 +20,7 @@ On the first connection to an SSH host, LinTerm shows the host key fingerprint a
 
 If a username, password, passphrase or one-time token is required, LinTerm asks for it at the top of the tab. Press Enter to connect or Esc to cancel. The other tabs stay usable in the meantime. When several connections wait for a login, LinTerm opens the next waiting tab after each login.
 
-After connecting, the name, address and folder of an SSH session stay at the top of the terminal, with shortcuts for splitting, files and the search. This header scrolls with the output and disappears when the terminal is cleared, for example with `clear`. It can be turned off under **Settings › Terminal › Session header**.
+After connecting, the name, address and folder of a session stay at the top of the terminal, with shortcuts for splitting, files (SSH) and the search. This header scrolls with the output and disappears when the terminal is cleared, for example with `clear`. It can be turned off under **Settings › Terminal › Session header**.
 
 For a one-off connection without a saved session, open the command palette with `Ctrl+⇧+P`, type `user@host` or `user@host:port` and press Enter. LinTerm uses the SSH agent and the default keys, and otherwise asks for the password. Neither the connection nor the password is saved.
 

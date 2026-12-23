@@ -31,6 +31,7 @@ import { actionPlatform, protocolForPlatform } from '@shared/actions'
 import { anyModalOpen, confirmDialog, useDialogs } from './dialogs'
 import { getSession, whenSaved } from './sessions'
 import { shellLabel } from './localShells'
+import { useTabHeaders } from './tabHeaders'
 import { useWorkspace } from './workspace'
 import { flushSettings, sessionTarget, useColor, userAtHost, useSettings } from './settings'
 import { toast } from './toasts'
@@ -1090,10 +1091,15 @@ async function connectStream(conn: Conn): Promise<void> {
   connecting.add(connId)
   try {
     setPaneState(termId, 'idle')
-    writeStatus(termId, 'info', streamStartText(conn))
     patchConn(connId, { status: 'connecting', message: undefined })
     await Promise.all([whenSaved(), flushSettings()])
+    // Before the connection is opened: a device can send its output before the result arrives here
+    if (useSettings.getState().settings.showTabHeader) {
+      await whenOpened(termId)
+      await showHeader(termId)
+    }
     if (!useTabs.getState().conns[connId]) return
+    if (!useTabHeaders.getState().heights[termId] || entry.used) writeStatus(termId, 'info', streamStartText(conn))
     const source: StreamSource =
       conn.serial && !conn.sessionId ? { kind: 'serial', path: conn.serial.path, options: conn.serial.options } : { kind: 'session', sessionId: conn.sessionId }
     // Input is accepted from the start: the device may answer before the result arrives here
@@ -1113,6 +1119,11 @@ async function connectStream(conn: Conn): Promise<void> {
   } finally {
     connecting.delete(connId)
   }
+}
+
+/** Waits until the terminal of a new tab is on the screen; one in a background tab stays without a header */
+async function whenOpened(termId: string): Promise<void> {
+  for (let i = 0; i < 20 && getEntry(termId)?.opened === false; i++) await new Promise((r) => setTimeout(r, 10))
 }
 
 function streamStartText(conn: Conn): string {

@@ -194,7 +194,7 @@ export const SETTINGS_ITEMS = {
   showTabHeader: {
     section: 'tabHeader',
     label: tk('Show the session at the top after connecting'),
-    hint: tk('Name, address and folder of SSH sessions. The header scrolls with the output and disappears when the terminal is cleared.'),
+    hint: tk('Name, address and folder of the session. The header scrolls with the output and disappears when the terminal is cleared.'),
     keywords: ['welcome', 'banner', 'Willkommen', 'Kopfzeile']
   },
   scrollback: {

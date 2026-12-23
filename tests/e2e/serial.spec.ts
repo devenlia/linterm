@@ -36,6 +36,7 @@ test('serial port: appears when plugged in, opens with one click and keeps its s
     await expect(entry.getByTestId('serial-open')).toBeVisible()
     device.send('Press RETURN to get started.\r\nRouter>')
     await expect.poll(() => terminalText(page)).toContain('Router>')
+    await expect(page.getByTestId('tab-header')).toContainText('115200 baud · 8N1')
     await expectTerminalFocus(page)
     await page.keyboard.type('enable')
     await page.keyboard.press('Enter')
