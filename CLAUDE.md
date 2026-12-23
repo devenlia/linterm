@@ -52,7 +52,7 @@ LinTerm handles SSH keys, passwords and remote sessions. Treat every change as s
 - **Secrets** (passwords, passphrases, sudo passwords, private key contents) stay in the main process; stored ones only via [Secrets](src/main/store/Secrets.ts). Never send them to the renderer, never log them, never put them in error messages, toasts, test snapshots or files on disk in plain text.
 - **Data from servers is untrusted:** file names, paths, terminal output, host keys and RDP data. Validate before using it in file system paths (no `..`, no absolute paths, stay inside the target folder), shell commands or the UI.
 - **Shell commands** sent to a remote host: quote every value (no string concatenation of user or server input). Never run local commands through a shell when `execFile`/`spawn` with an argument array works.
-- **Host key verification** ([KnownHosts](src/main/ssh/KnownHosts.ts)) must never be skipped or silently accepted.
+- **Host key verification** (`verifyHostKey` in [KnownHosts.ts](src/main/ssh/KnownHosts.ts), for SSH and RDP) must never be skipped or silently accepted.
 - `shell.openExternal` only for `http(s)` URLs.
 - **No telemetry, no tracking, no network calls** that the user did not start (no update pings, analytics or crash uploads without an explicit, opt-in setting and a PR that says so).
 - **Security fixes:** follow [SECURITY.md](SECURITY.md). Do not describe exploit details in public issues, commit messages or PR titles before the fix is released – describe the fix, not how to attack unpatched versions. Ask the user before pushing a security fix branch.

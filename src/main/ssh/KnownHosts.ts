@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import { z } from 'zod'
 import { JsonFile } from '../store/JsonFile'
 import { t } from '@shared/i18n'
+import type { PromptRequest, PromptResponse } from '@shared/types'
 
 /** Fingerprint im OpenSSH-Format, z. B. "SHA256:abc…" */
 export function fingerprint(key: Buffer): string {
@@ -29,7 +30,51 @@ export function hostKeyId(host: string, port: number): string {
   return `${host.toLowerCase()}:${port}`
 }
 
-export class KnownHosts {
+/** Where confirmed host keys are looked up and stored. */
+export interface HostKeyStore {
+  get(host: string, port: number): Promise<{ fingerprint: string } | undefined>
+  trust(host: string, port: number, type: string, fp: string): Promise<void>
+}
+
+/** SSH host key or TLS certificate that a server presented */
+export interface PresentedKey {
+  protocol: 'ssh' | 'rdp'
+  host: string
+  port: number
+  /** SSH: key type, e.g. "ssh-ed25519"; RDP: subject of the certificate */
+  description: string
+  fingerprint: string
+}
+
+/**
+ * The only place that decides whether the key of a server is accepted: a stored key is accepted without
+ * a question, an unknown or changed key only after the user confirmed it. A confirmed key is stored.
+ */
+export async function verifyHostKey(
+  store: HostKeyStore,
+  key: PresentedKey,
+  ask: (request: PromptRequest) => Promise<PromptResponse>
+): Promise<boolean> {
+  const { host, port, fingerprint: fp } = key
+  const rdp = key.protocol === 'rdp'
+  // An SSH server and a remote desktop on the same host and port number have separate entries
+  const storedHost = rdp ? `rdp:${host}` : host
+  const known = await store.get(storedHost, port)
+  if (known?.fingerprint === fp) return true
+  const res = await ask({
+    kind: 'hostKey',
+    host,
+    port,
+    keyType: rdp ? `${t('TLS certificate')} (${key.description})` : key.description,
+    fingerprint: fp,
+    previousFingerprint: known?.fingerprint
+  })
+  if (!res.ok) return false
+  await store.trust(storedHost, port, rdp ? 'tls' : key.description, fp)
+  return true
+}
+
+export class KnownHosts implements HostKeyStore {
   private readonly file: JsonFile<KnownHostsFile>
   private data: KnownHostsFile | null = null
 

@@ -61,7 +61,7 @@ import { SharedSessions } from './store/SharedSessions'
 import { StartCommandTrust } from './store/StartCommandTrust'
 import type { MasterPasswordPrompt, Secrets } from './store/Secrets'
 import type { VaultState } from '@shared/types'
-import type { KnownHosts } from './ssh/KnownHosts'
+import { verifyHostKey, type KnownHosts } from './ssh/KnownHosts'
 import { agentStatus, checkPassphrase, defaultKeyPaths, findLocalKeys, inspectKey } from './ssh/agent'
 import { SshManager } from './ssh/SshManager'
 import { editorCommand, LocalEdits } from './sftp/LocalEdits'
@@ -971,18 +971,12 @@ export function registerIpc(deps: Deps): void {
       connId,
       host: c.host,
       port: c.port,
-      verifyCertificate: async (fp, subject) => {
-        const known = await deps.knownHosts.get(`rdp:${c.host}`, c.port)
-        if (known?.fingerprint === fp) return true
-        const r = await promptUser(
-          connId,
-          { kind: 'hostKey', host: c.host, port: c.port, keyType: `${t('TLS certificate')} (${subject})`, fingerprint: fp, previousFingerprint: known?.fingerprint },
-          ctrl.signal
-        )
-        if (!r.ok) return false
-        await deps.knownHosts.trust(`rdp:${c.host}`, c.port, 'tls', fp)
-        return true
-      },
+      verifyCertificate: (fp, subject) =>
+        verifyHostKey(
+          deps.knownHosts,
+          { protocol: 'rdp', host: c.host, port: c.port, description: subject, fingerprint: fp },
+          (request) => promptUser(connId, request, ctrl.signal)
+        ),
       onError: (message) => {
         rdpLog.warn('Remote desktop connection error', { connId, error: message })
         send(IPC.rdpError, connId, message)
