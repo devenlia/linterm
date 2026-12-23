@@ -6,6 +6,7 @@ import { sendCtrlAltDel, sendSavedPassword } from '@/lib/sessionActions'
 import { focusPane } from '@/lib/terminals'
 import { cn, shortcutLabel } from '@/lib/util'
 import { usePasswordPrompts } from '@/stores/passwordPrompts'
+import { useBlocked } from '@/stores/policy'
 import { useActions } from '@/stores/actions'
 import { useDialogs } from '@/stores/dialogs'
 import { useSettings } from '@/stores/settings'
@@ -129,10 +130,11 @@ function SessionActions() {
 /** Lists the actions and runs the selected one on the session of the active tab */
 function ActionsButton({ termId }: { termId: string }) {
   const actions = useActions((s) => s.actions)
+  const blocked = useBlocked('actions')
   return (
     <DropdownMenu.Root>
       <DropdownMenu.Trigger asChild>
-        <IconButton label={t('Actions')} data-testid="toolbar-actions">
+        <IconButton label={t('Actions')} disabled={blocked} data-testid="toolbar-actions">
           <Zap size={16} />
         </IconButton>
       </DropdownMenu.Trigger>

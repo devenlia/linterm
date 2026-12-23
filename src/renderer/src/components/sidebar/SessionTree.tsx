@@ -17,6 +17,7 @@ import { useTabs } from '@/stores/tabs'
 import { Kbd, menuContentClass, menuDangerClass, menuItemClass, menuSeparatorClass, StatusDot } from '../ui'
 import { SessionIcon } from '../ui/SessionIcon'
 import { ActionSubmenu } from '../ActionSubmenu'
+import { isBlocked } from '@/stores/policy'
 import { exportSessions, importSessions } from '../dialogs/SessionImportDialog'
 import { isReadOnlyShared, sharedRoots, sharedViewFor, useShared } from '@/stores/shared'
 import { sharedRootId } from '@shared/sharedSessions'
@@ -610,7 +611,7 @@ function ItemMenu({
             target={{ kind: 'sessions', sessionIds: selectedSessionIds() }}
             disabled={selectedSessionIds().length === 0}
           />
-          <ContextMenu.Item className={menuItemClass} onSelect={() => void exportSessions(node.id)} data-testid="export-folder">
+          <ContextMenu.Item className={menuItemClass} disabled={isBlocked('sessionExport')} onSelect={() => void exportSessions(node.id)} data-testid="export-folder">
             <FileOutput size={14} /> {t('Export folder …')}
           </ContextMenu.Item>
           <ContextMenu.Separator className={menuSeparatorClass} />

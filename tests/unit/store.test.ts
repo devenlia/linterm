@@ -137,6 +137,20 @@ describe('Secrets', () => {
     expect(opts.requests).toEqual([])
   })
 
+  it('neither saves nor uses passwords while an administrator turned saving off, but keeps them', async () => {
+    await new Secrets(pathOf(), fakeEnc(), autoUnlock()).set('id', 'password', 'geheim')
+    let allowed = false
+    const opts = autoUnlock()
+    const s = new Secrets(pathOf(), fakeEnc(), { ...opts, allowed: () => allowed })
+    expect(s.info().available).toBe(false)
+    expect(await s.get('id', 'password')).toBeUndefined()
+    await expect(s.set('id', 'password', 'neu')).rejects.toThrow('turned off by your administrator')
+    expect(opts.requests).toEqual([])
+    allowed = true
+    expect(s.info().available).toBe(true)
+    expect(await s.get('id', 'password')).toBe('geheim')
+  })
+
   it('tells whether a value is saved without asking for the master password', async () => {
     await new Secrets(pathOf(), fakeEnc(), autoUnlock()).set('id', 'sudo', 'x')
     const opts = autoUnlock()

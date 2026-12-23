@@ -34,6 +34,8 @@ export interface SecretsOptions {
   prompt: MasterPasswordPrompt
   /** Minutes without use after which the saved passwords are locked again; 0 = never */
   autoLockMinutes?: () => number
+  /** Whether passwords may be saved and used; missing: yes */
+  allowed?: () => boolean
   /** Lower values only for tests */
   kdf?: KdfParams
   /** Called when the state (off, locked, unlocked) changes */
@@ -93,9 +95,16 @@ export class Secrets {
     this.kdf = opts.kdf ?? DEFAULT_KDF
   }
 
-  /** Saving is always possible: the master password works without a keyring of the operating system. */
+  private get allowed(): boolean {
+    return this.opts.allowed?.() ?? true
+  }
+
+  /**
+   * Saving is possible unless an administrator turned it off: the master password works without a
+   * keyring of the operating system.
+   */
   info(): { available: boolean; backend: string } {
-    return { available: true, backend: this.enc.available() ? this.enc.backend() : 'none' }
+    return { available: this.allowed, backend: this.enc.available() ? this.enc.backend() : 'none' }
   }
 
   async status(): Promise<{ state: VaultState; legacy: number; keyring: boolean; backend: string }> {
@@ -140,7 +149,9 @@ export class Secrets {
   }
 
   /** Returns the saved value. Asks for the master password if needed; `undefined` if the user cancels. */
+  /** Values saved before an administrator turned saving off are kept, but not used */
   async get(sessionId: string, kind: SecretKind): Promise<string | undefined> {
+    if (!this.allowed) return undefined
     if (!(await this.getData()).entries[sessionId]?.[kind]) return undefined
     const key = await this.acquire('read')
     if (!key) return undefined
@@ -159,6 +170,7 @@ export class Secrets {
 
   /** Saves a value. Asks for (or to set up) the master password; throws if the user cancels. */
   async set(sessionId: string, kind: SecretKind, value: string): Promise<void> {
+    if (!this.allowed) throw new Error(t('This function was turned off by your administrator.'))
     const key = await this.acquire('write')
     const data = await this.getData()
     if (!key || data.version !== 2) throw new Error(t('The password was not saved because the master password was not entered.'))

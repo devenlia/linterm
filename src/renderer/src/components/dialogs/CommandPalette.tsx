@@ -11,6 +11,7 @@ import { reopenTabShortcut } from '@/lib/shortcuts'
 import { sendCtrlAltDel, sendSavedPassword } from '@/lib/sessionActions'
 import { cn, fuzzyScore, shortcutLabel } from '@/lib/util'
 import { useActions } from '@/stores/actions'
+import { isBlocked } from '@/stores/policy'
 import { useDialogs } from '@/stores/dialogs'
 import { useLocalShells } from '@/stores/localShells'
 import { useCombinedTree } from '@/stores/shared'
@@ -174,7 +175,7 @@ function PaletteBody({ onClose }: { onClose: () => void }) {
     const termId = activeTermId()
     const conn = activeConn()
     const actionItems: Item[] =
-      termId && conn?.kind === 'ssh' && !conn.filesOnly
+      termId && conn?.kind === 'ssh' && !conn.filesOnly && !isBlocked('actions')
         ? actionDefs.map((a) => ({
             id: `action:${a.id}`,
             section: 'Actions' as const,

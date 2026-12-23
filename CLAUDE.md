@@ -47,7 +47,7 @@ Every text the user sees (labels, hints, dialogs, toasts, error messages, the fi
 
 LinTerm handles SSH keys, passwords and remote sessions. Treat every change as security relevant.
 
-- **Electron hardening stays on.** Never weaken `contextIsolation: true`, `nodeIntegration: false`, `sandbox: true` or the preload-only API ([src/main/index.ts](src/main/index.ts)). No `remote` module, no `webSecurity: false`, no loading remote content into the app window.
+- **Electron hardening stays on.** Never weaken `contextIsolation: true`, `nodeIntegration: false`, `sandbox: true` or the preload-only API ([src/main/app.ts](src/main/app.ts)). No `remote` module, no `webSecurity: false`, no loading remote content into the app window.
 - **IPC:** every channel is declared in [src/shared/api.ts](src/shared/api.ts), exposed via [src/preload/index.ts](src/preload/index.ts) and registered in [src/main/ipc.ts](src/main/ipc.ts) with `handle`/`on` **and a zod schema for every argument** (with sensible size limits). The renderer is untrusted; the main process validates everything.
 - **Secrets** (passwords, passphrases, sudo passwords, private key contents) stay in the main process; stored ones only via [Secrets](src/main/store/Secrets.ts). Never send them to the renderer, never log them, never put them in error messages, toasts, test snapshots or files on disk in plain text.
 - **Data from servers is untrusted:** file names, paths, terminal output, host keys and RDP data. Validate before using it in file system paths (no `..`, no absolute paths, stay inside the target folder), shell commands or the UI.

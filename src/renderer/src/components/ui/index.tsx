@@ -154,7 +154,19 @@ export function Field({
   )
 }
 
-export function Switch({ checked, onChange, label, description }: { checked: boolean; onChange: (v: boolean) => void; label: string; description?: string }) {
+export function Switch({
+  checked,
+  onChange,
+  label,
+  description,
+  disabled
+}: {
+  checked: boolean
+  onChange: (v: boolean) => void
+  label: string
+  description?: string
+  disabled?: boolean
+}) {
   return (
     <label className="flex cursor-default items-start justify-between gap-4 py-1.5">
       <span className="flex flex-col">
@@ -165,10 +177,12 @@ export function Switch({ checked, onChange, label, description }: { checked: boo
         type="button"
         role="switch"
         aria-checked={checked}
+        disabled={disabled}
         onClick={() => onChange(!checked)}
         className={cn(
           'relative mt-1 h-4 w-[30px] shrink-0 rounded-full transition-colors duration-200',
-          checked ? 'bg-accent' : 'bg-switch-off'
+          checked ? 'bg-accent' : 'bg-switch-off',
+          disabled && 'opacity-50'
         )}
       >
         <span

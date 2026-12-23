@@ -2,6 +2,7 @@ import type { FileTransferProvider, UserInteraction } from '@devolutions/iron-re
 import type { ConnStatus, RdpResolution } from '@shared/types'
 import { api } from './util'
 import { t } from '@shared/i18n'
+import { isBlocked } from '@/stores/policy'
 import { rdpLogonError } from '@shared/rdpLogonError'
 import { releaseSystemKeysOf, watchSystemKeys } from './rdpKeyboard'
 import { isCtrlAltEnd } from '@shared/rdpShortcut'
@@ -188,7 +189,7 @@ export async function rdpConnect(
     ui.setEnableClipboard(opts.clipboard)
     ui.setEnableAutoClipboard(opts.clipboard)
     // Files over the clipboard; IronRDP disposes the provider when the session ends
-    const provider = opts.clipboard ? new iron.RdpFileTransferProvider() : null
+    const provider = opts.clipboard && !isBlocked('fileTransfer') ? new iron.RdpFileTransferProvider() : null
     // The provider's hooks are private in its type declaration but meant to be set by the viewer
     if (provider) ui.enableFileTransfer(provider as unknown as FileTransferProvider)
     const size = e.dynamic ? sizeOf(e) : parseResolution(opts.resolution)

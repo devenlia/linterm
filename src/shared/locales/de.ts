@@ -1468,4 +1468,13 @@ export const de: Record<string, string> = {
   'The serial port {port} could not be opened: {msg}': 'Der serielle Anschluss {port} konnte nicht geöffnet werden: {msg}',
   'The serial port was disconnected.': 'Der serielle Anschluss wurde getrennt.',
   '“{path}” is not a serial port.': '„{path}“ ist kein serieller Anschluss.',
+
+  /* Restrictions set by an administrator */
+  'This function was turned off by your administrator.': 'Diese Funktion wurde von Ihrem Administrator deaktiviert.',
+  'Set by your administrator.': 'Von Ihrem Administrator festgelegt.',
+  'Saving passwords was turned off by your administrator. Passwords that are already saved are not used.':
+    'Das Speichern von Passwörtern wurde von Ihrem Administrator deaktiviert. Bereits gespeicherte Passwörter werden nicht verwendet.',
+  'Sudo mode was turned off by your administrator.': 'Der sudo-Modus wurde von Ihrem Administrator deaktiviert.',
+  'File transfers were turned off by your administrator. This action has attached files and cannot run.':
+    'Dateiübertragungen wurden von Ihrem Administrator deaktiviert. Diese Aktion hat angehängte Dateien und kann nicht ausgeführt werden.'
 }

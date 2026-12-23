@@ -59,6 +59,11 @@ const api: LinTermApi = {
     save: (data) => invoke(IPC.settingsSave, data)
   },
 
+  policy: {
+    state: () => invoke(IPC.policyState),
+    onChanged: (cb) => subscribe(IPC.policyChanged, cb)
+  },
+
   workspace: {
     load: () => invoke(IPC.workspaceLoad),
     save: (data) => invoke(IPC.workspaceSave, data)

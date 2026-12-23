@@ -55,6 +55,7 @@ import { useActions } from '@/stores/actions'
 import { useLocalShells } from '@/stores/localShells'
 import { useSessions } from '@/stores/sessions'
 import { useShared } from '@/stores/shared'
+import { useBlocked, usePolicy } from '@/stores/policy'
 import { useSettings } from '@/stores/settings'
 import { useVault } from '@/stores/vault'
 import { toast } from '@/stores/toasts'
@@ -112,8 +113,22 @@ function Item({ id, children }: { id: SettingsItemId; children: ReactNode }) {
   return useVisible(id) ? <>{children}</> : null
 }
 
+/** The setting has a fixed value from an administrator */
+function useManaged(id: SettingsItemId): boolean {
+  return usePolicy((s) => Object.hasOwn(s.settings, id))
+}
+
+function ManagedHint() {
+  return (
+    <span className="flex items-center gap-1 text-xs text-fg-3" data-testid="managed-hint">
+      <Lock size={11} className="shrink-0" /> {t('Set by your administrator.')}
+    </span>
+  )
+}
+
 function Row({ id, label, hint, children }: { id: SettingsItemId; label?: string; hint?: string; children: ReactNode }) {
   const visible = useVisible(id)
+  const managed = useManaged(id)
   if (!visible) return null
   const item = ITEMS[id]
   const shownHint = hint ?? (item.hint && t(item.hint))
@@ -122,9 +137,12 @@ function Row({ id, label, hint, children }: { id: SettingsItemId; label?: string
       <span className="flex min-w-0 flex-col">
         <span className="text-[13px]">{label ?? t(item.label)}</span>
         {shownHint && <span className="text-xs wrap-anywhere text-fg-3">{shownHint}</span>}
+        {managed && <ManagedHint />}
       </span>
       {/* A long value, e.g. the path of a shell, must not push the label out of the row */}
-      <div className="flex max-w-3/5 shrink-0 items-center">{children}</div>
+      <fieldset disabled={managed} className={cn('flex max-w-3/5 min-w-0 shrink-0 items-center', managed && 'opacity-50')}>
+        {children}
+      </fieldset>
     </div>
   )
 }
@@ -141,9 +159,15 @@ function SettingSwitch({
   description?: string
 }) {
   const visible = useVisible(id)
+  const managed = useManaged(id)
   if (!visible) return null
   const item = ITEMS[id]
-  return <Switch label={t(item.label)} description={description ?? (item.hint && t(item.hint))} checked={checked} onChange={onChange} />
+  return (
+    <>
+      <Switch label={t(item.label)} description={description ?? (item.hint && t(item.hint))} checked={checked} onChange={onChange} disabled={managed} />
+      {managed && <ManagedHint />}
+    </>
+  )
 }
 
 /** Sections whose "Advanced" part is open; kept while the app runs */
@@ -350,6 +374,7 @@ function GeneralPage() {
   const settings = useSettings((s) => s.settings)
   const set = useSet()
   const [checkingUpdate, setCheckingUpdate] = useState(false)
+  const updatesOff = usePolicy((s) => s.settings.updateCheck === 'off')
 
   return (
     <>
@@ -396,7 +421,7 @@ function GeneralPage() {
         <Row id="updateNow">
           <Button
             size="sm"
-            disabled={checkingUpdate}
+            disabled={checkingUpdate || updatesOff}
             data-testid="update-check-now"
             onClick={() => {
               setCheckingUpdate(true)
@@ -486,6 +511,13 @@ function SecurityPage() {
 
 const AUTO_LOCK_MINUTES = [0, 5, 15, 30, 60, 240]
 
+/** Times to choose from: up to the limit of the administrator, and the current value */
+function autoLockChoices(current: number, max: number | undefined): number[] {
+  if (max === undefined) return AUTO_LOCK_MINUTES
+  const allowed = AUTO_LOCK_MINUTES.filter((m) => m > 0 && m <= max)
+  return [...new Set([...allowed, max, current])].sort((a, b) => a - b)
+}
+
 /** How saved passwords are stored, for users who want to verify it */
 function StorageDetails({ keyring, backend }: { keyring: boolean; backend: string }) {
   return (
@@ -512,6 +544,8 @@ function PasswordsSection() {
     void useVault.getState().refresh()
   }, [])
   const state = status?.state
+  const savingOff = useBlocked('savedPasswords')
+  const maxAutoLock = usePolicy((s) => s.maxAutoLockMinutes)
   const [details, setDetails] = useState(false)
 
   const reset = async (): Promise<void> => {
@@ -544,6 +578,11 @@ function PasswordsSection() {
             {state === 'unlocked' && t('Saved passwords are encrypted with the master password and unlocked.')}
             {state === 'unreadable' &&
               t('The saved passwords cannot be decrypted because the keyring of the operating system that additionally protects them is not available.')}
+            {savingOff && (
+              <div className="text-xs text-fg-3" data-testid="passwords-off">
+                {t('Saving passwords was turned off by your administrator. Passwords that are already saved are not used.')}
+              </div>
+            )}
             {status && state !== 'off' && (
               <div className="text-xs text-fg-3">
                 {status.keyring
@@ -569,7 +608,7 @@ function PasswordsSection() {
         </div>
         {details && status && <StorageDetails keyring={state === 'off' ? status.backend !== 'none' : status.keyring} backend={status.backend} />}
         <div className="flex flex-wrap justify-end gap-2 py-1.5">
-          {state === 'off' && (
+          {state === 'off' && !savingOff && (
             <Button size="sm" onClick={() => openForm('setup')} data-testid="vault-setup">
               {t('Set master password …')}
             </Button>
@@ -602,7 +641,7 @@ function PasswordsSection() {
             className="w-44"
             data-testid="vault-autolock"
           >
-            {AUTO_LOCK_MINUTES.map((m) => (
+            {autoLockChoices(settings.masterPasswordAutoLock, maxAutoLock).map((m) => (
               <option key={m} value={m}>
                 {m === 0 ? t('Only when LinTerm quits') : m < 60 ? t('After {n} minutes', { n: m }) : t('After {n} hours', { n: m / 60 })}
               </option>
@@ -1726,6 +1765,7 @@ function SharingPage() {
   const sources = useSettings((s) => s.settings.sharedSources)
   const views = useShared((s) => s.views)
   const set = useSet()
+  const managed = useManaged('sharedSources')
 
   const add = (path: string): void => {
     if (sources.some((x) => x.path === path)) {
@@ -1786,6 +1826,8 @@ function SharingPage() {
       )}
     >
       <Item id="sharedSources">
+        {managed && <ManagedHint />}
+        <fieldset disabled={managed} className="min-w-0">
         {sources.length === 0 && <p className="py-2 text-[13px] text-fg-3">{t('No shared session files have been added.')}</p>}
         {sources.map((source) => {
           const view = views.find((v) => v.id === source.id)
@@ -1856,6 +1898,7 @@ function SharingPage() {
             <FilePlus size={12} /> {t('Create new file …')}
           </Button>
         </div>
+        </fieldset>
       </Item>
     </Section>
   )

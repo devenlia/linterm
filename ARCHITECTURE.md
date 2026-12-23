@@ -42,6 +42,12 @@ These sessions are streams (`src/main/stream/StreamTerminals.ts`) that use the s
 
 Commands are split into arguments (`src/shared/commandLine.ts`) and started without a shell. Commands of imported sessions (`commandImported`) and of untrusted shared files need an approval first, which the main process stores and checks (`trusted_commands.json`).
 
+## Starting the application and administrator restrictions
+
+`src/main/index.ts` is only the entry point; it calls `startApp` (`src/main/app.ts`) with the name and version of the application. `startApp` also accepts a `Policy` (`src/main/policy.ts`): functions that are turned off, settings with a fixed value, and a limit for the auto-lock. LinTerm itself does not read restrictions from anywhere and starts without them; the interface exists for environments that build LinTerm with their own source.
+
+Restrictions are enforced in the main process. Every IPC channel that belongs to a function (`src/main/policy.ts`) is refused while the function is turned off, whatever the UI sends; the UI only disables the matching controls. A policy can change while the application runs. The settings in effect are the settings of the user with the values of the policy on top (`src/shared/policy.ts`); `settings.json` always keeps the values of the user, and saved passwords are kept but not used while saving is turned off. The upload of local files through the RDP clipboard is handled by the WebAssembly client in the UI, so that part is only blocked there.
+
 ## Structure
 
 ```

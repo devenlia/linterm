@@ -11,6 +11,7 @@ import { anyModalOpen, confirmDialog, useDialogs } from '@/stores/dialogs'
 import { useActions } from '@/stores/actions'
 import { useSessions } from '@/stores/sessions'
 import { useLocalShells } from '@/stores/localShells'
+import { usePolicy } from '@/stores/policy'
 import { useWorkspace } from '@/stores/workspace'
 import { flushSettings, useLocale, useSettings } from '@/stores/settings'
 import { startTabRestore } from '@/lib/restoreTabs'
@@ -231,7 +232,7 @@ export function App() {
   useEffect(() => {
     // Not awaited: detecting WSL distributions can take a moment and is only needed for the shell menus
     void useLocalShells.getState().refresh()
-    void Promise.all([useSettings.getState().load(), useSessions.getState().load(), useShared.getState().load(), useActions.getState().load(), useWorkspace.getState().load(), loadFonts()]).finally(() => {
+    void Promise.all([useSettings.getState().load(), usePolicy.getState().load(), useSessions.getState().load(), useShared.getState().load(), useActions.getState().load(), useWorkspace.getState().load(), loadFonts()]).finally(() => {
       startTabRestore()
       setReady(true)
     })
