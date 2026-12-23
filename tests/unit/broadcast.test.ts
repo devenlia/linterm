@@ -24,4 +24,14 @@ describe('isTerminalReport', () => {
     const input = ['a', 'ls -la\r', '\r', '\x03', '\x1b', '\x1b[A', '\x1bOA', '\x1bOR', '\x1b[3~', '\x1b[1;5C', '\x1b[Z', '\x1bb', '\x1b[200~text\x1b[201~', 'ü', '\x1b[Mx']
     for (const i of input) expect(isTerminalReport(i), JSON.stringify(i)).toBe(false)
   })
+
+  it('checks long unfinished sequences quickly', () => {
+    const start = performance.now()
+    expect(isTerminalReport('\x1bP' + '\x07\x1bP'.repeat(50_000))).toBe(false)
+    expect(performance.now() - start).toBeLessThan(1000)
+  })
+
+  it('does not take text between two answers for an answer', () => {
+    expect(isTerminalReport('\x1b]11;a\x07ls\r\x1b]11;b\x07')).toBe(false)
+  })
 })
