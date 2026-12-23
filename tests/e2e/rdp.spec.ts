@@ -37,6 +37,14 @@ test('RDP im Tab: IronRDP ↔ LinTerm-Proxy ↔ Server (X.224, TLS, Zertifikat, 
     const treeStatus = page.getByTestId('tree-item-Windows').getByTestId('tree-status')
     await expect(treeStatus).toHaveAttribute('data-status', 'connecting')
 
+    // Line in the color of the tab below the tab bar; the remote desktop starts below it and is not covered
+    const line = await page.getByTestId('rdp-tab-line').boundingBox()
+    const strip = await page.getByTestId('tab-strip').boundingBox()
+    expect(line!.y).toBe(strip!.y + strip!.height)
+    expect(line!.width).toBeGreaterThan(500)
+    const overlay = await page.getByTestId('rdp-overlay').boundingBox()
+    expect(overlay!.y).toBe(line!.y + line!.height)
+
     // Zertifikat beim ersten Kontakt bestätigen (wie Host-Schlüssel bei SSH)
     await expect(page.getByText('Unknown certificate')).toBeVisible({ timeout: 15_000 })
     await expect(page.getByText('TLS certificate (win-test)')).toBeVisible()

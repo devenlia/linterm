@@ -2,16 +2,18 @@ import { Files, Loader2, MonitorX, RotateCw, X } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef } from 'react'
 import { rdpAttach, rdpDetach, rdpFiles } from '@/lib/rdp'
 import { dismissRemoteFiles, saveRemoteFiles, useRemoteFiles } from '@/lib/rdpFiles'
-import { cn } from '@/lib/util'
+import { cn, rdpTabColor } from '@/lib/util'
 import { getSession } from '@/stores/sessions'
 import { connOfTerm, useTabs } from '@/stores/tabs'
 import { Button } from '../ui'
 import { t } from '@shared/i18n'
 
 /** Remotedesktop im Tab. Die Sitzung selbst lebt außerhalb von React (siehe lib/rdp). */
-export function RdpPane({ termId, dimmed }: { termId: string; dimmed: boolean }) {
+export function RdpPane({ termId, dimmed, tabLine }: { termId: string; dimmed: boolean; tabLine: boolean }) {
   const hostRef = useRef<HTMLDivElement>(null)
   const conn = useTabs((s) => connOfTerm(termId, s))
+  // Continues the color of the tab; without a session color the tab has none either
+  const line = tabLine && !!conn && conn.color !== 'none'
   const overlayRef = useRef<HTMLDivElement>(null)
   const status = conn?.status
   const host = conn ? getSession(conn.sessionId)?.config.host : undefined
@@ -41,7 +43,8 @@ export function RdpPane({ termId, dimmed }: { termId: string; dimmed: boolean })
       data-testid={`pane-${termId}`}
       onMouseDown={() => useTabs.getState().activate(termId)}
     >
-      <div ref={hostRef} className="absolute inset-0" />
+      {line && <div className="absolute inset-x-0 top-0 h-[3px]" style={{ background: rdpTabColor(conn.color) }} data-testid="rdp-tab-line" />}
+      <div ref={hostRef} className={cn('absolute inset-0', line && 'top-[3px]')} />
       {dimmed && <div className="pointer-events-none absolute inset-0 bg-black/[0.12]" />}
 
       {remote && (
@@ -88,7 +91,7 @@ export function RdpPane({ termId, dimmed }: { termId: string; dimmed: boolean })
             if (e.key === 'Enter') reconnect()
             if (e.key === 'Escape') close()
           }}
-          className="absolute inset-0 z-20 flex items-center justify-center bg-content/95 p-6 outline-none"
+          className={cn('absolute inset-0 z-20 flex items-center justify-center bg-content/95 p-6 outline-none', line && 'top-[3px]')}
         >
           <div className="flex max-w-md flex-col items-center gap-3 text-center">
             {ended ? (

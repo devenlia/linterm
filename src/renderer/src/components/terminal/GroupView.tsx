@@ -8,7 +8,7 @@ import { restoreFocusAfterDialog } from '@/lib/focus'
 import { useFullscreen } from '@/lib/fullscreen'
 import { reopenTabShortcut } from '@/lib/shortcuts'
 import { resolveTerminalTheme } from '@/lib/terminalThemes'
-import { cn, SESSION_COLOR_HEX, shortcutLabel } from '@/lib/util'
+import { cn, rdpTabColor, shortcutLabel, tintColor } from '@/lib/util'
 import { useBroadcast, visibleShells } from '@/stores/broadcast'
 import { textDialog, useDialogs } from '@/stores/dialogs'
 import { useSettings } from '@/stores/settings'
@@ -145,7 +145,7 @@ export function GroupView({ group, multi }: { group: Group; multi: boolean }) {
         {group.tabs.map((id) => (
           <div key={id} className={cn('absolute inset-0', id !== group.active && 'invisible pointer-events-none')}>
             {kinds[id] === 'rdp' ? (
-              <RdpPane termId={id} dimmed={multi && !isActive} />
+              <RdpPane termId={id} dimmed={multi && !isActive} tabLine={strip} />
             ) : (
               <TerminalPane paneId={id} active={id === group.active} dimmed={multi && !isActive} />
             )}
@@ -330,14 +330,13 @@ function TabButton({
   const dark = useSettings((x) => x.dark)
   // The active tab has the colors of the terminal below, which may differ from those of the app
   const theme = conn?.kind === 'rdp' ? null : resolveTerminalTheme(terminalTheme, dark)
-  const color = conn && SESSION_COLOR_HEX[conn.color]
-  const background = theme?.background ?? 'var(--bg-content)'
-  const tint = (percent: number, base: string): string => (color ? `color-mix(in srgb, ${color} ${percent}%, ${base})` : base)
+  const color = conn && conn.color !== 'none'
+  const activeColor = theme ? tintColor(conn?.color, 33, theme.background ?? 'var(--bg-content)') : rdpTabColor(conn?.color)
   const colors = {
-    '--tab-rest': tint(20, 'var(--bg-tab)'),
-    '--tab-color': tint(33, background),
+    '--tab-rest': tintColor(conn?.color, 20, 'var(--bg-tab)'),
+    '--tab-color': activeColor,
     // The active tab of a terminal fades into the terminal below the title; a remote desktop keeps the full color
-    '--tab-end': theme ? background : tint(33, background),
+    '--tab-end': theme?.background ?? activeColor,
     color: selected ? theme?.foreground : undefined
   }
   const pinned = !!s.terms[termId]?.pinned

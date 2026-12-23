@@ -21,6 +21,15 @@ export const SESSION_COLOR_HEX: Record<SessionColor, string | null> = {
   gray: '#94a3b8'
 }
 
+/** Pale session color on a background, or the background alone when the session has no color */
+export function tintColor(color: SessionColor | undefined, percent: number, background: string): string {
+  const hex = color && SESSION_COLOR_HEX[color]
+  return hex ? `color-mix(in srgb, ${hex} ${percent}%, ${background})` : background
+}
+
+/** Color of the active tab of a remote desktop, also used for the line below the tab bar */
+export const rdpTabColor = (color: SessionColor | undefined): string => tintColor(color, 33, 'var(--bg-content)')
+
 export const SESSION_COLOR_LABEL: Record<SessionColor, string> = {
   none: tk('None'),
   red: tk('Red'),
