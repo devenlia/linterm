@@ -1,0 +1,43 @@
+[
+  {
+    "text": "Getting started",
+    "items": [
+      { "text": "Installation", "link": "/guide/installation" },
+      { "text": "First steps", "link": "/guide/first-steps" },
+      { "text": "Keyboard shortcuts", "link": "/guide/shortcuts" }
+    ]
+  },
+  {
+    "text": "Sessions",
+    "items": [
+      { "text": "Session tree", "link": "/guide/sessions" },
+      { "text": "Import and export", "link": "/guide/import-export" },
+      { "text": "Shared session files", "link": "/guide/shared-sessions" }
+    ]
+  },
+  {
+    "text": "Connections",
+    "items": [
+      { "text": "Saved credentials", "link": "/guide/credentials" },
+      { "text": "SSH and terminal", "link": "/guide/ssh" },
+      { "text": "File browser (SFTP)", "link": "/guide/files" },
+      { "text": "Remote desktop (RDP)", "link": "/guide/rdp" },
+      { "text": "Local terminal", "link": "/guide/local-terminal" }
+    ]
+  },
+  {
+    "text": "Automation",
+    "items": [
+      { "text": "Actions", "link": "/guide/actions" }
+    ]
+  },
+  {
+    "text": "Reference",
+    "items": [
+      { "text": "Passwords and security", "link": "/guide/security" },
+      { "text": "Settings", "link": "/guide/settings" },
+      { "text": "Logs", "link": "/guide/logs" },
+      { "text": "FAQ", "link": "/guide/faq" }
+    ]
+  }
+]
