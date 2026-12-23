@@ -1,5 +1,6 @@
 import type { ActionsFile } from './actions'
 import type { LogFields, LogLevel } from './appLog'
+import type { CompareResult, LocalEditEvent, LocalListing, SyncItem, TransferConflict, TransferOptions } from './files'
 import type { HostStats } from './monitor'
 import type { LocalShell } from './shells'
 import type { UpdateInfo } from './update'
@@ -22,6 +23,7 @@ import type {
   SessionsFile,
   TreeNode,
   Settings,
+  TransferDirection,
   TransferEvent
 } from './types'
 
@@ -321,15 +323,42 @@ export interface LinTermApi {
     onStats(cb: (e: MonitorEvent) => void): Unsubscribe
   }
 
+  /** The files of this computer in file tabs */
+  localFiles: {
+    home(): Promise<string>
+    list(path: string): Promise<Result<LocalListing>>
+    mkdir(dir: string, name: string): Promise<Result>
+    rename(path: string, name: string): Promise<Result>
+    /** Moves the items to the trash */
+    trash(paths: string[]): Promise<Result>
+    /** Lets the user select a program; null if cancelled */
+    pickProgram(): Promise<string | null>
+  }
+
   sftp: {
     home(connId: string): Promise<Result<string>>
     list(connId: string, path: string): Promise<Result<RemoteEntry[]>>
     mkdir(connId: string, path: string): Promise<Result>
     rename(connId: string, from: string, to: string): Promise<Result>
     remove(connId: string, paths: string[]): Promise<Result>
-    upload(connId: string, localPaths: string[], remoteDir: string): Promise<Result>
-    download(connId: string, remotePaths: string[], localDir: string): Promise<Result>
+    upload(connId: string, localPaths: string[], remoteDir: string, options?: TransferOptions): Promise<Result>
+    download(connId: string, remotePaths: string[], localDir: string, options?: TransferOptions): Promise<Result>
+    /** Items that already exist in the target folder */
+    conflicts(connId: string, direction: TransferDirection, sources: string[], targetDir: string): Promise<Result<TransferConflict[]>>
     cancelTransfer(id: string): void
+    pauseTransfer(id: string): void
+    /** Continues a paused or failed transfer, or starts a cancelled one again */
+    resumeTransfer(id: string): void
+    /** Removes finished, paused or failed transfers from the list; their unfinished files are deleted */
+    forgetTransfers(ids: string[]): void
+    /** Changes the permissions; `recursive`: also of everything inside the folders */
+    chmod(connId: string, paths: string[], mode: number, recursive: boolean): Promise<Result>
+    compare(connId: string, localDir: string, remoteDir: string): Promise<Result<CompareResult>>
+    /** Carries out the actions the user confirmed after `compare` */
+    sync(connId: string, localDir: string, remoteDir: string, items: SyncItem[]): Promise<Result>
+    /** Opens a remote file in a program on this computer; changes are uploaded when it is saved */
+    editLocally(connId: string, path: string): Promise<Result>
+    onLocalEdit(cb: (e: LocalEditEvent) => void): Unsubscribe
     /** sudo-Modus für den Dateibrowser: Zustand */
     sudoState(connId: string): Promise<{ active: boolean; saved: boolean; canSave: boolean }>
     /** sudo einschalten; ohne Passwort wird das gespeicherte verwendet */
@@ -444,6 +473,12 @@ export const IPC = {
   monitorStart: 'monitor:start',
   monitorStop: 'monitor:stop',
   monitorStats: 'monitor:stats',
+  localFilesHome: 'localFiles:home',
+  localFilesList: 'localFiles:list',
+  localFilesMkdir: 'localFiles:mkdir',
+  localFilesRename: 'localFiles:rename',
+  localFilesTrash: 'localFiles:trash',
+  localFilesPickProgram: 'localFiles:pickProgram',
   sftpHome: 'sftp:home',
   sftpList: 'sftp:list',
   sftpMkdir: 'sftp:mkdir',
@@ -451,7 +486,16 @@ export const IPC = {
   sftpRemove: 'sftp:remove',
   sftpUpload: 'sftp:upload',
   sftpDownload: 'sftp:download',
+  sftpConflicts: 'sftp:conflicts',
   sftpCancel: 'sftp:cancel',
+  sftpPause: 'sftp:pause',
+  sftpResume: 'sftp:resume',
+  sftpForget: 'sftp:forget',
+  sftpChmod: 'sftp:chmod',
+  sftpCompare: 'sftp:compare',
+  sftpSync: 'sftp:sync',
+  sftpEditLocally: 'sftp:editLocally',
+  sftpLocalEdit: 'sftp:localEdit',
   sftpSudoState: 'sftp:sudoState',
   sftpSudoEnable: 'sftp:sudoEnable',
   sftpSudoDisable: 'sftp:sudoDisable',

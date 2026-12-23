@@ -1,13 +1,14 @@
-import { KeyRound, Lock, ShieldAlert, ShieldCheck, ShieldEllipsis, ShieldQuestion, UserRound } from 'lucide-react'
+import { ShieldAlert, ShieldCheck, ShieldQuestion } from 'lucide-react'
 import { useState } from 'react'
+import { isLoginPrompt } from '@shared/loginPrompts'
 import type { PromptEvent, PromptResponse } from '@shared/types'
 import { useDialogs } from '@/stores/dialogs'
-import { useTabs } from '@/stores/tabs'
-import { Button, Checkbox, Field, Input, Modal } from '../ui'
+import { Button, Checkbox, Input, Modal } from '../ui'
 import { t } from '@shared/i18n'
 
+/** Questions of a connection that are not part of its login (logins: see LoginPrompt) */
 export function SshPromptDialog() {
-  const prompt = useDialogs((s) => s.sshPrompts[0])
+  const prompt = useDialogs((s) => s.sshPrompts.find((p) => !isLoginPrompt(p)))
   if (!prompt) return null
   return <PromptView key={prompt.requestId} prompt={prompt} />
 }
@@ -15,13 +16,10 @@ export function SshPromptDialog() {
 function PromptView({ prompt }: { prompt: PromptEvent }) {
   const answer = (r: PromptResponse): void => useDialogs.getState().answerSshPrompt(prompt.requestId, r)
   const cancel = (): void => answer({ ok: false })
-  const tabTitle = useTabs((s) => s.conns[prompt.connId]?.label)
   const req = prompt.request
 
   const [value, setValue] = useState('')
-  const [token, setToken] = useState('')
   const [save, setSave] = useState(false)
-  const [values, setValues] = useState<string[]>(() => (req.kind === 'keyboardInteractive' ? req.prompts.map(() => '') : []))
 
   if (req.kind === 'hostKey') {
     const changed = !!req.previousFingerprint
@@ -78,93 +76,6 @@ function PromptView({ prompt }: { prompt: PromptEvent }) {
     )
   }
 
-  if (req.kind === 'token') {
-    return (
-      <Modal
-        open
-        onClose={cancel}
-        icon={<ShieldEllipsis size={26} className="text-accent" />}
-        title={t('Two-factor token for {target}', { target: `${req.username ? req.username + '@' : ''}${req.host}` })}
-        description={tabTitle}
-        footer={
-          <>
-            <Button variant="ghost" onClick={cancel}>
-              {t('Cancel')}
-            </Button>
-            <Button variant="primary" type="submit" form="token-form" disabled={!token.trim()} data-testid="prompt-submit">
-              {t('Connect')}
-            </Button>
-          </>
-        }
-      >
-        <form
-          id="token-form"
-          className="flex flex-col gap-3"
-          onSubmit={(e) => {
-            e.preventDefault()
-            if (token.trim()) answer({ ok: true, token })
-          }}
-        >
-          <TokenInput value={token} onChange={setToken} autoFocus />
-        </form>
-      </Modal>
-    )
-  }
-
-  if (req.kind === 'password' || req.kind === 'passphrase') {
-    const isPw = req.kind === 'password'
-    const askToken = isPw && req.token === true
-    return (
-      <Modal
-        open
-        onClose={cancel}
-        icon={isPw ? <Lock size={26} className="text-accent" /> : <KeyRound size={26} className="text-accent" />}
-        title={isPw ? t('Password for {target}', { target: `${req.username ? req.username + '@' : ''}${req.host}` }) : t('Passphrase for key')}
-        description={
-          req.retry ? (
-            <span className="text-danger">{isPw ? t('Login failed. Please try again.') : t('Incorrect passphrase. Please try again.')}</span>
-          ) : isPw ? (
-            tabTitle
-          ) : (
-            <span className="font-mono text-xs break-all">{req.keyPath}</span>
-          )
-        }
-        footer={
-          <>
-            <Button variant="ghost" onClick={cancel}>
-              {t('Cancel')}
-            </Button>
-            <Button variant="primary" type="submit" form="prompt-form" disabled={askToken && !token.trim()} data-testid="prompt-submit">
-              {t('Connect')}
-            </Button>
-          </>
-        }
-      >
-        <form
-          id="prompt-form"
-          className="flex flex-col gap-3"
-          onSubmit={(e) => {
-            e.preventDefault()
-            if (!askToken) answer({ ok: true, value, save })
-            else if (token.trim()) answer({ ok: true, value, save, token })
-          }}
-        >
-          {askToken ? (
-            <>
-              <Field label={t('Password')}>
-                <Input type="password" autoFocus value={value} onChange={(e) => setValue(e.target.value)} data-testid="prompt-password" />
-              </Field>
-              <TokenInput value={token} onChange={setToken} />
-            </>
-          ) : (
-            <Input type="password" autoFocus value={value} onChange={(e) => setValue(e.target.value)} data-testid="prompt-password" />
-          )}
-          {req.canSave && <Checkbox checked={save} onChange={setSave} label={isPw ? t('Save password') : t('Save passphrase')} />}
-        </form>
-      </Modal>
-    )
-  }
-
   if (req.kind === 'sudo') {
     return (
       <Modal
@@ -205,38 +116,6 @@ function PromptView({ prompt }: { prompt: PromptEvent }) {
     )
   }
 
-  if (req.kind === 'username') {
-    return (
-      <Modal
-        open
-        onClose={cancel}
-        icon={<UserRound size={26} className="text-accent" />}
-        title={t('Username for {host}', { host: req.host })}
-        description={t('No username is set for this session and no default username is configured.')}
-        footer={
-          <>
-            <Button variant="ghost" onClick={cancel}>
-              {t('Cancel')}
-            </Button>
-            <Button variant="primary" type="submit" form="user-form" disabled={!value.trim()} data-testid="prompt-username-submit">
-              {t('Continue')}
-            </Button>
-          </>
-        }
-      >
-        <form
-          id="user-form"
-          onSubmit={(e) => {
-            e.preventDefault()
-            if (value.trim()) answer({ ok: true, value: value.trim() })
-          }}
-        >
-          <Input autoFocus value={value} placeholder={t('e.g. root')} onChange={(e) => setValue(e.target.value)} data-testid="prompt-username" />
-        </form>
-      </Modal>
-    )
-  }
-
   if (req.kind === 'startCommand') {
     return (
       <Modal
@@ -269,61 +148,6 @@ function PromptView({ prompt }: { prompt: PromptEvent }) {
     )
   }
 
-  // keyboard-interactive (z. B. 2FA-Codes)
-  return (
-    <Modal
-      open
-      onClose={cancel}
-      icon={<Lock size={26} className="text-accent" />}
-      title={req.name || t('Login to {host}', { host: req.host })}
-      description={req.instructions || tabTitle}
-      footer={
-        <>
-          <Button variant="ghost" onClick={cancel}>
-            {t('Cancel')}
-          </Button>
-          <Button variant="primary" type="submit" form="kbd-form">
-            {t('Continue')}
-          </Button>
-        </>
-      }
-    >
-      <form
-        id="kbd-form"
-        className="flex flex-col gap-3"
-        onSubmit={(e) => {
-          e.preventDefault()
-          answer({ ok: true, values })
-        }}
-      >
-        {req.prompts.map((p, i) => (
-          <Field key={i} label={p.prompt.trim().replace(/:$/, '')}>
-            <Input
-              autoFocus={i === 0}
-              type={p.echo ? 'text' : 'password'}
-              value={values[i] ?? ''}
-              onChange={(e) => setValues((v) => v.map((x, j) => (j === i ? e.target.value : x)))}
-            />
-          </Field>
-        ))}
-      </form>
-    </Modal>
-  )
-}
-
-/** One-time token of a two-factor login; it is never saved. */
-function TokenInput({ value, onChange, autoFocus }: { value: string; onChange: (v: string) => void; autoFocus?: boolean }) {
-  return (
-    <Field label={t('Two-factor token')} hint={t('The token is not saved.')}>
-      <Input
-        autoFocus={autoFocus}
-        autoComplete="one-time-code"
-        className="font-mono"
-        maxLength={256}
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        data-testid="prompt-token"
-      />
-    </Field>
-  )
+  // Logins are shown in their tab
+  return null
 }

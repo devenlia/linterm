@@ -1,6 +1,6 @@
 import * as ContextMenu from '@radix-ui/react-context-menu'
-import { Tree, type NodeApi, type NodeRendererProps, type TreeApi } from 'react-arborist'
-import { ChevronRight, Columns2, Monitor, Folder, FolderInput, FolderOpen, FolderPlus, Pencil, Play, Plus, Copy, Trash2, TextCursorInput, PlugZap, UserRoundCog, FileInput, FileOutput, Users, Lock, CloudOff, RefreshCw, Settings2, Network } from 'lucide-react'
+import { Tree, type CursorProps, type NodeApi, type NodeRendererProps, type TreeApi } from 'react-arborist'
+import { ChevronRight, Columns2, Files, Folder, FolderInput, FolderOpen, FolderPlus, Pencil, Play, Plus, Copy, Trash2, TextCursorInput, PlugZap, UserRoundCog, FileInput, FileOutput, Users, Lock, CloudOff, RefreshCw, Settings2 } from 'lucide-react'
 import { TouchBackend } from 'react-dnd-touch-backend'
 import type { BackendFactory } from 'dnd-core'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -8,12 +8,14 @@ import { allSessions, findNode, isDescendant, sortTree } from '@shared/tree'
 import { sessionStatuses } from '@shared/connStatus'
 import type { TreeNode } from '@shared/types'
 import { useElementSize } from '@/lib/hooks'
-import { cn, SESSION_COLOR_HEX } from '@/lib/util'
+import { animateFolder } from '@/lib/motion'
+import { cn } from '@/lib/util'
 import { useDialogs } from '@/stores/dialogs'
 import { targetFolderFor, useSessions } from '@/stores/sessions'
 import { useLocale, userAtHost, useSettings } from '@/stores/settings'
 import { useTabs } from '@/stores/tabs'
 import { Kbd, menuContentClass, menuDangerClass, menuItemClass, menuSeparatorClass, StatusDot } from '../ui'
+import { SessionIcon } from '../ui/SessionIcon'
 import { ActionSubmenu } from '../ActionSubmenu'
 import { exportSessions, importSessions } from '../dialogs/SessionImportDialog'
 import { isReadOnlyShared, sharedRoots, sharedViewFor, useShared } from '@/stores/shared'
@@ -23,6 +25,30 @@ import { api } from '@/lib/util'
 import { t } from '@shared/i18n'
 
 const ROW_HEIGHT = 28
+/** Height of a section header; all but the first have a line and some space above */
+const SECTION_HEIGHT = 32
+const SECTION_GAP = 16
+const INDENT = 16
+/** Space left of the arrows at the top level */
+const ROW_PADDING = 4
+/** Column of the folder arrows; empty for sessions, so all symbols and names line up */
+const ARROW_WIDTH = 18
+const ARROW_SIZE = 12
+
+function rowHeight(node: NodeApi<TreeNode>): number {
+  if (!isSectionHeaderId(node.data.id)) return ROW_HEIGHT
+  return node.rowIndex ? SECTION_HEIGHT + SECTION_GAP : SECTION_HEIGHT
+}
+
+/** Line that shows where dragged entries are dropped */
+function DropCursor({ top, left }: CursorProps) {
+  return <div className="pointer-events-none absolute right-2 z-10 h-0.5 rounded-full bg-accent" style={{ top: top - 1, left: left + ROW_PADDING + ARROW_WIDTH }} />
+}
+
+/** The contents of a section start at the left edge like the header, so sections do not add a level */
+function SectionDropCursor(props: CursorProps) {
+  return <DropCursor {...props} left={Math.max(0, props.left - INDENT)} />
+}
 
 /**
  * Drag & Drop über normale Mausereignisse statt HTML5-DnD.
@@ -212,8 +238,9 @@ export function SessionTree({ search, treeRef }: { search: string; treeRef: Reac
                 childrenAccessor={childrenOf}
                 width={width}
                 height={height}
-                rowHeight={ROW_HEIGHT}
-                indent={14}
+                rowHeight={rowHeight}
+                indent={INDENT}
+                renderCursor={sectioned ? SectionDropCursor : DropCursor}
                 paddingTop={2}
                 paddingBottom={8}
                 overscanCount={8}
@@ -239,6 +266,7 @@ export function SessionTree({ search, treeRef }: { search: string; treeRef: Reac
                 onToggle={(id) => {
                   const n = treeRef.current?.get(id)
                   if (!n) return
+                  if (containerRef.current && !search) animateFolder(containerRef.current, n.isOpen)
                   if (isSectionHeaderId(id)) useSessions.getState().setFolderOpen(sectionCollapsedKey(id), !n.isOpen)
                   else useSessions.getState().setFolderOpen(id, n.isOpen)
                 }}
@@ -262,8 +290,9 @@ export function SessionTree({ search, treeRef }: { search: string; treeRef: Reac
 }
 
 /**
- * Header of a section: "Private" or a shared file. Folds the section, shows the number of sessions
- * and offers the main command: a new session for "Private", refreshing for a shared file.
+ * Header of a section: "Private" or a shared file. Folds the section and offers the main command:
+ * a new session for "Private", refreshing for a shared file. The arrow and the command appear under
+ * the pointer or with the keyboard focus; the number of sessions is shown while the section is collapsed.
  */
 function SectionHeader({
   node,
@@ -277,46 +306,78 @@ function SectionHeader({
   const d = node.data
   const shared = isSharedRoot(d.id)
   const view = shared ? sharedViewFor(d.id) : undefined
-  const children = d.kind === 'folder' ? d.children : []
-  const count = allSessions(children).length
+  const count = d.kind === 'folder' ? allSessions(d.children).length : 0
+  const onHover = node.isFocused ? '' : 'reveal group-hover:opacity-100'
   return (
-    <div
-      style={style}
-      data-testid={shared ? `section-shared-${d.name}` : 'section-private'}
-      aria-label={d.name}
-      title={view?.path}
-      className={cn(
-        'mx-2 flex h-full items-center gap-1.5 rounded-md pr-1 pl-0.5 text-[11px] font-semibold tracking-wide text-fg-3 uppercase select-none',
-        node.isFocused ? 'bg-hover' : 'hover:bg-hover',
-        node.willReceiveDrop && 'bg-accent/15 ring-1 ring-accent ring-inset'
-      )}
+    <div style={{ ...style, paddingLeft: 0 }} className="flex h-full flex-col justify-end">
+      {!!node.rowIndex && <div className="mx-4 mb-auto h-px translate-y-2 bg-line" />}
+      <div
+        data-node-id={d.id}
+        data-testid={shared ? `section-shared-${d.name}` : 'section-private'}
+        aria-label={d.name}
+        title={view?.path}
+        className={cn(
+          'group mx-2 mb-0.5 flex h-7 shrink-0 items-center gap-[7px] rounded-md pr-1 pl-2 text-xs font-semibold text-fg-2 select-none',
+          node.isFocused ? 'bg-hover' : 'hover:bg-hover',
+          node.willReceiveDrop && 'bg-accent/15 ring-1 ring-accent ring-inset'
+        )}
+        onClick={(e) => {
+          if ((e.target as HTMLElement).closest('button')) return
+          node.toggle()
+        }}
+        onContextMenu={() => onMenu(shared ? d.id : null)}
+      >
+        {shared ? <Users size={13} className="shrink-0" /> : <Lock size={13} className="shrink-0" />}
+        <span className="min-w-0 truncate">{d.name}</span>
+        <ChevronRight
+          size={13}
+          className={cn('shrink-0 text-fg-3 transition-transform duration-150', node.isOpen && 'rotate-90', node.isOpen && onHover)}
+        />
+        <span className="flex-1" />
+        {shared && <SharedBadge id={d.id} />}
+        {!node.isOpen && <span className="text-[11px] font-normal text-fg-3 tabular-nums">{count || ''}</span>}
+        <button
+          type="button"
+          tabIndex={-1}
+          aria-label={shared ? t('Refresh') : t('New session …')}
+          title={shared ? t('Refresh') : t('New session …')}
+          data-testid={shared ? `section-shared-${d.name}-refresh` : 'section-private-new'}
+          className={cn('flex h-5 w-5 shrink-0 items-center justify-center rounded text-fg-3 hover:bg-active hover:text-fg', onHover)}
+          onClick={(e) => {
+            e.stopPropagation()
+            if (shared) void api.shared.refresh()
+            else useDialogs.getState().openSessionEditor({ mode: 'create', parentId: null })
+          }}
+        >
+          {shared ? <RefreshCw size={12} /> : <Plus size={13} />}
+        </button>
+      </div>
+    </div>
+  )
+}
+
+/** Arrow and folder symbol in front of the name of a folder; a click on either folds the folder */
+function FolderToggle({ node }: { node: NodeApi<TreeNode> }) {
+  const Icon = node.isOpen ? FolderOpen : Folder
+  return (
+    <button
+      type="button"
+      tabIndex={-1}
+      aria-label={node.isOpen ? t('Collapse') : t('Expand')}
+      data-testid="folder-toggle"
+      className="flex h-5 shrink-0 items-center text-fg-2 hover:text-fg"
       onClick={(e) => {
-        if ((e.target as HTMLElement).closest('button')) return
+        e.stopPropagation()
         node.toggle()
       }}
-      onContextMenu={() => onMenu(shared ? d.id : null)}
     >
-      <ChevronRight size={13} className={cn('shrink-0 transition-transform duration-150', node.isOpen && 'rotate-90')} />
-      {shared ? <Users size={13} className="shrink-0" /> : <Lock size={13} className="shrink-0" />}
-      <span className="min-w-0 flex-1 truncate">{d.name}</span>
-      {shared && <SharedBadge id={d.id} />}
-      <span className="font-normal tracking-normal tabular-nums">{count || ''}</span>
-      <button
-        type="button"
-        tabIndex={-1}
-        aria-label={shared ? t('Refresh') : t('New session …')}
-        title={shared ? t('Refresh') : t('New session …')}
-        data-testid={shared ? `section-shared-${d.name}-refresh` : 'section-private-new'}
-        className="flex h-5 w-5 shrink-0 items-center justify-center rounded text-fg-3 hover:bg-active hover:text-fg"
-        onClick={(e) => {
-          e.stopPropagation()
-          if (shared) void api.shared.refresh()
-          else useDialogs.getState().openSessionEditor({ mode: 'create', parentId: null })
-        }}
-      >
-        {shared ? <RefreshCw size={12} /> : <Plus size={13} />}
-      </button>
-    </div>
+      <span className="flex shrink-0 text-fg-3" style={{ width: ARROW_WIDTH }}>
+        <ChevronRight size={ARROW_SIZE} className={cn('shrink-0 transition-transform duration-150', node.isOpen && 'rotate-90')} />
+      </span>
+      <span className="flex w-4 shrink-0 justify-center">
+        <Icon size={15} />
+      </span>
+    </button>
   )
 }
 
@@ -336,74 +397,43 @@ function Row({
 }) {
   const d = node.data
   if (sectioned && isSectionHeaderId(d.id)) return <SectionHeader node={node} style={style} onMenu={onMenu} />
-  const isFolder = d.kind === 'folder'
-  const color = d.kind === 'session' ? SESSION_COLOR_HEX[d.config.color] : null
+  const depth = Math.max(0, node.level - (sectioned ? 1 : 0))
   const sessionStatus = d.kind === 'session' ? status.get(d.id) : undefined
+  const count = d.kind === 'folder' && !node.isOpen ? allSessions(d.children).length : 0
 
   return (
     <div
       ref={dragHandle}
-      style={style}
+      style={{ ...style, paddingLeft: ROW_PADDING + depth * INDENT }}
+      data-node-id={d.id}
       data-testid={`tree-item-${d.name}`}
       title={d.kind === 'session' ? `${userAtHost(d.config.username, d.config.host, d.config.protocol, d.config.credential)}:${d.config.port}` : undefined}
       className={cn(
-        'mx-2 flex h-full items-center gap-1.5 rounded-md pr-2 text-[13px]',
+        'relative mx-2 flex h-full items-center gap-1.5 rounded-md pr-2 text-[13px]',
         node.isSelected ? 'bg-selected' : 'hover:bg-hover',
         node.willReceiveDrop && 'bg-accent/15 ring-1 ring-accent ring-inset'
       )}
       onDoubleClick={(e) => {
         if ((e.target as HTMLElement).closest('input, button')) return
         if (d.kind === 'session') onConnect(d.id)
+        else node.toggle()
       }}
       onContextMenu={() => {
         if (!node.isSelected) node.select()
         onMenu(d.id)
       }}
     >
-      {isFolder ? (
-        <button
-          type="button"
-          tabIndex={-1}
-          aria-label={node.isOpen ? 'Zuklappen' : 'Aufklappen'}
-          className="-ml-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded text-fg-3 hover:text-fg"
-          onClick={(e) => {
-            e.stopPropagation()
-            node.toggle()
-          }}
-        >
-          <ChevronRight size={13} className={cn('transition-transform duration-150', node.isOpen && 'rotate-90')} />
-        </button>
-      ) : (
-        <span className="w-4 shrink-0" />
-      )}
-      {isFolder && isSharedRoot(d.id) ? (
-        <Network size={15} className="shrink-0 text-accent" />
-      ) : isFolder ? (
-        node.isOpen ? (
-          <FolderOpen size={15} className="shrink-0 text-accent" />
-        ) : (
-          <Folder size={15} className="shrink-0 text-accent" />
-        )
-      ) : (
-        <span className="relative flex h-[15px] w-[15px] shrink-0 items-center justify-center">
-          <span
-            className="flex h-[15px] w-[15px] items-center justify-center rounded-[4px] text-[8px] font-bold text-white"
-            style={{ background: color ?? 'var(--text-3)' }}
-            title={d.kind === 'session' && d.config.protocol === 'rdp' ? 'RDP' : 'SSH'}
-          >
-            {d.kind === 'session' && d.config.protocol === 'rdp' ? <Monitor size={10} strokeWidth={2.5} /> : '›_'}
-          </span>
-        </span>
-      )}
+      {/* Lines that connect the contents of the open folders above */}
+      {Array.from({ length: depth }, (_, i) => (
+        <span key={i} className="absolute inset-y-0 w-px bg-line-strong" style={{ left: ROW_PADDING + ARROW_SIZE / 2 + i * INDENT }} />
+      ))}
+      {d.kind === 'folder' ? <FolderToggle node={node} /> : <span style={{ marginLeft: ARROW_WIDTH }}><SessionIcon config={d.config} /></span>}
       {node.isEditing ? (
         <RenameInput node={node} />
       ) : (
-        <span className="min-w-0 flex-1 truncate">{d.name}</span>
+        <span className={cn('min-w-0 flex-1 truncate', d.kind === 'folder' && 'font-semibold')}>{d.name}</span>
       )}
-      {isSharedRoot(d.id) && <SharedBadge id={d.id} />}
-      {d.kind === 'folder' && !node.isEditing && (
-        <span className="text-[11px] text-fg-3 tabular-nums">{d.children.length || ''}</span>
-      )}
+      {count > 0 && !node.isEditing && <span className="text-[11px] text-fg-3 tabular-nums">{count}</span>}
       {sessionStatus && (
         <span className="flex" data-testid="tree-status" data-status={sessionStatus}>
           <StatusDot status={sessionStatus} />
@@ -546,12 +576,17 @@ function ItemMenu({
               <Columns2 size={14} /> {t('Open on the right')}
             </ContextMenu.Item>
           )}
+          {node.config.protocol === 'ssh' && (
+            <ContextMenu.Item className={menuItemClass} onSelect={() => useTabs.getState().openFiles(node.id)} data-testid="open-files">
+              <Files size={14} /> {t('Open files')}
+            </ContextMenu.Item>
+          )}
           {node.config.protocol !== 'rdp' && (
           <ContextMenu.Item className={menuItemClass} onSelect={() => useDialogs.getState().setConnectAs(node.id)}>
             <UserRoundCog size={14} /> {t('Connect as …')}
           </ContextMenu.Item>
           )}
-          <ActionSubmenu target={{ kind: 'sessions', sessionIds: selectedSessionIds() }} />
+          {node.config.protocol !== 'sftp' && <ActionSubmenu target={{ kind: 'sessions', sessionIds: selectedSessionIds() }} />}
           {!readOnly && (
             <ContextMenu.Item className={menuItemClass} onSelect={() => openSessionEditor({ mode: 'edit', sessionId: node.id })}>
               <Pencil size={14} /> {t('Edit …')}

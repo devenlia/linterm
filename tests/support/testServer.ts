@@ -176,6 +176,10 @@ export async function startTestServer(opts: TestServerOptions): Promise<TestServ
                   stream.end()
                   return
                 }
+                if (cmd === 'clear') {
+                  stream.write('\x1b[H\x1b[2J\x1b[3J$ ')
+                  continue
+                }
                 let out = ''
                 if (cmd === 'size') out = `${cols}x${rows}`
                 else if (cmd.startsWith('echo ')) out = cmd.slice(5)
@@ -378,6 +382,10 @@ function serveSftp(sftp: SFTPWrapper, opts: TestServerOptions): void {
     b.writeUInt32BE(id)
     return b
   }
+  sftp.on('close', () => {
+    for (const h of handles.values()) if (h.kind === 'file') h.fd.close().catch(() => undefined)
+    handles.clear()
+  })
   const getHandle = (b: Buffer): Handle | undefined => (b.length === 4 ? handles.get(b.readUInt32BE(0)) : undefined)
   const fail = (reqid: number, err: unknown): void => {
     const code = (err as NodeJS.ErrnoException).code
@@ -416,8 +424,27 @@ function serveSftp(sftp: SFTPWrapper, opts: TestServerOptions): void {
     if (!h || h.kind !== 'file') return sftp.status(reqid, STATUS_CODE.FAILURE)
     sftp.attrs(reqid, toAttrs(await h.fd.stat()))
   })
-  sftp.on('SETSTAT', (reqid) => sftp.status(reqid, STATUS_CODE.OK))
-  sftp.on('FSETSTAT', (reqid) => sftp.status(reqid, STATUS_CODE.OK))
+  // Permissions and times are applied; the owner is accepted without effect
+  sftp.on('SETSTAT', async (reqid, path, attrs) => {
+    if (denied(real(path), false)) return deny(reqid)
+    try {
+      if (attrs.mode !== undefined) await fs.chmod(real(path), attrs.mode & 0o7777)
+      if (attrs.mtime !== undefined) await fs.utimes(real(path), attrs.atime ?? attrs.mtime, attrs.mtime)
+      sftp.status(reqid, STATUS_CODE.OK)
+    } catch (e) {
+      fail(reqid, e)
+    }
+  })
+  sftp.on('FSETSTAT', async (reqid, handle, attrs) => {
+    const h = getHandle(handle)
+    if (!h || h.kind !== 'file') return sftp.status(reqid, STATUS_CODE.FAILURE)
+    try {
+      if (attrs.mode !== undefined) await h.fd.chmod(attrs.mode & 0o7777)
+      sftp.status(reqid, STATUS_CODE.OK)
+    } catch (e) {
+      fail(reqid, e)
+    }
+  })
   sftp.on('OPENDIR', async (reqid, path) => {
     if (denied(real(path), true)) return deny(reqid)
     try {
@@ -434,12 +461,14 @@ function serveSftp(sftp: SFTPWrapper, opts: TestServerOptions): void {
     if (h.done) return sftp.status(reqid, STATUS_CODE.EOF)
     h.done = true
     const names = await fs.readdir(h.path)
-    const list = await Promise.all(
+    const found = await Promise.all(
       names.map(async (filename) => {
-        const st = await fs.lstat(join(h.path, filename))
-        return { filename, longname: filename, attrs: toAttrs(st) }
+        // Removed or renamed since the folder was read
+        const st = await fs.lstat(join(h.path, filename)).catch(() => null)
+        return st && { filename, longname: filename, attrs: toAttrs(st) }
       })
     )
+    const list = found.filter((e) => e !== null)
     if (list.length === 0) return sftp.status(reqid, STATUS_CODE.EOF)
     sftp.name(reqid, list)
   })

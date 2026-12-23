@@ -40,11 +40,13 @@ export const SETTINGS_SECTIONS = {
   updates: { page: 'general', label: tk('Updates') },
   theme: { page: 'appearance', label: tk('Theme') },
   tabs: { page: 'appearance', label: tk('Tabs') },
+  defaultColors: { page: 'appearance', label: tk('Default colors') },
   sessionList: { page: 'appearance', label: tk('Session list') },
   passwords: { page: 'security', label: tk('Saved passwords') },
   font: { page: 'terminal', label: tk('Font and colors') },
   cursor: { page: 'terminal', label: tk('Cursor') },
   mouse: { page: 'terminal', label: tk('Mouse and clipboard') },
+  tabHeader: { page: 'terminal', label: tk('Session header') },
   scrollback: { page: 'terminal', label: tk('Scrollback') },
   localShell: { page: 'terminal', label: tk('Local terminal') },
   credentialProfiles: { page: 'credentials', label: tk('Saved credentials') },
@@ -121,6 +123,10 @@ export const SETTINGS_ITEMS = {
     keywords: ['zoom', 'scale', 'Skalierung']
   },
   tabStyle: { section: 'tabs', label: tk('Tab style') },
+  sshColor: { section: 'defaultColors', label: tk('SSH'), keywords: ['color', 'Farbe'] },
+  sftpColor: { section: 'defaultColors', label: tk('SFTP'), keywords: ['color', 'Farbe'] },
+  rdpColor: { section: 'defaultColors', label: tk('RDP'), keywords: ['color', 'Farbe'] },
+  localColor: { section: 'defaultColors', label: tk('Local terminal'), keywords: ['color', 'Farbe'] },
   sessionTreeSort: {
     section: 'sessionList',
     label: tk('Sort order'),
@@ -183,6 +189,12 @@ export const SETTINGS_ITEMS = {
     section: 'mouse',
     label: tk('Middle click pastes'),
     keywords: ['clipboard', 'Zwischenablage']
+  },
+  showTabHeader: {
+    section: 'tabHeader',
+    label: tk('Show the session at the top after connecting'),
+    hint: tk('Name, address and folder of SSH sessions. The header scrolls with the output and disappears when the terminal is cleared.'),
+    keywords: ['welcome', 'banner', 'Willkommen', 'Kopfzeile']
   },
   scrollback: {
     section: 'scrollback',
@@ -251,10 +263,22 @@ export const SETTINGS_ITEMS = {
     label: tk('Position'),
     keywords: ['SFTP', 'sidebar', 'Seitenleiste']
   },
+  filesLocalPane: {
+    section: 'filesLayout',
+    label: tk('Show files of this computer in file tabs'),
+    hint: tk('Shown to the left of the files on the server. Narrow tabs show only the files on the server.'),
+    keywords: ['SFTP', 'two panes', 'local', 'zweispaltig', 'lokal']
+  },
   sftpFileAction: {
     section: 'filesOpen',
     label: tk('Double-click on a file'),
     keywords: ['SFTP', 'download', 'herunterladen']
+  },
+  localEditor: {
+    section: 'filesOpen',
+    label: tk('Local program for editing'),
+    hint: tk('Opens files with “Edit in local program”. Saved changes are uploaded automatically.'),
+    keywords: ['SFTP', 'Notepad', 'VS Code', 'editor', 'edit', 'bearbeiten']
   },
   terminalEditor: {
     section: 'filesOpen',

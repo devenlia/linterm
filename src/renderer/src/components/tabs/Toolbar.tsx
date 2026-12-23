@@ -10,7 +10,7 @@ import { useActions } from '@/stores/actions'
 import { useDialogs } from '@/stores/dialogs'
 import { useSettings } from '@/stores/settings'
 import { canBroadcast, useBroadcast } from '@/stores/broadcast'
-import { activeConn, activeTermId, termTitle, useTabs, type SplitTarget } from '@/stores/tabs'
+import { activeConn, activeIsFiles, activeTermId, termTitle, useTabs, type SplitTarget } from '@/stores/tabs'
 import { IconButton, menuContentClass, menuItemClass, menuSeparatorClass, StatusDot } from '../ui'
 import { SplitTargetItems } from '../terminal/SplitTargetItems'
 import { WindowControls, WindowsControlsSpacer } from '../WindowControls'
@@ -23,6 +23,7 @@ export function Toolbar() {
   const hasTerms = useTabs((s) => s.layout !== null)
   const sftpOpen = useTabs((s) => s.sftpOpen)
   const conn = useTabs((s) => activeConn(s))
+  const isFiles = useTabs((s) => activeIsFiles(s))
   const title = useTabs((s) => {
     const id = s.activeGroupId ? s.groups[s.activeGroupId]?.active : undefined
     return id && s.terms[id] ? termTitle(id, s) : ''
@@ -67,7 +68,7 @@ export function Toolbar() {
               label={t('Files (SFTP)')}
               shortcut={shortcutLabel('O')}
               active={sftpOpen}
-              disabled={conn?.kind !== 'ssh'}
+              disabled={conn?.kind !== 'ssh' || isFiles}
               onClick={() => useTabs.getState().toggleSftp()}
               data-testid="toggle-sftp"
             >
@@ -90,12 +91,14 @@ function SessionActions() {
   const termId = useTabs((s) => (s.activeGroupId ? s.groups[s.activeGroupId]?.active : undefined))
   const prompt = usePasswordPrompts((s) => !!termId && s.panes.has(termId))
   const ready = conn?.status === 'ready'
-  if (conn?.kind !== 'ssh' && conn?.kind !== 'rdp') return null
+  const isFiles = useTabs((s) => activeIsFiles(s))
+  // SFTP sessions run no commands; file tabs of SSH sessions have no prompt that asks for a password
+  if ((conn?.kind !== 'ssh' && conn?.kind !== 'rdp') || conn.filesOnly) return null
 
   return (
     <div className="flex shrink-0 items-center gap-0.5" role="group" aria-label={t('Session actions')} data-testid="session-actions">
       {conn.kind === 'ssh' && termId && <ActionsButton termId={termId} />}
-      {conn.kind === 'ssh' ? (
+      {conn.kind === 'ssh' && isFiles ? null : conn.kind === 'ssh' ? (
         <IconButton
           label={prompt ? t('Send saved password to the password prompt') : t('Send saved password')}
           shortcut={shortcutLabel('S')}

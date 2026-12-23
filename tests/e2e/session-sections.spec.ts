@@ -59,21 +59,21 @@ test('session list: section "Private" and one section per shared session file on
   ;({ app, page, errors } = await launch(ud))
   try {
     await expect(page.getByTestId('section-private')).toContainText('Private')
-    await expect(page.getByTestId('section-private')).toContainText('1')
     // Each shared file is a section of its own, its contents directly below without a folder for the file
     await expect(page.getByTestId('section-shared-Team')).toContainText('Team')
-    await expect(page.getByTestId('section-shared-Team')).toContainText('2')
     await expect(page.getByTestId('section-shared-Ops')).toContainText('Ops')
     await expect(page.getByTestId('tree-item-Team')).toHaveCount(0)
     await expect(page.getByTestId('tree-item-my-host')).toBeVisible()
     await expect(page.getByTestId('tree-item-Web')).toBeVisible()
     await expect(page.getByTestId('tree-item-web-01')).toBeVisible()
     await expect(page.getByTestId('tree-item-db-01')).toBeVisible()
-    // Contents of a section are indented below its header
-    const headerLabel = await page.getByTestId('section-private').getByText('Private').boundingBox()
+    // Contents of a section start at the left edge like its header: a section does not add a level like a folder
+    const header = await page.getByTestId('section-shared-Team').locator('svg').first().boundingBox()
+    const folder = await page.getByTestId('tree-item-Web').getByTestId('folder-toggle').boundingBox()
+    expect(Math.abs(folder!.x - header!.x)).toBeLessThan(8)
+    // Names line up across sections
     const label = await page.getByTestId('tree-item-my-host').getByText('my-host').boundingBox()
     const sharedLabel = await page.getByTestId('tree-item-web-01').getByText('web-01').boundingBox()
-    expect(label!.x - headerLabel!.x).toBeGreaterThan(8)
     expect(Math.abs(sharedLabel!.x - label!.x)).toBeLessThan(2)
     await page.screenshot({ path: join(SHOTS, '41-session-sections.png') })
 
@@ -109,8 +109,11 @@ test('session list: section "Private" and one section per shared session file on
     await page.keyboard.press('Escape')
 
     // A collapsed section stays collapsed after a restart
+    await expect(page.getByTestId('section-shared-Team')).toHaveText('Team')
     await page.getByTestId('section-shared-Team').click()
     await expect(page.getByTestId('tree-item-web-01')).toHaveCount(0)
+    // The number of sessions is shown while the section is collapsed
+    await expect(page.getByTestId('section-shared-Team')).toHaveText('Team2')
     await expect(page.getByTestId('tree-item-db-01')).toBeVisible()
     await expect(page.getByTestId('tree-item-my-host')).toBeVisible()
     expect(errors).toEqual([])
@@ -125,6 +128,50 @@ test('session list: section "Private" and one section per shared session file on
     await expect(page.getByTestId('tree-item-web-01')).toHaveCount(0)
     await page.getByTestId('section-shared-Team').click()
     await expect(page.getByTestId('tree-item-web-01')).toBeVisible()
+    expect(errors).toEqual([])
+  } finally {
+    await quitApp(app, page)
+  }
+})
+
+test('session list: folder symbols fold the folder, closed folders show their number of sessions, sessions show their type', async () => {
+  const ud = tempUserData()
+  await fs.writeFile(
+    join(ud, 'sessions.json'),
+    JSON.stringify({
+      version: 1,
+      openFolders: ['f1'],
+      tree: [
+        {
+          id: 'f1',
+          kind: 'folder',
+          name: 'Production',
+          children: [
+            { id: 's1', kind: 'session', name: 'web-01', config: { ...ssh, host: '192.0.2.10' } },
+            { id: 'f2', kind: 'folder', name: 'Windows', children: [{ id: 's2', kind: 'session', name: 'dc-01', config: { ...ssh, protocol: 'rdp', port: 3389, host: '192.0.2.11' } }] }
+          ]
+        }
+      ]
+    })
+  )
+  const { app, page, errors } = await launch(ud)
+  try {
+    const production = page.getByTestId('tree-item-Production')
+    const windows = page.getByTestId('tree-item-Windows')
+    await expect(page.getByTestId('tree-item-web-01').getByTestId('session-type-ssh')).toBeVisible()
+    await expect(production).toHaveText('Production')
+    await expect(windows).toHaveText('Windows1')
+
+    await windows.getByTestId('folder-toggle').click()
+    await expect(page.getByTestId('tree-item-dc-01').getByTestId('session-type-rdp')).toBeVisible()
+    await expect(windows).toHaveText('Windows')
+
+    // A double click on the name folds the folder too; the number includes the sessions in subfolders
+    await production.getByText('Production').dblclick()
+    await expect(page.getByTestId('tree-item-web-01')).toHaveCount(0)
+    await expect(production).toHaveText('Production2')
+    await production.getByText('Production').dblclick()
+    await expect(page.getByTestId('tree-item-dc-01')).toBeVisible()
     expect(errors).toEqual([])
   } finally {
     await quitApp(app, page)

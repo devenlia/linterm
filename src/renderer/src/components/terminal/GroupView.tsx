@@ -1,20 +1,24 @@
 import * as ContextMenu from '@radix-ui/react-context-menu'
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
-import { Check, ChevronDown, Columns2, Copy, FilePen, Laptop, Loader2, Monitor, Pin, PinOff, Plus, RadioTower, RotateCw, Server, SquareTerminal, Terminal, TextCursorInput, Undo2, Unplug, X } from 'lucide-react'
-import { Fragment, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { Check, ChevronDown, Columns2, Copy, FilePen, Files, KeyRound, Laptop, Loader2, Monitor, Pin, PinOff, Plus, RadioTower, RotateCw, Server, SquareTerminal, Terminal, TextCursorInput, Undo2, Unplug, X } from 'lucide-react'
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { create } from 'zustand'
 import { useShallow } from 'zustand/react/shallow'
 import { restoreFocusAfterDialog } from '@/lib/focus'
+import { motionAllowed, setLength, slideFrom } from '@/lib/motion'
 import { useFullscreen } from '@/lib/fullscreen'
 import { reopenTabShortcut } from '@/lib/shortcuts'
 import { isDarkTheme, resolveTerminalTheme } from '@/lib/terminalThemes'
 import { cn, rdpTabColor, shortcutLabel, tabColor } from '@/lib/util'
 import { useBroadcast, visibleShells } from '@/stores/broadcast'
 import { textDialog, useDialogs } from '@/stores/dialogs'
+import { useWaitsForLogin } from '@/stores/loginPrompts'
 import { useSettings } from '@/stores/settings'
-import { connOfTerm, groupOf, termTitle, termTooltip, useTabs, type DropSide, type Group } from '@/stores/tabs'
+import { useTabHeaders } from '@/stores/tabHeaders'
+import { connOfTerm, groupOf, termTitle, termTooltip, useConnColor, useTabs, type DropSide, type Group } from '@/stores/tabs'
 import { Kbd, menuContentClass, menuItemClass, menuSeparatorClass } from '../ui'
 import { LocalShellSubmenu } from '../LocalShellSubmenu'
+import { FilesPane } from '../files/FilesPane'
 import { RdpPane } from './RdpPane'
 import { TerminalPane } from './TerminalPane'
 import { t } from '@shared/i18n'
@@ -135,7 +139,7 @@ export function GroupView({ group, multi }: { group: Group; multi: boolean }) {
   const strip = useFullscreen((s) => !s.on || multi)
   // Art der Verbindung je Tab (RDP wird anders dargestellt als Terminals)
   const kinds = useTabs(
-    useShallow((s) => Object.fromEntries(group.tabs.map((id) => [id, connOfTerm(id, s)?.kind ?? 'ssh'])))
+    useShallow((s) => Object.fromEntries(group.tabs.map((id) => [id, s.terms[id]?.files ? 'files' : (connOfTerm(id, s)?.kind ?? 'ssh')])))
   )
 
   return (
@@ -143,9 +147,11 @@ export function GroupView({ group, multi }: { group: Group; multi: boolean }) {
       {strip && <TabStrip group={group} active={isActive} dropIndex={target?.zone === 'strip' ? target.index : null} />}
       <div className="relative min-h-0 flex-1" data-group-body={group.id}>
         {group.tabs.map((id) => (
-          <div key={id} className={cn('absolute inset-0', id !== group.active && 'invisible pointer-events-none')}>
+          <div key={id} data-pane-of={id} className={cn('absolute inset-0', id !== group.active && 'invisible pointer-events-none')}>
             {kinds[id] === 'rdp' ? (
               <RdpPane termId={id} dimmed={multi && !isActive} tabLine={strip} />
+            ) : kinds[id] === 'files' ? (
+              <FilesPane termId={id} active={id === group.active} dimmed={multi && !isActive} />
             ) : (
               <TerminalPane paneId={id} active={id === group.active} dimmed={multi && !isActive} />
             )}
@@ -180,6 +186,45 @@ function TabStrip({ group, active, dropIndex }: { group: Group; active: boolean;
   const stripRef = useRef<HTMLDivElement>(null)
   const draggingId = useDrag((s) => s.termId)
   const pinnedCount = useTabs((s) => group.tabs.filter((id) => s.terms[id]?.pinned).length)
+
+  // Tabs glide to their new place when others are opened, closed or moved
+  const places = useRef(new Map<string, number>())
+  useLayoutEffect(() => {
+    const before = places.current
+    const tabs = [...(stripRef.current?.querySelectorAll<HTMLElement>('[data-term-id]') ?? [])]
+    places.current = new Map(tabs.map((el) => [el.dataset.termId ?? '', el.offsetLeft]))
+    const same = before.size === tabs.length && [...before.keys()].every((id, i) => id === tabs[i]?.dataset.termId)
+    if (same || !motionAllowed()) return
+    for (const el of tabs) {
+      const moved = (before.get(el.dataset.termId ?? '') ?? el.offsetLeft) - el.offsetLeft
+      if (moved) slideFrom(el, moved, 0)
+    }
+  })
+
+  // Tells the content of each tab where the tab is: the color of the header starts there
+  const tabIds = group.tabs.join()
+  useLayoutEffect(() => {
+    const strip = stripRef.current
+    if (!strip) return
+    const place = (glide: boolean): void => {
+      for (const tab of strip.querySelectorAll<HTMLElement>('[role="tab"]')) {
+        const id = tab.dataset.termId
+        const pane = id && document.querySelector<HTMLElement>(`[data-pane-of="${CSS.escape(id)}"]`)
+        if (pane) setLength(pane, '--tab-x', tab.offsetLeft - strip.offsetLeft - strip.scrollLeft + tab.offsetWidth / 2, glide)
+      }
+    }
+    // The color glides along with the tab when it was moved
+    place(true)
+    const update = (): void => place(false)
+    const observer = new ResizeObserver(update)
+    observer.observe(strip)
+    for (const tab of strip.querySelectorAll('[role="tab"]')) observer.observe(tab)
+    strip.addEventListener('scroll', update)
+    return () => {
+      observer.disconnect()
+      strip.removeEventListener('scroll', update)
+    }
+  }, [tabIds, pinnedCount, style, group.active])
 
   // Aktiven Tab sichtbar halten
   useEffect(() => {
@@ -325,18 +370,20 @@ function TabButton({
 }) {
   const s = useTabs()
   const conn = connOfTerm(termId, s)
+  const sessionColor = useConnColor(conn)
   const title = termTitle(termId, s)
   const terminalTheme = useSettings((x) => x.settings.terminalTheme)
   const dark = useSettings((x) => x.dark)
   // The active tab has the colors of the terminal below, which may differ from those of the app
-  const theme = conn?.kind === 'rdp' ? null : resolveTerminalTheme(terminalTheme, dark)
-  const color = conn && conn.color !== 'none'
-  const activeColor = theme ? tabColor(conn?.color, 'active', theme.background, isDarkTheme(theme)) : rdpTabColor(conn?.color, dark)
+  const theme = conn?.kind === 'rdp' || (s.terms[termId]?.files && conn?.status === 'ready') ? null : resolveTerminalTheme(terminalTheme, dark)
+  const flow = useTabHeaders((x) => x.flow[termId] ?? 0)
+  const activeColor = theme ? tabColor(sessionColor, 'active', theme.background, isDarkTheme(theme)) : rdpTabColor(sessionColor, dark)
   const colors = {
-    '--tab-rest': tabColor(conn?.color, 'rest', 'var(--bg-tab)', dark),
+    '--tab-rest': tabColor(sessionColor, 'rest', 'var(--bg-tab)', dark),
     '--tab-color': activeColor,
-    // The active tab of a terminal fades into the terminal below the title; a remote desktop keeps the full color
-    '--tab-end': theme?.background ?? activeColor,
+    // The active tab of a terminal fades into the terminal below the title. It keeps its color for a remote desktop
+    // and as far as the header below continues it.
+    '--tab-end': theme ? `color-mix(in srgb, ${activeColor} ${Math.round(flow * 100)}%, ${theme.background})` : activeColor,
     color: selected ? theme?.foreground : undefined
   }
   const pinned = !!s.terms[termId]?.pinned
@@ -349,6 +396,7 @@ function TabButton({
         tabIndex={-1}
         title={termTooltip(termId, s)}
         data-testid={`tab-${index}`}
+        data-term-id={termId}
         data-title={title}
         data-pinned={pinned || undefined}
         data-activity={s.terms[termId]?.activity || undefined}
@@ -370,7 +418,7 @@ function TabButton({
             // The same weight for all tabs, so that their width does not change when another tab is activated
             'tab-face flex h-[30px] w-full items-center gap-2 rounded-lg pr-1 pl-2.5 font-medium',
             !pinned && 'min-w-[112px]',
-            !selected && cn('group-hover:text-fg', color ? 'text-fg' : 'text-fg-2'),
+            !selected && 'text-fg',
             selected && !groupActive && 'opacity-85'
           )}
         >
@@ -414,9 +462,11 @@ function TermIndicator({ termId }: { termId: string }) {
   const conn = useTabs((s) => connOfTerm(termId, s))
   const status = conn?.status
   const state = term?.action?.state
+  const waitsForLogin = useWaitsForLogin(termId)
   let icon: ReactNode
   if (state === 'ok') icon = <Check size={14} strokeWidth={3} className="text-success" data-testid="action-state-ok" aria-label={t('Succeeded')} />
   else if (state === 'failed') icon = <X size={14} strokeWidth={3} className="text-danger" data-testid="action-state-failed" aria-label={t('Failed')} />
+  else if (waitsForLogin) icon = <KeyRound size={14} className="text-accent" data-testid="tab-login" aria-label={t('Waiting for login')} />
   else if (state) icon = <Loader2 size={14} className="animate-spin text-accent" data-testid="action-state-running" aria-label={t('Running')} />
   else if (status === 'connecting') icon = <Loader2 size={14} className="animate-spin opacity-70" data-testid="tab-connecting" aria-label={t('Connecting')} />
   else if (status === 'error' || status === 'closed' || status === 'idle')
@@ -424,6 +474,7 @@ function TermIndicator({ termId }: { termId: string }) {
     icon = <Unplug size={14} className={status === 'idle' ? 'opacity-70' : 'text-danger'} data-testid="tab-disconnected" aria-label={t('Disconnected')} />
   else if (term?.activity) icon = <ActivityDot />
   else if (term?.editor) icon = <FilePen size={14} className="text-accent" data-testid="editor-tab-icon" aria-label={t('Terminal editor')} />
+  else if (term?.files) icon = <Files size={15} className="opacity-85" data-testid="tab-type-files" aria-label={t('Files')} />
   else if (conn?.kind === 'rdp') icon = <Monitor size={16} className="opacity-85" data-testid="tab-type-rdp" aria-label="RDP" />
   else if (conn?.kind === 'local') icon = <Laptop size={16} className="opacity-85" data-testid="tab-type-local" aria-label={t('Local terminal')} />
   else icon = <Terminal size={16} strokeWidth={2.4} className="opacity-85" data-testid="tab-type-ssh" aria-label="SSH" />
@@ -517,6 +568,7 @@ function TabMenu({ group, active, highlight }: { group: Group; active: boolean; 
             role="tab"
             aria-selected
             data-testid="tab-menu"
+            data-term-id={current}
             onPointerDown={(e) => {
               // Klick öffnet das Menü, Ziehen verschiebt den Tab → sofortiges Öffnen durch Radix unterbinden
               if (e.button !== 0) return

@@ -5,6 +5,7 @@
 ## The window
 
 - **Sidebar** on the left: the local terminal at the top, below it the [session tree](./sessions) with a search field. **+** creates sessions and folders and opens import and export.
+- **Start page** in the main area while no tab is open: a search field for sessions and connections and the recently used sessions.
 - **Tabs** in the main area: every tab has its own connection, and SSH, RDP and local terminals can be mixed freely.
 - **Top bar**: buttons for the active tab, for example the file browser, splitting and [session actions](./ssh#send-saved-password).
 - **Status bar** at the bottom: CPU, memory, disk, load, uptime and network of the active Linux server. It can be turned off under **Settings › General › Status bar**.
@@ -16,6 +17,10 @@
 3. Select **Save and connect**, or double-click the session in the tree later.
 
 On the first connection to an SSH host, LinTerm shows the host key fingerprint and asks you to confirm it. See [Host keys](./ssh#host-keys).
+
+If a username, password, passphrase or one-time token is required, LinTerm asks for it at the top of the tab. Press Enter to connect or Esc to cancel. The other tabs stay usable in the meantime. When several connections wait for a login, LinTerm opens the next waiting tab after each login.
+
+After connecting, the name, address and folder of an SSH session stay at the top of the terminal, with shortcuts for splitting, files and the search. This header scrolls with the output and disappears when the terminal is cleared, for example with `clear`. It can be turned off under **Settings › Terminal › Session header**.
 
 For a one-off connection without a saved session, open the command palette with `Ctrl+⇧+P`, type `user@host` or `user@host:port` and press Enter. LinTerm uses the SSH agent and the default keys, and otherwise asks for the password. Neither the connection nor the password is saved.
 
@@ -33,10 +38,11 @@ The symbol on the left of a tab shows the type of the session: a terminal prompt
 |---|---|
 | Dot | New output since the tab was last opened. |
 | Unplugged connector | Disconnected. It is red when the connection failed or ended. |
+| Key | The connection waits for the login. |
 | Rotating circle | The connection is being established or an action is running. |
 | Check mark, cross | The action succeeded or failed. |
 
-If a [color](./sessions#create-and-edit-sessions) is set for the session, the tab has this color. The active tab of a terminal fades into the terminal below it. A remote desktop has a line in this color below the tab bar.
+A tab has the [color of its session](./sessions#create-and-edit-sessions). Sessions without a color of their own and local terminals use the [default colors](./settings#default-colors). The active tab of a terminal fades into the terminal below it. While the session header is visible, the color of the tab continues in the header. A remote desktop has a line in this color below the tab bar.
 
 ### Tab menu
 
@@ -66,10 +72,12 @@ Under **Settings › General › Startup**, select which tabs LinTerm opens when
 
 ## Command palette
 
-`Ctrl+⇧+P` (`⌘P` on macOS) opens the command palette. It lists the recently used sessions first and finds sessions and commands, for example “Open local terminal”, “Toggle files (SFTP)” or “New session …”.
+`Ctrl+⇧+P` (`⌘P` on macOS) opens the command palette. It lists the recently used sessions first, marks sessions that are connected, and finds sessions and commands, for example “Open local terminal”, “Toggle files (SFTP)” or “New session …”.
 
 ![Command palette](../screenshots/palette.png)
 
 ## Language and appearance
 
 LinTerm is available in English and German and follows the system language. The language is set under **Settings › General › Language**; the theme (system, light or dark), the interface size and the terminal font and colors under **Settings › Appearance** and **Settings › Terminal**. See [Settings](./settings).
+
+Folders, tabs, the sidebar and dialogs open, close and move with short animations. They are left out when the operating system is set to reduce motion.

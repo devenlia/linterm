@@ -7,8 +7,8 @@ import {
   credentialById,
   credentialLabel,
   defaultCredentialFor,
+  loginProtocol,
   RDP_RESOLUTIONS,
-  SESSION_COLORS,
   type AuthMethod,
   type Protocol,
   type RdpResolution,
@@ -17,16 +17,17 @@ import {
   type SessionColor,
   type SessionConfig
 } from '@shared/types'
-import { api, cn, SESSION_COLOR_HEX, SESSION_COLOR_LABEL } from '@/lib/util'
+import { api, cn } from '@/lib/util'
 import { useDialogs, type SessionEditorTarget } from '@/stores/dialogs'
 import { useCombinedTree } from '@/stores/shared'
 import { useSessions } from '@/stores/sessions'
-import { useSettings } from '@/stores/settings'
+import { useColor, useSettings } from '@/stores/settings'
 import { useTabs } from '@/stores/tabs'
 import { toast } from '@/stores/toasts'
+import { ColorPicker } from '../ui/ColorPicker'
 import { Button, Checkbox, Field, Input, Modal, Segmented, Select, Switch } from '../ui'
 import { RdpTokenFormatEditor } from './RdpTokenFormatEditor'
-import { DEFAULT_KEEPALIVE_SEC, displayOptions, notesOptions, sessionLogOptions, terminalOptions, tokenOptions, type OptionGroupSummary } from '@shared/sessionOptions'
+import { DEFAULT_KEEPALIVE_SEC, displayOptions, filesOptions, notesOptions, sessionLogOptions, terminalOptions, tokenOptions, type OptionGroupSummary } from '@shared/sessionOptions'
 import { t } from '@shared/i18n'
 
 interface FormState {
@@ -47,7 +48,8 @@ interface FormState {
   username: string
   auth: AuthMethod
   keyPath: string
-  color: SessionColor
+  /** Undefined: the default color of the protocol */
+  color: SessionColor | undefined
   keepaliveSec: string
   startDir: string
   startCommand: string
@@ -80,7 +82,7 @@ const EMPTY: FormState = {
   username: '',
   auth: 'password',
   keyPath: '',
-  color: 'none',
+  color: undefined,
   keepaliveSec: String(DEFAULT_KEEPALIVE_SEC),
   startDir: '',
   startCommand: '',
@@ -178,6 +180,7 @@ function EditorForm({ target, onClose }: { target: SessionEditorTarget; onClose:
     const pre = target.mode === 'create' ? target.prefill : undefined
     return { ...EMPTY, host: pre?.host ?? '', port: String(pre?.port ?? 22), username: pre?.username ?? '', login: pre?.username ? OWN_LOGIN : '' }
   })
+  const defaultColor = useColor(form.protocol, undefined)
   const globalLog = useSettings((s) => s.settings.sessionLog)
   const [touched, setTouched] = useState(false)
   const [saved, setSaved] = useState<{ password: boolean; passphrase: boolean }>({ password: false, passphrase: false })
@@ -189,8 +192,9 @@ function EditorForm({ target, onClose }: { target: SessionEditorTarget; onClose:
   const set = <K extends keyof FormState>(key: K, value: FormState[K]): void => setForm((f) => ({ ...f, [key]: value }))
 
   const isRdp = form.protocol === 'rdp'
+  const isSftp = form.protocol === 'sftp'
   const profiles = useSettings((s) => s.settings.credentials)
-  const defaultProfile = useSettings((s) => defaultCredentialFor(s.settings, form.protocol))
+  const defaultProfile = useSettings((s) => defaultCredentialFor(s.settings, loginProtocol(form.protocol)))
   // Sessions in shared files are used by other people too: they cannot refer to personal credential profiles
   const sharedId = session?.id ?? (target.mode === 'create' ? target.parentId : null) ?? ''
   const isShared = sharedId.startsWith('shared:')
@@ -242,9 +246,9 @@ function EditorForm({ target, onClose }: { target: SessionEditorTarget; onClose:
       color: form.color,
       keepaliveSec: keepalive,
       startDir: form.startDir.trim() || undefined,
-      startCommand: form.startCommand.trim() || undefined,
+      startCommand: isSftp ? undefined : form.startCommand.trim() || undefined,
       notes: form.notes.trim() || undefined,
-      sessionLog: !isRdp && form.sessionLog !== 'default' ? form.sessionLog : undefined
+      sessionLog: form.protocol === 'ssh' && form.sessionLog !== 'default' ? form.sessionLog : undefined
     }
     const name = form.name.trim() || config.host
     const store = useSessions.getState()
@@ -306,17 +310,20 @@ function EditorForm({ target, onClose }: { target: SessionEditorTarget; onClose:
       >
         <Field label={t('Connection type')} group>
           <Segmented<Protocol>
+            // Three labels of different length
+            className="[&>button]:flex-auto"
             value={form.protocol}
             onChange={(v) =>
               setForm((f) => ({
                 ...f,
                 protocol: v,
                 // Standard-Port mitwechseln, solange er nicht angepasst wurde
-                port: v === 'rdp' && f.port === '22' ? '3389' : v === 'ssh' && f.port === '3389' ? '22' : f.port
+                port: v === 'rdp' && f.port === '22' ? '3389' : v !== 'rdp' && f.port === '3389' ? '22' : f.port
               }))
             }
             options={[
               { value: 'ssh', label: t('SSH (terminal)') },
+              { value: 'sftp', label: t('SFTP (files)') },
               { value: 'rdp', label: t('RDP (Remote Desktop)') }
             ]}
           />
@@ -473,31 +480,18 @@ function EditorForm({ target, onClose }: { target: SessionEditorTarget; onClose:
         )}
 
         <Field label={t('Color')} group>
-          <div className="flex items-center gap-2">
-            {SESSION_COLORS.map((c) => (
-              <button
-                key={c}
-                type="button"
-                aria-label={t(SESSION_COLOR_LABEL[c])}
-                title={t(SESSION_COLOR_LABEL[c])}
-                onClick={() => set('color', c)}
-                className={cn(
-                  'flex h-[18px] w-[18px] items-center justify-center rounded-full transition-transform hover:scale-110',
-                  form.color === c && 'ring-2 ring-accent ring-offset-2 ring-offset-[var(--bg-elevated)]',
-                  c === 'none' && 'border border-line-strong'
-                )}
-                style={{ background: SESSION_COLOR_HEX[c] ?? 'transparent' }}
-              >
-                {c === 'none' && <span className="h-px w-3 rotate-45 bg-fg-3" />}
-              </button>
-            ))}
-          </div>
+          <ColorPicker value={form.color} standard={defaultColor} onChange={(c) => set('color', c)} />
         </Field>
 
         <div className="flex flex-col gap-1.5">
           <span className="text-xs font-medium text-fg-2">{t('Options')}</span>
           {!isRdp && (
-            <OptionGroup id="terminal" title={t('Terminal')} info={terminalOptions(form)} open={touched && !!errors.keepalive}>
+            <OptionGroup
+              id={isSftp ? 'files' : 'terminal'}
+              title={isSftp ? t('Files') : t('Terminal')}
+              info={isSftp ? filesOptions(form) : terminalOptions(form)}
+              open={touched && !!errors.keepalive}
+            >
               <div className="grid grid-cols-2 gap-3">
                 <Field label={t('Start directory')} hint={t('Opened after login')}>
                   <Input value={form.startDir} placeholder="~/projects" data-testid="session-start-dir" onChange={(e) => set('startDir', e.target.value)} />
@@ -511,12 +505,14 @@ function EditorForm({ target, onClose }: { target: SessionEditorTarget; onClose:
                   />
                 </Field>
               </div>
-              <Field label={t('Start command')} hint={t('Runs after login, for example “tmux attach || tmux”')}>
-                <Input value={form.startCommand} data-testid="session-start-command" onChange={(e) => set('startCommand', e.target.value)} />
-              </Field>
+              {!isSftp && (
+                <Field label={t('Start command')} hint={t('Runs after login, for example “tmux attach || tmux”')}>
+                  <Input value={form.startCommand} data-testid="session-start-command" onChange={(e) => set('startCommand', e.target.value)} />
+                </Field>
+              )}
             </OptionGroup>
           )}
-          {!isRdp && (
+          {form.protocol === 'ssh' && (
             <OptionGroup id="log" title={t('Session log')} info={sessionLogOptions(form, globalLog)}>
               <Field
                 label={t('Session log')}

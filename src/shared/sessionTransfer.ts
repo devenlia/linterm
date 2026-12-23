@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { allSessions, findNode, newId } from './tree'
-import { isNetworkPath, TreeNodeSchema, type SessionConfig, type TreeNode } from './types'
+import { isNetworkPath, loginProtocol, TreeNodeSchema, type SessionConfig, type TreeNode } from './types'
 
 /**
  * Export and import of sessions as a JSON file.
@@ -28,7 +28,7 @@ export const SessionExportFileSchema = z.object({
 export type SessionExportFile = z.infer<typeof SessionExportFileSchema>
 
 /** Usernames from the settings that are not written to an export */
-export type DefaultUsernames = Partial<Record<SessionConfig['protocol'], string>>
+export type DefaultUsernames = Partial<Record<'ssh' | 'rdp', string>>
 
 /** Imported key paths that point to another computer are dropped (see isNetworkPath) */
 function withoutNetworkKey(config: SessionConfig): SessionConfig {
@@ -55,7 +55,7 @@ export function stripDefaultUsernames(nodes: readonly TreeNode[], defaults: Defa
   return nodes.map((n) => {
     if (n.kind === 'folder') return { ...n, children: stripDefaultUsernames(n.children, defaults) }
     const config = withoutCredential(n.config)
-    const def = defaults[config.protocol]?.trim()
+    const def = defaults[loginProtocol(config.protocol)]?.trim()
     if (!def || config.username.trim() !== def) return config === n.config ? n : { ...n, config }
     return { ...n, config: { ...config, username: '' } }
   })
@@ -127,7 +127,7 @@ export function parseExport(text: string): { ok: true; tree: TreeNode[] } | { ok
  * stands for the default username of the protocol.
  */
 export function sessionKey(c: Pick<SessionConfig, 'protocol' | 'host' | 'port' | 'username'>, defaults: DefaultUsernames = {}): string {
-  const username = c.username.trim() || defaults[c.protocol]?.trim() || ''
+  const username = c.username.trim() || defaults[loginProtocol(c.protocol)]?.trim() || ''
   return [c.protocol, c.host.trim().toLowerCase(), c.port, username].join('\u0000')
 }
 

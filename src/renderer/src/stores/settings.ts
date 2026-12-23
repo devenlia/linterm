@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import { DEFAULT_SETTINGS, resolveLogin, type Protocol, type Settings } from '@shared/types'
+import { DEFAULT_SETTINGS, resolveColor, resolveLogin, type ColorTarget, type Protocol, type SessionColor, type Settings } from '@shared/types'
 import { resolveLocale, setLocale, type LanguagePref, type Locale } from '@shared/i18n'
 import { api } from '@/lib/util'
 import { toast } from './toasts'
@@ -116,6 +116,11 @@ export function useUserAtHost(): (username: string, host: string, protocol: Prot
     const user = resolveLogin({ credentials, sshCredential, rdpCredential }, { protocol, username, credential }).username
     return user ? `${user}@${host}` : host
   }
+}
+
+/** Hook: color of a session or local terminal, with the default from the settings if it has none of its own */
+export function useColor(target: ColorTarget, color: SessionColor | undefined): SessionColor {
+  return useSettings((s) => resolveColor(s.settings, target, color))
 }
 
 media.addEventListener('change', () => {

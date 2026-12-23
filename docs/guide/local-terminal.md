@@ -6,7 +6,7 @@ The local terminal is always at the top of the sidebar. Open it with a click or 
 
 ## Shell
 
-The **…** menu next to **Local terminal** opens a terminal with another shell or sets the default shell (also under **Settings › Terminal › Local terminal**):
+The **…** menu, shown when you point to **Local terminal**, and the context menu of the entry open a terminal with another shell or set the default shell (also under **Settings › Terminal › Local terminal**):
 
 - **Linux and macOS**: the shells installed according to `/etc/shells`.
 - **Windows**: Windows PowerShell, PowerShell 7, Command Prompt and installed WSL distributions.

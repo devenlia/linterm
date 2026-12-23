@@ -36,7 +36,7 @@ async function setup(opts: Partial<TestServerOptions> = {}) {
     id: 'sess-1',
     kind: 'session',
     name: 'web-01',
-    config: { protocol: 'ssh', host: '127.0.0.1', port: server.port, username: 'tester', auth: 'password', color: 'none', keepaliveSec: 0, rdpResolution: 'dynamic', rdpClipboard: true, rdpShareHome: false }
+    config: { protocol: 'ssh', host: '127.0.0.1', port: server.port, username: 'tester', auth: 'password', color: 'gray', keepaliveSec: 0, rdpResolution: 'dynamic', rdpClipboard: true, rdpShareHome: false }
   }
   const prompts: PromptRequest[] = []
   const respond: { fn: Responder } = { fn: () => ({ ok: false }) }

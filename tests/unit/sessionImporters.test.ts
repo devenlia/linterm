@@ -146,7 +146,7 @@ describe('MobaXterm export', () => {
     expect(summary(r.tree)).toEqual([
       { name: 'web1', protocol: 'ssh', host: 'web1.example.com', port: 22, username: 'alice', auth: 'password' },
       { name: 'dc1', protocol: 'rdp', host: '192.0.2.40', port: 3389, username: 'alice', auth: 'password', domain: 'EXAMPLE' },
-      { name: 'files', protocol: 'ssh', host: '192.0.2.42', port: 2222, username: 'demo', auth: 'password' }
+      { name: 'files', protocol: 'sftp', host: '192.0.2.42', port: 2222, username: 'demo', auth: 'password' }
     ])
     expect(r.unsupported).toBe(1)
     const prod = r.tree[1] as FolderNode

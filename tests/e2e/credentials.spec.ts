@@ -77,7 +77,7 @@ test('Default usernames of older versions become credentials, with a default per
 
     // Connecting uses the RDP default
     await page.getByTestId('tree-item-Windows default').dblclick()
-    await expect(page.getByText('Password for admin@192.0.2.11')).toBeVisible()
+    await expect(page.getByRole('dialog', { name: 'Password for admin@192.0.2.11' })).toBeVisible()
     await page.getByRole('button', { name: 'Cancel' }).click()
 
     // The session editor shows the default of the selected protocol and the domain of the credentials

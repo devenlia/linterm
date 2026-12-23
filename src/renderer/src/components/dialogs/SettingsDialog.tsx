@@ -12,7 +12,8 @@ import {
   type AgentKey,
   type AgentStatus,
   type CredentialProfile,
-  type Protocol,
+  loginProtocol,
+  type LoginProtocol,
   type Settings,
   type TerminalThemeName
 } from '@shared/types'
@@ -60,6 +61,7 @@ import { toast } from '@/stores/toasts'
 import { checkForUpdates } from '@/lib/updates'
 import { CredentialProfileDialog } from './CredentialProfileDialog'
 import { RdpTokenFormatEditor } from './RdpTokenFormatEditor'
+import { ColorPicker } from '../ui/ColorPicker'
 import { Button, IconButton, Input, Modal, Segmented, Select, Switch } from '../ui'
 import { formatNumber, t, type LanguagePref } from '@shared/i18n'
 
@@ -117,11 +119,12 @@ function Row({ id, label, hint, children }: { id: SettingsItemId; label?: string
   const shownHint = hint ?? (item.hint && t(item.hint))
   return (
     <div className="flex items-center justify-between gap-4 py-1.5" data-setting={id}>
-      <span className="flex flex-col">
+      <span className="flex min-w-0 flex-col">
         <span className="text-[13px]">{label ?? t(item.label)}</span>
-        {shownHint && <span className="text-xs text-fg-3">{shownHint}</span>}
+        {shownHint && <span className="text-xs wrap-anywhere text-fg-3">{shownHint}</span>}
       </span>
-      <div className="flex shrink-0 items-center">{children}</div>
+      {/* A long value, e.g. the path of a shell, must not push the label out of the row */}
+      <div className="flex max-w-3/5 shrink-0 items-center">{children}</div>
     </div>
   )
 }
@@ -450,6 +453,13 @@ function AppearancePage() {
           />
         </Row>
       </Section>
+      <Section id="defaultColors" description={t('Used for sessions without a color of their own.')}>
+        {(['sshColor', 'sftpColor', 'rdpColor', 'localColor'] as const).map((id) => (
+          <Row key={id} id={id}>
+            <ColorPicker label={t(ITEMS[id].label)} size={16} value={settings[id]} onChange={(c) => c && set(id, c)} />
+          </Row>
+        ))}
+      </Section>
       <Section id="sessionList">
         <Row id="sessionTreeSort">
           <Select
@@ -728,6 +738,9 @@ function TerminalPage() {
           onChange={(v) => set('middleClickPaste', v)}
         />
       </Section>
+      <Section id="tabHeader">
+        <SettingSwitch id="showTabHeader" checked={settings.showTabHeader} onChange={(v) => set('showTabHeader', v)} />
+      </Section>
       <Section id="scrollback">
         <Row id="scrollback">
           <Select value={String(settings.scrollback)} onChange={(e) => set('scrollback', Number(e.target.value))} className="w-32">
@@ -781,6 +794,8 @@ function FilesPage() {
   const sudoWarning = useSettings((s) => s.settings.sudoWarning)
   const fileAction = useSettings((s) => s.settings.sftpFileAction)
   const editor = useSettings((s) => s.settings.terminalEditor)
+  const localEditor = useSettings((s) => s.settings.localEditor)
+  const localPane = useSettings((s) => s.settings.filesLocalPane)
   const set = useSet()
   const preset = editor === SYSTEM_EDITOR || (EDITOR_PRESETS as readonly string[]).includes(editor)
   const [custom, setCustom] = useState(false)
@@ -804,6 +819,7 @@ function FilesPage() {
             ]}
           />
         </Row>
+        <SettingSwitch id="filesLocalPane" checked={localPane} onChange={(v) => set('filesLocalPane', v)} />
       </Section>
       <Section id="filesOpen">
         <Row id="sftpFileAction">
@@ -811,10 +827,27 @@ function FilesPage() {
             className="w-48"
             data-testid="sftp-file-action"
             value={fileAction}
-            onChange={(e) => set('sftpFileAction', e.target.value === 'download' ? 'download' : 'editor')}
+            onChange={(e) => set('sftpFileAction', e.target.value as Settings['sftpFileAction'])}
           >
             <option value="editor">{t('Open in terminal editor')}</option>
+            <option value="local">{t('Edit in local program')}</option>
             <option value="download">{t('Download')}</option>
+          </Select>
+        </Row>
+        <Row id="localEditor" hint={localEditor || undefined}>
+          <Select
+            className="w-48"
+            data-testid="local-editor"
+            value={localEditor ? 'program' : ''}
+            onChange={async (e) => {
+              if (!e.target.value) return set('localEditor', '')
+              const program = await api.localFiles.pickProgram()
+              if (program) set('localEditor', program)
+            }}
+          >
+            <option value="">{t('Default text editor')}</option>
+            {localEditor && <option value="program">{localEditor.split(/[\\/]/).pop()}</option>}
+            <option value="select">{t('Select program …')}</option>
           </Select>
         </Row>
         <Row id="terminalEditor">
@@ -999,11 +1032,11 @@ function LocalShellSection() {
 /* ------------------------------------------------------------------ */
 
 /** Offers to let sessions of a protocol that set one of the usernames explicitly use the default credentials. */
-async function offerDefaultSwitch(protocol: Protocol, usernames: string[]): Promise<void> {
+async function offerDefaultSwitch(protocol: LoginProtocol, usernames: string[]): Promise<void> {
   const candidates = [...new Set(usernames.map((u) => u.trim()).filter(Boolean))]
   if (candidates.length === 0) return
   const affected = allSessions(useSessions.getState().tree).filter(
-    (s) => s.config.protocol === protocol && !s.config.credential && candidates.includes(s.config.username.trim())
+    (s) => loginProtocol(s.config.protocol) === protocol && !s.config.credential && candidates.includes(s.config.username.trim())
   )
   if (affected.length === 0) return
   const names = [...new Set(affected.map((s) => `“${s.config.username.trim()}”`))].join(t(' or '))
@@ -1023,7 +1056,7 @@ async function offerDefaultSwitch(protocol: Protocol, usernames: string[]): Prom
 }
 
 /** Default credential profile of one protocol */
-function DefaultCredentialRow({ protocol }: { protocol: Protocol }) {
+function DefaultCredentialRow({ protocol }: { protocol: LoginProtocol }) {
   const key = protocol === 'rdp' ? 'rdpCredential' : 'sshCredential'
   const value = useSettings((s) => s.settings[key])
   const profiles = useSettings((s) => s.settings.credentials)
@@ -1082,7 +1115,7 @@ function CredentialsPage() {
     void refreshPasswords()
   }, [refreshPasswords, settings.credentials])
 
-  const defaultsOf = (id: string): Protocol[] => [
+  const defaultsOf = (id: string): LoginProtocol[] => [
     ...(settings.sshCredential === id ? (['ssh'] as const) : []),
     ...(settings.rdpCredential === id ? (['rdp'] as const) : [])
   ]

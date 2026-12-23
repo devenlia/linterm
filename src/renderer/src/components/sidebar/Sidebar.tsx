@@ -1,7 +1,7 @@
 import * as ContextMenu from '@radix-ui/react-context-menu'
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
 import type { TreeApi } from 'react-arborist'
-import { Ellipsis, FileInput, FileOutput, FolderPlus, PanelLeftClose, Plus, Search, Settings as SettingsIcon, LockKeyholeOpen, SquareTerminal, X, Zap } from 'lucide-react'
+import { Ellipsis, FileInput, FileOutput, FolderPlus, Laptop, PanelLeftClose, Plus, Search, Settings as SettingsIcon, LockKeyholeOpen, SquareTerminal, X, Zap } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import type { TreeNode } from '@shared/types'
 import { startHorizontalDrag } from '@/lib/hooks'
@@ -11,7 +11,7 @@ import { api, shortcutLabel } from '@/lib/util'
 import { useDialogs } from '@/stores/dialogs'
 import { useSessions } from '@/stores/sessions'
 import { useSettings } from '@/stores/settings'
-import { activeConn, useTabs } from '@/stores/tabs'
+import { activeConn, activeIsFiles, useTabs } from '@/stores/tabs'
 import { useVault } from '@/stores/vault'
 import { IconButton, menuContentClass, menuItemClass, menuSeparatorClass, Segmented, Tip } from '../ui'
 import { LocalShellSubmenu } from '../LocalShellSubmenu'
@@ -197,10 +197,11 @@ export function Sidebar() {
 /** File browser of the active SSH connection, shown in the sidebar in place of the session list. */
 function SidebarFiles() {
   const conn = useTabs((s) => activeConn(s))
-  if (conn?.kind !== 'ssh') {
+  const isFiles = useTabs((s) => activeIsFiles(s))
+  if (conn?.kind !== 'ssh' || isFiles) {
     return (
       <div className="flex min-h-0 flex-1 items-center justify-center p-6 text-center text-xs text-fg-3" data-testid="sidebar-files-empty">
-        {t('Open an SSH session to browse its files.')}
+        {isFiles ? t('The active tab shows the files of this session.') : t('Open an SSH session to browse its files.')}
       </div>
     )
   }
@@ -262,13 +263,13 @@ function LocalTerminalEntry() {
               }
             }}
             className={
-              'group flex h-7 cursor-default items-center gap-1.5 rounded-md pr-1 pl-2 text-[13px] outline-none select-none ' +
+              'group flex h-7 cursor-default items-center gap-2 rounded-md pr-1 pl-2 text-[13px] outline-none select-none ' +
               'focus-visible:shadow-[var(--focus-ring)] ' +
               (activeIsLocal ? 'bg-selected' : 'hover:bg-hover')
             }
           >
-            <span className="flex h-[15px] w-[15px] shrink-0 items-center justify-center rounded-[4px] bg-fg-2 text-sidebar">
-              <SquareTerminal size={11} strokeWidth={2.5} />
+            <span className="flex w-4 shrink-0 justify-center text-fg-2">
+              <Laptop size={15} />
             </span>
             <span className="min-w-0 flex-1 truncate">{t('Local terminal')}</span>
             {count > 0 && <span className="text-[11px] text-fg-3 tabular-nums" data-testid="sidebar-local-count">{count}</span>}
@@ -281,7 +282,7 @@ function LocalTerminalEntry() {
                     data-testid="sidebar-local-menu"
                     onClick={(e) => e.stopPropagation()}
                     onKeyDown={(e) => e.stopPropagation()}
-                    className="flex h-5 w-5 items-center justify-center rounded text-fg-3 hover:bg-active hover:text-fg data-[state=open]:bg-active data-[state=open]:text-fg"
+                    className="flex h-5 w-5 items-center justify-center rounded text-fg-3 reveal group-hover:opacity-100 group-focus-visible:opacity-100 hover:bg-active hover:text-fg focus-visible:opacity-100 data-[state=open]:bg-active data-[state=open]:opacity-100 data-[state=open]:text-fg"
                   >
                     <Ellipsis size={14} />
                   </button>

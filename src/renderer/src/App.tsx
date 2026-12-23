@@ -1,10 +1,11 @@
 import { useShared } from './stores/shared'
 import * as Tooltip from '@radix-ui/react-tooltip'
-import { Fragment, useEffect, useState } from 'react'
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { isRedoInTextField, matchShortcut, type ShortcutAction } from '@/lib/shortcuts'
 import { exitFullscreen, toggleFullscreen, useFullscreen } from '@/lib/fullscreen'
 import { sendSavedPassword } from '@/lib/sessionActions'
-import { setShortcutFilter, zoomTerminals } from '@/lib/terminals'
+import { animateWidth, motionAllowed } from '@/lib/motion'
+import { holdFit, setShortcutFilter, zoomTerminals } from '@/lib/terminals'
 import { api } from '@/lib/util'
 import { anyModalOpen, confirmDialog, useDialogs } from '@/stores/dialogs'
 import { useActions } from '@/stores/actions'
@@ -14,11 +15,14 @@ import { useWorkspace } from '@/stores/workspace'
 import { flushSettings, useLocale, useSettings } from '@/stores/settings'
 import { startTabRestore } from '@/lib/restoreTabs'
 import { useUpdateCheck } from '@/lib/updates'
-import { activeConn, activeGroup, activeTermId, allTermIds, isLive, useTabs } from '@/stores/tabs'
+import { activeConn, activeGroup, activeIsFiles, activeTermId, allTermIds, isLive, useTabs } from '@/stores/tabs'
 import { ActionsDialog } from './components/dialogs/ActionsDialog'
 import { CommandPalette } from './components/dialogs/CommandPalette'
 import { ConnectAsDialog } from './components/dialogs/ConnectAsDialog'
 import { SessionImportDialog } from './components/dialogs/SessionImportDialog'
+import { ConflictDialog } from './components/files/ConflictDialog'
+import { PermissionsDialog } from './components/files/PermissionsDialog'
+import { SyncDialog } from './components/files/SyncDialog'
 import { PendingDialog } from './components/dialogs/PendingDialog'
 import { RunActionDialog } from './components/dialogs/RunActionDialog'
 import { SessionEditor } from './components/dialogs/SessionEditor'
@@ -77,7 +81,7 @@ function runShortcut(action: ShortcutAction): void {
       if (termId) tabs.split('vertical')
       break
     case 'search':
-      if (termId) dialogs.setSearchPane(dialogs.searchPaneId === termId ? null : termId)
+      if (termId && !activeIsFiles()) dialogs.setSearchPane(dialogs.searchPaneId === termId ? null : termId)
       break
     case 'toggleSidebar': {
       const s = useSettings.getState()
@@ -85,7 +89,7 @@ function runShortcut(action: ShortcutAction): void {
       break
     }
     case 'toggleSftp':
-      if (activeConn()?.kind === 'ssh') tabs.toggleSftp()
+      if (activeConn()?.kind === 'ssh' && !activeIsFiles()) tabs.toggleSftp()
       break
     case 'sendPassword':
       void sendSavedPassword()
@@ -179,6 +183,37 @@ function useCloseGuard(): void {
   }, [])
 }
 
+/** Slides the sidebar in and out. The terminals keep their size meanwhile and are fitted once at the end. */
+function SidebarSlot({ visible, hidden }: { visible: boolean; hidden: boolean }) {
+  const ref = useRef<HTMLDivElement>(null)
+  const [target, setTarget] = useState(visible)
+  const [moving, setMoving] = useState(false)
+  if (target !== visible) {
+    setTarget(visible)
+    setMoving(!hidden && motionAllowed())
+  }
+
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!moving || !el) return
+    const width = el.firstElementChild?.getBoundingClientRect().width ?? 0
+    const releaseFit = holdFit()
+    const animation = animateWidth(el, visible ? 0 : width, visible ? width : 0)
+    animation.onfinish = () => setMoving(false)
+    return () => {
+      animation.cancel()
+      releaseFit()
+    }
+  }, [moving, visible])
+
+  if (!visible && !moving) return null
+  return (
+    <div ref={ref} inert={!visible} className={hidden ? 'hidden' : moving ? 'flex shrink-0 justify-end overflow-hidden' : 'contents'}>
+      <Sidebar />
+    </div>
+  )
+}
+
 export function App() {
   const [ready, setReady] = useState(false)
   const [startUnlockDone, setStartUnlockDone] = useState(false)
@@ -219,11 +254,7 @@ export function App() {
       <Fragment key={locale}>
         {/* Full screen only hides the controls, so the sidebar and status bar keep their state */}
         <div className="flex h-full" data-fullscreen={fullscreen ? 'true' : undefined}>
-          {sidebarVisible && (
-            <div className={fullscreen ? 'hidden' : 'contents'}>
-              <Sidebar />
-            </div>
-          )}
+          <SidebarSlot visible={sidebarVisible} hidden={fullscreen} />
           <div className="flex min-w-0 flex-1 flex-col bg-content">
             <div className={fullscreen ? 'hidden' : 'contents'}>
               <Toolbar />
@@ -243,6 +274,9 @@ export function App() {
         <RunActionDialog />
         <SshPromptDialog />
         <MasterPasswordDialog />
+        <ConflictDialog />
+        <PermissionsDialog />
+        <SyncDialog />
         <PendingDialog />
         <Toasts />
       </Fragment>

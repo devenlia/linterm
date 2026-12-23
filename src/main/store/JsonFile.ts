@@ -5,6 +5,23 @@ import { logger } from '../log/AppLog'
 const log = logger('store')
 import type { z } from 'zod'
 
+/** Waiting times (ms) before the next attempts to replace a file that is in use */
+const REPLACE_RETRIES = [10, 25, 50, 100, 200, 400]
+
+/** On Windows a file cannot be replaced while another program (virus scanner, backup, search index) has it open for a moment. */
+async function replace(from: string, to: string): Promise<void> {
+  for (const wait of REPLACE_RETRIES) {
+    try {
+      return await fs.rename(from, to)
+    } catch (err) {
+      const code = (err as NodeJS.ErrnoException).code
+      if (code !== 'EPERM' && code !== 'EACCES' && code !== 'EBUSY') throw err
+      await new Promise((resolve) => setTimeout(resolve, wait))
+    }
+  }
+  await fs.rename(from, to)
+}
+
 /**
  * JSON-Datei mit Schema-Prüfung, atomarem Schreiben und Backup.
  * - Schreiben: erst in eine temporäre Datei, dann umbenennen (nie halb geschriebene Dateien).
@@ -89,7 +106,7 @@ export class JsonFile<T> {
     } catch {
       /* noch keine Datei vorhanden */
     }
-    await fs.rename(tmp, this.path)
+    await replace(tmp, this.path)
   }
 
   private async tryRead(

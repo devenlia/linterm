@@ -4,7 +4,8 @@
 /* Design tokens (LinTerm palette: slate neutrals, teal accent)       */
 /* ------------------------------------------------------------------ */
 
-:root {
+:root,
+[data-theme='light'] {
   color-scheme: light;
   --bg-window: #eef1f4;
   --bg-sidebar: #e4e8ec;
@@ -43,7 +44,8 @@
   --code-builtin: #2563eb;
 }
 
-:root[data-theme='dark'] {
+/* Also for parts whose colors differ from those of the app, such as the header of a tab in a dark terminal */
+[data-theme='dark'] {
   color-scheme: dark;
   --bg-window: #12161b;
   --bg-sidebar: #171c22;
@@ -113,6 +115,15 @@
   --radius-md: 4px;
   --radius-lg: 6px;
   --radius-xl: 8px;
+}
+
+/* Controls shown only under the pointer; always visible where pointing is not possible (touch screens) */
+@layer components {
+  @media (hover: hover) {
+    .reveal {
+      opacity: 0;
+    }
+  }
 }
 
 /* ------------------------------------------------------------------ */
@@ -305,10 +316,51 @@
   }
 }
 
+/* Animates the end of the gradient of the active tab */
+@property --tab-end {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: transparent;
+}
+
+/* Header of the file browser: runs out in the color of the session (--session) */
+.session-tint {
+  background: linear-gradient(color-mix(in srgb, var(--session) 28%, transparent), color-mix(in srgb, var(--session) 6%, transparent));
+}
+[data-theme='dark'] .session-tint {
+  background: linear-gradient(color-mix(in srgb, var(--session) 24%, transparent), color-mix(in srgb, var(--session) 5%, transparent));
+}
+
+/* Center of the tab, seen from the left edge of its content */
+@property --tab-x {
+  syntax: '<length>';
+  inherits: true;
+  initial-value: 90px;
+}
+
+/* Below the active tab: its color runs into the content from where the tab is (--tab-x, set by the tab bar) */
+.tab-flow {
+  position: absolute;
+  inset: 0 0 auto;
+  pointer-events: none;
+  /* Wide enough to reach the name of the session on the left, also from a tab far to the right */
+  background: radial-gradient(
+    ellipse max(600px, calc(var(--tab-x) * 1.35)) 100% at var(--tab-x) 0,
+    var(--flow) 8%,
+    color-mix(in srgb, var(--flow) 88%, transparent) 22%,
+    color-mix(in srgb, var(--flow) 66%, transparent) 38%,
+    color-mix(in srgb, var(--flow) 38%, transparent) 56%,
+    color-mix(in srgb, var(--flow) 14%, transparent) 76%,
+    color-mix(in srgb, var(--flow) 3%, transparent) 91%,
+    transparent
+  );
+}
+
 /* Tab in its normal state */
 .tab-face {
   background-color: var(--tab-rest);
   transition:
+    --tab-end 180ms ease-out,
     color 180ms ease-out,
     opacity 180ms ease-out,
     background-color 180ms ease-out;
