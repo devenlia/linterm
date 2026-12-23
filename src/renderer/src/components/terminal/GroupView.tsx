@@ -14,6 +14,7 @@ import { useBroadcast, visibleShells } from '@/stores/broadcast'
 import { textDialog, useDialogs } from '@/stores/dialogs'
 import { useWaitsForLogin } from '@/stores/loginPrompts'
 import { useSettings } from '@/stores/settings'
+import { useTabHeaders } from '@/stores/tabHeaders'
 import { connOfTerm, groupOf, termTitle, termTooltip, useTabs, type DropSide, type Group } from '@/stores/tabs'
 import { Kbd, menuContentClass, menuItemClass, menuSeparatorClass } from '../ui'
 import { LocalShellSubmenu } from '../LocalShellSubmenu'
@@ -145,7 +146,7 @@ export function GroupView({ group, multi }: { group: Group; multi: boolean }) {
       {strip && <TabStrip group={group} active={isActive} dropIndex={target?.zone === 'strip' ? target.index : null} />}
       <div className="relative min-h-0 flex-1" data-group-body={group.id}>
         {group.tabs.map((id) => (
-          <div key={id} className={cn('absolute inset-0', id !== group.active && 'invisible pointer-events-none')}>
+          <div key={id} data-pane-of={id} className={cn('absolute inset-0', id !== group.active && 'invisible pointer-events-none')}>
             {kinds[id] === 'rdp' ? (
               <RdpPane termId={id} dimmed={multi && !isActive} tabLine={strip} />
             ) : (
@@ -196,6 +197,29 @@ function TabStrip({ group, active, dropIndex }: { group: Group; active: boolean;
       if (moved) slideFrom(el, moved, 0)
     }
   })
+
+  // Tells the content of each tab where the tab is: the color of the header starts there
+  const tabIds = group.tabs.join()
+  useLayoutEffect(() => {
+    const strip = stripRef.current
+    if (!strip) return
+    const update = (): void => {
+      for (const tab of strip.querySelectorAll<HTMLElement>('[role="tab"]')) {
+        const id = tab.dataset.termId
+        const pane = id && document.querySelector<HTMLElement>(`[data-pane-of="${CSS.escape(id)}"]`)
+        if (pane) pane.style.setProperty('--tab-x', `${tab.offsetLeft - strip.scrollLeft + tab.offsetWidth / 2}px`)
+      }
+    }
+    update()
+    const observer = new ResizeObserver(update)
+    observer.observe(strip)
+    for (const tab of strip.querySelectorAll('[role="tab"]')) observer.observe(tab)
+    strip.addEventListener('scroll', update)
+    return () => {
+      observer.disconnect()
+      strip.removeEventListener('scroll', update)
+    }
+  }, [tabIds, pinnedCount, style, group.active])
 
   // Aktiven Tab sichtbar halten
   useEffect(() => {
@@ -347,12 +371,14 @@ function TabButton({
   // The active tab has the colors of the terminal below, which may differ from those of the app
   const theme = conn?.kind === 'rdp' ? null : resolveTerminalTheme(terminalTheme, dark)
   const color = conn && conn.color !== 'none'
+  const flow = useTabHeaders((x) => x.flow[termId] ?? 0)
   const activeColor = theme ? tabColor(conn?.color, 'active', theme.background, isDarkTheme(theme)) : rdpTabColor(conn?.color, dark)
   const colors = {
     '--tab-rest': tabColor(conn?.color, 'rest', 'var(--bg-tab)', dark),
     '--tab-color': activeColor,
-    // The active tab of a terminal fades into the terminal below the title; a remote desktop keeps the full color
-    '--tab-end': theme?.background ?? activeColor,
+    // The active tab of a terminal fades into the terminal below the title. It keeps its color for a remote desktop
+    // and as far as the header below continues it.
+    '--tab-end': theme ? `color-mix(in srgb, ${activeColor} ${Math.round(flow * 100)}%, ${theme.background})` : activeColor,
     color: selected ? theme?.foreground : undefined
   }
   const pinned = !!s.terms[termId]?.pinned
@@ -536,6 +562,7 @@ function TabMenu({ group, active, highlight }: { group: Group; active: boolean; 
             role="tab"
             aria-selected
             data-testid="tab-menu"
+            data-term-id={current}
             onPointerDown={(e) => {
               // Klick öffnet das Menü, Ziehen verschiebt den Tab → sofortiges Öffnen durch Radix unterbinden
               if (e.button !== 0) return

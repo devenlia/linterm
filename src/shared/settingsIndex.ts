@@ -45,6 +45,7 @@ export const SETTINGS_SECTIONS = {
   font: { page: 'terminal', label: tk('Font and colors') },
   cursor: { page: 'terminal', label: tk('Cursor') },
   mouse: { page: 'terminal', label: tk('Mouse and clipboard') },
+  tabHeader: { page: 'terminal', label: tk('Session header') },
   scrollback: { page: 'terminal', label: tk('Scrollback') },
   localShell: { page: 'terminal', label: tk('Local terminal') },
   credentialProfiles: { page: 'credentials', label: tk('Saved credentials') },
@@ -183,6 +184,12 @@ export const SETTINGS_ITEMS = {
     section: 'mouse',
     label: tk('Middle click pastes'),
     keywords: ['clipboard', 'Zwischenablage']
+  },
+  showTabHeader: {
+    section: 'tabHeader',
+    label: tk('Show the session at the top after connecting'),
+    hint: tk('Name, address and folder of SSH sessions. The header scrolls with the output and disappears when the terminal is cleared.'),
+    keywords: ['welcome', 'banner', 'Willkommen', 'Kopfzeile']
   },
   scrollback: {
     section: 'scrollback',

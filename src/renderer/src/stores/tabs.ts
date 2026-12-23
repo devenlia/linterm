@@ -11,6 +11,7 @@ import { rdpConnect, rdpDispose, rdpFiles, rdpFocus } from '@/lib/rdp'
 import { api } from '@/lib/util'
 import {
   createPane,
+  showHeader,
   disposePane,
   focusPane,
   getEntry,
@@ -901,8 +902,7 @@ async function connectConn(connId: string, from?: string): Promise<void> {
   )
   const waiting = (): string[] => termsOfConn(connId).filter((tid) => !ended.has(tid))
   try {
-    const { host, port, username, credential } = session.config
-    const target = `${conn.override?.username !== undefined ? userAtHost(conn.override.username, host, 'ssh') : userAtHost(username, host, 'ssh', credential)}${port !== 22 ? ':' + port : ''}`
+    const target = connTarget(conn)
     for (const tid of waiting()) {
       setPaneState(tid, 'idle')
       writeStatus(tid, 'info', t('Connecting to {target} …', { target }))
@@ -920,6 +920,10 @@ async function connectConn(connId: string, from?: string): Promise<void> {
         markDead(tid, result.error, result.error === t('Cancelled') ? t('Enter: connect · Esc: close tab') : t('Enter: retry · Esc: close tab'))
       }
       return
+    }
+    if (useSettings.getState().settings.showTabHeader) {
+      await Promise.all(waiting().filter((tid) => isShell(tid)).map(showHeader))
+      if (!useTabs.getState().conns[connId]) return
     }
     patchConn(connId, { status: 'ready' })
     let first = true
@@ -959,6 +963,21 @@ async function connectRdp(conn: Conn): Promise<void> {
   } finally {
     connecting.delete(conn.id)
   }
+}
+
+/** Address of a connection, e.g. "alice@web-01.example.com:2222" */
+export function connTarget(conn: Conn): string {
+  const session = getSession(conn.sessionId)
+  if (!session) return ''
+  const { protocol, host, port, username, credential } = session.config
+  const address = conn.override?.username !== undefined ? userAtHost(conn.override.username, host, protocol) : userAtHost(username, host, protocol, credential)
+  return `${address}${port !== (protocol === 'rdp' ? 3389 : 22) ? ':' + port : ''}`
+}
+
+/** Tab with a shell, not with an action or a file */
+export function isShell(termId: string): boolean {
+  const term = useTabs.getState().terms[termId]
+  return !!term && !term.action && !term.editor
 }
 
 async function openShellFor(connId: string, termId: string, runStartup: boolean): Promise<void> {

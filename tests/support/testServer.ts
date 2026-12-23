@@ -176,6 +176,10 @@ export async function startTestServer(opts: TestServerOptions): Promise<TestServ
                   stream.end()
                   return
                 }
+                if (cmd === 'clear') {
+                  stream.write('\x1b[H\x1b[2J\x1b[3J$ ')
+                  continue
+                }
                 let out = ''
                 if (cmd === 'size') out = `${cols}x${rows}`
                 else if (cmd.startsWith('echo ')) out = cmd.slice(5)

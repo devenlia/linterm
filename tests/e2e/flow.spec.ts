@@ -109,8 +109,9 @@ test('Session anlegen, verbinden, tippen, teilen, Dateien', async () => {
   await expect(page.getByTestId('status-bar')).toContainText('tester@127.0.0.1')
   await expect(page.getByTestId('status-bar')).toContainText('30 %', { timeout: 10_000 })
   await expect(page.getByTestId('status-bar')).toContainText('1 d 2 h')
-  // Fortschritt beim Verbinden wird angezeigt
-  expect(await terminalText(page)).toContain('Encryption negotiated')
+  // The header of the session replaces the progress messages (they stay without it, see login-start.spec.ts)
+  await expect(page.getByTestId('tab-header').first()).toHaveAttribute('data-state', 'ready')
+  expect(await terminalText(page)).not.toContain('Encryption negotiated')
 
   // Ordner anlegen und Session hineinziehen
   await page.getByTestId('new-menu').click()
@@ -245,7 +246,7 @@ test('Falsches Passwort, Abbrechen und gelöschte Sessions mit Rückgängig', as
   await page.getByTestId('prompt-password').fill('pw')
   await page.getByTestId('prompt-submit').click()
   await waitForText(page, 'Welcome to the test server')
-  expect(await terminalText(page)).toContain('tester@127.0.0.1')
+  await expect(page.getByTestId('tab-header')).toContainText('tester@127.0.0.1')
 
   // „Verbinden als …“ öffnet einen zusätzlichen Tab mit anderem Benutzer
   await page.getByTestId('tree-item-Testserver').click({ button: 'right' })

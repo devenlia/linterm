@@ -7,7 +7,7 @@ import { getSession } from '@/stores/sessions'
 import { useSettings } from '@/stores/settings'
 import { connOfTerm, useTabs } from '@/stores/tabs'
 import { Button } from '../ui'
-import { LoginForm } from './LoginForm'
+import { TabHeader } from './TabHeader'
 import { t } from '@shared/i18n'
 
 /** Remotedesktop im Tab. Die Sitzung selbst lebt außerhalb von React (siehe lib/rdp). */
@@ -119,7 +119,7 @@ export function RdpPane({ termId, dimmed, tabLine }: { termId: string; dimmed: b
           </div>
         </div>
       )}
-      <LoginForm termId={termId} />
+      <TabHeader termId={termId} />
     </div>
   )
 }

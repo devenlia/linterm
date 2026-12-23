@@ -117,3 +117,71 @@ test('start page: search, recently used sessions with time and folder; sidebar s
   await page.keyboard.press('Escape')
   await quitApp(app, page)
 })
+
+test('session header: stays above the output after the login, scrolls away and disappears when the screen is cleared', async () => {
+  const ud = await userDataWithSessions()
+  const { app, page, errors } = await launch(ud)
+  const header = page.getByTestId('tab-header')
+
+  await page.getByTestId('tree-item-alpha').dblclick()
+  await page.getByTestId('hostkey-accept').click()
+  await expect(header).toHaveAttribute('data-state', 'login')
+  await page.getByTestId('prompt-password').fill('pw')
+  await page.getByTestId('prompt-submit').click()
+  await expect(header).toHaveAttribute('data-state', 'ready')
+  await expect(header).toContainText('alpha')
+  await expect(header).toContainText('tester@127.0.0.1')
+  await expect(header).toContainText('Lab')
+  await expect(page.getByTestId('tab-header-shortcuts')).toContainText('Files')
+  // It replaces the messages of the connection attempt; the output of the server follows below its blank lines
+  await expect.poll(() => terminalText(page)).toMatch(/^\n{3,}Welcome to the test server/)
+  await expectTerminalFocus(page)
+
+  // Output moves it out of view, scrolling back shows it again
+  const enter = async (n: number): Promise<void> => {
+    for (let i = 0; i < n; i++) await page.keyboard.press('Enter')
+  }
+  await enter(60)
+  await expect(header).toHaveCount(0)
+  await page.keyboard.press('Shift+PageUp')
+  await page.keyboard.press('Shift+PageUp')
+  await page.keyboard.press('Shift+PageUp')
+  await expect(header).toBeVisible()
+  await page.keyboard.press('Enter')
+  await expect(header).toHaveCount(0)
+
+  // Another terminal of the same connection starts without a header
+  await page.keyboard.press(process.platform === 'darwin' ? 'Meta+d' : 'Control+Shift+D')
+  await expect.poll(() => terminalText(page, 1)).toContain('Welcome')
+  await expect(header).toHaveCount(0)
+
+  // "clear" on the server removes it for good
+  await page.getByTestId('tree-item-beta').dblclick()
+  await page.getByTestId('prompt-password').fill('pw')
+  await page.getByTestId('prompt-submit').click()
+  await expect(header).toHaveAttribute('data-state', 'ready')
+  await expect.poll(() => terminalText(page, 2)).toContain('Welcome')
+  await expectTerminalFocus(page, 2)
+  await page.keyboard.type('clear')
+  await page.keyboard.press('Enter')
+  await expect(header).toHaveCount(0)
+  await expect.poll(() => terminalText(page, 2)).not.toContain('Welcome')
+
+  expect(errors).toEqual([])
+  await quitApp(app, page)
+})
+
+test('session header can be turned off', async () => {
+  const ud = await userDataWithSessions()
+  await fs.writeFile(join(ud, 'settings.json'), JSON.stringify({ updateCheck: 'off', showTabHeader: false }))
+  const { app, page } = await launch(ud)
+  await page.getByTestId('tree-item-alpha').dblclick()
+  await page.getByTestId('hostkey-accept').click()
+  await page.getByTestId('prompt-password').fill('pw')
+  await page.getByTestId('prompt-submit').click()
+  await expect.poll(() => terminalText(page)).toContain('Welcome')
+  await expect.poll(() => terminalText(page)).toContain('Connecting to tester@127.0.0.1')
+  expect(await terminalText(page)).toContain('Encryption negotiated')
+  await expect(page.getByTestId('tab-header')).toHaveCount(0)
+  await quitApp(app, page)
+})

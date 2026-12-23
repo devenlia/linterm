@@ -4,7 +4,8 @@
 /* Design tokens (LinTerm palette: slate neutrals, teal accent)       */
 /* ------------------------------------------------------------------ */
 
-:root {
+:root,
+[data-theme='light'] {
   color-scheme: light;
   --bg-window: #eef1f4;
   --bg-sidebar: #e4e8ec;
@@ -43,7 +44,8 @@
   --code-builtin: #2563eb;
 }
 
-:root[data-theme='dark'] {
+/* Also for parts whose colors differ from those of the app, such as the header of a tab in a dark terminal */
+[data-theme='dark'] {
   color-scheme: dark;
   --bg-window: #12161b;
   --bg-sidebar: #171c22;
@@ -314,10 +316,35 @@
   }
 }
 
+/* Animates the end of the gradient of the active tab */
+@property --tab-end {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: transparent;
+}
+
+/* Below the active tab: its color runs into the content from where the tab is (--tab-x, set by the tab bar) */
+.tab-flow {
+  position: absolute;
+  inset: 0 0 auto;
+  pointer-events: none;
+  background: radial-gradient(
+    ellipse 600px 100% at var(--tab-x, 90px) 0,
+    var(--flow) 8%,
+    color-mix(in srgb, var(--flow) 88%, transparent) 22%,
+    color-mix(in srgb, var(--flow) 66%, transparent) 38%,
+    color-mix(in srgb, var(--flow) 38%, transparent) 56%,
+    color-mix(in srgb, var(--flow) 14%, transparent) 76%,
+    color-mix(in srgb, var(--flow) 3%, transparent) 91%,
+    transparent
+  );
+}
+
 /* Tab in its normal state */
 .tab-face {
   background-color: var(--tab-rest);
   transition:
+    --tab-end 180ms ease-out,
     color 180ms ease-out,
     opacity 180ms ease-out,
     background-color 180ms ease-out;
