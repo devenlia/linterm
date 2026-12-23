@@ -1,4 +1,4 @@
-import { createCipheriv, createDecipheriv, createDiffieHellman, createHash, randomBytes } from 'node:crypto'
+import { createCipheriv, createDecipheriv, createHash, getDiffieHellman, randomBytes } from 'node:crypto'
 import net from 'node:net'
 
 /** Minimal VNC server (RFB protocol): login, one gray picture with a colored square, and a record of the input */
@@ -88,7 +88,7 @@ export async function startFakeVnc(o: FakeVncOptions = {}): Promise<FakeVnc> {
       sock.write(challenge)
       ok = (await read(16)).equals(desResponse(password, challenge))
     } else if (type === 30) {
-      const dh = createDiffieHellman(512)
+      const dh = getDiffieHellman('modp14') // 2048 bits
       const serverKey = dh.generateKeys()
       const size = dh.getPrime().length
       const pad = (b: Buffer): Buffer => Buffer.concat([Buffer.alloc(size - b.length), b])
