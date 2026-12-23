@@ -579,6 +579,13 @@ export function registerIpc(deps: Deps): void {
   handle(IPC.vaultChange, [MasterPassword, MasterPassword], (oldMaster, newMaster) =>
     vaultAction(() => deps.secrets.change(oldMaster, newMaster))
   )
+  // Once per app start: a reloaded window does not ask again
+  let startUnlockDone = false
+  handle(IPC.vaultUnlockAtStart, [], async () => {
+    if (startUnlockDone) return
+    startUnlockDone = true
+    if (deps.settings.current.masterPasswordAtStart) await deps.secrets.unlockAtStart()
+  })
   handle(IPC.vaultLock, [], () => deps.secrets.lock())
   handle(IPC.vaultReset, [], () => vaultAction(() => deps.secrets.reset()))
 

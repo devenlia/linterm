@@ -139,7 +139,7 @@ for (const mode of ['pinned', 'all'] as const) {
     const dir = withSessions(['alpha', 'beta'], server.port)
     try {
       const first = await launch(dir)
-      await first.page.keyboard.press('Control+Comma')
+      await first.page.keyboard.press(process.platform === 'darwin' ? 'Meta+Comma' : 'Control+Comma')
       await first.page.getByTestId(`restore-${mode}`).click()
       await first.page.keyboard.press('Escape')
       await openFromPalette(first.page, 'alpha')

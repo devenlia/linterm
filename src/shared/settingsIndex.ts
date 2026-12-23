@@ -132,6 +132,12 @@ export const SETTINGS_ITEMS = {
     label: tk('Master password'),
     keywords: ['password', 'passphrase', 'encryption', 'keyring', 'Passwort', 'Verschlüsselung', 'Schlüsselbund']
   },
+  masterPasswordAtStart: {
+    section: 'passwords',
+    label: tk('Request master password at startup'),
+    hint: tk('When turned off, the master password is requested when a saved password is first used.'),
+    keywords: ['start', 'unlock', 'entsperren', 'Programmstart']
+  },
   masterPasswordAutoLock: {
     section: 'passwords',
     label: tk('Lock automatically'),

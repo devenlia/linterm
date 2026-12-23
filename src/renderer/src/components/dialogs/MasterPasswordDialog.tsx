@@ -45,7 +45,7 @@ function PromptView({ prompt }: { prompt: MasterPasswordPromptEvent }) {
       />
     )
   }
-  if (req.mode === 'unlock') return <UnlockView retry={req.retry} answer={answer} />
+  if (req.mode === 'unlock') return <UnlockView retry={req.retry} atStart={req.atStart} answer={answer} />
   return (
     <Modal
       open
@@ -64,7 +64,7 @@ function PromptView({ prompt }: { prompt: MasterPasswordPromptEvent }) {
   )
 }
 
-function UnlockView({ retry, answer }: { retry: boolean; answer: (r: MasterPasswordResponse) => void }) {
+function UnlockView({ retry, atStart = false, answer }: { retry: boolean; atStart?: boolean; answer: (r: MasterPasswordResponse) => void }) {
   const [value, setValue] = useState('')
   const [forgot, setForgot] = useState(false)
   const cancel = (): void => answer({ action: 'cancel' })
@@ -85,8 +85,8 @@ function UnlockView({ retry, answer }: { retry: boolean; answer: (r: MasterPassw
           <button type="button" className="mr-auto text-xs text-fg-3 hover:text-fg hover:underline" onClick={() => setForgot(true)} data-testid="master-forgot">
             {t('Forgot master password …')}
           </button>
-          <Button variant="ghost" onClick={cancel}>
-            {t('Cancel')}
+          <Button variant="ghost" onClick={cancel} data-testid="master-unlock-cancel">
+            {atStart ? t('Later') : t('Cancel')}
           </Button>
           <Button variant="primary" type="submit" form="master-unlock-form" disabled={!value} data-testid="master-unlock">
             {t('Unlock')}

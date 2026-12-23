@@ -76,6 +76,7 @@ const api: LinTermApi = {
     status: () => invoke(IPC.vaultStatus),
     setup: (master) => invoke(IPC.vaultSetup, master),
     change: (oldMaster, newMaster) => invoke(IPC.vaultChange, oldMaster, newMaster),
+    unlockAtStart: () => invoke(IPC.vaultUnlockAtStart),
     lock: () => invoke(IPC.vaultLock),
     reset: () => invoke(IPC.vaultReset),
     respondPrompt: (requestId, response) => send(IPC.vaultPromptReply, requestId, response),

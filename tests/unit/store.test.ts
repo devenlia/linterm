@@ -212,6 +212,44 @@ describe('Secrets', () => {
     expect((await s.has('id')).password).toBe(true)
   })
 
+  it('asks at the start only if saved passwords are locked', async () => {
+    const empty = autoUnlock()
+    await new Secrets(pathOf(), fakeEnc(), empty).unlockAtStart()
+    expect(empty.requests).toEqual([])
+
+    const first = new Secrets(pathOf(), fakeEnc(), autoUnlock())
+    await first.set('id', 'password', 'x')
+
+    const opts = autoUnlock()
+    const s = new Secrets(pathOf(), fakeEnc(), opts)
+    await s.unlockAtStart()
+    expect((await s.status()).state).toBe('unlocked')
+    expect(await s.get('id', 'password')).toBe('x')
+    await s.unlockAtStart()
+    expect(opts.requests).toEqual([{ mode: 'unlock', retry: false, atStart: true }])
+
+    // The keyring is not available: reported when a password is needed, not at every start
+    const unreadable = autoUnlock()
+    await new Secrets(pathOf(), fakeEnc(false), unreadable).unlockAtStart()
+    expect(unreadable.requests).toEqual([])
+
+    // A master password without saved passwords
+    await first.remove('id')
+    const nothing = autoUnlock()
+    await new Secrets(pathOf(), fakeEnc(), nothing).unlockAtStart()
+    expect(nothing.requests).toEqual([])
+  })
+
+  it('asks again when a password is needed after the prompt at the start was dismissed', async () => {
+    await new Secrets(pathOf(), fakeEnc(), autoUnlock()).set('id', 'password', 'x')
+    const opts = autoUnlock((r) => (r.mode === 'unlock' && r.atStart ? { action: 'cancel' } : { action: 'submit', password: TEST_MASTER_PASSWORD }))
+    const s = new Secrets(pathOf(), fakeEnc(), opts)
+    await s.unlockAtStart()
+    expect((await s.status()).state).toBe('locked')
+    expect(await s.get('id', 'password')).toBe('x')
+    expect(opts.requests).toEqual([{ mode: 'unlock', retry: false, atStart: true }, { mode: 'unlock', retry: false }])
+  })
+
   it('shares one prompt between parallel requests', async () => {
     await new Secrets(pathOf(), fakeEnc(), autoUnlock()).set('a', 'password', '1')
     await new Secrets(pathOf(), fakeEnc(), autoUnlock()).set('b', 'sudo', '2')
