@@ -7,6 +7,7 @@ export const cn = (...classes: ClassValue[]): string => clsx(classes)
 export const api = window.linterm
 
 export const isMac = api.platform === 'darwin'
+export const isWindows = api.platform === 'win32'
 
 export const SESSION_COLOR_HEX: Record<SessionColor, string> = {
   gray: '#94a3b8',

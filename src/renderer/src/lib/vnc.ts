@@ -17,6 +17,8 @@ interface VncEntry {
   rfb: RFB | null
   /** Counts the attempts; older ones stop */
   generation: number
+  /** The server accepts input */
+  connected: boolean
   clipboard: boolean
   /** Text last exchanged, so that it is not sent back and forth */
   lastText: string
@@ -33,7 +35,7 @@ function entry(termId: string): VncEntry {
     // The picture has no focus ring, like an RDP session
     host.className = 'h-full w-full [&_canvas]:rounded-none [&_canvas]:shadow-none'
     host.dataset.testid = 'vnc-host'
-    e = { host, rfb: null, generation: 0, clipboard: false, lastText: '' }
+    e = { host, rfb: null, generation: 0, connected: false, clipboard: false, lastText: '' }
     entries.set(termId, e)
     const current = e
     host.addEventListener('focusin', () => void offerClipboard(current))
@@ -49,7 +51,8 @@ window.addEventListener('focus', () => {
 /** Passes the text on the clipboard to the server, which is where it is pasted */
 async function offerClipboard(e: VncEntry): Promise<void> {
   const { rfb } = e
-  if (!rfb || !e.clipboard || rfb.viewOnly) return
+  // Text sent before the connection is ready would be lost
+  if (!rfb || !e.connected || !e.clipboard || rfb.viewOnly) return
   const text = await api.clipboard.readText()
   if (e.rfb !== rfb || !text || text === e.lastText || text.length > CLIPBOARD_MAX) return
   e.lastText = text
@@ -103,8 +106,10 @@ export async function vncConnect(
   let connected = false
   rfb.addEventListener('connect', () => {
     if (gen !== e.generation) return
-    connected = true
+    connected = e.connected = true
     status('ready')
+    // The screen can have the focus already, for example after the login
+    if (e.host.contains(document.activeElement)) void offerClipboard(e)
   })
   rfb.addEventListener('clipboard', (ev) => {
     const text = (ev as CustomEvent<{ text: string }>).detail.text
@@ -115,6 +120,7 @@ export async function vncConnect(
   rfb.addEventListener('disconnect', () => {
     if (gen !== e.generation) return
     e.rfb = null
+    e.connected = false
     if (connected) status('closed', t('VNC session ended.'))
     else status('error', t('The connection to the server ended unexpectedly.'))
   })
@@ -123,6 +129,7 @@ export async function vncConnect(
 function shutdown(e: VncEntry): void {
   const { rfb } = e
   e.rfb = null
+  e.connected = false
   try {
     rfb?.disconnect()
   } catch {

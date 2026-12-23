@@ -11,7 +11,7 @@ import { addSerialDevice, portLabel, type SerialOptions, type SerialPort } from 
 import type { StreamSource } from '@shared/api'
 import { vncConnect, vncDispose, vncFocus } from '@/lib/vnc'
 import { rdpConnect, rdpDispose, rdpFiles, rdpFocus } from '@/lib/rdp'
-import { api } from '@/lib/util'
+import { api, isWindows } from '@/lib/util'
 import {
   createPane,
   showHeader,
@@ -1094,7 +1094,8 @@ async function connectStream(conn: Conn): Promise<void> {
     patchConn(connId, { status: 'connecting', message: undefined })
     await Promise.all([whenSaved(), flushSettings()])
     // Before the connection is opened: a device can send its output before the result arrives here
-    if (useSettings.getState().settings.showTabHeader) {
+    // On Windows, the console of a new program clears the screen and places its output itself, over the header
+    if (useSettings.getState().settings.showTabHeader && !(conn.kind === 'command' && isWindows)) {
       await whenOpened(termId)
       await showHeader(termId)
     }

@@ -10,6 +10,8 @@ export interface FakeVncOptions {
   username?: string
   width?: number
   height?: number
+  /** Time until the server answers after the login, in milliseconds */
+  initDelay?: number
   /** Refuse the connection with this text */
   refuse?: string
 }
@@ -107,6 +109,7 @@ export async function startFakeVnc(o: FakeVncOptions = {}): Promise<FakeVnc> {
     }
     if (type !== 1 || minor >= 8) sock.write(Buffer.alloc(4))
     await read(1) // ClientInit
+    if (o.initDelay) await new Promise((r) => setTimeout(r, o.initDelay))
     const init = Buffer.alloc(20)
     init.writeUInt16BE(width, 0)
     init.writeUInt16BE(height, 2)

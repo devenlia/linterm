@@ -18,7 +18,7 @@ The program must be installed on your computer.
 - Pipes, variables and `&&` need a shell, for example `bash -c "docker ps | less"`, or `powershell -Command "…"` on Windows.
 - **Start directory** is the folder in which the program starts. Leave it empty to use the home folder.
 
-When the program ends, the output stays in the tab. Press Enter to start it again.
+When the program ends, the output stays in the tab. Press Enter to start it again. On Windows, the output of the previous run is cleared then.
 
 ## Commands from other people
 

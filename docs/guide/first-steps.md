@@ -24,7 +24,7 @@ If a username, password, passphrase or one-time token is required, LinTerm asks 
 
 ![Login in the tab](../screenshots/login.png)
 
-After connecting, the name, address and folder of a session stay at the top of the terminal, with shortcuts for splitting, files (SSH) and the search. This header scrolls with the output and disappears when the terminal is cleared, for example with `clear`. It can be turned off under **Settings › Terminal › Session header**.
+After connecting, the name, address and folder of a session stay at the top of the terminal, with shortcuts for splitting, files (SSH) and the search. This header scrolls with the output and disappears when the terminal is cleared, for example with `clear`. It can be turned off under **Settings › Terminal › Session header**. On Windows, [commands](./command) have no header.
 
 For a one-off connection without a saved session, open the command palette with `Ctrl+⇧+P`, type `user@host` or `user@host:port` and press Enter. LinTerm uses the SSH agent and the default keys, and otherwise asks for the password. Neither the connection nor the password is saved.
 

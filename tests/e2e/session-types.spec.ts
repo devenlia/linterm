@@ -75,7 +75,9 @@ test('command: runs on this computer without a shell', async () => {
     // Own command: no question; nothing is expanded
     await expect.poll(() => terminalText(page)).toContain('started $HOME')
     await expect.poll(() => terminalText(page)).toContain('The command has ended.')
-    await expect(page.getByTestId('tab-header')).toContainText('Tool')
+    // On Windows, the console of the program clears the screen, so there is no header
+    if (process.platform === 'win32') await expect(page.getByTestId('tab-header')).toHaveCount(0)
+    else await expect(page.getByTestId('tab-header')).toContainText('Tool')
     await expect(page.getByTestId('tree-item-Tool').getByTestId('session-type-command')).toBeVisible()
     expect(errors).toEqual([])
   } finally {
@@ -84,7 +86,7 @@ test('command: runs on this computer without a shell', async () => {
 })
 
 test('command of an imported session: runs only after it was shown and allowed', async () => {
-  const line = `"${process.execPath}" -e "console.log('it', 'ran')"`
+  const line = `"${process.execPath}" -e "console.log('it', 'ran', process.pid)"`
   const ud = withSession('Tool', { protocol: 'command', host: 'localhost', command: line, commandImported: true })
   const { app, page, errors } = await launch(ud)
   try {
@@ -99,10 +101,17 @@ test('command of an imported session: runs only after it was shown and allowed',
     await page.getByTestId('local-command-run').click()
     await expect.poll(() => terminalText(page)).toContain('it ran')
     await expect.poll(() => terminalText(page)).toContain('The command has ended.')
-    // Allowed once: not asked again
+    // Allowed once: not asked again. The process ID tells the runs apart; the console of Windows clears the output of the first one.
+    const lastRun = async (): Promise<string | undefined> => [...(await terminalText(page)).matchAll(/it ran (\d+)/g)].at(-1)?.[1]
+    const first = await lastRun()
     await expectTerminalFocus(page)
     await page.keyboard.press('Enter')
-    await expect.poll(async () => (await terminalText(page)).split('it ran').length).toBe(3)
+    await expect
+      .poll(async () => {
+        const run = await lastRun()
+        return run !== undefined && run !== first
+      })
+      .toBe(true)
     expect(errors).toEqual([])
   } finally {
     await quitApp(app, page)
@@ -110,7 +119,7 @@ test('command of an imported session: runs only after it was shown and allowed',
 })
 
 test('VNC: asks for the password, shows the screen and sends input', async () => {
-  const server = await startFakeVnc({ types: [2], password: 'secret' })
+  const server = await startFakeVnc({ types: [2], password: 'secret', initDelay: 500 })
   const ud = withSession('Reception PC', { protocol: 'vnc', port: server.port, color: 'blue' })
   const { app, page, errors } = await launch(ud)
   try {
@@ -122,6 +131,8 @@ test('VNC: asks for the password, shows the screen and sends input', async () =>
     await expect(page.getByTestId('prompt-password')).toHaveValue('')
     await page.getByTestId('prompt-password').fill('secret')
     await page.getByTestId('prompt-submit').click()
+    // The screen can get the focus before the server is ready; the text on the clipboard must still arrive
+    await page.getByTestId('vnc-host').locator('canvas').focus()
     await expect(page.getByTestId('tab-type-vnc')).toBeVisible()
     await expect(page.getByTestId('vnc-overlay')).toHaveCount(0)
     await expect(page.getByTestId('unencrypted')).toBeVisible()
