@@ -305,21 +305,50 @@
   }
 }
 
-/* Active tab: runs into the terminal below, with corners curved outwards at the bottom */
-.tab-active::before,
-.tab-active::after {
-  content: '';
+/* Tab in its normal state */
+.tab-face {
+  background-color: var(--tab-rest);
+  transition:
+    color 180ms ease-out,
+    opacity 180ms ease-out,
+    background-color 180ms ease-out;
+}
+[role='tab']:hover > .tab-face {
+  background-color: color-mix(in srgb, var(--text) 6%, var(--tab-rest));
+}
+
+/*
+ * Active tab, fades in above the normal state: runs into the terminal below, with corners curved outwards at the
+ * bottom. One surface for the tab and these corners, so that the color fades out evenly in both.
+ */
+.tab-shape {
   position: absolute;
+  top: 5px;
   bottom: 0;
-  width: 8px;
-  height: 8px;
+  left: -8px;
+  right: -8px;
   pointer-events: none;
+  opacity: 0;
+  background: linear-gradient(
+    to bottom,
+    var(--tab-color) 62%,
+    color-mix(in srgb, var(--tab-color) 80%, var(--tab-end)) 78%,
+    color-mix(in srgb, var(--tab-color) 38%, var(--tab-end)) 92%,
+    var(--tab-end)
+  );
+  clip-path: shape(
+    from 0 100%,
+    arc to 10px calc(100% - 10px) of 10px ccw,
+    vline to 8px,
+    arc to 18px 0 of 8px cw,
+    hline to calc(100% - 18px),
+    arc to calc(100% - 10px) 8px of 8px cw,
+    vline to calc(100% - 10px),
+    arc to 100% 100% of 10px ccw,
+    close
+  );
+  transition: opacity 180ms ease-out;
 }
-.tab-active::before {
-  right: 100%;
-  background: radial-gradient(circle at 0 0, transparent 7.5px, var(--tab-bg) 8px);
-}
-.tab-active::after {
-  left: 100%;
-  background: radial-gradient(circle at 100% 0, transparent 7.5px, var(--tab-bg) 8px);
+.tab-shape[data-active] {
+  opacity: 1;
 }

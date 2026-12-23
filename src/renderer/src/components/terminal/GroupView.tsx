@@ -331,14 +331,14 @@ function TabButton({
   // The active tab has the colors of the terminal below, which may differ from those of the app
   const theme = conn?.kind === 'rdp' ? null : resolveTerminalTheme(terminalTheme, dark)
   const color = conn && SESSION_COLOR_HEX[conn.color]
-  const background = selected ? (theme?.background ?? 'var(--bg-content)') : 'var(--bg-tab)'
-  const tinted = color ? `color-mix(in srgb, ${color} ${selected ? 33 : 20}%, ${background})` : background
-  // The active tab of a terminal fades into the terminal below the title; other tabs have the full color
-  const fades = selected && !!theme
+  const background = theme?.background ?? 'var(--bg-content)'
+  const tint = (percent: number, base: string): string => (color ? `color-mix(in srgb, ${color} ${percent}%, ${base})` : base)
   const colors = {
-    '--tab-bg': fades ? background : tinted,
-    color: selected ? theme?.foreground : undefined,
-    backgroundImage: fades && color ? `linear-gradient(to bottom, ${tinted} 70%, ${background})` : undefined
+    '--tab-rest': tint(20, 'var(--bg-tab)'),
+    '--tab-color': tint(33, background),
+    // The active tab of a terminal fades into the terminal below the title; a remote desktop keeps the full color
+    '--tab-end': theme ? background : tint(33, background),
+    color: selected ? theme?.foreground : undefined
   }
   const pinned = !!s.terms[termId]?.pinned
 
@@ -362,21 +362,22 @@ function TabButton({
           }
         }}
         // The whole height of the bar can be clicked, also above and below the visible tab
-        className={cn('group relative flex h-full max-w-[240px] shrink-0 cursor-default px-0.5 text-[13px] select-none', selected ? 'z-10 items-end' : 'items-center', dragging && 'opacity-50')}
+        className={cn('group relative flex h-full max-w-[240px] shrink-0 animate-fade cursor-default items-center px-0.5 text-[13px] select-none', selected && 'z-10', dragging && 'opacity-50')}
       >
         {marker && <span className={cn('absolute top-1.5 bottom-1.5 z-20 w-0.5 rounded bg-accent', marker === 'left' ? '-left-px' : '-right-px')} />}
         <div
           style={colors as CSSProperties}
           className={cn(
-            'relative flex w-full items-center gap-2 bg-(--tab-bg) pr-1 pl-2.5',
+            // The same weight for all tabs, so that their width does not change when another tab is activated
+            'tab-face flex h-[30px] w-full items-center gap-2 rounded-lg pr-1 pl-2.5 font-medium',
             !pinned && 'min-w-[112px]',
-            selected
-              ? cn('tab-active h-[34px] rounded-t-lg', groupActive ? 'font-semibold' : 'opacity-85')
-              : cn('h-[30px] rounded-lg group-hover:text-fg', color ? 'text-fg' : 'text-fg-2')
+            !selected && cn('group-hover:text-fg', color ? 'text-fg' : 'text-fg-2'),
+            selected && !groupActive && 'opacity-85'
           )}
         >
+          <span className="tab-shape" data-active={selected || undefined} aria-hidden />
           <TermIndicator termId={termId} />
-          <span className="min-w-0 flex-1 truncate">{title}</span>
+          <span className="relative min-w-0 flex-1 truncate">{title}</span>
           <button
             type="button"
             aria-label={pinned ? t('Unpin tab') : t('Close tab')}
@@ -389,7 +390,7 @@ function TabButton({
               else void useTabs.getState().closeTab(termId)
             }}
             className={cn(
-              'flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-md hover:bg-current/15',
+              'relative flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-md transition-[opacity,background-color] duration-150 hover:bg-current/15',
               selected || pinned ? 'opacity-70 hover:opacity-100' : 'opacity-0 group-hover:opacity-70 hover:opacity-100!'
             )}
           >
@@ -427,7 +428,7 @@ function TermIndicator({ termId }: { termId: string }) {
   else if (conn?.kind === 'rdp') icon = <Monitor size={16} className="opacity-85" data-testid="tab-type-rdp" aria-label="RDP" />
   else if (conn?.kind === 'local') icon = <Laptop size={16} className="opacity-85" data-testid="tab-type-local" aria-label={t('Local terminal')} />
   else icon = <Terminal size={16} strokeWidth={2.4} className="opacity-85" data-testid="tab-type-ssh" aria-label="SSH" />
-  return <span className="flex h-4 w-4 shrink-0 items-center justify-center">{icon}</span>
+  return <span className="relative flex h-4 w-4 shrink-0 items-center justify-center">{icon}</span>
 }
 
 /** While input goes to several terminals: leaves out the terminal of this group or includes it again */
