@@ -6,6 +6,13 @@ The file browser shows the files of the active SSH session. Open it with the but
 
 To work only with files, or to see the files of your computer next to those of the server, open a [file tab](#file-tabs).
 
+The header has the color of the session. Below it is the path of the folder:
+
+- Click a part of the path to open that folder.
+- Click the pencil or the free space next to the path to type a path, for example `/etc/nginx` or `~/projects`.
+
+Click a column heading to sort by name, date or size; a second click reverses the order. Folders always come first. The symbol of a file shows its type, for example a script, a configuration file or an archive. In a narrow panel the date is hidden.
+
 ## Position
 
 Under **Settings › File browser › Layout**, the file browser is shown next to the terminal (default) or in the sidebar in place of the session tree. In the sidebar, **Sessions** and **Files** at the top switch between the two.
@@ -16,10 +23,10 @@ Under **Settings › File browser › Layout**, the file browser is shown next t
 
 - **Upload**: drag files or folders from the desktop into the file browser, or use the upload button.
 - **Download**: right-click a file or folder and select a target folder.
-- **Rename, delete, create folders** from the context menu and the toolbar. On narrow windows, buttons that do not fit move into the **…** menu.
+- **Rename, delete, create folders** from the context menu and the toolbar. While items are selected, the bar at the bottom has buttons for the most common actions. On narrow windows, buttons that do not fit move into the **…** menu.
 - **Hidden files** can be shown with the toolbar button.
 - **Permissions …** in the context menu changes the permissions of files and folders on the server.
-- Transfers show their progress, speed and remaining time. They can be paused, continued and cancelled, see [Transfers](#transfers).
+- Transfers show their progress, speed and remaining time. They can be paused, continued and cancelled, see [Transfers](#transfers). Several transfers are combined into one line; click it to show each of them.
 - If a transfer that overwrites a file is cancelled or fails, the previous file is kept.
 
 ## Keyboard navigation

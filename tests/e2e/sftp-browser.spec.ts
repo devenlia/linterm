@@ -37,7 +37,7 @@ async function setup(settings: Record<string, unknown>) {
     await closed
     await server.close()
   }
-  return { page, errors, close, ud }
+  return { app, page, errors, close, ud, root }
 }
 
 /** Every toolbar action is either a visible button inside the panel or an entry in the "More actions" menu. */
@@ -147,6 +147,82 @@ test('file browser: ".." entry opens the parent folder and is never selected', a
     await expect(page.getByTestId('sftp-entry-notes.txt')).toBeVisible()
     await page.getByTestId('sftp-tool-parent').click()
     await expect(page.getByTestId('sftp-entry-docs')).toBeVisible()
+    expect(errors).toEqual([])
+  } finally {
+    await close()
+  }
+})
+
+test('file browser: columns sort the list, the path can be typed, and the bar at the bottom acts on the selection', async () => {
+  const { page, errors, close, root } = await setup({ sftpWidth: 340 })
+  try {
+    const names = (): Promise<string[]> => page.locator('[data-testid^="sftp-entry-"]').evaluateAll((rows) => rows.map((r) => (r as unknown as { dataset: { testid: string } }).dataset.testid.slice(11)))
+    await fs.writeFile(join(root, 'docs', 'big.log'), 'x'.repeat(5000))
+    await fs.utimes(join(root, 'docs', 'big.log'), new Date(2020, 1, 1), new Date(2020, 1, 1))
+
+    // The pencil opens the field for the path
+    await page.getByTestId('edit-path').click()
+    const input = page.getByRole('textbox', { name: 'Folder path' })
+    await input.fill('/docs')
+    await input.press('Enter')
+    await expect.poll(names).toEqual(['sub', 'big.log', 'notes.txt'])
+    await expect(page.getByTestId('sftp-summary')).toHaveText('Folders: 1 · Files: 2')
+    await expect(page.getByTestId('sftp-entry-notes.txt')).toContainText('today')
+    await expect(page.getByTestId('sftp-entry-big.log')).toContainText('2020')
+    await expect(page.getByTestId('sftp-entry-big.log').locator('svg')).toHaveAttribute('data-kind', 'log')
+
+    // Folders stay first
+    const panel = page.getByTestId('sftp-panel')
+    await panel.getByRole('button', { name: 'Name' }).click()
+    await expect.poll(names).toEqual(['sub', 'notes.txt', 'big.log'])
+    await panel.getByRole('button', { name: 'Size' }).click()
+    await expect.poll(names).toEqual(['sub', 'big.log', 'notes.txt'])
+    await panel.getByRole('button', { name: 'Modified' }).click()
+    await expect.poll(names).toEqual(['sub', 'notes.txt', 'big.log'])
+
+    await page.getByTestId('sftp-entry-big.log').click()
+    await expect(page.getByTestId('sftp-summary')).toContainText('1 selected · 4.9 KB')
+    await page.screenshot({ path: join(SHOTS, 'sftp-selection.png') })
+    await page.getByTestId('sftp-selection-more').click()
+    await page.getByRole('menuitem', { name: 'Rename' }).click()
+    await page.getByRole('dialog').getByRole('textbox').fill('old.log')
+    await page.keyboard.press('Enter')
+    await expect(page.getByTestId('sftp-entry-old.log')).toBeVisible()
+    await page.getByTestId('sftp-entry-old.log').click()
+    await page.getByTestId('sftp-selection-delete').click()
+    await page.getByTestId('confirm-ok').click()
+    await expect.poll(names).toEqual(['sub', 'notes.txt'])
+
+    expect(errors).toEqual([])
+  } finally {
+    await close()
+  }
+})
+
+test('file browser: several transfers are shown as a sum that opens into a list', async () => {
+  const { app, page, errors, close, root } = await setup({ sftpWidth: 340 })
+  try {
+    const local = mkdtempSync(join(tmpdir(), 'linterm-upload-'))
+    const files = await Promise.all(
+      ['one.txt', 'two.txt'].map(async (name) => {
+        await fs.writeFile(join(local, name), name)
+        return join(local, name)
+      })
+    )
+    await app.evaluate(({ dialog }, filePaths) => {
+      dialog.showOpenDialog = () => Promise.resolve({ canceled: false, filePaths })
+    }, files)
+    await page.getByTestId('sftp-tool-upload').click()
+    const card = page.getByTestId('transfer-list')
+    await expect(card).toContainText('Transfers: 2')
+    await expect(page.getByTestId('sftp-entry-two.txt')).toBeVisible()
+    expect(await fs.readFile(join(root, 'one.txt'), 'utf8')).toBe('one.txt')
+
+    await expect(card.getByTestId('transfer-one.txt')).toHaveCount(0)
+    await page.getByTestId('transfers-toggle').click()
+    await expect(card.getByTestId('transfer-one.txt')).toContainText('Done')
+    await card.getByRole('button', { name: 'Clear completed' }).click()
+    await expect(card).toHaveCount(0)
     expect(errors).toEqual([])
   } finally {
     await close()

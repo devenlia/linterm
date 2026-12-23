@@ -13,6 +13,12 @@ export function slideFrom(el: Element, x: number, y: number): void {
   el.animate([{ transform: `translate(${x}px, ${y}px)` }, { transform: 'none' }], { duration: MOVE_MS, easing: EASE })
 }
 
+/** New contents of a list come in from the side: `from` 1 for the right, -1 for the left */
+export function enterFrom(el: Element, from: 1 | -1): void {
+  if (!motionAllowed()) return
+  el.animate([{ opacity: 0, transform: `translateX(${from * 14}px)` }, { opacity: 1, transform: 'none' }], { duration: MOVE_MS, easing: EASE })
+}
+
 /** Sets a registered length property (see styles.css); `glide`: at the same pace as elements that move */
 export function setLength(el: HTMLElement, property: string, px: number, glide: boolean): void {
   const value = `${px}px`

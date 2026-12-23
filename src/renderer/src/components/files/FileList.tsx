@@ -1,7 +1,7 @@
 import * as ContextMenu from '@radix-ui/react-context-menu'
-import { ArrowDown, ArrowUp, File, FileSymlink, Folder, Home, RefreshCw } from 'lucide-react'
+import { ArrowUp, Folder, Home, RefreshCw } from 'lucide-react'
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type ReactNode } from 'react'
-import { modeString, sortFiles, type FileSort, type FileSortKey, type LocalListing } from '@shared/files'
+import { modeString, sortFiles, type FileSort, type LocalListing } from '@shared/files'
 import { t } from '@shared/i18n'
 import type { RemoteEntry, Result } from '@shared/types'
 import { api, cn, formatBytes, formatDate } from '@/lib/util'
@@ -10,6 +10,8 @@ import { Breadcrumbs, PanelHeader, PathInput, type ToolAction } from '../sftp/Pa
 import { DeniedNotice, isDenied } from '../sftp/sudo'
 import { useFileSelection } from '../sftp/useFileSelection'
 import { menuContentClass } from '../ui'
+import { FileIcon } from './FileIcon'
+import { SortHeader } from './SortHeader'
 import { startFileDrag, useFileDrag, type DropTarget, type Side } from './drag'
 
 export interface FileListHandle {
@@ -347,13 +349,7 @@ export const FileList = forwardRef<FileListHandle, Props>(function FileList(prop
                 onDragOver={(e) => entry.isDir && dragOver(e, entry.path)}
                 onDrop={(e) => entry.isDir && dropFiles(e, entry.path)}
               >
-                {entry.isDir ? (
-                  <Folder size={15} className="text-accent" />
-                ) : entry.isLink ? (
-                  <FileSymlink size={15} className="text-fg-3" />
-                ) : (
-                  <File size={15} className="text-fg-3" />
-                )}
+                <FileIcon name={entry.name} isDir={entry.isDir} isLink={entry.isLink} size={15} />
                 <span className={cn('truncate', entry.name.startsWith('.') && 'opacity-60')}>{entry.name}</span>
                 <span className="text-right text-xs text-fg-3 tabular-nums">{entry.isDir ? '' : formatBytes(entry.size)}</span>
                 <span className="truncate text-xs text-fg-3 tabular-nums">{formatDate(entry.mtime)}</span>
@@ -379,16 +375,3 @@ export const FileList = forwardRef<FileListHandle, Props>(function FileList(prop
     </section>
   )
 })
-
-function SortHeader({ id, label, sort, onSort, className }: { id: FileSortKey; label: string; sort: FileSort; onSort: (s: FileSort) => void; className?: string }) {
-  const active = sort.key === id
-  // Sizes and times are usually looked up from the largest or newest one
-  const desc = active ? !sort.desc : id === 'size' || id === 'mtime'
-  const Arrow = sort.desc ? ArrowDown : ArrowUp
-  return (
-    <button type="button" className={cn('flex min-w-0 items-center gap-1 hover:text-fg', active && 'text-fg-2', className)} onClick={() => onSort({ key: id, desc })}>
-      <span className="truncate">{label}</span>
-      {active && <Arrow size={11} className="shrink-0" />}
-    </button>
-  )
-}
