@@ -42,6 +42,14 @@ async function syncWindow(): Promise<void> {
   }
 }
 
+/**
+ * Resolves once the window has finished changing on macOS. HTML fullscreen (see rdpKeyboard.ts) must not be
+ * entered or left meanwhile: Chromium then never completes the request.
+ */
+export function whenWindowSettled(): Promise<void> {
+  return isMac ? windowChanges : Promise.resolve()
+}
+
 function queueSync(): Promise<void> {
   const next = windowChanges.then(syncWindow)
   // A failed request must not block the later ones; the caller still sees the error

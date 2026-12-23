@@ -1,4 +1,5 @@
 import { useSettings } from "@/stores/settings";
+import { whenWindowSettled } from "./fullscreen";
 
 /**
  * Sends system keys (Windows key, Alt+Tab, Alt+F4, …) to the remote computer instead of the
@@ -43,27 +44,38 @@ function capture(el: HTMLElement): void {
   kb.lock().catch(() => {
     // Lock refused (e.g. no permission): keys behave as before
   });
-  if (exiting || document.fullscreenElement) return;
+  // Being entered or left already: both check the holder again when they are done
+  if (exiting || ownFullscreen || document.fullscreenElement) return;
   ownFullscreen = true;
-  document.documentElement.requestFullscreen({ navigationUI: "hide" }).then(
-    () => {
+  whenWindowSettled()
+    .then(async () => {
+      if (holder)
+        await document.documentElement.requestFullscreen({
+          navigationUI: "hide",
+        });
+      else ownFullscreen = false;
       // Released while the request was pending (e.g. the tab was closed right away)
       if (!holder) leaveFullscreen();
-    },
-    () => {
+    })
+    .catch(() => {
       // Not allowed without a user action: the next click into the remote desktop tries again
       ownFullscreen = false;
-    },
-  );
+    });
 }
 
 function leaveFullscreen(): void {
   if (!ownFullscreen || exiting || !document.fullscreenElement) return;
   exiting = true;
-  document.exitFullscreen().catch(() => {
-    // Already left by other means; fullscreenchange has cleaned up
-    exiting = false;
-  });
+  whenWindowSettled()
+    .then(async () => {
+      // The remote desktop has the focus again: the capture goes on
+      if (holder) exiting = false;
+      else await document.exitFullscreen();
+    })
+    .catch(() => {
+      // Already left by other means; fullscreenchange has cleaned up
+      exiting = false;
+    });
 }
 
 export function releaseSystemKeys(): void {
