@@ -109,16 +109,19 @@ test('Aktion: Skript mit Datei und sudo auf einem Host und auf einem ganzen Ordn
     await page.getByTestId('run-action-Minion').click()
     await expect(page.getByTestId('run-action-targets')).toHaveText('neu-01, neu-02')
     await page.getByTestId('run-action-submit').click()
-    // Beide Verbindungen fragen parallel – Rückfragen in beliebiger Reihenfolge beantworten
+    // Both connections ask at the same time, each for its login in its own tab. Answering one shows the tab of
+    // the next one, so only the login in the visible tab counts. The question for the sudo password is a dialog
+    // on top of the tabs and has to be answered first.
+    const login = page.getByTestId('prompt-password').filter({ visible: true })
     const deadline = Date.now() + 30_000
     while ((await page.getByTestId('action-state-ok').count()) < 2) {
       if (Date.now() > deadline) throw new Error('Aktionen auf dem Ordner wurden nicht fertig')
-      if (await page.getByTestId('prompt-password').isVisible()) {
-        await page.getByTestId('prompt-password').fill('pw')
-        await page.getByTestId('prompt-submit').click()
-      } else if (await page.getByTestId('prompt-sudo-password').isVisible()) {
+      if (await page.getByTestId('prompt-sudo-password').isVisible()) {
         await page.getByTestId('prompt-sudo-password').fill('sudo-pw')
         await page.getByTestId('prompt-sudo-submit').click()
+      } else if (await login.isVisible()) {
+        await login.fill('pw')
+        await page.getByTestId('prompt-submit').filter({ visible: true }).click()
       } else {
         await page.waitForTimeout(100)
       }
