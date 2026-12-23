@@ -16,3 +16,18 @@ export function formatAgo(time: number, now = Date.now()): string {
   if (days < 7) return format.format(-days, 'day')
   return new Date(time).toLocaleDateString(localeTag())
 }
+
+/** Short date for file lists: "today 14:32", "yesterday", "Dec 12", and the full date for other years */
+export function formatFileDate(time: number, now = Date.now()): string {
+  if (!time) return ''
+  const locale = localeTag()
+  const date = new Date(time)
+  const today = new Date(now)
+  const midnight = (d: Date): number => new Date(d).setHours(0, 0, 0, 0)
+  const days = Math.round((midnight(today) - midnight(date)) / DAY)
+  const relative = new Intl.RelativeTimeFormat(locale, { numeric: 'auto' })
+  if (days === 0) return `${relative.format(0, 'day')} ${date.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' })}`
+  if (days === 1) return relative.format(-1, 'day')
+  if (date.getFullYear() === today.getFullYear()) return date.toLocaleDateString(locale, { day: 'numeric', month: 'short' })
+  return date.toLocaleDateString(locale, { day: '2-digit', month: '2-digit', year: 'numeric' })
+}
