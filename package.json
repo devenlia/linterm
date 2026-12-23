@@ -77,6 +77,7 @@
     "lint": "eslint .",
     "test": "vitest run",
     "test:e2e": "electron-vite build && playwright test",
+    "docs:screenshots": "electron-vite build && playwright test -c playwright.docs.config.ts",
     "check": "npm run typecheck && npm run lint && npm test",
     "dist:linux": "electron-vite build && electron-builder --linux",
     "dist:win": "electron-vite build && electron-builder --win",

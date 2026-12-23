@@ -31,6 +31,8 @@ export interface TestServerOptions {
    * TMPDIR = root, und einem nachgebildeten `sudo` im PATH (Passwort wie `sudoPassword`).
    */
   realExec?: { shell?: string[] }
+  /** Texts of the emulated shell, for example for the screenshots of the documentation; `outputs` by command line */
+  shell?: { welcome: string; prompt: string; outputs: Record<string, string> }
 }
 
 /** Nachgebildetes sudo: Prompt (-p) ausgeben, Passwort von der Eingabe lesen (3 Versuche), dann ausführen. */
@@ -144,7 +146,8 @@ export async function startTestServer(opts: TestServerOptions): Promise<TestServ
           let sudoCmd: string | null = null
           let sudoTries = 0
           const sudoPrompt = '[sudo] password for tester: '
-          stream.write('Welcome to the test server\r\n$ ')
+          const prompt = opts.shell?.prompt ?? '$ '
+          stream.write(`${opts.shell?.welcome ?? 'Welcome to the test server'}\r\n${prompt}`)
           stream.on('data', (chunk: Buffer) => {
             for (const ch of chunk.toString('utf8')) {
               if (ch === '\r' && sudoCmd !== null) {
@@ -181,12 +184,13 @@ export async function startTestServer(opts: TestServerOptions): Promise<TestServ
                   continue
                 }
                 let out = ''
-                if (cmd === 'size') out = `${cols}x${rows}`
+                if (opts.shell && cmd in opts.shell.outputs) out = opts.shell.outputs[cmd]!.replaceAll('\n', '\r\n')
+                else if (cmd === 'size') out = `${cols}x${rows}`
                 else if (cmd.startsWith('echo ')) out = cmd.slice(5)
                 else if (cmd === 'pwd') out = '/'
                 else if (cmd.startsWith('cd ')) out = ''
                 else if (cmd) out = `ausgeführt: ${cmd}`
-                stream.write(`\r\n${out ? out + '\r\n' : ''}$ `)
+                stream.write(`\r\n${out ? out + '\r\n' : ''}${prompt}`)
               } else if (ch === '\x7f') {
                 if (line) {
                   line = line.slice(0, -1)

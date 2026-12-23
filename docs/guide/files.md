@@ -50,6 +50,8 @@ A file tab shows the files of your computer on the left and those of the server 
 - Create a session with the connection type **SFTP (files)**, see [Create and edit sessions](./sessions#create-and-edit-sessions). Its start directory is opened after the login.
 - Right-click an SSH session and select **Open files**. If the session is connected, the tab uses that connection without another login.
 
+![File tab with the files of this computer and the server](../screenshots/file-tab.png)
+
 In a file tab:
 
 - Copy the selected items to the other side with `F5`, from the context menu or by dragging them. Drop them on a folder to copy them into it. Files from the desktop can be dropped on the server side. Copies keep the modification time.
