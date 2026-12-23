@@ -17,7 +17,6 @@ export type TreeSort = (typeof TREE_SORTS)[number]
 export const AUTH_METHODS = ['password', 'key', 'agent'] as const
 export type AuthMethod = (typeof AUTH_METHODS)[number]
 
-/** The first one is the default */
 export const SESSION_COLORS = [
   'gray',
   'red',
@@ -30,6 +29,9 @@ export const SESSION_COLORS = [
   'pink'
 ] as const
 export type SessionColor = (typeof SESSION_COLORS)[number]
+
+/** What has a default color in the settings */
+export type ColorTarget = 'ssh' | 'rdp' | 'local'
 
 export const PROTOCOLS = ['ssh', 'rdp'] as const
 export type Protocol = (typeof PROTOCOLS)[number]
@@ -61,8 +63,8 @@ export const SessionConfigSchema = z.object({
   username: z.string().trim(),
   auth: z.enum(AUTH_METHODS),
   keyPath: z.string().optional(),
-  /** Earlier versions also had 'none'; such sessions get the default */
-  color: z.enum(SESSION_COLORS).catch('gray'),
+  /** Missing: the default color of the protocol from the settings (also for 'none' of earlier versions) */
+  color: z.enum(SESSION_COLORS).optional().catch(undefined),
   keepaliveSec: z.number().int().min(0).max(3600).catch(30),
   startDir: z.string().optional(),
   startCommand: z.string().optional(),
@@ -292,6 +294,10 @@ export const SettingsObjectSchema = z.object({
   sftpFileAction: z.enum(['editor', 'download']).catch('editor'),
   /** Command of the terminal editor on the server, e.g. nano or vim; '$EDITOR' is the default editor of the server */
   terminalEditor: z.string().trim().refine(isValidEditorCommand).catch(DEFAULT_EDITOR),
+  /** Colors of sessions without a color of their own, and of local terminals */
+  sshColor: z.enum(SESSION_COLORS).catch('gray'),
+  rdpColor: z.enum(SESSION_COLORS).catch('blue'),
+  localColor: z.enum(SESSION_COLORS).catch('teal'),
   /** Tabs je Gruppe als Leiste oder als kompaktes Menü */
   tabStyle: z.enum(['tabs', 'menu']).catch('tabs'),
   /** Tabs opened again at startup: all, only the pinned ones, or none */
@@ -330,6 +336,11 @@ export const SettingsObjectSchema = z.object({
         .slice(0, SHARED_SOURCES_MAX)
     )
 })
+
+/** Color of a session or local terminal: its own one, otherwise the default from the settings */
+export function resolveColor(settings: Pick<Settings, 'sshColor' | 'rdpColor' | 'localColor'>, target: ColorTarget, color?: SessionColor): SessionColor {
+  return color ?? settings[`${target}Color`]
+}
 
 /** IDs of the profiles created from the default usernames of older versions */
 export const MIGRATED_CREDENTIAL_IDS = { both: 'default', ssh: 'default-ssh', rdp: 'default-rdp' } as const

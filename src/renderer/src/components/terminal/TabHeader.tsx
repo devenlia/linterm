@@ -11,7 +11,7 @@ import { useSessions } from '@/stores/sessions'
 import { useSettings } from '@/stores/settings'
 import { useCombinedTree } from '@/stores/shared'
 import { setTabFlow, useTabHeaders } from '@/stores/tabHeaders'
-import { connOfTerm, connTarget, isShell, useTabs } from '@/stores/tabs'
+import { connOfTerm, connTarget, isShell, useConnColor, useTabs } from '@/stores/tabs'
 import { LoginPrompt } from './LoginPrompt'
 
 /**
@@ -26,6 +26,7 @@ export function TabHeader({ termId }: { termId: string }) {
   const enabled = useSettings((s) => s.settings.showTabHeader)
   const terminalTheme = useSettings((s) => s.settings.terminalTheme)
   const appDark = useSettings((s) => s.dark)
+  const sessionColor = useConnColor(conn)
   const tree = useCombinedTree(useSessions((s) => s.tree))
 
   // The first connection of a terminal; later its output stays visible
@@ -41,8 +42,8 @@ export function TabHeader({ termId }: { termId: string }) {
   if (!conn || flow === 0) return null
 
   const background = theme?.background ?? 'var(--bg-content)'
-  const color = theme ? tabColor(conn.color, 'active', background, dark) : rdpTabColor(conn.color, dark)
-  const symbolColor = SESSION_COLOR_HEX[conn.color]
+  const color = theme ? tabColor(sessionColor, 'active', background, dark) : rdpTabColor(sessionColor, dark)
+  const symbolColor = SESSION_COLOR_HEX[sessionColor]
   const Symbol = conn.kind === 'rdp' || conn.kind === 'remoting' ? Monitor : Terminal
   const folder = folderPath(tree, conn.sessionId).join(' / ')
   const style = {

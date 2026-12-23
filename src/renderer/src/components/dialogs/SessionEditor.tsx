@@ -8,7 +8,6 @@ import {
   credentialLabel,
   defaultCredentialFor,
   RDP_RESOLUTIONS,
-  SESSION_COLORS,
   type AuthMethod,
   type Protocol,
   type RdpResolution,
@@ -17,13 +16,14 @@ import {
   type SessionColor,
   type SessionConfig
 } from '@shared/types'
-import { api, cn, SESSION_COLOR_HEX, SESSION_COLOR_LABEL } from '@/lib/util'
+import { api, cn } from '@/lib/util'
 import { useDialogs, type SessionEditorTarget } from '@/stores/dialogs'
 import { useCombinedTree } from '@/stores/shared'
 import { useSessions } from '@/stores/sessions'
-import { useSettings } from '@/stores/settings'
+import { useColor, useSettings } from '@/stores/settings'
 import { useTabs } from '@/stores/tabs'
 import { toast } from '@/stores/toasts'
+import { ColorPicker } from '../ui/ColorPicker'
 import { Button, Checkbox, Field, Input, Modal, Segmented, Select, Switch } from '../ui'
 import { RdpTokenFormatEditor } from './RdpTokenFormatEditor'
 import { DEFAULT_KEEPALIVE_SEC, displayOptions, notesOptions, sessionLogOptions, terminalOptions, tokenOptions, type OptionGroupSummary } from '@shared/sessionOptions'
@@ -47,7 +47,8 @@ interface FormState {
   username: string
   auth: AuthMethod
   keyPath: string
-  color: SessionColor
+  /** Undefined: the default color of the protocol */
+  color: SessionColor | undefined
   keepaliveSec: string
   startDir: string
   startCommand: string
@@ -80,7 +81,7 @@ const EMPTY: FormState = {
   username: '',
   auth: 'password',
   keyPath: '',
-  color: 'gray',
+  color: undefined,
   keepaliveSec: String(DEFAULT_KEEPALIVE_SEC),
   startDir: '',
   startCommand: '',
@@ -178,6 +179,7 @@ function EditorForm({ target, onClose }: { target: SessionEditorTarget; onClose:
     const pre = target.mode === 'create' ? target.prefill : undefined
     return { ...EMPTY, host: pre?.host ?? '', port: String(pre?.port ?? 22), username: pre?.username ?? '', login: pre?.username ? OWN_LOGIN : '' }
   })
+  const defaultColor = useColor(form.protocol, undefined)
   const globalLog = useSettings((s) => s.settings.sessionLog)
   const [touched, setTouched] = useState(false)
   const [saved, setSaved] = useState<{ password: boolean; passphrase: boolean }>({ password: false, passphrase: false })
@@ -473,23 +475,7 @@ function EditorForm({ target, onClose }: { target: SessionEditorTarget; onClose:
         )}
 
         <Field label={t('Color')} group>
-          <div className="flex items-center gap-2">
-            {SESSION_COLORS.map((c) => (
-              <button
-                key={c}
-                type="button"
-                aria-label={t(SESSION_COLOR_LABEL[c])}
-                aria-pressed={form.color === c}
-                title={t(SESSION_COLOR_LABEL[c])}
-                onClick={() => set('color', c)}
-                className={cn(
-                  'flex h-[18px] w-[18px] items-center justify-center rounded-full transition-transform hover:scale-110',
-                  form.color === c && 'ring-2 ring-accent ring-offset-2 ring-offset-[var(--bg-elevated)]'
-                )}
-                style={{ background: SESSION_COLOR_HEX[c] }}
-              />
-            ))}
-          </div>
+          <ColorPicker value={form.color} standard={defaultColor} onChange={(c) => set('color', c)} />
         </Field>
 
         <div className="flex flex-col gap-1.5">

@@ -15,7 +15,7 @@ import { textDialog, useDialogs } from '@/stores/dialogs'
 import { useWaitsForLogin } from '@/stores/loginPrompts'
 import { useSettings } from '@/stores/settings'
 import { useTabHeaders } from '@/stores/tabHeaders'
-import { connOfTerm, groupOf, termTitle, termTooltip, useTabs, type DropSide, type Group } from '@/stores/tabs'
+import { connOfTerm, groupOf, termTitle, termTooltip, useConnColor, useTabs, type DropSide, type Group } from '@/stores/tabs'
 import { Kbd, menuContentClass, menuItemClass, menuSeparatorClass } from '../ui'
 import { LocalShellSubmenu } from '../LocalShellSubmenu'
 import { RdpPane } from './RdpPane'
@@ -367,15 +367,16 @@ function TabButton({
 }) {
   const s = useTabs()
   const conn = connOfTerm(termId, s)
+  const sessionColor = useConnColor(conn)
   const title = termTitle(termId, s)
   const terminalTheme = useSettings((x) => x.settings.terminalTheme)
   const dark = useSettings((x) => x.dark)
   // The active tab has the colors of the terminal below, which may differ from those of the app
   const theme = conn?.kind === 'rdp' ? null : resolveTerminalTheme(terminalTheme, dark)
   const flow = useTabHeaders((x) => x.flow[termId] ?? 0)
-  const activeColor = theme ? tabColor(conn?.color, 'active', theme.background, isDarkTheme(theme)) : rdpTabColor(conn?.color, dark)
+  const activeColor = theme ? tabColor(sessionColor, 'active', theme.background, isDarkTheme(theme)) : rdpTabColor(sessionColor, dark)
   const colors = {
-    '--tab-rest': tabColor(conn?.color, 'rest', 'var(--bg-tab)', dark),
+    '--tab-rest': tabColor(sessionColor, 'rest', 'var(--bg-tab)', dark),
     '--tab-color': activeColor,
     // The active tab of a terminal fades into the terminal below the title. It keeps its color for a remote desktop
     // and as far as the header below continues it.

@@ -29,7 +29,7 @@ import { anyModalOpen, confirmDialog, useDialogs } from './dialogs'
 import { getSession, whenSaved } from './sessions'
 import { shellLabel } from './localShells'
 import { useWorkspace } from './workspace'
-import { flushSettings, userAtHost, useSettings } from './settings'
+import { flushSettings, useColor, userAtHost, useSettings } from './settings'
 import { toast } from './toasts'
 import { t, tk } from '@shared/i18n'
 
@@ -53,7 +53,8 @@ export interface Conn {
   /** „Verbinden als …“: einmalig anderer Benutzer/andere Anmeldung */
   override?: ConnectOverride
   label: string
-  color: SessionColor
+  /** Missing: the default color from the settings, see useConnColor */
+  color?: SessionColor
   status: ConnStatus
   message?: string
   /** Zuletzt im SFTP-Panel besuchter Ordner */
@@ -548,6 +549,11 @@ export function connOfTerm(termId: string | undefined, s = useTabs.getState()): 
   return tid ? s.conns[tid.connId] : undefined
 }
 
+/** Hook: color of a tab. It follows the settings while the tab is open, unless the session has a color of its own */
+export function useConnColor(conn: Conn | undefined): SessionColor {
+  return useColor(!conn || conn.kind === 'local' ? 'local' : conn.kind === 'ssh' ? 'ssh' : 'rdp', conn?.color)
+}
+
 /** Verbindung des aktiven Terminals. */
 export function activeConn(s = useTabs.getState()): Conn | undefined {
   const g = s.activeGroupId ? s.groups[s.activeGroupId] : undefined
@@ -622,7 +628,7 @@ function newRemotingConn(sessionId: string): Conn | undefined {
 }
 
 function newLocalConn(shell = useSettings.getState().settings.localShell): Conn {
-  return { id: newId(), kind: 'local', sessionId: '', label: shellLabel(shell) ?? t('Local'), color: 'gray', status: 'ready', sftpPath: null, shell }
+  return { id: newId(), kind: 'local', sessionId: '', label: shellLabel(shell) ?? t('Local'), status: 'ready', sftpPath: null, shell }
 }
 
 /** Connection of a tab from the last start, not connected yet */
@@ -634,7 +640,6 @@ function savedConn(tab: Extract<SavedTab, { kind: 'session' }>): Conn {
     sessionId: tab.sessionId,
     override: tab.override,
     label: tab.label,
-    color: 'gray' as const,
     status: 'idle' as const,
     sftpPath: null
   }

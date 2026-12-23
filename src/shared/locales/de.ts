@@ -266,6 +266,8 @@ export const de: Record<string, string> = {
   'Blinking cursor': 'Blinkender Cursor',
   'Copy selected text automatically': 'Markierten Text automatisch kopieren',
   'Tab style': 'Tab-Darstellung',
+  'Default colors': 'Standardfarben',
+  'Used for sessions without a color of their own.': 'Gelten für Sitzungen ohne eigene Farbe.',
   'Session list': 'Sitzungsliste',
   'Private': 'Privat',
   'Sort order': 'Sortierung',

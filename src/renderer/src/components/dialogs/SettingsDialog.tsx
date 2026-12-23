@@ -60,6 +60,7 @@ import { toast } from '@/stores/toasts'
 import { checkForUpdates } from '@/lib/updates'
 import { CredentialProfileDialog } from './CredentialProfileDialog'
 import { RdpTokenFormatEditor } from './RdpTokenFormatEditor'
+import { ColorPicker } from '../ui/ColorPicker'
 import { Button, IconButton, Input, Modal, Segmented, Select, Switch } from '../ui'
 import { formatNumber, t, type LanguagePref } from '@shared/i18n'
 
@@ -449,6 +450,13 @@ function AppearancePage() {
             ]}
           />
         </Row>
+      </Section>
+      <Section id="defaultColors" description={t('Used for sessions without a color of their own.')}>
+        {(['sshColor', 'rdpColor', 'localColor'] as const).map((id) => (
+          <Row key={id} id={id}>
+            <ColorPicker label={t(ITEMS[id].label)} size={16} value={settings[id]} onChange={(c) => c && set(id, c)} />
+          </Row>
+        ))}
       </Section>
       <Section id="sessionList">
         <Row id="sessionTreeSort">

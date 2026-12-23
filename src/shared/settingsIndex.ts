@@ -40,6 +40,7 @@ export const SETTINGS_SECTIONS = {
   updates: { page: 'general', label: tk('Updates') },
   theme: { page: 'appearance', label: tk('Theme') },
   tabs: { page: 'appearance', label: tk('Tabs') },
+  defaultColors: { page: 'appearance', label: tk('Default colors') },
   sessionList: { page: 'appearance', label: tk('Session list') },
   passwords: { page: 'security', label: tk('Saved passwords') },
   font: { page: 'terminal', label: tk('Font and colors') },
@@ -122,6 +123,9 @@ export const SETTINGS_ITEMS = {
     keywords: ['zoom', 'scale', 'Skalierung']
   },
   tabStyle: { section: 'tabs', label: tk('Tab style') },
+  sshColor: { section: 'defaultColors', label: tk('SSH'), keywords: ['color', 'Farbe'] },
+  rdpColor: { section: 'defaultColors', label: tk('RDP'), keywords: ['color', 'Farbe'] },
+  localColor: { section: 'defaultColors', label: tk('Local terminal'), keywords: ['color', 'Farbe'] },
   sessionTreeSort: {
     section: 'sessionList',
     label: tk('Sort order'),

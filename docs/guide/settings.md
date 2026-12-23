@@ -7,7 +7,7 @@ Open the settings with the gear in the sidebar or `Ctrl+,` (`⌘,` on macOS). Th
 | Page | Contents |
 |---|---|
 | **General** | Language, confirmations before closing tabs and quitting, server load in the status bar, [update check](./installation#updates), [tabs opened at startup](./first-steps#open-tabs-from-the-last-start). |
-| **Appearance** | Theme (system, light, dark), interface size, tab style, [sort order of the session list](./sessions#sort-order). |
+| **Appearance** | Theme (system, light, dark), interface size, tab style, [default colors](#default-colors), [sort order of the session list](./sessions#sort-order). |
 | **Security** | [Master password](./security#master-password), request at startup and automatic lock. |
 | **Terminal** | Font and colors, cursor, [mouse and clipboard](./ssh#terminal), session header, scrollback, [shell of the local terminal](./local-terminal). |
 | **Credentials** | [Saved credentials](./credentials) with username, password and domain. |
@@ -23,6 +23,10 @@ Open the settings with the gear in the sidebar or `Ctrl+,` (`⌘,` on macOS). Th
 - The terminal font is selected from the installed fonts, monospace fonts first. A font that is not installed can be entered as a custom font.
 - Eight terminal color schemes are available, including two high contrast schemes. **Minimum contrast** lightens or darkens text that is hard to read on its background.
 - **Interface size** scales the whole window.
+
+### Default colors
+
+Under **Settings › Appearance › Default colors** you select the colors of SSH sessions, RDP sessions and local terminals. They apply to all sessions without a [color of their own](./sessions#create-and-edit-sessions), also to open tabs. The defaults are gray for SSH, blue for RDP and teal for local terminals.
 
 ![Dark mode with a connected session](../screenshots/dark.png)
 
