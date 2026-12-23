@@ -79,3 +79,5 @@ Under **Settings › General › Startup**, select which tabs LinTerm opens when
 ## Language and appearance
 
 LinTerm is available in English and German and follows the system language. The language is set under **Settings › General › Language**; the theme (system, light or dark), the interface size and the terminal font and colors under **Settings › Appearance** and **Settings › Terminal**. See [Settings](./settings).
+
+Folders, tabs, the sidebar and dialogs open, close and move with short animations. They are left out when the operating system is set to reduce motion.
