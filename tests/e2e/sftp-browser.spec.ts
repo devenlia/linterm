@@ -193,6 +193,11 @@ test('file browser: columns sort the list, the path can be typed, and the bar at
     await page.getByTestId('confirm-ok').click()
     await expect.poll(names).toEqual(['sub', 'notes.txt'])
 
+    // Refreshing while a folder is being opened does not cancel opening it
+    await page.getByTestId('sftp-entry-sub').dblclick()
+    await page.getByTestId('sftp-tool-refresh').click()
+    await expect(page.getByTestId('sftp-summary')).toHaveText('Folders: 0 · Files: 0')
+
     expect(errors).toEqual([])
   } finally {
     await close()

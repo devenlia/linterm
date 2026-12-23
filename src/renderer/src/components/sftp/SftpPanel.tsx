@@ -61,6 +61,8 @@ export function SftpPanel({ connId }: { connId: string }) {
   // The current folder cannot be read without sudo mode (e.g. after sudo mode was ended in it)
   const [denied, setDenied] = useState(false)
   const loadSeq = useRef(0)
+  /** Folder that is being opened */
+  const opening = useRef<string | null>(null)
   const ready = status === 'ready'
 
   const sudo = useSudo(connId)
@@ -73,11 +75,16 @@ export function SftpPanel({ connId }: { connId: string }) {
    */
   const load = useCallback(
     async (target: string, opts: { keepSelection?: boolean; askSudo?: boolean } = {}) => {
+      // Reading the current folder again would cancel opening another one
+      const current = useTabs.getState().conns[connId]?.sftpPath
+      if (target === current && opening.current !== null && opening.current !== current) return
+      opening.current = target
       const seq = ++loadSeq.current
       setLoading(true)
       const list = (): Promise<Result<RemoteEntry[]>> => api.sftp.list(connId, target)
       const r = opts.askSudo === false ? await list() : await withSudo(list)
       if (seq !== loadSeq.current) return
+      opening.current = null
       setLoading(false)
       // A folder that cannot be read any more (sudo mode ended, prompt cancelled on refresh) is shown
       // as not accessible; failing to open another folder keeps the current one and shows the error.
