@@ -136,6 +136,27 @@ describe('pausing', () => {
     expect((await fs.readFile(join(toDir, 'big'))).equals(big)).toBe(true)
   })
 
+  it('keeps track of the unfinished file when the connection is lost while continuing', async () => {
+    await write(join(local, 'big'), big)
+    pauseAtHalf()
+    await service.upload('c1', [join(local, 'big')], '/')
+    const id = last().id
+    const working = sftpNow
+    sftpNow = new Proxy(working, {
+      get: (target, key) => {
+        if (key === 'stat') return (path: string, cb: Parameters<SFTPWrapper['stat']>[1]) => (path.endsWith('.part') ? cb(new Error('No response from server'), undefined as never) : target.stat(path, cb))
+        const value: unknown = Reflect.get(target, key)
+        return typeof value === 'function' ? value.bind(target) : value
+      }
+    })
+    service.resume(id)
+    await until(() => last().status === 'error' || last().status === 'done')
+    sftpNow = working
+    if (last().status === 'error') service.resume(id)
+    await until(() => last().status === 'done')
+    expect(await fs.readdir(remoteRoot)).toEqual(['big'])
+  })
+
   it('starts again when the source has changed', async () => {
     await write(join(local, 'big'), big)
     pauseAtHalf()

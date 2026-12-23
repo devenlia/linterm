@@ -84,15 +84,19 @@ export const FileList = forwardRef<FileListHandle, Props>(function FileList(prop
   const { selected, parentActive, listRef, clear } = selection
   const seq = useRef(0)
   const pathRef = useRef<string | null>(null)
+  /** Another folder is being opened */
+  const navigating = useRef(false)
   /** Folder to select after going up, as in common file managers */
   const cameFrom = useRef<string | null>(null)
 
   const load = useCallback(
     async (path: string, opts: { keepSelection?: boolean; askSudo?: boolean } = {}) => {
       const own = ++seq.current
+      navigating.current = path !== pathRef.current
       setLoading(true)
       const r = await source.list(path, opts.askSudo !== false)
       if (own !== seq.current) return
+      navigating.current = false
       setLoading(false)
       if (!r.ok) {
         // The current folder cannot be read any more: show that instead of old contents. Another folder is not opened.
@@ -137,7 +141,8 @@ export const FileList = forwardRef<FileListHandle, Props>(function FileList(prop
   const chosen = useMemo(() => entries.filter((e) => selected.has(e.path)), [entries, selected])
 
   const refresh = useCallback(() => {
-    if (pathRef.current !== null) void load(pathRef.current, { keepSelection: true })
+    // Reading the old folder again would cancel opening the new one
+    if (pathRef.current !== null && !navigating.current) void load(pathRef.current, { keepSelection: true })
   }, [load])
   const goParent = (): void => {
     if (!listing || parent === null) return
