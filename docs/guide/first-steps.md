@@ -18,7 +18,9 @@
 
 On the first connection to an SSH host, LinTerm shows the host key fingerprint and asks you to confirm it. See [Host keys](./ssh#host-keys).
 
-If a username, password, passphrase or one-time token is required, LinTerm asks for it in the tab of the connection. The other tabs stay usable in the meantime. When several connections wait for a login, LinTerm opens the next waiting tab after each login.
+If a username, password, passphrase or one-time token is required, LinTerm asks for it at the top of the tab. Press Enter to connect or Esc to cancel. The other tabs stay usable in the meantime. When several connections wait for a login, LinTerm opens the next waiting tab after each login.
+
+After connecting, the name, address and folder of an SSH session stay at the top of the terminal, with shortcuts for splitting, files and the search. This header scrolls with the output and disappears when the terminal is cleared, for example with `clear`. It can be turned off under **Settings › Terminal › Session header**.
 
 For a one-off connection without a saved session, open the command palette with `Ctrl+⇧+P`, type `user@host` or `user@host:port` and press Enter. LinTerm uses the SSH agent and the default keys, and otherwise asks for the password. Neither the connection nor the password is saved.
 
@@ -40,7 +42,7 @@ The symbol on the left of a tab shows the type of the session: a terminal prompt
 | Rotating circle | The connection is being established or an action is running. |
 | Check mark, cross | The action succeeded or failed. |
 
-If a [color](./sessions#create-and-edit-sessions) is set for the session, the tab has this color. The active tab of a terminal fades into the terminal below it. A remote desktop has a line in this color below the tab bar.
+If a [color](./sessions#create-and-edit-sessions) is set for the session, the tab has this color. The active tab of a terminal fades into the terminal below it. While the session header is visible, the color of the tab continues in the header. A remote desktop has a line in this color below the tab bar.
 
 ### Tab menu
 
@@ -77,3 +79,5 @@ Under **Settings › General › Startup**, select which tabs LinTerm opens when
 ## Language and appearance
 
 LinTerm is available in English and German and follows the system language. The language is set under **Settings › General › Language**; the theme (system, light or dark), the interface size and the terminal font and colors under **Settings › Appearance** and **Settings › Terminal**. See [Settings](./settings).
+
+Folders, tabs, the sidebar and dialogs open, close and move with short animations. They are left out when the operating system is set to reduce motion.

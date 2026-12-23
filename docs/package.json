@@ -7,6 +7,8 @@
   "scripts": {
     "dev": "vitepress dev",
     "build": "vitepress build",
+    "build:site": "node scripts/build-site.mjs",
+    "test": "node --test scripts/versions.test.mjs",
     "preview": "vitepress preview"
   },
   "devDependencies": {

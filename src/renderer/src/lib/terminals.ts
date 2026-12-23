@@ -1,4 +1,4 @@
-import { Terminal } from '@xterm/xterm'
+import { Terminal, type IMarker } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
 import { SearchAddon } from '@xterm/addon-search'
 import { Unicode11Addon } from '@xterm/addon-unicode11'
@@ -9,7 +9,9 @@ import { terminalFontStack, WheelZoom, zoomFontSize } from '@shared/fonts'
 import { isTerminalReport } from '@shared/broadcast'
 import { RendererRecovery } from '@shared/rendererRecovery'
 import { terminalMouseAction, type TerminalMouseAction } from '@shared/terminalMouse'
+import { erasesHeader, headerRows } from '@shared/tabHeader'
 import { useSettings } from '@/stores/settings'
+import { setHeaderHeight } from '@/stores/tabHeaders'
 import { resolveTerminalTheme } from './terminalThemes'
 import { api, isMac } from './util'
 import { logger } from './log'
@@ -40,6 +42,10 @@ export interface TermEntry {
   fitFrame: number
   /** Output before this time does not count as activity */
   quietUntil: number
+  /** A shell has run in this terminal; its output is kept when it connects again */
+  used: boolean
+  /** Blank lines at the start that the header of the tab covers */
+  header: { marker: IMarker; rows: number } | null
 }
 
 /** Output that follows a start or a new size within this time is a redraw, not news */
@@ -147,9 +153,13 @@ export function createPane(paneId: string, tabId: string): TermEntry {
     recovery: new RendererRecovery(),
     resizeObserver: null,
     fitFrame: 0,
-    quietUntil: 0
+    quietUntil: 0,
+    used: false,
+    header: null
   }
   entries.set(paneId, entry)
+
+  watchHeader(entry)
 
   term.onData((data) => {
     if (entry.state === 'live') {
@@ -400,9 +410,84 @@ export function setPaneState(paneId: string, state: PaneState): void {
   if (!entry) return
   entry.state = state
   if (state === 'live') {
+    entry.used = true
     entry.quietUntil = Date.now() + QUIET_MS
     api.ssh.resize(paneId, entry.term.cols, entry.term.rows)
   }
+}
+
+/* ------------------------------------------------------------------ */
+/* Header of the tab                                                   */
+/* ------------------------------------------------------------------ */
+
+const cellHeight = (entry: TermEntry): number => (entry.el.querySelector<HTMLElement>('.xterm-screen')?.clientHeight ?? 0) / entry.term.rows
+
+/**
+ * Replaces the messages of the connection attempt with blank lines for the header of the tab. The header belongs to
+ * these lines: it scrolls with them and disappears when they are erased. Not in terminals that were used before.
+ * Call it before the shell is opened, so that its output follows below.
+ */
+export function showHeader(paneId: string): Promise<void> {
+  const entry = entries.get(paneId)
+  if (!entry?.opened || entry.used) return Promise.resolve()
+  const rows = headerRows(cellHeight(entry), entry.term.rows)
+  if (rows === 0) return Promise.resolve()
+  return new Promise((resolve) => {
+    entry.term.write(`\x1b[H\x1b[2J\x1b[3J${'\r\n'.repeat(rows)}`, () => {
+      if (entries.get(paneId) === entry) {
+        entry.header = { marker: entry.term.registerMarker(-rows), rows }
+        placeHeader(entry)
+      }
+      resolve()
+    })
+  })
+}
+
+function dropHeader(entry: TermEntry): void {
+  entry.header?.marker.dispose()
+  entry.header = null
+  setHeaderHeight(entry.paneId, null)
+}
+
+/** Moves the header with its lines */
+function placeHeader(entry: TermEntry): void {
+  const { header, term } = entry
+  if (!header) return
+  // The lines left the scrollback or were removed
+  if (header.marker.isDisposed) return dropHeader(entry)
+  // Programs that use the whole screen have a buffer of their own
+  const hidden = term.buffer.active.type === 'alternate'
+  const end = header.marker.line + header.rows - term.buffer.active.viewportY
+  const height = (rows: number): number => Math.round((entry.el.querySelector<HTMLElement>('.xterm')?.offsetTop ?? 0) + rows * cellHeight(entry))
+  setHeaderHeight(entry.paneId, { visible: end > 0 && !hidden ? height(end) : 0, total: height(header.rows) })
+}
+
+function watchHeader(entry: TermEntry): void {
+  const { term } = entry
+  term.onRender(() => placeHeader(entry))
+  term.buffer.onBufferChange(() => placeHeader(entry))
+  term.parser.registerCsiHandler({ final: 'J' }, (params) => {
+    const { header } = entry
+    const buffer = term.buffer.active
+    if (header && buffer.type === 'normal') {
+      const screen = { top: buffer.baseY, cursor: buffer.baseY + buffer.cursorY }
+      if (erasesHeader(Number(params[0] ?? 0), { line: header.marker.line, rows: header.rows }, screen)) dropHeader(entry)
+    }
+    return false
+  })
+  term.parser.registerEscHandler({ final: 'c' }, () => {
+    dropHeader(entry)
+    return false
+  })
+  // Programs may also write to these lines without erasing them first
+  term.onWriteParsed(() => {
+    const { header } = entry
+    const buffer = term.buffer.normal
+    if (!header || header.marker.isDisposed) return
+    for (let i = 0; i < header.rows; i++) {
+      if (buffer.getLine(header.marker.line + i)?.translateToString(true)) return dropHeader(entry)
+    }
+  })
 }
 
 const DIM = '\x1b[2m'
@@ -433,6 +518,7 @@ export function disposePane(paneId: string): void {
   const entry = entries.get(paneId)
   if (!entry) return
   entries.delete(paneId)
+  dropHeader(entry)
   cancelAnimationFrame(entry.fitFrame)
   entry.resizeObserver?.disconnect()
   entry.el.remove()

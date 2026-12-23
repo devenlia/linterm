@@ -264,6 +264,8 @@ export const SettingsObjectSchema = z.object({
   uiScale: z.number().int().min(50).max(200).catch(100),
   cursorStyle: z.enum(['block', 'bar', 'underline']).catch('block'),
   cursorBlink: z.boolean().catch(true),
+  /** Name and address of the session at the top of a tab after connecting (SSH) */
+  showTabHeader: z.boolean().catch(true),
   scrollback: z.number().int().min(100).max(200000).catch(10000),
   copyOnSelect: z.boolean().catch(true),
   /** Right click in the terminal: context menu or paste directly */

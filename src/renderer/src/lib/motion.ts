@@ -13,6 +13,15 @@ export function slideFrom(el: Element, x: number, y: number): void {
   el.animate([{ transform: `translate(${x}px, ${y}px)` }, { transform: 'none' }], { duration: MOVE_MS, easing: EASE })
 }
 
+/** Sets a registered length property (see styles.css); `glide`: at the same pace as elements that move */
+export function setLength(el: HTMLElement, property: string, px: number, glide: boolean): void {
+  const value = `${px}px`
+  const before = el.style.getPropertyValue(property)
+  if (before === value) return
+  el.style.transition = glide && before && motionAllowed() ? `${property} ${MOVE_MS}ms ${EASE}` : 'none'
+  el.style.setProperty(property, value)
+}
+
 /** Changes the width of an element; the last frame stays until the animation is cancelled */
 export function animateWidth(el: Element, from: number, to: number): Animation {
   return el.animate([{ width: `${from}px` }, { width: `${to}px` }], { duration: MOVE_MS, easing: EASE, fill: 'both' })

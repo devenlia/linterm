@@ -729,6 +729,9 @@ function TerminalPage() {
           onChange={(v) => set('middleClickPaste', v)}
         />
       </Section>
+      <Section id="tabHeader">
+        <SettingSwitch id="showTabHeader" checked={settings.showTabHeader} onChange={(v) => set('showTabHeader', v)} />
+      </Section>
       <Section id="scrollback">
         <Row id="scrollback">
           <Select value={String(settings.scrollback)} onChange={(e) => set('scrollback', Number(e.target.value))} className="w-32">

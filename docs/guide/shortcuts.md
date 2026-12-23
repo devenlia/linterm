@@ -19,7 +19,7 @@ On Linux and Windows, most shortcuts use `Ctrl+⇧` (Ctrl+Shift), so they do not
 | Settings | `Ctrl+,` | `⌘,` |
 | Next and previous tab | `Ctrl+Tab`, `Ctrl+⇧+Tab`, `Ctrl+PageDown`, `Ctrl+PageUp` | `Ctrl+Tab`, `Ctrl+⇧+Tab`, `⌘⇧]`, `⌘⇧[` |
 | Tab 1 to 9 | `Ctrl+⇧+1` … `Ctrl+⇧+9` | `⌘1` … `⌘9` |
-| Next and previous pane | `Ctrl+⇧+]`, `Ctrl+⇧+[` | |
+| Next and previous pane | `Ctrl+⇧+]`, `Ctrl+⇧+[` | `⌘]`, `⌘[` |
 | Terminal font size | `Ctrl` + `+`, `-`, `0` or `Ctrl` + mouse wheel | `⌘` + `+`, `-`, `0` |
 | Ctrl+Alt+Del in a remote desktop | `Ctrl+Alt+End` | `Ctrl+Alt+End` |
 
