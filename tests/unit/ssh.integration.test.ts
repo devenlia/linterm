@@ -102,7 +102,8 @@ function harness(
   const sftp = new SftpService({
     getSftp: (connId) => ssh.getSftp(connId),
     onTransfer: (e) => transfers.push(e),
-    confirm: async () => true
+    confirm: async () => true,
+    trash: async () => undefined
   })
   return {
     ssh,
@@ -554,13 +555,37 @@ describe('SFTP', () => {
     h.ssh.disconnect('c1')
   })
 
+  it.each(['upload', 'download'] as const)('keeps the existing file when overwriting it is cancelled (%s)', async (direction) => {
+    const h = await connected()
+    const [source, target] = direction === 'upload' ? [dir, root] : [root, dir]
+    await fs.writeFile(join(source, 'data.bin'), Buffer.alloc(40 * 1024 * 1024, 1))
+    await fs.writeFile(join(target, 'data.bin'), 'previous content', { mode: 0o640 })
+    const pending = direction === 'upload' ? h.sftp.upload('c1', [join(dir, 'data.bin')], '/') : h.sftp.download('c1', ['/data.bin'], dir)
+    await waitFor(() => h.transfers.some((t) => t.status === 'running' && t.bytes > 0))
+    h.sftp.cancel(h.transfers[0]!.id)
+    await pending
+    expect(h.transfers.at(-1)?.status).toBe('cancelled')
+    expect(await fs.readFile(join(target, 'data.bin'), 'utf8')).toBe('previous content')
+    expect((await fs.readdir(target)).filter((n) => n.endsWith('.part'))).toEqual([])
+
+    // Without a cancel, the file is replaced
+    await fs.writeFile(join(source, 'data.bin'), 'new content')
+    const r = direction === 'upload' ? await h.sftp.upload('c1', [join(dir, 'data.bin')], '/') : await h.sftp.download('c1', ['/data.bin'], dir)
+    expect(r.ok).toBe(true)
+    expect(await fs.readFile(join(target, 'data.bin'), 'utf8')).toBe('new content')
+    if (process.platform !== 'win32') expect((await fs.stat(join(target, 'data.bin'))).mode & 0o777).toBe(0o640)
+    expect((await fs.readdir(target)).filter((n) => n.endsWith('.part'))).toEqual([])
+    h.ssh.disconnect('c1')
+  })
+
   it('fragt vor dem Überschreiben und respektiert ein Nein', async () => {
     server = await startTestServer({ root, password: 'pw' })
     const h = harness(server.port)
     h.respond.fn = trustAnd('pw')
     await h.ssh.connect('c1', 'sess-1')
     let asked = 0
-    const sftp = new SftpService({ getSftp: (c) => h.ssh.getSftp(c), onTransfer: () => undefined, confirm: async () => (asked++, false) })
+    const sftp = new SftpService({ getSftp: (c) => h.ssh.getSftp(c), onTransfer: () => undefined,
+      trash: async () => undefined, confirm: async () => (asked++, false) })
     await fs.writeFile(join(root, 'x.txt'), 'remote')
     await fs.writeFile(join(dir, 'x.txt'), 'lokal')
     expect((await sftp.upload('c1', [join(dir, 'x.txt')], '/')).ok).toBe(true)
@@ -904,6 +929,7 @@ describe.skipIf(!hasGnuFind)('Dateibrowser mit sudo', () => {
     const sftp = new SftpService({
       getSftp: (c) => h.ssh.getSftp(c),
       onTransfer: () => undefined,
+      trash: async () => undefined,
       confirm: async () => true,
       sudoPassword: (c) => passwords.get(c),
       sudoFs

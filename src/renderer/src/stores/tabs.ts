@@ -5,8 +5,8 @@ import { newId } from '@shared/tree'
 import { isOneOffId } from '@shared/oneOff'
 import { addRecent, type SavedTab, type SavedTabs } from '@shared/workspace'
 import { isSharedId } from '@shared/sharedSessions'
-import type { ConnectOverride, ConnStatus, SessionColor } from '@shared/types'
-import { focusLoginForm, setFocusRestorer } from '@/lib/focus'
+import { loginProtocol, type ConnectOverride, type ConnStatus, type SessionColor } from '@shared/types'
+import { focusFileList, focusLoginForm, setFocusRestorer } from '@/lib/focus'
 import { rdpConnect, rdpDispose, rdpFiles, rdpFocus } from '@/lib/rdp'
 import { api } from '@/lib/util'
 import {
@@ -31,6 +31,7 @@ import { shellLabel } from './localShells'
 import { useWorkspace } from './workspace'
 import { flushSettings, useColor, userAtHost, useSettings } from './settings'
 import { toast } from './toasts'
+import { hasActiveTransfers } from './transfers'
 import { t, tk } from '@shared/i18n'
 
 /**
@@ -48,6 +49,8 @@ export interface Conn {
    * (no lasting connection: each run signs in on its own, the session is an RDP session)
    */
   kind: 'ssh' | 'local' | 'rdp' | 'remoting'
+  /** SFTP session: its tabs show files, and no commands are run on the server */
+  filesOnly?: boolean
   /** Leer bei lokalen Verbindungen */
   sessionId: string
   /** „Verbinden als …“: einmalig anderer Benutzer/andere Anmeldung */
@@ -75,6 +78,8 @@ export interface Term {
   action?: TermAction
   /** Tab shows a remote file in the terminal editor (instead of a shell) */
   editor?: TermEditor
+  /** Tab shows the files of this computer and of the server (instead of a shell) */
+  files?: boolean
   /** Pinned tabs come first in their group and stay open when several tabs are closed at once */
   pinned?: boolean
   /** Name given by the user, shown instead of the session name */
@@ -137,7 +142,9 @@ export interface TabsState {
   /** Tabs closed since the start, newest last */
   closed: ClosedTab[]
 
-  openSession(sessionId: string, opts?: { background?: boolean; override?: ConnectOverride; groupId?: string }): string | null
+  openSession(sessionId: string, opts?: { background?: boolean; override?: ConnectOverride; groupId?: string; files?: boolean }): string | null
+  /** File tab of an SSH session; uses the open connection of the session, if there is one */
+  openFiles(sessionId: string): string | null
   /** Open a local terminal (shell on this computer); without `shell` the one from the settings */
   openLocal(groupId?: string, shell?: string): string
   /** New terminal next to `termId`: same SSH connection, or another local shell. Not for remote desktops. */
@@ -187,8 +194,18 @@ export const useTabs = create<TabsState>((set, get) => ({
     if (!conn) return null
     touchRecent(sessionId)
     set({ conns: { ...get().conns, [conn.id]: conn } })
-    const termId = addTerm(conn.id, opts?.groupId, { activate: !opts?.background })
+    const termId = addTerm(conn.id, opts?.groupId, { activate: !opts?.background, files: opts?.files })
     void connectConn(conn.id)
+    return termId
+  },
+
+  openFiles(sessionId) {
+    const open = Object.values(get().conns).filter((c) => c.kind === 'ssh' && c.sessionId === sessionId && !c.override)
+    const conn = open.find((c) => c.status === 'ready') ?? open.find((c) => c.status === 'connecting')
+    if (!conn) return get().openSession(sessionId, { files: true })
+    touchRecent(sessionId)
+    const termId = addTerm(conn.id, undefined, { files: true })
+    startTermOnConn(conn, termId)
     return termId
   },
 
@@ -208,7 +225,7 @@ export const useTabs = create<TabsState>((set, get) => ({
     if (!conn) return
     // A second remote desktop would take over the session; Windows action tabs only run their action
     if (conn.kind === 'rdp' || conn.kind === 'remoting') return
-    const id = conn.kind === 'local' ? get().openLocal(group.id, conn.shell) : addTerm(conn.id, group.id)
+    const id = conn.kind === 'local' ? get().openLocal(group.id, conn.shell) : addTerm(conn.id, group.id, { files: term.files })
     get().moveTo(id, group.id, group.tabs.indexOf(termId) + 1)
     if (conn.kind === 'ssh') startTermOnConn(conn, id)
   },
@@ -224,7 +241,9 @@ export const useTabs = create<TabsState>((set, get) => ({
           ? t('The action is still running and will be aborted.')
           : term?.editor
             ? t('The editor will be closed. Unsaved changes will be lost.')
-            : t('The shell will be closed and all running programs will be terminated.'),
+            : term?.files
+              ? t('Running transfers will be cancelled.')
+              : t('The shell will be closed and all running programs will be terminated.'),
         confirmLabel: t('Close'),
         danger: true
       })
@@ -283,9 +302,9 @@ export const useTabs = create<TabsState>((set, get) => ({
     if (tab.kind === 'local') termId = get().openLocal(groupId, tab.shell)
     else if (shared?.kind === 'ssh') {
       // Another tab still uses the connection: no new login
-      termId = addTerm(shared.id, groupId)
+      termId = addTerm(shared.id, groupId, { files: tab.kind === 'session' && tab.files })
       startTermOnConn(shared, termId)
-    } else termId = get().openSession(tab.sessionId, { groupId, override: tab.override })
+    } else termId = get().openSession(tab.sessionId, { groupId, override: tab.override, files: tab.files })
     if (!termId) return
     if (tab.name) get().rename(termId, tab.name)
     if (groupId) get().moveTo(termId, groupId, index)
@@ -308,7 +327,7 @@ export const useTabs = create<TabsState>((set, get) => ({
         const termId = newId()
         createPane(termId, termId)
         const used = Object.values(terms).filter((x) => conns[x.connId]?.label === conn.label)
-        terms[termId] = { id: termId, connId: conn.id, seq: used.length + 1, pinned: tab.pinned, name: tab.name }
+        terms[termId] = { id: termId, connId: conn.id, seq: used.length + 1, pinned: tab.pinned, name: tab.name, ...((tab.kind === 'session' && tab.files) || conn.filesOnly ? { files: true } : {}) }
         tabs.push(termId)
       }
       groups[g.id] = { id: g.id, tabs: pinnedFirst(tabs, (id) => !!terms[id]?.pinned), active: tabs[g.active] ?? tabs[0]! }
@@ -421,7 +440,8 @@ export const useTabs = create<TabsState>((set, get) => ({
     if (isNew) set({ conns: { ...get().conns, [conn.id]: conn } })
     const termId = newId()
     createPane(termId, termId)
-    set({ terms: { ...get().terms, [termId]: { id: termId, connId: conn.id, seq: nextSeq(conn.id) } } })
+    const files = conn.filesOnly || (target.type === 'same' && sourceTerm?.files)
+    set({ terms: { ...get().terms, [termId]: { id: termId, connId: conn.id, seq: nextSeq(conn.id), ...(files ? { files: true } : {}) } } })
     createGroupWith(termId, group?.id ?? null, direction, 'after')
     if (conn.kind === 'local') void openShellFor(conn.id, termId, false)
     else if (isNew) void connectConn(conn.id)
@@ -509,7 +529,9 @@ export const useTabs = create<TabsState>((set, get) => ({
         message:
           count > 1
             ? t('The connection is used by {count} tabs. It will be closed and all programs running in these tabs will be terminated.', { count })
-            : t('The connection will be closed and all running programs will be terminated.'),
+            : conn.filesOnly
+              ? t('The connection will be closed. Running transfers are interrupted and can be continued afterwards.')
+              : t('The connection will be closed and all running programs will be terminated.'),
         confirmLabel: t('Reconnect'),
         danger: true
       })
@@ -551,7 +573,13 @@ export function connOfTerm(termId: string | undefined, s = useTabs.getState()): 
 
 /** Hook: color of a tab. It follows the settings while the tab is open, unless the session has a color of its own */
 export function useConnColor(conn: Conn | undefined): SessionColor {
-  return useColor(!conn || conn.kind === 'local' ? 'local' : conn.kind === 'ssh' ? 'ssh' : 'rdp', conn?.color)
+  return useColor(!conn || conn.kind === 'local' ? 'local' : conn.kind !== 'ssh' ? 'rdp' : conn.filesOnly ? 'sftp' : 'ssh', conn?.color)
+}
+
+/** The active tab shows files instead of a terminal */
+export function activeIsFiles(s = useTabs.getState()): boolean {
+  const g = s.activeGroupId ? s.groups[s.activeGroupId] : undefined
+  return !!(g && s.terms[g.active]?.files)
 }
 
 /** Verbindung des aktiven Terminals. */
@@ -570,6 +598,7 @@ export function termTitle(termId: string, s = useTabs.getState()): string {
   if (term?.name) return term.name
   // Session name in parentheses: same-named files from different hosts stay apart (also side by side)
   if (term?.editor) return `${term.editor.name} (${conn.label})`
+  if (term?.files && !conn.filesOnly) return t('Files ({name})', { name: base })
   return term?.action ? `${term.action.name} · ${base}` : base
 }
 
@@ -611,7 +640,8 @@ function newSshConn(sessionId: string, override?: ConnectOverride): Conn | undef
   if (!session) return undefined
   return {
     id: newId(),
-    kind: session.config.protocol === 'rdp' ? 'rdp' : 'ssh',
+    kind: loginProtocol(session.config.protocol),
+    ...(session.config.protocol === 'sftp' ? { filesOnly: true } : {}),
     sessionId,
     override,
     label: override?.username ? t('{name} (as {user})', { name: session.name, user: override.username }) : session.name,
@@ -636,7 +666,8 @@ function savedConn(tab: Extract<SavedTab, { kind: 'session' }>): Conn {
   const conn = newSshConn(tab.sessionId, tab.override) ?? {
     // A shared session file may not be reachable yet
     id: newId(),
-    kind: tab.protocol,
+    kind: loginProtocol(tab.protocol),
+    ...(tab.protocol === 'sftp' ? { filesOnly: true } : {}),
     sessionId: tab.sessionId,
     override: tab.override,
     label: tab.label,
@@ -653,7 +684,7 @@ function savedTab(termId: string, s = useTabs.getState()): SavedTab | null {
   if (!term || !conn || term.action || term.editor || conn.kind === 'remoting') return null
   const base = { pinned: !!term.pinned, name: term.name }
   if (conn.kind === 'local') return { ...base, kind: 'local', shell: conn.shell }
-  return { ...base, kind: 'session', sessionId: conn.sessionId, conn: conn.id, override: conn.override, label: conn.label, protocol: conn.kind }
+  return { ...base, kind: 'session', sessionId: conn.sessionId, conn: conn.id, override: conn.override, label: conn.label, protocol: conn.filesOnly ? 'sftp' : conn.kind, files: term.files }
 }
 
 /** The open tabs for the next start. One-off connections are not saved. */
@@ -687,13 +718,20 @@ function touchRecent(sessionId: string): void {
 }
 
 /** Neues Terminal in eine (bestehende oder neue) Gruppe legen. */
-function addTerm(connId: string, groupId: string | undefined, opts: { activate?: boolean; action?: TermAction; editor?: TermEditor } = {}): string {
+function addTerm(connId: string, groupId: string | undefined, opts: { activate?: boolean; action?: TermAction; editor?: TermEditor; files?: boolean } = {}): string {
   const termId = newId()
   createPane(termId, termId)
   const s = useTabs.getState()
   const terms = {
     ...s.terms,
-    [termId]: { id: termId, connId, seq: nextSeq(connId), ...(opts.action ? { action: opts.action } : {}), ...(opts.editor ? { editor: opts.editor } : {}) }
+    [termId]: {
+      id: termId,
+      connId,
+      seq: nextSeq(connId),
+      ...(opts.action ? { action: opts.action } : {}),
+      ...(opts.editor ? { editor: opts.editor } : {}),
+      ...(!opts.action && !opts.editor && (opts.files || s.conns[connId]?.filesOnly) ? { files: true } : {})
+    }
   }
   const target = (groupId && s.groups[groupId]) || (s.activeGroupId ? s.groups[s.activeGroupId] : undefined)
   const activate = opts.activate !== false || !target
@@ -820,7 +858,7 @@ function focusSoon(termId: string): void {
       // Ist inzwischen ein Dialog offen (z. B. Passwortabfrage direkt nach dem Host-Schlüssel),
       // darf ihm der Fokus nicht weggenommen werden – sonst landen Eingaben im falschen Feld.
       if (anyModalOpen() || document.activeElement?.closest('[role="dialog"]:not([data-login-form]), [role="menu"]')) return
-      if (focusLoginForm(termId)) return
+      if (focusLoginForm(termId) || focusFileList(termId)) return
       if (connOfTerm(termId)?.kind === 'rdp') rdpFocus(termId)
       else focusPane(termId)
     })
@@ -841,6 +879,8 @@ export function rdpTermWithFiles(sessionId: string, s = useTabs.getState()): str
 export function isLive(termId: string): boolean {
   const conn = connOfTerm(termId)
   if (conn?.kind === 'rdp') return conn.status === 'ready'
+  // The files of a connection that other tabs still use can be closed at any time
+  if (conn && useTabs.getState().terms[termId]?.files) return termsOfConn(conn.id).length === 1 && hasActiveTransfers(conn.id)
   return getEntry(termId)?.state === 'live'
 }
 
@@ -934,7 +974,7 @@ async function connectConn(connId: string, from?: string): Promise<void> {
     let first = true
     for (const tid of waiting()) {
       await openShellFor(connId, tid, first)
-      first = false
+      if (!useTabs.getState().terms[tid]?.files) first = false
     }
   } finally {
     connecting.delete(connId)
@@ -991,6 +1031,12 @@ async function openShellFor(connId: string, termId: string, runStartup: boolean)
   if (!entry || !conn) return
   if (useTabs.getState().terms[termId]?.action) return startAction(connId, termId)
   if (useTabs.getState().terms[termId]?.editor) return startEditor(connId, termId)
+  if (useTabs.getState().terms[termId]?.files) {
+    // Nothing to start: the file view appears as soon as the connection is ready
+    setPaneState(termId, 'live')
+    if (activeTermId() === termId && !anyModalOpen()) focusSoon(termId)
+    return
+  }
   const r =
     conn.kind === 'local'
       ? await api.local.spawn(termId, entry.term.cols, entry.term.rows, conn.shell)

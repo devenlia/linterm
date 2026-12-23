@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { setLocale } from '@shared/i18n'
-import { displayOptions, notesOptions, sessionLogOptions, terminalOptions, tokenOptions, type SessionOptionValues } from '@shared/sessionOptions'
+import { displayOptions, filesOptions, notesOptions, sessionLogOptions, terminalOptions, tokenOptions, type SessionOptionValues } from '@shared/sessionOptions'
 
 const base: SessionOptionValues = {
   startDir: '',
@@ -28,6 +28,11 @@ describe('Session option groups', () => {
   it('names the terminal options that are set', () => {
     expect(terminalOptions({ ...base, startCommand: 'tmux', keepaliveSec: '0' })).toEqual({ customized: true, summary: 'Start command, Keepalive' })
     expect(terminalOptions({ ...base, startDir: '  ' }).customized).toBe(false)
+  })
+
+  it('leaves out the start command, which SFTP sessions do not run', () => {
+    expect(filesOptions({ ...base, startCommand: 'tmux' })).toEqual({ customized: false, summary: 'Default' })
+    expect(filesOptions({ ...base, startCommand: 'tmux', startDir: '/srv' })).toEqual({ customized: true, summary: 'Start directory' })
   })
 
   it('marks values that override the settings', () => {

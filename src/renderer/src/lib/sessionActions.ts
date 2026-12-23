@@ -1,4 +1,4 @@
-import { activeConn, activeTermId } from '@/stores/tabs'
+import { activeConn, activeIsFiles, activeTermId } from '@/stores/tabs'
 import { toast } from '@/stores/toasts'
 import { t } from '@shared/i18n'
 import { rdpCtrlAltDel, rdpFocus } from './rdp'
@@ -14,7 +14,7 @@ import { api } from './util'
 export async function sendSavedPassword(): Promise<void> {
   const termId = activeTermId()
   const conn = activeConn()
-  if (!termId || conn?.kind !== 'ssh' || conn.status !== 'ready') return
+  if (!termId || conn?.kind !== 'ssh' || activeIsFiles() || conn.status !== 'ready') return
   const res = await api.ssh.sendPassword(termId)
   if (!res.ok) toast.error(t('The password was not sent.'), res.error)
   focusPane(termId)

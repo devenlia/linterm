@@ -65,6 +65,14 @@ export function formatBytes(n: number): string {
   return `${v.toLocaleString(localeTag(), { maximumFractionDigits: v < 10 ? 1 : 0 })} ${units[i]}`
 }
 
+/** Rough remaining time: "40 s", "3 min", "2 h 5 min" */
+export function formatDuration(seconds: number): string {
+  const s = Math.max(1, Math.round(seconds))
+  if (s < 60) return `${s} s`
+  const min = Math.round(s / 60)
+  return min < 60 ? `${min} min` : `${Math.floor(min / 60)} h ${min % 60} min`
+}
+
 export function formatDate(ms: number): string {
   if (!ms) return '–'
   return new Intl.DateTimeFormat(localeTag(), { dateStyle: 'short', timeStyle: 'short' }).format(new Date(ms))

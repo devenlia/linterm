@@ -27,11 +27,11 @@ export const useBroadcast = create<BroadcastState>((set, get) => ({
   }
 }))
 
-/** Shells only: remote desktops, actions and editors never receive input from other terminals */
+/** Shells only: remote desktops, actions, editors and file tabs never receive input from other terminals */
 function isShell(termId: string, s: TabsState): boolean {
   const term = s.terms[termId]
   const kind = term && s.conns[term.connId]?.kind
-  return !!term && !term.action && !term.editor && (kind === 'ssh' || kind === 'local')
+  return !!term && !term.action && !term.editor && !term.files && (kind === 'ssh' || kind === 'local')
 }
 
 /** The visible shells of all groups */

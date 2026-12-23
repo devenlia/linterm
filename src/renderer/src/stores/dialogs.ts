@@ -2,6 +2,7 @@ import { create } from 'zustand'
 import type { SplitDirection } from '@shared/layout'
 import type { SettingsPageId } from '@shared/settingsIndex'
 import { isLoginPrompt } from '@shared/loginPrompts'
+import type { ConflictDecision, SyncItem, TransferConflict } from '@shared/files'
 import type { PromptEvent, PromptResponse, TreeNode } from '@shared/types'
 import { api } from '@/lib/util'
 import { useVault } from './vault'
@@ -34,6 +35,33 @@ export interface TextRequest {
 }
 
 export type SettingsTab = SettingsPageId
+
+/** Items that already exist in the target folder of a transfer */
+export interface ConflictRequest {
+  conflicts: TransferConflict[]
+  /** Target folder as shown to the user */
+  target: string
+  /** Decision per name; null: the user cancelled the transfer */
+  resolve: (decisions: Record<string, ConflictDecision> | null) => void
+}
+
+export interface PermissionsRequest {
+  /** Name of the item, or the number of items */
+  title: string
+  /** Current permissions of the (first) item */
+  mode: number
+  hasFolder: boolean
+  resolve: (choice: { mode: number; recursive: boolean } | null) => void
+}
+
+export interface SyncRequest {
+  connId: string
+  /** Name of the session */
+  server: string
+  localDir: string
+  remoteDir: string
+  resolve: (items: SyncItem[] | null) => void
+}
 
 type Pending =
   | { kind: 'confirm'; req: ConfirmRequest; resolve: (ok: boolean) => void }
@@ -86,6 +114,9 @@ interface DialogState {
   /** Rückfrage vor dem Ausführen einer Aktion */
   runAction: RunActionRequest | null
   sessionImport: SessionImportRequest | null
+  conflict: ConflictRequest | null
+  permissions: PermissionsRequest | null
+  sync: SyncRequest | null
 
   openSessionEditor(target: SessionEditorTarget): void
   closeSessionEditor(): void
@@ -118,6 +149,9 @@ export const useDialogs = create<DialogState>((set, get) => ({
   actionsFullscreen: false,
   runAction: null,
   sessionImport: null,
+  conflict: null,
+  permissions: null,
+  sync: null,
 
   openSessionEditor: (target) => set({ sessionEditor: target, paletteOpen: false }),
   closeSessionEditor: () => set({ sessionEditor: null }),
@@ -168,6 +202,56 @@ export function resolvePending(value: boolean | string | null): void {
   showNext()
 }
 
+/** Questions of transfers that ran into conflicts at the same time are shown one after the other */
+let conflictQueue: Promise<unknown> = Promise.resolve()
+
+export function askConflicts(conflicts: TransferConflict[], target: string): Promise<Record<string, ConflictDecision> | null> {
+  const ask = (): Promise<Record<string, ConflictDecision> | null> =>
+    new Promise((resolve) => {
+      useDialogs.setState({
+        conflict: {
+          conflicts,
+          target,
+          resolve: (decisions) => {
+            useDialogs.setState({ conflict: null })
+            resolve(decisions)
+          }
+        }
+      })
+    })
+  const answer = conflictQueue.then(ask)
+  conflictQueue = answer
+  return answer
+}
+
+export function askPermissions(req: Omit<PermissionsRequest, 'resolve'>): Promise<{ mode: number; recursive: boolean } | null> {
+  return new Promise((resolve) => {
+    useDialogs.setState({
+      permissions: {
+        ...req,
+        resolve: (choice) => {
+          useDialogs.setState({ permissions: null })
+          resolve(choice)
+        }
+      }
+    })
+  })
+}
+
+export function askSync(req: Omit<SyncRequest, 'resolve'>): Promise<SyncItem[] | null> {
+  return new Promise((resolve) => {
+    useDialogs.setState({
+      sync: {
+        ...req,
+        resolve: (items) => {
+          useDialogs.setState({ sync: null })
+          resolve(items)
+        }
+      }
+    })
+  })
+}
+
 export function confirmDialog(req: ConfirmRequest): Promise<boolean> {
   return new Promise((resolve) => {
     queue.push({ kind: 'confirm', req, resolve })
@@ -196,6 +280,9 @@ export function anyModalOpen(): boolean {
     s.connectAs ||
     s.actionsManager ||
     s.runAction ||
-    s.sessionImport
+    s.sessionImport ||
+    s.conflict ||
+    s.permissions ||
+    s.sync
   )
 }

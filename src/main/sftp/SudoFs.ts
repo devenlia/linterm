@@ -40,6 +40,8 @@ export function sudoPath(path: string): string {
   throw new SudoError(t('Invalid path.'))
 }
 
+const octal = (mode: number): string => (mode & 0o7777).toString(8).padStart(4, '0')
+
 function sudoMessage(stderr: string, code: number | null): string {
   if (PASSWORD_REJECTED.test(stderr)) return t('Incorrect sudo password.')
   if (/not in the sudoers|is not allowed to/i.test(stderr)) return t('This user is not permitted to use sudo.')
@@ -120,11 +122,11 @@ export class SudoFs {
   }
 
   /** Infos zu einem Pfad (folgt Links); null, wenn er nicht existiert. */
-  async stat(connId: string, password: string, path: string): Promise<{ isDir: boolean; isFile: boolean; size: number; mode: number } | null> {
+  async stat(connId: string, password: string, path: string): Promise<{ isDir: boolean; isFile: boolean; size: number; mode: number; mtime: number } | null> {
     try {
-      const out = (await this.run(connId, password, `stat -L -c '%F\t%s\t%a' -- ${sudoPath(path)}`)).toString('utf8').trim()
-      const [kind, size, perm] = out.split('\t')
-      return { isDir: kind === 'directory', isFile: /regular/.test(kind ?? ''), size: Number(size) || 0, mode: parseInt(perm ?? '0', 8) || 0 }
+      const out = (await this.run(connId, password, `stat -L -c '%F\t%s\t%a\t%Y' -- ${sudoPath(path)}`)).toString('utf8').trim()
+      const [kind, size, perm, mtime] = out.split('\t')
+      return { isDir: kind === 'directory', isFile: /regular/.test(kind ?? ''), size: Number(size) || 0, mode: parseInt(perm ?? '0', 8) || 0, mtime: (Number(mtime) || 0) * 1000 }
     } catch (err) {
       if (err instanceof SudoError && /No such file|kann nicht|cannot stat/i.test(err.message)) return null
       throw err
@@ -141,6 +143,23 @@ export class SudoFs {
 
   async remove(connId: string, password: string, paths: string[]): Promise<void> {
     await this.run(connId, password, `rm -rf -- ${paths.map(sudoPath).join(' ')}`)
+  }
+
+  async chmod(connId: string, password: string, path: string, mode: number): Promise<void> {
+    await this.run(connId, password, `chmod ${octal(mode)} -- ${sudoPath(path)}`)
+  }
+
+  /** Folders and files get different permissions; symbolic links are not followed */
+  async chmodRecursive(connId: string, password: string, path: string, files: number, folders: number): Promise<void> {
+    await this.run(
+      connId,
+      password,
+      `find ${sudoPath(path)} -depth '(' -type d -exec chmod ${octal(folders)} -- '{}' + ')' -o '(' ! -type l -exec chmod ${octal(files)} -- '{}' + ')'`
+    )
+  }
+
+  async setTime(connId: string, password: string, path: string, mtime: number): Promise<void> {
+    await this.run(connId, password, `touch -c -d @${Math.floor(mtime / 1000)} -- ${sudoPath(path)}`)
   }
 
   /** Datei als Datenstrom lesen. */

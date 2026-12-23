@@ -11,7 +11,7 @@ import { api, shortcutLabel } from '@/lib/util'
 import { useDialogs } from '@/stores/dialogs'
 import { useSessions } from '@/stores/sessions'
 import { useSettings } from '@/stores/settings'
-import { activeConn, useTabs } from '@/stores/tabs'
+import { activeConn, activeIsFiles, useTabs } from '@/stores/tabs'
 import { useVault } from '@/stores/vault'
 import { IconButton, menuContentClass, menuItemClass, menuSeparatorClass, Segmented, Tip } from '../ui'
 import { LocalShellSubmenu } from '../LocalShellSubmenu'
@@ -197,10 +197,11 @@ export function Sidebar() {
 /** File browser of the active SSH connection, shown in the sidebar in place of the session list. */
 function SidebarFiles() {
   const conn = useTabs((s) => activeConn(s))
-  if (conn?.kind !== 'ssh') {
+  const isFiles = useTabs((s) => activeIsFiles(s))
+  if (conn?.kind !== 'ssh' || isFiles) {
     return (
       <div className="flex min-h-0 flex-1 items-center justify-center p-6 text-center text-xs text-fg-3" data-testid="sidebar-files-empty">
-        {t('Open an SSH session to browse its files.')}
+        {isFiles ? t('The active tab shows the files of this session.') : t('Open an SSH session to browse its files.')}
       </div>
     )
   }

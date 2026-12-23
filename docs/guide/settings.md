@@ -13,7 +13,7 @@ Open the settings with the gear in the sidebar or `Ctrl+,` (`⌘,` on macOS). Th
 | **Credentials** | [Saved credentials](./credentials) with username, password and domain. |
 | **SSH** | [Default credentials](./credentials#default-credentials), [SSH agent](./ssh#ssh-agent), [keys in LinTerm](./ssh#keys-in-linterm), default keys from `~/.ssh`. |
 | **RDP** | [Default credentials](./credentials#default-credentials), [two-factor token](./rdp#two-factor-tokens), [system keys](./rdp#keyboard). |
-| **File browser** | [Position](./files#position), double-click action and [terminal editor](./files#terminal-editor), [sudo mode](./files#sudo-mode) notice. |
+| **File browser** | [Position](./files#position), files of this computer in [file tabs](./files#file-tabs), double-click action, [local program](./files#edit-in-a-local-program) and [terminal editor](./files#terminal-editor), [sudo mode](./files#sudo-mode) notice. |
 | **Actions** | Saved [actions](./actions), how to run them and **Manage actions …**. |
 | **Logging** | [Session logs](./logs#session-logs) and [application logs](./logs#application-logs). |
 | **Shared sessions** | [Shared session files](./shared-sessions). |
@@ -26,7 +26,7 @@ Open the settings with the gear in the sidebar or `Ctrl+,` (`⌘,` on macOS). Th
 
 ### Default colors
 
-Under **Settings › Appearance › Default colors** you select the colors of SSH sessions, RDP sessions and local terminals. They apply to all sessions without a [color of their own](./sessions#create-and-edit-sessions), also to open tabs. The defaults are gray for SSH, blue for RDP and teal for local terminals.
+Under **Settings › Appearance › Default colors** you select the colors of SSH, SFTP and RDP sessions and of local terminals. They apply to all sessions without a [color of their own](./sessions#create-and-edit-sessions), also to open tabs. The defaults are gray for SSH and SFTP, blue for RDP and teal for local terminals.
 
 ![Dark mode with a connected session](../screenshots/dark.png)
 

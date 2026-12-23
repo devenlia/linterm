@@ -7,7 +7,7 @@ The session tree in the sidebar holds all saved connections. Sessions can be org
 ## Folders and symbols
 
 - Click the arrow or the folder symbol, or double-click the folder, to open or close it. A closed folder shows the number of sessions in it, including its subfolders.
-- The symbol of a session shows its type, a prompt for SSH and a monitor for RDP, in the color of the session.
+- The symbol of a session shows its type, a prompt for SSH, sheets of paper for SFTP and a monitor for RDP, in the color of the session.
 - Connected sessions are marked with a green dot.
 
 ## Create and edit sessions
@@ -19,16 +19,17 @@ The session tree in the sidebar holds all saved connections. Sessions can be org
 | Field | Description |
 |---|---|
 | Display name | Name in the tree and on the tab. |
-| Connection type | SSH (terminal) or RDP (Remote Desktop). |
+| Connection type | SSH (terminal), SFTP (files) or RDP (Remote Desktop). An SFTP session opens a [file tab](./files#file-tabs) without a terminal. |
 | Host, port | Entries in the form `user@host:port` are split automatically. |
 | Credentials | The default credentials, other [saved credentials](./credentials) or the username of this session. Shown when saved credentials exist. |
 | Username | Leave empty to use the default credentials from the settings, or to be asked when connecting. |
-| Login | SSH: password, SSH key or SSH agent. Two-factor prompts of the server are shown when connecting. See [SSH](./ssh#authentication). |
+| Login | SSH and SFTP: password, SSH key or SSH agent. Two-factor prompts of the server are shown when connecting. See [SSH](./ssh#authentication). |
 | Password | Optional. Saved encrypted with the [master password](./security). Leave empty to be asked when connecting. |
 | Color | Marks the session in the tree and on its tab, for example red for production. **Default** uses the [default color](./settings#default-colors) of the session type. |
-| Start directory, start command | SSH only. The command runs after login, for example `tmux attach \|\| tmux`. |
+| Start directory | SSH and SFTP. The folder that is opened after login. |
+| Start command | SSH only. The command runs after login, for example `tmux attach \|\| tmux`. |
 | Keepalive | Seconds between keepalive messages. Enter 0 to turn keepalive off. |
-| Session log | Follows the settings, or logs or does not log this session. See [Logs](./logs). |
+| Session log | SSH only. Follows the settings, or logs or does not log this session. See [Logs](./logs). |
 | Notes | Free text for your own notes. |
 
 RDP sessions have further options, see [Remote desktop](./rdp#session-options).
@@ -36,6 +37,7 @@ RDP sessions have further options, see [Remote desktop](./rdp#session-options).
 ## Connect
 
 - Double-click a session, or press Enter when it is selected.
+- **Open files** in the context menu of an SSH session opens its files in a [file tab](./files#file-tabs).
 - **Connect as …** connects once with another username or login method without changing the session.
 - Right-click a folder and select **Run action** to run a script on all its hosts, see [Actions](./actions).
 
