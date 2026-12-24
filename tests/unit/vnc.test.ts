@@ -65,6 +65,15 @@ describe('VncProxy', () => {
     expect(await view(await proxy.connect(target))).toBe('640x400 Test desktop')
   })
 
+  it('reports the end of the connection once', async () => {
+    const { target } = await setup({ types: [2] })
+    const onClose = vi.fn()
+    await view(await proxy.connect({ ...target, onClose }))
+    expect(onClose).not.toHaveBeenCalled()
+    proxy.close(target.connId)
+    await expect.poll(() => onClose.mock.calls.length).toBe(1)
+  })
+
   it('asks for nothing if the server needs no login', async () => {
     const { target, login } = await setup({ types: [1, 2] })
     expect(await view(await proxy.connect(target))).toBe('640x400 Test desktop')

@@ -12,6 +12,7 @@ import type { VaultState } from '@shared/types'
 import { KnownHosts, type HostKeyRules } from './ssh/KnownHosts'
 import type { OpenSocket } from './net/connectTcp'
 import { registerIpc } from './ipc'
+import type { ActivityListener } from './activity'
 import { allowAll, isBlocked, type Policy } from './policy'
 import { applyPolicy } from '@shared/policy'
 import { titleBarOverlay } from './windowStyle'
@@ -30,6 +31,8 @@ export interface AppInfo {
   policy?: Policy
   /** Host keys approved by an administrator */
   hostKeyRules?: HostKeyRules
+  /** Receives what the user does on other computers, e.g. for a record of connections. LinTerm does not use it. */
+  onActivity?: ActivityListener
   /** Another way to servers than direct connections, e.g. a gateway */
   openSocket?: OpenSocket
 }
@@ -114,7 +117,7 @@ async function main(info: AppInfo): Promise<void> {
   const winState = await windowFile.load()
   const win = createWindow(winState, info.name)
 
-  registerIpc({ win, version: info.version, policy, sessionsFile, sessions, settingsFile, userSettings, settings, workspaceFile, actionsFile, actions, secrets, vaultHooks, knownHosts, openSocket: info.openSocket })
+  registerIpc({ win, version: info.version, policy, sessionsFile, sessions, settingsFile, userSettings, settings, workspaceFile, actionsFile, actions, secrets, vaultHooks, knownHosts, openSocket: info.openSocket, onActivity: info.onActivity })
   // Scale of the user interface; applied after every load because a reload resets it
   win.webContents.on('did-finish-load', () => win.webContents.setZoomFactor(settings.current.uiScale / 100))
 

@@ -18,6 +18,7 @@ import type {
   ConnStageEvent,
   ConnStatus,
   ConnStatusEvent,
+  Protocol,
   PromptRequest,
   PromptResponse,
   Result,
@@ -84,7 +85,7 @@ interface Connection {
   /** Offene Rückfragen (zum Abbrechen) */
   asks: Set<AbortController>
   timer: HandshakeTimer | null
-  /** Username of the successful login */
+  /** Username of the login, also of a failed one */
   username?: string
   /** Start of the connection attempt and time of the successful login (0 = not yet), for the application log */
   startedAt: number
@@ -345,6 +346,7 @@ export class SshManager {
         /* egal */
       }
       conn.client = null
+      conn.username = auth.user
       const isAuth = (err as { level?: string }).level === 'client-authentication'
       let message: string
       if (auth.cancelled || conn.cancelled) message = t('Cancelled')
@@ -825,11 +827,11 @@ export class SshManager {
   }
 
   /** Ziel einer Verbindung (für Aktionen) */
-  targetOf(connId: string): { host: string; port: number; name: string; sessionId: string; protocol: string } | undefined {
+  targetOf(connId: string): { host: string; port: number; name: string; sessionId: string; protocol: Protocol; username: string } | undefined {
     const conn = this.conns.get(connId)
     if (!conn?.session) return undefined
     const { host, port, protocol } = conn.session.config
-    return { host, port, name: conn.session.name, sessionId: conn.sessionId, protocol }
+    return { host, port, name: conn.session.name, sessionId: conn.sessionId, protocol, username: conn.username ?? '' }
   }
 
   /**

@@ -26,6 +26,8 @@ const COMPARE_MAX = 50_000
 
 interface Transfer {
   event: TransferEvent
+  /** Path on the server */
+  remote: string
   abort: AbortController
   lastEmit: number
   /** Does the whole transfer; called again to continue it */
@@ -139,6 +141,8 @@ export class SftpService {
     private readonly deps: {
       getSftp(connId: string): Promise<SFTPWrapper>
       onTransfer(e: TransferEvent): void
+      /** A transfer ended; one that failed or was cancelled can still be started again */
+      onTransferEnd?(e: TransferEvent, remote: string): void
       confirm(message: string, detail: string): Promise<boolean>
       /** Moves a file on this computer to the trash */
       trash(path: string): Promise<void>
@@ -362,10 +366,11 @@ export class SftpService {
   }
 
   /** Adds a transfer to the queue; the promise settles when it stops for the first time */
-  private enqueue(connId: string, direction: TransferDirection, name: string, targetDir: string, work: (tr: Transfer) => Promise<void>): Promise<TransferEvent> {
+  private enqueue(connId: string, direction: TransferDirection, name: string, targetDir: string, remote: string, work: (tr: Transfer) => Promise<void>): Promise<TransferEvent> {
     return new Promise((resolve) => {
       const tr: Transfer = {
         event: { id: crypto.randomUUID(), connId, direction, name, targetDir, bytes: 0, total: 0, filesDone: 0, filesTotal: 0, status: 'waiting' },
+        remote,
         abort: new AbortController(),
         lastEmit: 0,
         work,
@@ -421,6 +426,7 @@ export class SftpService {
     // Everything but a finished transfer can be continued or started again
     if (status === 'done') this.transfers.delete(tr.event.id)
     this.deps.onTransfer({ ...tr.event })
+    if (status !== 'paused') this.deps.onTransferEnd?.({ ...tr.event }, tr.remote)
     tr.stopped({ ...tr.event })
   }
 
@@ -548,7 +554,7 @@ export class SftpService {
         name === null
           ? []
           : [
-              this.enqueue(connId, 'upload', name, remoteDir, async (tr) => {
+              this.enqueue(connId, 'upload', name, remoteDir, posix.join(remoteDir, name), async (tr) => {
                 this.setTotal(tr, await localSize(local, 0, tr.abort.signal))
                 await this.uploadItem(await this.access(connId), tr, local, posix.join(remoteDir, name), 0, options)
               })
@@ -579,7 +585,7 @@ export class SftpService {
         name === null
           ? []
           : [
-              this.enqueue(connId, 'download', name, localDir, async (tr) => {
+              this.enqueue(connId, 'download', name, localDir, remote, async (tr) => {
                 const access = await this.access(connId)
                 this.setTotal(tr, access.sudo ? await sudoSize(access.sudo, connId, remote, 0, tr.abort.signal) : await remoteSize(access.sftp, remote, 0, tr.abort.signal))
                 await this.downloadItem(access, tr, remote, localChild(localDir, name), 0, options)
@@ -715,7 +721,7 @@ export class SftpService {
   }
 
   async fetchFile(connId: string, remote: string, local: string): Promise<void> {
-    const event = await this.enqueue(connId, 'download', posix.basename(remote), dirname(local), async (tr) => {
+    const event = await this.enqueue(connId, 'download', posix.basename(remote), dirname(local), remote, async (tr) => {
       const access = await this.access(connId)
       const st = await this.remoteFile(access, remote)
       if (!st.isFile) throw new Error(t('Only files can be edited.'))
@@ -727,7 +733,7 @@ export class SftpService {
   }
 
   async storeFile(connId: string, local: string, remote: string): Promise<void> {
-    const event = await this.enqueue(connId, 'upload', posix.basename(remote), posix.dirname(remote), async (tr) => {
+    const event = await this.enqueue(connId, 'upload', posix.basename(remote), posix.dirname(remote), remote, async (tr) => {
       const st = await fs.stat(local)
       this.setTotal(tr, { bytes: st.size, files: 1 })
       const access = await this.access(connId)
@@ -811,7 +817,7 @@ export class SftpService {
     const jobs: Promise<TransferEvent>[] = []
     if (up.length > 0) {
       jobs.push(
-        this.enqueue(connId, 'upload', basename(localDir) || localDir, remoteDir, async (tr) => {
+        this.enqueue(connId, 'upload', basename(localDir) || localDir, remoteDir, remoteDir, async (tr) => {
           let bytes = 0
           for (const { local } of up) bytes += (await fs.stat(local)).size
           this.setTotal(tr, { bytes, files: up.length })
@@ -832,7 +838,7 @@ export class SftpService {
     }
     if (down.length > 0) {
       jobs.push(
-        this.enqueue(connId, 'download', posix.basename(remoteDir) || '/', localDir, async (tr) => {
+        this.enqueue(connId, 'download', posix.basename(remoteDir) || '/', localDir, remoteDir, async (tr) => {
           const access = await this.access(connId)
           let bytes = 0
           for (const { remote } of down) bytes += (await this.remoteFile(access, remote)).size

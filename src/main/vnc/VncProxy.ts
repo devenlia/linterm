@@ -21,6 +21,8 @@ export interface VncTarget {
   preferAccount: boolean
   /** Asks for the login; null cancels. `retry`: the server refused the last one. */
   login(kind: 'password' | 'account', retry: boolean): Promise<VncCredentials | null>
+  /** The connection ended after a successful login */
+  onClose?(): void
 }
 
 /** Time the viewer has to connect after the login */
@@ -61,6 +63,7 @@ export class VncProxy {
         socket.destroy()
         throw new Error(t('Cancelled'))
       }
+      if (target.onClose) socket.once('close', target.onClose)
       const token = randomBytes(32).toString('hex')
       const drop = (): void => {
         this.tickets.delete(token)

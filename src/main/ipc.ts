@@ -63,6 +63,7 @@ import { StartCommandTrust } from './store/StartCommandTrust'
 import type { MasterPasswordPrompt, Secrets } from './store/Secrets'
 import type { VaultState } from '@shared/types'
 import { verifyHostKey, type KnownHosts } from './ssh/KnownHosts'
+import { ActivityReporter, type ActivityListener, type ActivityTarget, type FileOperation } from './activity'
 import type { OpenSocket } from './net/connectTcp'
 import { agentStatus, checkPassphrase, defaultKeyPaths, findLocalKeys, inspectKey } from './ssh/agent'
 import { SshManager } from './ssh/SshManager'
@@ -100,7 +101,7 @@ import { EDITOR_PATH_MAX } from '@shared/editor'
 import { exec as execChild } from 'node:child_process'
 import { promises as fs } from 'node:fs'
 import { readFile, stat, writeFile } from 'node:fs/promises'
-import { basename, join } from 'node:path'
+import { basename, join, posix } from 'node:path'
 import { homedir, hostname, userInfo } from 'node:os'
 import { sessionLogEnabled } from '@shared/sessionLog'
 import { PasswordPromptTracker } from '@shared/passwordPrompt'
@@ -160,6 +161,7 @@ interface Deps {
   vaultHooks: { prompt: MasterPasswordPrompt; changed: (state: VaultState) => void }
   knownHosts: KnownHosts
   openSocket?: OpenSocket
+  onActivity?: ActivityListener
 }
 
 const Str = z.string().max(100_000)
@@ -374,6 +376,7 @@ export function registerIpc(deps: Deps): void {
     if (res.canceled || !res.filePath) return null
     try {
       await writeFile(res.filePath, serializeExport(file), 'utf8')
+      activity.report({ kind: 'sessionExport', sessions: allSessions(file.tree).length })
       return { ok: true, value: { path: res.filePath } }
     } catch (err) {
       return { ok: false, error: t('The file could not be saved: {msg}', { msg: errorText(err) }) }
@@ -897,6 +900,20 @@ export function registerIpc(deps: Deps): void {
     if (active !== null) send(IPC.sshPasswordPrompt, paneId, active)
   }
 
+  /* Reports for the application that started LinTerm; without a listener, nothing happens */
+  const activity = new ActivityReporter(deps.onActivity, (err) => log.error('An activity could not be reported', errorFields(err)))
+  /** Target of a connection to a session, with the username it signs in with */
+  const activityTarget = (session: SessionNode, username = resolveLogin(deps.settings.current, session.config).username): ActivityTarget => {
+    const { protocol, host, port } = session.config
+    return { protocol, host, port, username, session: isOneOffId(session.id) ? '' : session.name }
+  }
+  const sshActivityTarget = (connId: string): ActivityTarget | undefined => {
+    const target = ssh.targetOf(connId)
+    if (!target) return undefined
+    const { protocol, host, port, username, sessionId, name } = target
+    return { protocol, host, port, username, session: isOneOffId(sessionId) ? '' : name }
+  }
+
   const ssh = new SshManager({
     getSession: async (id) => findSession(id),
     startCommands,
@@ -907,8 +924,13 @@ export function registerIpc(deps: Deps): void {
     events: {
       status: (e) => {
         const target = ssh.targetOf(e.connId)
+        const activityOf = sshActivityTarget(e.connId)
+        const cancelled = e.status === 'error' && e.message === t('Cancelled')
+        if (e.status === 'ready' && activityOf) activity.connected(e.connId, activityOf)
+        else if (e.status === 'error' && activityOf && !cancelled) activity.failed(e.connId, activityOf, e.message ?? '')
+        else if (e.status === 'closed') activity.disconnected(e.connId, e.message)
         const fields = { connId: e.connId, status: e.status, host: target?.host ?? null, port: target?.port ?? null }
-        if (e.status === 'error' && e.message === t('Cancelled')) sshLog.info('Connecting was cancelled by the user', fields)
+        if (cancelled) sshLog.info('Connecting was cancelled by the user', fields)
         else if (e.status === 'error') sshLog.warn('Connection failed or was lost', { ...fields, error: e.message ?? null })
         // The start and the end are logged with more details elsewhere ("Connecting", "Connection ended")
         else sshLog[e.status === 'ready' ? 'info' : 'debug']('Connection status', fields)
@@ -946,6 +968,9 @@ export function registerIpc(deps: Deps): void {
   const rdpPendingSave = new Map<string, { sessionId: string; password: string; fromStore: boolean }>()
   /** Offene Rückfragen je Verbindung (werden beim Schließen des Tabs abgebrochen) */
   const rdpAborts = new Map<string, AbortController>()
+
+  /** Targets of prepared connections, to report a refused sign-in */
+  const rdpTargets = new Map<string, ActivityTarget>()
 
   handle(IPC.rdpPrepare, [Id, Id, z.boolean().optional()], async (connId, sessionId, retry): Promise<Result<RdpPrepared>> => {
     const session = findSession(sessionId)
@@ -1000,6 +1025,8 @@ export function registerIpc(deps: Deps): void {
     rdpPendingSave.set(connId, { sessionId: session.id, password: save ? password : '', fromStore })
     const credentials = tokenFormat ? applyRdpToken({ username, password }, twoFactorToken, tokenFormat) : { username, password }
     const port = await rdpProxy.start()
+    const target = activityTarget(session, username)
+    rdpTargets.set(connId, target)
     const token = rdpProxy.issue({
       connId,
       host: c.host,
@@ -1012,8 +1039,11 @@ export function registerIpc(deps: Deps): void {
         ),
       onError: (message) => {
         rdpLog.warn('Remote desktop connection error', { connId, error: message })
+        activity.failed(connId, target, message)
         send(IPC.rdpError, connId, message)
-      }
+      },
+      onOpen: () => activity.connected(connId, target),
+      onClose: (error) => activity.disconnected(connId, error)
     })
     return {
       ok: true,
@@ -1037,6 +1067,8 @@ export function registerIpc(deps: Deps): void {
   })
   on(IPC.rdpAuthFailed, [Id], (connId) => {
     rdpLog.warn('Remote desktop sign-in failed', { connId })
+    const target = rdpTargets.get(connId)
+    if (target) activity.failed(connId, target, t('Login failed. Check the username and credentials.'))
     const p = rdpPendingSave.get(connId)
     rdpPendingSave.delete(connId)
     // Gespeichertes Passwort war falsch → vergessen, beim nächsten Mal fragen
@@ -1047,6 +1079,7 @@ export function registerIpc(deps: Deps): void {
     rdpAborts.get(connId)?.abort()
     rdpAborts.delete(connId)
     rdpPendingSave.delete(connId)
+    rdpTargets.delete(connId)
     rdpProxy.close(connId)
   })
 
@@ -1101,6 +1134,7 @@ export function registerIpc(deps: Deps): void {
     }
     sudoPasswords.delete(connId)
     ssh.disconnect(connId)
+    activity.disconnected(connId)
   })
   handle(IPC.sshOpenShell, [Id, Id, Dim, Dim, z.boolean()], async (connId, paneId, cols, rows, runStartup) => {
     const alreadyOpen = logger.has(paneId)
@@ -1165,6 +1199,7 @@ export function registerIpc(deps: Deps): void {
     try {
       const url = await vncProxy.connect({
         connId,
+        onClose: () => activity.disconnected(connId),
         host,
         port,
         preferAccount: username !== '',
@@ -1185,11 +1220,13 @@ export function registerIpc(deps: Deps): void {
           return { username: user, password: r.value ?? '' }
         }
       })
+      activity.connected(connId, activityTarget(session, username))
       if (save) await deps.secrets.set(session.id, 'password', save).catch((err: unknown) => vncLog.warn('The password was not saved', errorFields(err)))
       return { ok: true, value: { url } }
     } catch (err) {
       const error = errorText(err)
       vncLog.warn('Connection failed', { connId, error })
+      if (error !== t('Cancelled')) activity.failed(connId, activityTarget(session, username), error)
       return { ok: false, error }
     } finally {
       if (vncAborts.get(connId) === ctrl) vncAborts.delete(connId)
@@ -1213,6 +1250,7 @@ export function registerIpc(deps: Deps): void {
       serialConnections.delete(paneId)
       void logger.stop(paneId)
       streamLog.info('Connection ended', { paneId, error: message ?? null })
+      activity.disconnected(paneId, message)
       send(IPC.sshShellClosed, paneId, message)
     }
   })
@@ -1274,6 +1312,8 @@ export function registerIpc(deps: Deps): void {
         TelnetConnection.open({ host: c.host, port: c.port, raw: c.telnetRaw === true, input, keepaliveSec: c.keepaliveSec, cols, rows }, events, signal, deps.openSocket)
       )
       res = r.ok ? { ok: true, value: {} } : r
+      if (r.ok) activity.connected(paneId, activityTarget(session, ''))
+      else if (r.error !== t('Cancelled')) activity.failed(paneId, activityTarget(session, ''), r.error ?? '')
     } else if (c.protocol === 'command') {
       const command = c.command?.trim() ?? ''
       if (command && !(await commandAllowed(connId, paneId, session, command))) return { ok: false, error: t('Cancelled') }
@@ -1308,6 +1348,8 @@ export function registerIpc(deps: Deps): void {
     remoting.cancel(paneId)
     streamAborts.get(paneId)?.abort()
     serialConnections.delete(paneId)
+    activity.disconnected(paneId)
+    activity.actionEnded(paneId, null)
     if (local.has(paneId)) local.close(paneId)
     else if (streams.has(paneId)) streams.close(paneId)
     else ssh.closeShell(paneId)
@@ -1351,6 +1393,7 @@ export function registerIpc(deps: Deps): void {
     },
     onExit: (paneId, code, signal) => {
       makeLogger('actions').info('Action ended', { paneId, exitCode: code, signal: signal ?? null })
+      activity.actionEnded(paneId, code)
       send(IPC.actionsExit, paneId, code, signal)
     }
   })
@@ -1398,7 +1441,10 @@ export function registerIpc(deps: Deps): void {
       void logger.stop(paneId)
       const sessionId = ssh.targetOf(connId)?.sessionId
       const folder = sessionId ? sessionFolder(sessionId) : []
-      return actionRunner.run({ connId, paneId, cols, rows, action, params, secrets: secrets.value, folder })
+      const res = await actionRunner.run({ connId, paneId, cols, rows, action, params, secrets: secrets.value, folder })
+      const target = res.ok ? sshActivityTarget(connId) : undefined
+      if (target) activity.actionStarted(paneId, target, action.name, connId)
+      return res
     }
   )
   /* Windows actions: PowerShell Remoting (Windows clients only) or a copy on the remote desktop */
@@ -1410,6 +1456,7 @@ export function registerIpc(deps: Deps): void {
     output: (paneId, data) => send(IPC.sshData, paneId, data),
     onExit: (paneId, code, signal) => {
       makeLogger('actions').info('Windows action ended', { paneId, exitCode: code, signal: signal ?? null })
+      activity.actionEnded(paneId, code)
       send(IPC.actionsExit, paneId, code, signal)
     }
   })
@@ -1450,7 +1497,7 @@ export function registerIpc(deps: Deps): void {
       if (action.files.length > 0 && isBlocked(deps.policy, 'fileTransfer')) return { ok: false, error: t('File transfers were turned off by your administrator. This action has attached files and cannot run.') }
       const secrets = await actionSecrets.resolve(action, secretsToken)
       if (!secrets.ok) return secrets
-      return remoting.run({
+      const res = await remoting.run({
         paneId,
         action,
         params,
@@ -1459,6 +1506,8 @@ export function registerIpc(deps: Deps): void {
         session: { id: sessionId, name: session.name, host: session.config.host },
         login: (signal) => remotingLogin(connId, session, signal)
       })
+      if (res.ok) activity.actionStarted(paneId, activityTarget(session), action.name)
+      return res
     }
   )
   handle(IPC.actionsDesktopFiles, [Id, Id, ParamValues], async (actionId, sessionId, params): Promise<Result<DesktopFiles>> => {
@@ -1651,6 +1700,12 @@ export function registerIpc(deps: Deps): void {
     sudoPassword: (connId) => sudoPasswords.get(connId),
     sudoFs,
     onTransfer: (e) => send(IPC.sftpTransfer, e),
+    onTransferEnd: (e, path) => {
+      const target = activity.targetOf(e.connId)
+      if (!target || (e.status !== 'done' && e.status !== 'error' && e.status !== 'cancelled')) return
+      const { connId: connection, direction, status: result, filesDone: files, bytes, message } = e
+      activity.report({ kind: 'transfer', connection, target, direction, path, result, files, bytes, ...(message ? { error: message } : {}) })
+    },
     trash: (path) => shell.trashItem(path),
     confirm: confirmOverwrite
   })
@@ -1669,9 +1724,16 @@ export function registerIpc(deps: Deps): void {
   const Paths = z.array(Path).min(1).max(10_000)
   handle(IPC.sftpHome, [Id], (connId) => sftp.home(connId))
   handle(IPC.sftpList, [Id, Path], (connId, path) => sftp.list(connId, path))
-  handle(IPC.sftpMkdir, [Id, Path], (connId, path) => sftp.mkdir(connId, path))
-  handle(IPC.sftpRename, [Id, Path, Path], (connId, from, to) => sftp.rename(connId, from, to))
-  handle(IPC.sftpRemove, [Id, Paths], (connId, paths) => sftp.remove(connId, paths))
+  /** Runs a change of files on the server and reports it if it succeeded */
+  const fileOperation = async (connId: string, operation: FileOperation, paths: string[], result: Promise<Result>, details: { newPath?: string; mode?: number } = {}): Promise<Result> => {
+    const target = activity.targetOf(connId)
+    const res = await result
+    if (res.ok && target) activity.report({ kind: 'fileOperation', connection: connId, target, operation, paths, ...details })
+    return res
+  }
+  handle(IPC.sftpMkdir, [Id, Path], (connId, path) => fileOperation(connId, 'createFolder', [path], sftp.mkdir(connId, path)))
+  handle(IPC.sftpRename, [Id, Path, Path], (connId, from, to) => fileOperation(connId, 'rename', [from], sftp.rename(connId, from, to), { newPath: to }))
+  handle(IPC.sftpRemove, [Id, Paths], (connId, paths) => fileOperation(connId, 'delete', paths, sftp.remove(connId, paths)))
   const Options = z
     .object({ decisions: z.record(z.string().min(1).max(4096), z.enum(CONFLICT_DECISIONS)).optional(), keepTimes: z.boolean().optional() })
     .optional()
@@ -1684,13 +1746,17 @@ export function registerIpc(deps: Deps): void {
   on(IPC.sftpResume, [Id], (id) => sftp.resume(id))
   on(IPC.sftpForget, [z.array(Id).max(10_000)], (ids) => sftp.forget(ids))
   handle(IPC.sftpChmod, [Id, Paths, z.number().int().min(0).max(0o7777), z.boolean()], (connId, paths, mode, recursive) =>
-    sftp.chmod(connId, paths, mode, recursive)
+    fileOperation(connId, 'permissions', paths, sftp.chmod(connId, paths, mode, recursive), { mode })
   )
   handle(IPC.sftpCompare, [Id, Path, Path], (connId, localDir, remoteDir) => sftp.compare(connId, localDir, remoteDir))
   handle(
     IPC.sftpSync,
     [Id, Path, Path, z.array(z.object({ path: Path, action: z.enum(SYNC_ACTIONS) })).min(1).max(100_000)],
-    (connId, localDir, remoteDir, items) => sftp.sync(connId, localDir, remoteDir, items)
+    (connId, localDir, remoteDir, items) => {
+      const deleted = items.filter((i) => i.action === 'deleteRemote').map((i) => posix.join(remoteDir, i.path))
+      const result = sftp.sync(connId, localDir, remoteDir, items)
+      return deleted.length ? fileOperation(connId, 'delete', deleted, result) : result
+    }
   )
   handle(IPC.sftpEditLocally, [Id, Path], (connId, path) => localEdits.open(connId, path))
 
@@ -1729,6 +1795,8 @@ export function registerIpc(deps: Deps): void {
       return { ok: false, error: errorText(err) }
     }
     sudoPasswords.set(connId, pw)
+    const target = activity.targetOf(connId)
+    if (target) activity.report({ kind: 'sudoMode', connection: connId, target })
     if (save && password !== undefined && sessionId && deps.secrets.info().available) {
       await deps.secrets.set(sessionId, 'sudo', pw).catch(() => undefined)
     }
@@ -1800,6 +1868,7 @@ export function registerIpc(deps: Deps): void {
     streams.closeAll()
     for (const id of [...rdpPendingSave.keys()]) rdpProxy.close(id)
     vncProxy.closeAll()
+    activity.allDisconnected()
   })
   win.on('closed', () => {
     void logger.stopAll()
@@ -1812,5 +1881,6 @@ export function registerIpc(deps: Deps): void {
     cancelPendingPrompts()
     void localEdits.close()
     ssh.disconnectAll()
+    activity.allDisconnected()
   })
 }
