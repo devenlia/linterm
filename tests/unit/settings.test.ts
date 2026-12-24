@@ -25,3 +25,15 @@ describe('session list order', () => {
     expect(SettingsSchema.parse({ sessionTreeSort: 'random' }).sessionTreeSort).toBe('name-sessions-first')
   })
 })
+
+describe('tabs opened at startup', () => {
+  it('opens pinned tabs again by default and for older settings files', () => {
+    expect(DEFAULT_SETTINGS.restoreTabs).toBe('pinned')
+    expect(SettingsSchema.parse({ theme: 'dark' }).restoreTabs).toBe('pinned')
+  })
+
+  it('keeps the selected value', () => {
+    expect(SettingsSchema.parse({ restoreTabs: 'off' }).restoreTabs).toBe('off')
+    expect(SettingsSchema.parse({ restoreTabs: 'all' }).restoreTabs).toBe('all')
+  })
+})
