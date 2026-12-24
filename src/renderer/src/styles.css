@@ -357,23 +357,36 @@
 }
 
 /*
- * Without a header, a little of the color runs out just below the active tab (--tab-x, --tab-width). It lies above the
- * output; the blend mode keeps the text readable, because only pixels darker (light theme: lighter) than it change.
+ * Without a header, the color of the active tab runs out just below it (--tab-x, --tab-width). It continues the curve of
+ * .tab-shape, so that nothing shows where the tab ends. The mask rounds it off and keeps it as wide as the tab: beside
+ * the tab, the color would look like a shadow of the tab bar. It lies above the output; the blend mode keeps the text
+ * readable, because only pixels darker (light theme: lighter) than it change.
  */
 .tab-glow {
+  /* The tab, its corners curved outwards and the soft edge */
+  --shape: calc(var(--tab-width, 120px) + 28px);
   position: absolute;
-  inset: 0 0 auto;
-  height: 56px;
+  top: 0;
+  left: calc(var(--tab-x) - var(--shape) / 2);
+  width: var(--shape);
+  height: 40px;
   pointer-events: none;
   mix-blend-mode: darken;
-  background: radial-gradient(
-    ellipse calc(var(--tab-width, 120px) / 2 + 44px) 100% at var(--tab-x) 0,
-    var(--glow) 8%,
-    color-mix(in srgb, var(--glow) 88%, transparent) 22%,
-    color-mix(in srgb, var(--glow) 66%, transparent) 38%,
-    color-mix(in srgb, var(--glow) 38%, transparent) 56%,
-    color-mix(in srgb, var(--glow) 14%, transparent) 76%,
-    color-mix(in srgb, var(--glow) 3%, transparent) 91%,
+  background: linear-gradient(
+    to bottom,
+    var(--glow),
+    color-mix(in srgb, var(--glow) 72.9%, transparent) 20%,
+    color-mix(in srgb, var(--glow) 46%, transparent) 40%,
+    color-mix(in srgb, var(--glow) 22.7%, transparent) 60%,
+    color-mix(in srgb, var(--glow) 6.3%, transparent) 80%,
+    transparent
+  );
+  mask-image: radial-gradient(
+    ellipse 50% 46px at 50% 0,
+    #000 76%,
+    rgb(0 0 0 / 0.844) 82%,
+    rgb(0 0 0 / 0.5) 88%,
+    rgb(0 0 0 / 0.156) 94%,
     transparent
   );
 }
@@ -407,21 +420,15 @@
   pointer-events: none;
   opacity: 0;
   /*
-   * The stops follow a curve that starts and ends softly (smoothstep) and is steepest just below the middle,
-   * because a plain gradient shows a visible edge where it begins.
+   * The stops follow a curve that starts and ends softly (smoothstep), because a plain gradient shows a visible edge
+   * where it begins. The first part of the curve is in the tab, the rest below it (.tab-glow).
    */
   background: linear-gradient(
     to bottom,
-    var(--tab-color) 20%,
-    color-mix(in srgb, var(--tab-color) 97.2%, var(--tab-end)) 28%,
-    color-mix(in srgb, var(--tab-color) 89.6%, var(--tab-end)) 36%,
-    color-mix(in srgb, var(--tab-color) 78.4%, var(--tab-end)) 44%,
-    color-mix(in srgb, var(--tab-color) 64.8%, var(--tab-end)) 52%,
-    color-mix(in srgb, var(--tab-color) 50%, var(--tab-end)) 60%,
-    color-mix(in srgb, var(--tab-color) 35.2%, var(--tab-end)) 68%,
-    color-mix(in srgb, var(--tab-color) 21.6%, var(--tab-end)) 76%,
-    color-mix(in srgb, var(--tab-color) 10.4%, var(--tab-end)) 84%,
-    color-mix(in srgb, var(--tab-color) 2.8%, var(--tab-end)) 92%,
+    var(--tab-color) 28%,
+    color-mix(in srgb, var(--tab-color) 92.2%, var(--tab-end)) 46%,
+    color-mix(in srgb, var(--tab-color) 70.7%, var(--tab-end)) 64%,
+    color-mix(in srgb, var(--tab-color) 38.8%, var(--tab-end)) 82%,
     var(--tab-end)
   );
   clip-path: shape(
