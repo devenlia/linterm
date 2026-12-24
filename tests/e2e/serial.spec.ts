@@ -61,7 +61,7 @@ test('serial port: appears when plugged in, opens with one click and keeps its s
     // Unplugged: the output stays
     device.unplug()
     writeFileSync(list, '[]')
-    await expect.poll(() => terminalText(page)).toContain('The serial port was disconnected.')
+    await expect(page.getByTestId('tab-notice')).toContainText('The serial port was disconnected.')
     expect(await terminalText(page)).toContain('Router>')
     await expect(entry).toHaveCount(0)
 

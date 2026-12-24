@@ -4,25 +4,37 @@ export const de: Record<string, string> = {
   'Login failed. Check the username and credentials.': 'Anmeldung fehlgeschlagen. Überprüfen Sie Benutzername und Zugangsdaten.',
   'Timed out connecting to {where}.': 'Zeitüberschreitung beim Verbindungsaufbau zu {where}.',
   'Host “{host}” was not found.': 'Host „{host}“ wurde nicht gefunden.',
-  'Connection to {where} was refused. Verify that an SSH server is running on port {port}.': 'Die Verbindung zu {where} wurde abgelehnt. Überprüfen Sie, ob auf Port {port} ein SSH-Server läuft.',
+  'Connection to {where} was refused.': 'Die Verbindung zu {where} wurde abgelehnt.',
+  'Verify that an SSH server is running on port {port}.': 'Überprüfen Sie, ob auf Port {port} ein SSH-Server läuft.',
+  'A firewall may be rejecting the connection.': 'Möglicherweise weist eine Firewall die Verbindung ab.',
+  'Check the spelling of the host name.': 'Überprüfen Sie die Schreibweise des Hostnamens.',
+  'Some names are only known in a specific network. Check whether a VPN connection is required.':
+    'Manche Namen sind nur in einem bestimmten Netzwerk bekannt. Überprüfen Sie, ob eine VPN-Verbindung erforderlich ist.',
+  'Verify that the address and port are correct and that the server is running.': 'Überprüfen Sie, ob Adresse und Port stimmen und der Server läuft.',
+  'Check the network connection and whether a VPN connection is required.': 'Überprüfen Sie die Netzwerkverbindung und ob eine VPN-Verbindung erforderlich ist.',
   '{where} is not reachable.': '{where} ist nicht erreichbar.',
   'The connection was reset by the server.': 'Die Verbindung wurde vom Server zurückgesetzt.',
   'Host key was not accepted. Connection aborted.': 'Der Host-Schlüssel wurde nicht akzeptiert. Die Verbindung wurde abgebrochen.',
   'The server stopped responding (keepalive timeout).': 'Der Server antwortet nicht mehr (Keepalive-Timeout).',
-  'Encryption negotiation failed: {msg}': 'Aushandlung der Verschlüsselung fehlgeschlagen: {msg}',
-  '{where} is not responding; no network connection could be established. Some servers temporarily block an IP address after repeated failed logins (for example, fail2ban).':
-    '{where} antwortet nicht; es konnte keine Netzwerkverbindung hergestellt werden. Einige Server sperren eine IP-Adresse nach wiederholten fehlgeschlagenen Anmeldungen vorübergehend (z. B. fail2ban).',
-  '{where} accepted the connection but did not respond as an SSH server. The server may be throttling connections after failed logins (for example, OpenSSH “PerSourcePenalties”).':
-    '{where} hat die Verbindung angenommen, aber nicht als SSH-Server geantwortet. Möglicherweise drosselt der Server Verbindungen nach fehlgeschlagenen Anmeldungen (z. B. OpenSSH „PerSourcePenalties“).',
+  'Encryption negotiation failed.': 'Die Aushandlung der Verschlüsselung ist fehlgeschlagen.',
+  'The server may only support encryption methods that are no longer considered secure.':
+    'Möglicherweise unterstützt der Server nur Verschlüsselungsverfahren, die nicht mehr als sicher gelten.',
+  'Message of the SSH library: {msg}': 'Meldung der SSH-Bibliothek: {msg}',
+  '{where} is not responding.': '{where} antwortet nicht.',
+  'Some servers temporarily block an IP address after repeated failed logins (for example, fail2ban).':
+    'Einige Server sperren eine IP-Adresse nach wiederholten fehlgeschlagenen Anmeldungen vorübergehend (z. B. fail2ban).',
+  '{where} did not respond as an SSH server.': '{where} hat nicht als SSH-Server geantwortet.',
+  'The server may be throttling connections after failed logins (for example, OpenSSH “PerSourcePenalties”).':
+    'Möglicherweise drosselt der Server Verbindungen nach fehlgeschlagenen Anmeldungen (z. B. OpenSSH „PerSourcePenalties“).',
   'Timed out logging in to {where}.': 'Zeitüberschreitung bei der Anmeldung an {where}.',
   'The session no longer exists.': 'Die Sitzung existiert nicht mehr.',
   'No SSH agent was found and no keys are available. Add keys under Settings › SSH.':
     'Es wurde kein SSH-Agent gefunden und es sind keine Schlüssel verfügbar. Fügen Sie Schlüssel unter Einstellungen › SSH hinzu.',
   'Cancelled': 'Abgebrochen',
-  'The server closed the connection during login. The server’s login time limit may have been exceeded.':
-    'Der Server hat die Verbindung während der Anmeldung geschlossen. Möglicherweise wurde das Anmelde-Zeitlimit des Servers überschritten.',
-  'The SSH agent refused to sign and no other key was accepted. The key may be locked in the agent.':
-    'Der SSH-Agent hat die Signatur verweigert und kein anderer Schlüssel wurde akzeptiert. Möglicherweise ist der Schlüssel im Agent gesperrt.',
+  'The server closed the connection during login.': 'Der Server hat die Verbindung während der Anmeldung geschlossen.',
+  'The login time limit of the server may have been exceeded.': 'Möglicherweise wurde das Anmelde-Zeitlimit des Servers überschritten.',
+  'The SSH agent refused to sign and no other key was accepted.': 'Der SSH-Agent hat die Signatur verweigert und kein anderer Schlüssel wurde akzeptiert.',
+  'The key may be locked in the agent.': 'Möglicherweise ist der Schlüssel im Agent gesperrt.',
   'No key file is set for this session.': 'Für diese Sitzung ist keine Schlüsseldatei festgelegt.',
   'The key file “{path}” could not be read.': 'Die Schlüsseldatei „{path}“ konnte nicht gelesen werden.',
   'Invalid key file: {msg}': 'Ungültige Schlüsseldatei: {msg}',
@@ -159,6 +171,13 @@ export const de: Record<string, string> = {
   'Running “{name}” …': '„{name}“ wird ausgeführt …',
   'Transferring script and files over the SSH connection': 'Skript und Dateien werden über die SSH-Verbindung übertragen',
   'Enter: reconnect · Esc: close tab': 'Enter: erneut verbinden · Esc: Tab schließen',
+  'Connection failed': 'Verbindung fehlgeschlagen',
+  'Connection lost': 'Verbindung getrennt',
+  'Start failed': 'Start fehlgeschlagen',
+  'Start': 'Starten',
+  'Attempt {number}': '{number}. Versuch',
+  '{count} attempts, the last one at {time}': '{count} Versuche, zuletzt um {time} Uhr',
+  'Troubleshooting': 'Tipps zur Behebung',
   'Network connection established': 'Netzwerkverbindung hergestellt',
   'Encryption negotiated': 'Verschlüsselung ausgehandelt',
   'The SSH agent refused to sign. Trying other keys …': 'Der SSH-Agent hat die Signatur verweigert. Weitere Schlüssel werden versucht …',
@@ -1211,8 +1230,9 @@ export const de: Record<string, string> = {
   'This session comes from a shared session file, which other people can change. Its start command runs on {host} with your login. Run it only if you trust it.':
     'Diese Sitzung stammt aus einer gemeinsamen Sitzungsdatei, die auch andere Personen ändern können. Ihr Startbefehl wird auf {host} mit Ihrer Anmeldung ausgeführt. Führen Sie ihn nur aus, wenn Sie ihm vertrauen.',
   'Do not run': 'Nicht ausführen',
-  'The key file of this shared session is on another computer. Copy the key to this computer and connect with “Connect as …”, or trust the shared session file under Settings › Shared sessions.':
-    'Die Schlüsseldatei dieser gemeinsamen Sitzung liegt auf einem anderen Computer. Kopieren Sie den Schlüssel auf diesen Computer und verbinden Sie sich mit „Verbinden als …“, oder vertrauen Sie der gemeinsamen Sitzungsdatei unter Einstellungen › Gemeinsame Sitzungen.',
+  'The key file of this shared session is on another computer.': 'Die Schlüsseldatei dieser gemeinsamen Sitzung liegt auf einem anderen Computer.',
+  'Copy the key to this computer and connect with “Connect as …”, or trust the shared session file under Settings › Shared sessions.':
+    'Kopieren Sie den Schlüssel auf diesen Computer und verbinden Sie sich mit „Verbinden als …“, oder vertrauen Sie der gemeinsamen Sitzungsdatei unter Einstellungen › Gemeinsame Sitzungen.',
   'Trust this shared session file?': 'Dieser gemeinsamen Sitzungsdatei vertrauen?',
   'Everyone who can change the file can then use your login: its sessions use the saved password of your default credentials, run their start commands without asking and may use key files on other computers. Trust a file only if only trusted people can change it.':
     'Dann kann jede Person, die die Datei ändern kann, Ihre Anmeldung verwenden: Ihre Sitzungen verwenden das gespeicherte Passwort Ihrer Standard-Anmeldedaten, führen ihre Startbefehle ohne Nachfrage aus und dürfen Schlüsseldateien auf anderen Computern verwenden. Vertrauen Sie einer Datei nur, wenn ausschließlich vertrauenswürdige Personen sie ändern können.',
@@ -1372,7 +1392,6 @@ export const de: Record<string, string> = {
   'The command will be terminated and started again.': 'Der Befehl wird beendet und neu gestartet.',
   'Opening {port} …': '{port} wird geöffnet …',
   'Starting “{command}” …': '„{command}“ wird gestartet …',
-  'Enter: start · Esc: close tab': 'Enter: starten · Esc: Tab schließen',
   'The settings of the serial port were not changed.': 'Die Einstellungen des seriellen Anschlusses wurden nicht geändert.',
   'The command has ended.': 'Der Befehl wurde beendet.',
   'Enter: start again · Esc: close tab': 'Enter: erneut starten · Esc: Tab schließen',
@@ -1453,8 +1472,7 @@ export const de: Record<string, string> = {
     'Der Server verlangt ein nicht unterstütztes Anmeldeverfahren ({types}). Aktivieren Sie auf dem Server die Anmeldung mit VNC-Passwort.',
   'The connection was closed by the server.': 'Die Verbindung wurde vom Server getrennt.',
   'The server did not respond in time.': 'Der Server hat nicht rechtzeitig geantwortet.',
-  'Connection to {where} was refused. Verify that the service is running on this port.':
-    'Die Verbindung zu {where} wurde abgelehnt. Überprüfen Sie, ob der Dienst auf diesem Port läuft.',
+  'Verify that the service is running on this port.': 'Überprüfen Sie, ob der Dienst auf diesem Port läuft.',
   'The program “{name}” was not found on this computer.': 'Das Programm „{name}“ wurde auf diesem Computer nicht gefunden.',
   '“{name}” is a batch file. Start it with “cmd /c”.': '„{name}“ ist eine Batchdatei. Starten Sie sie mit „cmd /c“.',
   'The start directory “{dir}” does not exist on this computer.': 'Das Startverzeichnis „{dir}“ existiert auf diesem Computer nicht.',

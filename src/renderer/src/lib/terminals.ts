@@ -56,6 +56,7 @@ const entries = new Map<string, TermEntry>()
 type Handler = (paneId: string) => void
 let reviveHandler: Handler = () => undefined
 let closeDeadHandler: Handler = () => undefined
+let cancelHandler: Handler = () => undefined
 let focusHandler: Handler = () => undefined
 let activityHandler: Handler = () => undefined
 let inputTargets: (paneId: string) => readonly string[] = (paneId) => [paneId]
@@ -68,6 +69,10 @@ export function onRevive(fn: Handler): void {
 /** Wird aufgerufen, wenn in einem beendeten/getrennten Terminal Esc gedrückt wird. */
 export function onCloseDead(fn: Handler): void {
   closeDeadHandler = fn
+}
+/** Called when Esc is pressed in a terminal that is not connected yet */
+export function onCancelConnecting(fn: Handler): void {
+  cancelHandler = fn
 }
 /** Wird aufgerufen, wenn ein Terminal den Fokus bekommt. */
 export function onTerminalFocus(fn: Handler): void {
@@ -166,6 +171,7 @@ export function createPane(paneId: string, tabId: string): TermEntry {
       const targets = isTerminalReport(data) ? [paneId] : inputTargets(paneId)
       for (const id of targets) if (entries.get(id)?.state === 'live') api.ssh.write(id, data)
     } else if (entry.state === 'dead' && data === '\x1b') closeDeadHandler(paneId)
+    else if (entry.state === 'idle' && data === '\x1b') cancelHandler(paneId)
     else if (entry.state === 'dead' && data.includes('\r')) reviveHandler(paneId)
   })
   term.onBinary((data) => {
@@ -441,6 +447,12 @@ export function showHeader(paneId: string): Promise<void> {
       resolve()
     })
   })
+}
+
+/** Removes the messages of earlier connection attempts from a terminal that was not used yet */
+export function clearUnused(paneId: string): void {
+  const entry = entries.get(paneId)
+  if (entry && !entry.used) entry.term.write('\x1b[H\x1b[2J\x1b[3J')
 }
 
 function dropHeader(entry: TermEntry): void {
