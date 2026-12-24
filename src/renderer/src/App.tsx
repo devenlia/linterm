@@ -1,6 +1,6 @@
 import { useShared } from './stores/shared'
 import * as Tooltip from '@radix-ui/react-tooltip'
-import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { Fragment, lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { isRedoInTextField, matchShortcut, type ShortcutAction } from '@/lib/shortcuts'
 import { exitFullscreen, toggleFullscreen, useFullscreen } from '@/lib/fullscreen'
 import { sendSavedPassword } from '@/lib/sessionActions'
@@ -17,7 +17,6 @@ import { flushSettings, useLocale, useSettings } from '@/stores/settings'
 import { startTabRestore } from '@/lib/restoreTabs'
 import { useUpdateCheck } from '@/lib/updates'
 import { activeConn, activeGroup, activeIsFiles, activeTermId, allTermIds, isLive, useTabs } from '@/stores/tabs'
-import { ActionsDialog } from './components/dialogs/ActionsDialog'
 import { CommandPalette } from './components/dialogs/CommandPalette'
 import { ConnectAsDialog } from './components/dialogs/ConnectAsDialog'
 import { SessionImportDialog } from './components/dialogs/SessionImportDialog'
@@ -27,7 +26,6 @@ import { SyncDialog } from './components/files/SyncDialog'
 import { PendingDialog } from './components/dialogs/PendingDialog'
 import { RunActionDialog } from './components/dialogs/RunActionDialog'
 import { SessionEditor } from './components/dialogs/SessionEditor'
-import { SettingsDialog } from './components/dialogs/SettingsDialog'
 import { SerialDialog } from './components/dialogs/SerialDialog'
 import { SshPromptDialog } from './components/dialogs/SshPromptDialog'
 import { MasterPasswordDialog } from './components/dialogs/MasterPasswordDialog'
@@ -38,6 +36,13 @@ import { FullscreenBar } from './components/FullscreenBar'
 import { StatusBar } from './components/StatusBar'
 import { Toasts } from './components/Toasts'
 import { t } from '@shared/i18n'
+
+// The largest dialogs (the actions manager contains the script editor) are not part of the start of the app.
+// They are loaded once it is idle, so they still open at once.
+const loadActionsDialog = () => import('./components/dialogs/ActionsDialog')
+const loadSettingsDialog = () => import('./components/dialogs/SettingsDialog')
+const ActionsDialog = lazy(async () => ({ default: (await loadActionsDialog()).ActionsDialog }))
+const SettingsDialog = lazy(async () => ({ default: (await loadSettingsDialog()).SettingsDialog }))
 
 async function loadFonts(): Promise<void> {
   try {
@@ -243,6 +248,13 @@ export function App() {
     if (ready) void api.vault.unlockAtStart().finally(() => setStartUnlockDone(true))
   }, [ready])
 
+  useEffect(() => {
+    if (!ready) return
+    // A failed load is repeated and reported when the dialog is opened
+    const id = requestIdleCallback(() => void Promise.allSettled([loadSettingsDialog(), loadActionsDialog()]))
+    return () => cancelIdleCallback(id)
+  }, [ready])
+
   useGlobalShortcuts()
   useCloseGuard()
   // The question about update checks follows after the master password, so two dialogs never overlap
@@ -272,7 +284,9 @@ export function App() {
         <ConnectAsDialog />
         <SessionImportDialog />
         <CommandPalette />
-        <ActionsDialog />
+        <Suspense>
+          <ActionsDialog />
+        </Suspense>
         <RunActionDialog />
         <SshPromptDialog />
         <SerialDialog />
@@ -283,7 +297,9 @@ export function App() {
         <PendingDialog />
         <Toasts />
       </Fragment>
-      <SettingsDialog />
+      <Suspense>
+        <SettingsDialog />
+      </Suspense>
     </Tooltip.Provider>
   )
 }

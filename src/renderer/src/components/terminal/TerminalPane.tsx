@@ -3,10 +3,11 @@ import { ArrowDown, ArrowUp, CaseSensitive, ChevronRight, ClipboardPaste, Column
 import { ActionSubmenu } from '../ActionSubmenu'
 import type { SplitDirection } from '@shared/layout'
 import { TabHeader } from './TabHeader'
+import { NoticeBar } from './TabNotice'
 import { SplitTargetItems } from './SplitTargetItems'
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { attach, detach, focusPane, getEntry, terminalActions } from '@/lib/terminals'
-import { resolveTerminalTheme } from '@/lib/terminalThemes'
+import { isDarkTheme, resolveTerminalTheme } from '@/lib/terminalThemes'
 import { cn, isMac, shortcutLabel } from '@/lib/util'
 import { Kbd, menuContentClass, menuItemClass, menuSeparatorClass } from '../ui'
 import { useBroadcast, visibleShells } from '@/stores/broadcast'
@@ -23,7 +24,7 @@ export function TerminalPane({ paneId, active, dimmed }: { paneId: string; activ
   const broadcast = useBroadcast((s) => s.on && !s.excluded.has(paneId))
   // While input goes to several terminals, those that receive it are marked and none is dimmed
   const receives = useTabs((s) => broadcast && visibleShells(s).includes(paneId))
-  const background = resolveTerminalTheme(terminalTheme, dark).background
+  const theme = resolveTerminalTheme(terminalTheme, dark)
 
   useLayoutEffect(() => {
     const host = hostRef.current
@@ -35,13 +36,17 @@ export function TerminalPane({ paneId, active, dimmed }: { paneId: string; activ
   return (
     <TerminalMenu paneId={paneId}>
       <div
-        className="relative h-full w-full overflow-hidden"
-        style={{ background }}
+        className="relative flex h-full w-full flex-col overflow-hidden"
+        style={{ background: theme.background }}
         data-testid={`pane-${paneId}`}
         data-pane-active={active}
         onMouseDown={() => useTabs.getState().activate(paneId)}
       >
-        <div ref={hostRef} className="absolute inset-0" />
+        {/* The bar takes its space from the terminal, so that it covers no output */}
+        <div className="relative min-h-0 flex-1">
+          <div ref={hostRef} className="absolute inset-0" />
+        </div>
+        <NoticeBar termId={paneId} dark={isDarkTheme(theme)} />
         <TabHeader termId={paneId} />
         {receives && <div className="pointer-events-none absolute inset-0 z-[5] border-2 border-warning" data-testid="broadcast-frame" />}
         {dimmed && !receives && <div className="pointer-events-none absolute inset-0 bg-black/[0.12]" />}
