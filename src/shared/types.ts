@@ -362,7 +362,7 @@ export const SettingsObjectSchema = z.object({
   /** Tabs je Gruppe als Leiste oder als kompaktes Menü */
   tabStyle: z.enum(['tabs', 'menu']).catch('tabs'),
   /** Tabs opened again at startup: all, only the pinned ones, or none */
-  restoreTabs: z.enum(['all', 'pinned', 'off']).catch('off'),
+  restoreTabs: z.enum(['all', 'pinned', 'off']).catch('pinned'),
   /** Statusleiste mit Auslastung des Servers */
   showHostStats: z.boolean().catch(true),
   /** Look for new versions on GitHub; 'ask' = not decided yet, the user is asked once at startup */
