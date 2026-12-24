@@ -112,6 +112,110 @@ test('One-off connection, duplicate, rename, reconnect and reopen', async () => 
   }
 })
 
+test('The number of a same-named tab stays visible when the name is cut off', async () => {
+  const server = await startServer()
+  const name = 'build-runner-for-continuous-integration-of-the-platform'
+  const { app, page, errors } = await launch(withSessions([name], server.port))
+  try {
+    await openFromPalette(page, name)
+    await login(page, true)
+    await waitFor(page, 0, 'Welcome to the test server')
+    await choose(page, name, 'tab-duplicate')
+    await waitFor(page, 1, 'Welcome to the test server')
+    expect(await titles(page)).toEqual([name, `${name} (2)`])
+
+    const first = page.getByTestId('tab-0')
+    const second = page.getByTestId('tab-1')
+    await expect(first.getByTestId('tab-number')).toHaveCount(0)
+    await expect(second.getByTestId('tab-number')).toHaveText('(2)')
+    expect((await second.boundingBox())!.width).toBeCloseTo((await first.boundingBox())!.width, 0)
+    expect(await second.getByTestId('tab-name').evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true)
+    // The number ends before the close button, so it is not cut off
+    const number = (await second.getByTestId('tab-number').boundingBox())!
+    const close = (await second.getByTestId('tab-close-1').boundingBox())!
+    expect(number.width).toBeGreaterThan(10)
+    expect(number.x + number.width).toBeLessThanOrEqual(close.x)
+    await page.screenshot({ path: join(SHOTS, 'tab-number.png') })
+    expect(errors).toEqual([])
+  } finally {
+    await quitApp(app, page)
+    await server.close()
+  }
+})
+
+test('Tabs have the same width, close in a row and scroll or move to a list when they do not fit', async () => {
+  const { app, page, errors } = await launch(tempUserData({ ...SETTINGS, confirmCloseConnected: false }))
+  const tabs = page.getByTestId('tab-strip').getByRole('tab')
+  const widths = (): Promise<number[]> => tabs.evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().width)))
+  const openTabs = async (count: number): Promise<void> => {
+    for (let n = (await tabs.count()) + 1; n <= count; n++) {
+      await page.keyboard.press(`${mod}+L`)
+      await expect(tabs).toHaveCount(n)
+    }
+  }
+  const sameWidth = async (): Promise<number> => {
+    const all = await widths()
+    expect(Math.max(...all) - Math.min(...all)).toBeLessThanOrEqual(1)
+    return all[0]!
+  }
+  try {
+    await openTabs(2)
+    expect(await sameWidth()).toBe(250)
+
+    // Too many tabs: they keep a readable width and the bar scrolls
+    await openTabs(9)
+    expect(await sameWidth()).toBe(180)
+    await page.screenshot({ path: join(SHOTS, 'tabs-scroll.png') })
+    await expect(page.getByTestId('tab-scroll-right')).toBeDisabled()
+    for (let i = 0; i < 4 && (await page.getByTestId('tab-scroll-left').isEnabled()); i++) {
+      await page.getByTestId('tab-scroll-left').click()
+      await page.waitForTimeout(500)
+    }
+    await expect(page.getByTestId('tab-scroll-left')).toBeDisabled()
+    await expect(tabs.first()).toBeInViewport({ ratio: 1 })
+
+    // The same place of the mouse closes one tab after the other, also when the rest would fit again
+    await tabs.nth(1).hover()
+    const button = (await page.getByTestId('tab-close-1').boundingBox())!
+    for (let left = 8; left >= 3; left--) {
+      await page.mouse.click(button.x + button.width / 2, button.y + button.height / 2)
+      await expect(tabs).toHaveCount(left)
+      expect(await sameWidth()).toBe(180)
+      await page.waitForTimeout(250)
+    }
+    await expect(page.getByTestId('tab-scroll')).toHaveCount(0)
+    await page.mouse.move(button.x, button.y + 300)
+    await expect.poll(async () => (await widths())[0]).toBeGreaterThan(200)
+
+    // Setting: the tabs that do not fit are in a list
+    await page.keyboard.press(process.platform === 'darwin' ? 'Meta+Comma' : 'Control+Comma')
+    await page.getByTestId('settings-nav-appearance').click()
+    await page.getByRole('radio', { name: 'Drop-down list' }).click()
+    await page.screenshot({ path: join(SHOTS, 'tabs-setting.png') })
+    await page.getByRole('button', { name: 'Done' }).click()
+    for (let n = 4; n <= 9; n++) await page.keyboard.press(`${mod}+L`)
+    const more = page.getByTestId('tab-overflow')
+    await expect.poll(async () => (await tabs.count()) + Number(await more.textContent())).toBe(9)
+    expect(await sameWidth()).toBeGreaterThanOrEqual(180)
+    // The new, active tab is visible although others are hidden
+    await expect(page.getByTestId('tab-8')).toHaveAttribute('aria-selected', 'true')
+    await expect(page.getByTestId('tab-8')).toBeInViewport({ ratio: 1 })
+    await expect(page.getByTestId('tab-7')).toHaveCount(0)
+    await more.click()
+    await page.screenshot({ path: join(SHOTS, 'tabs-list.png') })
+    await page.getByTestId('menu-tab-7').click()
+    await expect(page.getByTestId('tab-7')).toHaveAttribute('aria-selected', 'true')
+    await expect(page.getByTestId('tab-8')).toHaveCount(0)
+    // Close a tab in the list
+    await more.click()
+    await page.getByTestId('menu-tab-close-8').click()
+    await expect.poll(async () => (await tabs.count()) + Number(await more.textContent())).toBe(8)
+    expect(errors).toEqual([])
+  } finally {
+    await quitApp(app, page)
+  }
+})
+
 test('Command palette lists the sessions used last first', async () => {
   const server = await startServer()
   const { app, page } = await launch(withSessions(['alpha', 'beta', 'gamma'], server.port))
