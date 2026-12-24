@@ -92,10 +92,12 @@ test('lost connection: bar below the output, which stays visible; works without 
   server.dropAll()
   await expect(notice).toHaveAttribute('data-kind', 'lost')
   await expect(page.getByTestId('tab-header')).toHaveCount(0)
-  // The terminal ends above the bar
-  const bar = (await notice.boundingBox())!
-  const screen = (await page.locator('.xterm-screen').boundingBox())!
-  expect(screen.y + screen.height).toBeLessThanOrEqual(bar.y)
+  // The terminal ends above the bar; it adapts its size in the frame after the bar appears
+  await expect(async () => {
+    const bar = (await notice.boundingBox())!
+    const screen = (await page.locator('.xterm-screen').boundingBox())!
+    expect(screen.y + screen.height).toBeLessThanOrEqual(bar.y)
+  }).toPass({ timeout: 5000 })
   await page.screenshot({ path: join(SHOTS, 'connection-lost.png') })
 
   // Reconnecting keeps the output

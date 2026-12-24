@@ -757,7 +757,7 @@ export const de: Record<string, string> = {
   'Network': 'Netzwerk',
   'Received / sent (all interfaces)': 'Empfangen / Gesendet (alle Schnittstellen)',
   'System metrics not available': 'Systemwerte nicht verfügbar',
-  'Welcome to LinTerm': 'Willkommen bei LinTerm',
+  'Welcome to {name}': 'Willkommen bei {name}',
   'Create your first SSH session to get started. Sessions can be organized into folders using drag and drop.':
     'Legen Sie Ihre erste SSH-Sitzung an, um zu beginnen. Sitzungen lassen sich per Drag & Drop in Ordnern organisieren.',
   'the server': 'dem Server',
@@ -824,7 +824,7 @@ export const de: Record<string, string> = {
   'Update check failed': 'Updateprüfung fehlgeschlagen',
   'LinTerm is up to date': 'LinTerm ist auf dem neuesten Stand',
   'Version {version}': 'Version {version}',
-  'LinTerm {version} is available': 'LinTerm {version} ist verfügbar',
+  '{name} {version} is available': '{name} {version} ist verfügbar',
   'Installed version: {version}': 'Installierte Version: {version}',
   'Download': 'Herunterladen',
   'Enable automatic update checks?': 'Automatische Updateprüfung aktivieren?',

@@ -2,7 +2,7 @@
   <img src="docs/public/logo.png" width="96" alt="LinTerm logo">
 </p>
 
-<h1 align="center">LinTerm</h1>
+<h1 align="center">LinTerm Community Edition</h1>
 
 <p align="center">
   A modern SSH, SFTP and RDP client for IT admins – one window for all your servers, at home or at work.<br>
@@ -28,7 +28,7 @@
 
 ## Why LinTerm
 
-LinTerm brings everything you need to manage Linux and Windows servers into one app: a session tree for all your hosts, SSH terminals, a file browser, remote desktop and one-click scripts that run on a single host or a whole folder of hosts. It runs natively on Linux, Windows and macOS and needs no extra programs.
+LinTerm Community Edition, or LinTerm for short, brings everything you need to manage Linux and Windows servers into one app: a session tree for all your hosts, SSH terminals, a file browser, remote desktop and one-click scripts that run on a single host or a whole folder of hosts. It runs natively on Linux, Windows and macOS and needs no extra programs.
 
 - **Secure by default:** host keys and RDP certificates are verified, saved passwords are encrypted with a master password, the UI is sandboxed.
 - **Private:** no account, no cloud, no telemetry – your sessions stay on your machine.

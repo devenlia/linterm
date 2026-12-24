@@ -39,7 +39,7 @@ test('asks at the first start and only looks for updates after the user agreed',
     expect(server.requests()).toBe(0)
 
     await page.getByRole('button', { name: 'Enable', exact: true }).click()
-    await expect(page.getByText('LinTerm 99.0.0 is available')).toBeVisible()
+    await expect(page.getByText('LinTerm Community Edition 99.0.0 is available')).toBeVisible()
     await expect(page.getByRole('button', { name: 'Download' })).toBeVisible()
     expect(server.requests()).toBe(1)
     await expect.poll(() => savedSetting(ud)).toBe('on')
@@ -73,7 +73,7 @@ test('“Not now” is remembered and nothing is sent – checking by hand still
 
     await page.keyboard.press(process.platform === 'darwin' ? 'Meta+Comma' : 'Control+Comma')
     await page.getByTestId('update-check-now').click()
-    await expect(page.getByText('LinTerm 99.0.0 is available')).toBeVisible()
+    await expect(page.getByText('LinTerm Community Edition 99.0.0 is available')).toBeVisible()
     expect(server.requests()).toBe(1)
     expect(errors).toEqual([])
   } finally {
