@@ -77,11 +77,11 @@ Right-click a tab to open its menu:
 - The commands apply to the tab bar of the tab. Tabs in other groups stay open.
 - If any of the tabs are still connected or running, LinTerm asks once before it closes them. The question can be turned off under **Settings › General**.
 - With the tab style **Menu**, right-click the tab menu; the commands then apply to the active tab.
-- Pins last until the tab is closed. To keep them after a restart, see below.
+- Pinned tabs are opened again at the next start, unless this is turned off (see below).
 
 ### Open tabs from the last start
 
-Under **Settings › General › Startup**, select which tabs LinTerm opens when it starts: **All**, **Pinned** or **Off**. The default is **Off**. SSH and RDP tabs open disconnected; press Enter in a tab to connect.
+Under **Settings › General › Startup**, select which tabs LinTerm opens when it starts: **All**, **Pinned** or **Off**. The default is **Pinned**. Tabs of one-off connections are not opened again. SSH and RDP tabs open disconnected; press Enter in a tab to connect.
 
 ## Command palette
 
