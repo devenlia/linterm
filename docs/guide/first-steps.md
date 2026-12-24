@@ -48,6 +48,15 @@ The symbol on the left of a tab shows the type of the session: a terminal prompt
 
 A tab has the [color of its session](./sessions#create-and-edit-sessions). Sessions without a color of their own and local terminals use the [default colors](./settings#default-colors). The active tab of a terminal fades into the terminal below it. While the session header is visible, the color of the tab continues in the header. A remote desktop has a line in this color below the tab bar.
 
+### Many tabs
+
+All tabs of a tab bar have the same width. They become narrower when there are more tabs, but only as far as the names stay readable. **Settings › Appearance › When tabs do not fit** sets what happens then:
+
+- **Scroll** (default): scroll the tab bar with the arrow buttons at its end or with the mouse wheel.
+- **Drop-down list**: a button at the end of the tab bar shows the number of remaining tabs and opens their list. The active tab is always visible in the tab bar.
+
+When you close tabs with the mouse, the remaining tabs keep their width until the mouse leaves the tab bar. This way, several tabs can be closed in a row without moving the mouse.
+
 ### Tab menu
 
 Right-click a tab to open its menu:

@@ -477,6 +477,25 @@ function AppearancePage() {
             ]}
           />
         </Row>
+        {settings.tabStyle === 'tabs' && (
+          <Row
+            id="tabOverflow"
+            hint={
+              settings.tabOverflow === 'scroll'
+                ? t('Scroll the tab bar with the arrow buttons or the mouse wheel')
+                : t('The remaining tabs are in a list at the end of the tab bar')
+            }
+          >
+            <Segmented
+              value={settings.tabOverflow}
+              onChange={(v) => set('tabOverflow', v)}
+              options={[
+                { value: 'scroll', label: t('Scroll') },
+                { value: 'menu', label: t('Drop-down list') }
+              ]}
+            />
+          </Row>
+        )}
       </Section>
       <Section id="defaultColors" description={t('Used for sessions without a color of their own. Telnet and serial sessions use the color of SSH, VNC sessions the color of RDP, and commands the color of the local terminal.')}>
         {(['sshColor', 'sftpColor', 'rdpColor', 'localColor'] as const).map((id) => (
