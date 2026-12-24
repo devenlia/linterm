@@ -1,6 +1,7 @@
 import { StringDecoder } from 'node:string_decoder'
 import { t } from '@shared/i18n'
 import type { Result } from '@shared/types'
+import { failure } from '../net/connectionError'
 
 /** Connection behind a terminal that is neither a shell nor SSH: a serial port or a Telnet connection */
 export interface Stream {
@@ -71,7 +72,7 @@ export class StreamTerminals {
       return { ok: true, value: undefined }
     } catch (err) {
       if (this.entries.get(paneId) === entry) this.entries.delete(paneId)
-      return { ok: false, error: err instanceof Error ? err.message : String(err) }
+      return failure(err)
     }
   }
 

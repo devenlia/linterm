@@ -1,5 +1,6 @@
 import net from 'node:net'
 import { t } from '@shared/i18n'
+import { connectTimedOut, ConnectionError, hostNotFound, notReachable } from './connectionError'
 
 const CONNECT_TIMEOUT_MS = 15_000
 
@@ -22,15 +23,15 @@ export function connectTcp(target: ConnectionTarget, signal: AbortSignal, openSo
   return new Promise((resolve, reject) => {
     if (signal.aborted) return reject(new Error(t('Cancelled')))
     const socket = net.connect({ host, port })
-    const fail = (message: string): void => {
+    const fail = (error: Error): void => {
       cleanup()
       socket.on('error', () => undefined) // errors after giving up are of no interest
       socket.destroy()
-      reject(new Error(message))
+      reject(error)
     }
-    const onAbort = (): void => fail(t('Cancelled'))
+    const onAbort = (): void => fail(new Error(t('Cancelled')))
     const onError = (err: Error): void => fail(describeTcpError(err, host, port))
-    const timer = setTimeout(() => fail(t('Timed out connecting to {where}.', { where: `${host}:${port}` })), timeoutMs)
+    const timer = setTimeout(() => fail(connectTimedOut(`${host}:${port}`)), timeoutMs)
     const cleanup = (): void => {
       clearTimeout(timer)
       signal.removeEventListener('abort', onAbort)
@@ -45,23 +46,23 @@ export function connectTcp(target: ConnectionTarget, signal: AbortSignal, openSo
   })
 }
 
-export function describeTcpError(err: unknown, host: string, port: number): string {
+export function describeTcpError(err: unknown, host: string, port: number): ConnectionError {
   const e = err as NodeJS.ErrnoException
   const where = `${host}:${port}`
   switch (e?.code) {
     case 'ENOTFOUND':
     case 'EAI_AGAIN':
-      return t('Host “{host}” was not found.', { host })
+      return hostNotFound(host)
     case 'ECONNREFUSED':
-      return t('Connection to {where} was refused. Verify that the service is running on this port.', { where })
+      return new ConnectionError(t('Connection to {where} was refused.', { where }), [t('Verify that the service is running on this port.')])
     case 'ETIMEDOUT':
-      return t('Timed out connecting to {where}.', { where })
+      return connectTimedOut(where)
     case 'EHOSTUNREACH':
     case 'ENETUNREACH':
-      return t('{where} is not reachable.', { where })
+      return notReachable(where)
     case 'ECONNRESET':
     case 'EPIPE':
-      return t('The connection was reset by the server.')
+      return new ConnectionError(t('The connection was reset by the server.'))
   }
-  return e?.message ?? String(err)
+  return new ConnectionError(e?.message ?? String(err))
 }
