@@ -112,6 +112,37 @@ test('One-off connection, duplicate, rename, reconnect and reopen', async () => 
   }
 })
 
+test('The number of a same-named tab stays visible and takes no space from the name', async () => {
+  const server = await startServer()
+  const name = 'build-runner-for-continuous-integration'
+  const { app, page, errors } = await launch(withSessions([name], server.port))
+  try {
+    await openFromPalette(page, name)
+    await login(page, true)
+    await waitFor(page, 0, 'Welcome to the test server')
+    await choose(page, name, 'tab-duplicate')
+    await waitFor(page, 1, 'Welcome to the test server')
+    expect(await titles(page)).toEqual([name, `${name} (2)`])
+
+    const first = page.getByTestId('tab-0')
+    const second = page.getByTestId('tab-1')
+    await expect(first.getByTestId('tab-number')).toHaveCount(0)
+    await expect(second.getByTestId('tab-number')).toHaveText('(2)')
+    const width = (tab: typeof first): Promise<number> => tab.getByTestId('tab-name').evaluate((el) => el.getBoundingClientRect().width)
+    expect(await width(second)).toBeCloseTo(await width(first), 0)
+    // The number ends before the close button, so it is not cut off
+    const number = (await second.getByTestId('tab-number').boundingBox())!
+    const close = (await second.getByTestId('tab-close-1').boundingBox())!
+    expect(number.width).toBeGreaterThan(10)
+    expect(number.x + number.width).toBeLessThanOrEqual(close.x)
+    await page.screenshot({ path: join(SHOTS, 'tab-number.png') })
+    expect(errors).toEqual([])
+  } finally {
+    await quitApp(app, page)
+    await server.close()
+  }
+})
+
 test('Command palette lists the sessions used last first', async () => {
   const server = await startServer()
   const { app, page } = await launch(withSessions(['alpha', 'beta', 'gamma'], server.port))

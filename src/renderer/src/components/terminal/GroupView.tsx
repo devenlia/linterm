@@ -16,7 +16,7 @@ import { useWaitsForLogin } from '@/stores/loginPrompts'
 import { useSettings } from '@/stores/settings'
 import { useTabHeaders } from '@/stores/tabHeaders'
 import { PROTOCOL_ICONS, PROTOCOL_NAMES } from '../ui/SessionIcon'
-import { canDuplicate, connOfTerm, groupOf, isDesktop, termTitle, termTooltip, useConnColor, useTabs, type DropSide, type Group } from '@/stores/tabs'
+import { canDuplicate, connOfTerm, groupOf, isDesktop, termTitle, termTitleParts, termTooltip, useConnColor, useTabs, type DropSide, type Group } from '@/stores/tabs'
 import { Kbd, menuContentClass, menuItemClass, menuSeparatorClass } from '../ui'
 import { LocalShellSubmenu } from '../LocalShellSubmenu'
 import { FilesPane } from '../files/FilesPane'
@@ -375,6 +375,7 @@ function TabButton({
   const conn = connOfTerm(termId, s)
   const sessionColor = useConnColor(conn)
   const title = termTitle(termId, s)
+  const { name, number } = termTitleParts(termId, s)
   const terminalTheme = useSettings((x) => x.settings.terminalTheme)
   const dark = useSettings((x) => x.dark)
   // The active tab has the colors of the terminal below, which may differ from those of the app
@@ -412,7 +413,7 @@ function TabButton({
           }
         }}
         // The whole height of the bar can be clicked, also above and below the visible tab
-        className={cn('group relative flex h-full max-w-[240px] shrink-0 animate-fade cursor-default items-center px-0.5 text-[13px] select-none', selected && 'z-10', dragging && 'opacity-50')}
+        className={cn('group relative flex h-full shrink-0 animate-fade cursor-default items-center px-0.5 text-[13px] select-none', selected && 'z-10', dragging && 'opacity-50')}
       >
         {marker && <span className={cn('absolute top-1.5 bottom-1.5 z-20 w-0.5 rounded bg-accent', marker === 'left' ? '-left-px' : '-right-px')} />}
         <div
@@ -427,7 +428,17 @@ function TabButton({
         >
           <span className="tab-shape" data-active={selected || undefined} aria-hidden />
           <TermIndicator termId={termId} />
-          <span className="relative min-w-0 flex-1 truncate">{title}</span>
+          {/* Only the name is limited in width and cut off. The number is added to it, because it tells same-named tabs apart. */}
+          <span className="relative flex min-w-0 flex-1">
+            <span className="max-w-[168px] truncate" data-testid="tab-name">
+              {name}
+            </span>
+            {number && (
+              <span className="shrink-0 whitespace-pre" data-testid="tab-number">
+                {number}
+              </span>
+            )}
+          </span>
           <button
             type="button"
             aria-label={pinned ? t('Unpin tab') : t('Close tab')}
