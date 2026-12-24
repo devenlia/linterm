@@ -42,7 +42,7 @@ export class TelnetConnection implements Stream {
     socket.on('error', (err) => (error = err))
     socket.on('close', () => {
       this.sender.stop()
-      if (!this.closing) events.closed(error ? describeTcpError(error, o.host, o.port) : t('The connection was closed by the server.'))
+      if (!this.closing) events.closed(error ? describeTcpError(error, o.host, o.port).message : t('The connection was closed by the server.'))
     })
   }
 

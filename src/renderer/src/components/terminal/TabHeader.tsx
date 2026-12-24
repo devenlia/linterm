@@ -12,18 +12,21 @@ import { useSessions } from '@/stores/sessions'
 import { useSettings } from '@/stores/settings'
 import { useCombinedTree } from '@/stores/shared'
 import { setTabFlow, useTabHeaders } from '@/stores/tabHeaders'
+import { useTabNotices } from '@/stores/tabNotices'
 import { connOfTerm, connTarget, isDesktop, isShell, isStream, useConnColor, useTabs, type Conn } from '@/stores/tabs'
 import { PROTOCOL_ICONS } from '../ui/SessionIcon'
 import { LoginPrompt } from './LoginPrompt'
+import { NoticeDetails } from './TabNotice'
 
 /**
  * Header of a tab: symbol, name and address of the session, in the color that comes from the tab above. It covers the
- * tab while the connection is established and the user logs in. After that it stays above the output of the terminal and
+ * tab while the connection is established and the user logs in, and when the connection fails. After that it stays above the output of the terminal and
  * scrolls away with it (see `showHeader` in lib/terminals.ts).
  */
 export function TabHeader({ termId }: { termId: string }) {
   const conn = useTabs((s) => connOfTerm(termId, s))
   const prompt = useLoginPrompt(termId)
+  const notice = useTabNotices((s) => (s[termId]?.place === 'header' ? s[termId] : undefined))
   const height = useTabHeaders((s) => s.heights[termId])
   const enabled = useSettings((s) => s.settings.showTabHeader)
   const terminalTheme = useSettings((s) => s.settings.terminalTheme)
@@ -35,7 +38,7 @@ export function TabHeader({ termId }: { termId: string }) {
   const stream = !!conn && isStream(conn)
   const connecting = enabled && (conn?.kind === 'ssh' || stream) && conn?.status === 'connecting' && isShell(termId) && !getEntry(termId)?.used
   // Streams make room for the header before they connect, because their output can start at once
-  const full = !!prompt || (connecting && (stream ? !!height : !height))
+  const full = !!prompt || !!notice || (connecting && (stream ? !!height : !height))
   const theme = conn && isDesktop(conn) ? null : resolveTerminalTheme(terminalTheme, appDark)
   const dark = theme ? isDarkTheme(theme) : appDark
   const flow = full ? 1 : height ? height.visible / height.total : 0
@@ -63,7 +66,7 @@ export function TabHeader({ termId }: { termId: string }) {
     <div
       data-theme={dark ? 'dark' : 'light'}
       data-testid="tab-header"
-      data-state={prompt ? 'login' : full ? 'connecting' : 'ready'}
+      data-state={prompt ? 'login' : notice && !notice.retrying ? 'failed' : full ? 'connecting' : 'ready'}
       className={cn('absolute inset-x-0 top-0 text-fg', full ? 'bottom-0 z-20 overflow-auto' : 'pointer-events-none z-[4] overflow-hidden')}
       style={style}
       // The menu of the terminal does not apply to the login
@@ -95,6 +98,8 @@ export function TabHeader({ termId }: { termId: string }) {
           <div className="max-w-[484px] pt-6 pb-6 sm:pl-16">
             {prompt ? (
               <LoginPrompt key={prompt.requestId} prompt={prompt} termId={termId} />
+            ) : notice ? (
+              <NoticeDetails termId={termId} notice={notice} />
             ) : (
               // Fast connections are ready before this appears
               <div className="animate-fade flex items-center gap-2.5 text-[13px] text-fg-2 [animation-delay:400ms] [animation-fill-mode:backwards]">
