@@ -1,7 +1,7 @@
 import * as ContextMenu from '@radix-ui/react-context-menu'
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
-import { Check, ChevronDown, Columns2, Copy, FilePen, Files, KeyRound, Laptop, Loader2, Monitor, Pin, PinOff, Plus, RadioTower, RotateCw, Server, SquareTerminal, Terminal, TextCursorInput, Undo2, Unplug, X } from 'lucide-react'
-import { Fragment, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { Check, ChevronDown, ChevronLeft, ChevronRight, Columns2, Copy, FilePen, Files, KeyRound, Laptop, Loader2, Monitor, Pin, PinOff, Plus, RadioTower, RotateCw, Server, SquareTerminal, Terminal, TextCursorInput, Undo2, Unplug, X } from 'lucide-react'
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react'
 import { create } from 'zustand'
 import { useShallow } from 'zustand/react/shallow'
 import { restoreFocusAfterDialog } from '@/lib/focus'
@@ -25,6 +25,7 @@ import { VncPane } from './VncPane'
 import { TerminalPane } from './TerminalPane'
 import { t } from '@shared/i18n'
 import { tabsToClose } from '@shared/tabGroup'
+import { fittingTabs, TAB_MAX_WIDTH, TAB_MIN_WIDTH, visibleTabs, widthAfterClose } from '@shared/tabStrip'
 import { TAB_NAME_MAX } from '@shared/workspace'
 
 /* ------------------------------------------------------------------ */
@@ -49,11 +50,13 @@ function hitTest(x: number, y: number): DropTarget | null {
   const strip = hit?.closest<HTMLElement>('[data-group-strip]')
   if (strip) {
     const tabs = [...strip.querySelectorAll<HTMLElement>('[role="tab"]')]
-    let index = tabs.length
+    // Position in the group: tabs that do not fit may be missing in the bar
+    const place = (i: number): number => Number(tabs[i]?.dataset.tabIndex ?? i)
+    let index = tabs.length ? place(tabs.length - 1) + 1 : 0
     for (let i = 0; i < tabs.length; i++) {
       const r = tabs[i]!.getBoundingClientRect()
       if (x < r.left + r.width / 2) {
-        index = i
+        index = place(i)
         break
       }
     }
@@ -187,9 +190,45 @@ function DropPreview({ zone }: { zone: DropSide | 'center' }) {
 /** Schmale Zeile einer Gruppe: Tabs nebeneinander oder kompaktes Menü (einstellbar). */
 function TabStrip({ group, active, dropIndex }: { group: Group; active: boolean; dropIndex: number | null }) {
   const style = useSettings((s) => s.settings.tabStyle)
+  const overflow = useSettings((s) => s.settings.tabOverflow)
+  const barRef = useRef<HTMLDivElement>(null)
   const stripRef = useRef<HTMLDivElement>(null)
   const draggingId = useDrag((s) => s.termId)
   const pinnedCount = useTabs((s) => group.tabs.filter((id) => s.terms[id]?.pinned).length)
+
+  const [barWidth, setBarWidth] = useState(Infinity)
+  useLayoutEffect(() => {
+    const bar = barRef.current
+    if (!bar) return
+    const measure = (): void => setBarWidth(bar.clientWidth)
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(bar)
+    return () => observer.disconnect()
+  }, [])
+  const fitting = fittingTabs(group.tabs.length, barWidth)
+  const overflows = style === 'tabs' && fitting < group.tabs.length
+  const shown = overflows && overflow === 'menu' ? visibleTabs(group.tabs, group.active, fitting) : group.tabs
+
+  // Closing several tabs in a row: the tabs keep their width until the mouse leaves the bar
+  const [heldWidth, setHeldWidth] = useState<number | null>(null)
+  const holds = useRef(false)
+  const closeWithMouse = (id: string): void => {
+    holds.current = true
+    const tab = stripRef.current?.querySelector<HTMLElement>(`[data-term-id="${CSS.escape(id)}"]`)
+    if (tab) setHeldWidth(widthAfterClose(tab.getBoundingClientRect().width, heldWidth, shown.length, id === shown.at(-1)))
+    void useTabs.getState().closeTab(id)
+  }
+  const release = (): void => {
+    holds.current = false
+    setHeldWidth(null)
+  }
+  const [tabCount, setTabCount] = useState(group.tabs.length)
+  if (tabCount !== group.tabs.length) {
+    setTabCount(group.tabs.length)
+    // A new tab needs space
+    if (group.tabs.length > tabCount) setHeldWidth(null)
+  }
 
   // Tabs glide to their new place when others are opened, closed or moved
   const places = useRef(new Map<string, number>())
@@ -206,7 +245,7 @@ function TabStrip({ group, active, dropIndex }: { group: Group; active: boolean;
   })
 
   // Tells the content of each tab where the tab is: the color of the header starts there
-  const tabIds = group.tabs.join()
+  const tabIds = shown.join()
   useLayoutEffect(() => {
     const strip = stripRef.current
     if (!strip) return
@@ -231,41 +270,57 @@ function TabStrip({ group, active, dropIndex }: { group: Group; active: boolean;
   }, [tabIds, pinnedCount, style, group.active])
 
   // Aktiven Tab sichtbar halten
+  const lastActive = useRef(group.active)
   useEffect(() => {
-    stripRef.current?.querySelector<HTMLElement>('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
-  }, [group.active, group.tabs.length])
+    const changed = lastActive.current !== group.active
+    lastActive.current = group.active
+    // Closing other tabs with the mouse must not move the tabs away from it
+    if (!changed && holds.current) return
+    const strip = stripRef.current
+    // The last tab: to the very end, so that nothing is left to scroll
+    if (strip && group.active === group.tabs.at(-1)) strip.scrollLeft = strip.scrollWidth
+    else strip?.querySelector<HTMLElement>('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }, [group.active, group.tabs, overflows])
 
   return (
     <div className="flex h-10 shrink-0 items-center bg-strip">
-      <div
-        ref={stripRef}
-        role="tablist"
-        data-group-strip={group.id}
-        data-testid="tab-strip"
-        className="flex h-full min-w-0 flex-1 items-center overflow-x-auto px-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-        onWheel={(e) => {
-          if (stripRef.current && Math.abs(e.deltaY) > Math.abs(e.deltaX)) stripRef.current.scrollLeft += e.deltaY
-        }}
-      >
-        {style === 'menu' ? (
-          <TabMenu group={group} active={active} highlight={dropIndex !== null} />
-        ) : (
-          group.tabs.map((id, i) => (
-            <Fragment key={id}>
-              {i > 0 && i === pinnedCount && <span className="mx-1.5 h-4 w-px shrink-0 bg-line-strong" data-testid="pinned-separator" />}
-              <TabButton
-                termId={id}
-                index={i}
-                selected={id === group.active}
-                groupActive={active}
-                dragging={draggingId === id}
-                marker={dropIndex === i ? 'left' : dropIndex === group.tabs.length && i === group.tabs.length - 1 ? 'right' : null}
-              />
-            </Fragment>
-          ))
-        )}
-        {/* freie Fläche hinter den Tabs ist ebenfalls Ablageziel (ans Ende) */}
-        <div className="h-full min-w-6 flex-1" />
+      <div ref={barRef} className="flex h-full min-w-0 flex-1 items-center" onPointerLeave={release}>
+        <div
+          ref={stripRef}
+          role="tablist"
+          data-group-strip={group.id}
+          data-testid="tab-strip"
+          className="flex h-full min-w-0 flex-1 items-center overflow-x-auto px-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          onWheel={(e) => {
+            if (stripRef.current && Math.abs(e.deltaY) > Math.abs(e.deltaX)) stripRef.current.scrollLeft += e.deltaY
+          }}
+        >
+          {style === 'menu' ? (
+            <TabMenu group={group} active={active} highlight={dropIndex !== null} />
+          ) : (
+            shown.map((id, at) => {
+              const i = group.tabs.indexOf(id)
+              return (
+                <Fragment key={id}>
+                  {at > 0 && i >= pinnedCount && group.tabs.indexOf(shown[at - 1]!) < pinnedCount && <span className="mx-1.5 h-4 w-px shrink-0 bg-line-strong" data-testid="pinned-separator" />}
+                  <TabButton
+                    termId={id}
+                    index={i}
+                    selected={id === group.active}
+                    groupActive={active}
+                    dragging={draggingId === id}
+                    marker={dropIndex === i ? 'left' : dropIndex === i + 1 && at === shown.length - 1 ? 'right' : null}
+                    width={heldWidth}
+                    onClose={() => closeWithMouse(id)}
+                  />
+                </Fragment>
+              )
+            })
+          )}
+          {/* freie Fläche hinter den Tabs ist ebenfalls Ablageziel (ans Ende) */}
+          <div className="h-full min-w-6 flex-1" />
+        </div>
+        {overflows && (overflow === 'menu' ? <HiddenTabs group={group} shown={shown} /> : <ScrollButtons stripRef={stripRef} tabIds={tabIds} />)}
       </div>
       <BroadcastToggle termId={group.active} />
       <NewTabButton group={group} />
@@ -362,7 +417,9 @@ function TabButton({
   selected,
   groupActive,
   dragging,
-  marker
+  marker,
+  width,
+  onClose
 }: {
   termId: string
   index: number
@@ -370,6 +427,9 @@ function TabButton({
   groupActive: boolean
   dragging: boolean
   marker: 'left' | 'right' | null
+  /** Fixed width while several tabs are closed with the mouse; null: all tabs share the available space */
+  width: number | null
+  onClose: () => void
 }) {
   const s = useTabs()
   const conn = connOfTerm(termId, s)
@@ -401,6 +461,8 @@ function TabButton({
         title={termTooltip(termId, s)}
         data-testid={`tab-${index}`}
         data-term-id={termId}
+        data-tab-index={index}
+        style={width === null ? { flex: `0 1 ${TAB_MAX_WIDTH}px`, minWidth: TAB_MIN_WIDTH } : { flex: `0 0 ${width}px` }}
         data-title={title}
         data-pinned={pinned || undefined}
         data-activity={s.terms[termId]?.activity || undefined}
@@ -409,28 +471,26 @@ function TabButton({
           if (e.button === 1) {
             e.preventDefault()
             // A pinned tab is not closed by accident; the menu and the shortcut still close it
-            if (!pinned) void useTabs.getState().closeTab(termId)
+            if (!pinned) onClose()
           }
         }}
         // The whole height of the bar can be clicked, also above and below the visible tab
-        className={cn('group relative flex h-full shrink-0 animate-fade cursor-default items-center px-0.5 text-[13px] select-none', selected && 'z-10', dragging && 'opacity-50')}
+        className={cn('group relative flex h-full animate-fade cursor-default items-center px-0.5 text-[13px] select-none', selected && 'z-10', dragging && 'opacity-50')}
       >
         {marker && <span className={cn('absolute top-1.5 bottom-1.5 z-20 w-0.5 rounded bg-accent', marker === 'left' ? '-left-px' : '-right-px')} />}
         <div
           style={colors as CSSProperties}
           className={cn(
-            // The same weight for all tabs, so that their width does not change when another tab is activated
             'tab-face flex h-[30px] w-full items-center gap-2 rounded-lg pr-1 pl-2.5 font-medium',
-            !pinned && 'min-w-[112px]',
             !selected && 'text-fg',
             selected && !groupActive && 'opacity-85'
           )}
         >
           <span className="tab-shape" data-active={selected || undefined} aria-hidden />
           <TermIndicator termId={termId} />
-          {/* Only the name is limited in width and cut off. The number is added to it, because it tells same-named tabs apart. */}
+          {/* Only the name is cut off, not the number that tells same-named tabs apart */}
           <span className="relative flex min-w-0 flex-1">
-            <span className="max-w-[168px] truncate" data-testid="tab-name">
+            <span className="min-w-0 truncate" data-testid="tab-name">
               {name}
             </span>
             {number && (
@@ -448,7 +508,7 @@ function TabButton({
             onClick={(e) => {
               e.stopPropagation()
               if (pinned) useTabs.getState().setPinned(termId, false)
-              else void useTabs.getState().closeTab(termId)
+              else onClose()
             }}
             className={cn(
               'relative flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-md transition-[opacity,background-color] duration-150 hover:bg-current/15',
@@ -565,6 +625,114 @@ function NewTabButton({ group }: { group: Group }) {
   )
 }
 
+const overflowButtonClass = 'flex h-[26px] shrink-0 items-center justify-center rounded-md text-fg-2 hover:bg-hover hover:text-fg'
+
+/** The tabs do not fit: buttons that scroll the bar, in addition to the mouse wheel */
+function ScrollButtons({ stripRef, tabIds }: { stripRef: RefObject<HTMLDivElement | null>; tabIds: string }) {
+  const [ends, setEnds] = useState({ left: false, right: false })
+  useLayoutEffect(() => {
+    const strip = stripRef.current
+    if (!strip) return
+    const update = (): void => {
+      const left = strip.scrollLeft > 1
+      const right = strip.scrollLeft < strip.scrollWidth - strip.clientWidth - 1
+      setEnds((e) => (e.left === left && e.right === right ? e : { left, right }))
+    }
+    update()
+    const observer = new ResizeObserver(update)
+    observer.observe(strip)
+    strip.addEventListener('scroll', update)
+    return () => {
+      observer.disconnect()
+      strip.removeEventListener('scroll', update)
+    }
+  }, [stripRef, tabIds])
+  const scroll = (direction: 1 | -1): void => {
+    const strip = stripRef.current
+    const by = Math.max(TAB_MIN_WIDTH, (strip?.clientWidth ?? 0) * 0.7)
+    strip?.scrollBy({ left: direction * by, behavior: motionAllowed() ? 'smooth' : 'auto' })
+  }
+  return (
+    <div className="ml-1 flex shrink-0" data-testid="tab-scroll">
+      {(['left', 'right'] as const).map((side) => {
+        const label = side === 'left' ? t('Scroll tabs left') : t('Scroll tabs right')
+        return (
+          <button
+            key={side}
+            type="button"
+            aria-label={label}
+            title={label}
+            disabled={!ends[side]}
+            data-testid={`tab-scroll-${side}`}
+            onClick={() => scroll(side === 'left' ? -1 : 1)}
+            className={cn(overflowButtonClass, 'w-6 disabled:pointer-events-none disabled:opacity-35')}
+          >
+            {side === 'left' ? <ChevronLeft size={16} /> : <ChevronRight size={16} />}
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
+/** The tabs do not fit: button with the number of the remaining tabs, opens their list */
+function HiddenTabs({ group, shown }: { group: Group; shown: string[] }) {
+  const s = useTabs()
+  const [open, setOpen] = useState(false)
+  const hidden = group.tabs.filter((id) => !shown.includes(id))
+  const label = t('More tabs: {count}', { count: hidden.length })
+  return (
+    <DropdownMenu.Root modal={false} open={open} onOpenChange={setOpen}>
+      <DropdownMenu.Trigger asChild>
+        <button type="button" aria-label={label} title={label} data-testid="tab-overflow" className={cn(overflowButtonClass, 'ml-1 gap-1 px-1.5 text-xs tabular-nums data-[state=open]:bg-active')}>
+          {hidden.some((id) => s.terms[id]?.activity) && <ActivityDot />}
+          {hidden.length}
+          <ChevronDown size={14} />
+        </button>
+      </DropdownMenu.Trigger>
+      <DropdownMenu.Portal>
+        <DropdownMenu.Content align="end" sideOffset={4} className={cn(menuContentClass, 'max-h-[60vh] min-w-[240px] overflow-y-auto')}>
+          <TabMenuItems group={group} ids={hidden} close={() => setOpen(false)} />
+        </DropdownMenu.Content>
+      </DropdownMenu.Portal>
+    </DropdownMenu.Root>
+  )
+}
+
+/** Entries of a list of tabs, each with a close button */
+function TabMenuItems({ group, ids, close }: { group: Group; ids: string[]; close: () => void }) {
+  const s = useTabs()
+  return ids.map((id) => {
+    const i = group.tabs.indexOf(id)
+    return (
+      <DropdownMenu.Item key={id} className={cn(menuItemClass, 'group pr-1')} onSelect={() => useTabs.getState().activate(id)} data-testid={`menu-tab-${i}`}>
+        <TermIndicator termId={id} />
+        <span className={cn('min-w-0 flex-1 truncate', id === group.active && 'font-semibold')}>{termTitle(id, s)}</span>
+        {s.terms[id]?.pinned && <Pin size={11} className="shrink-0" aria-label={t('Pinned')} />}
+        {i < 9 && <Kbd>{i + 1}</Kbd>}
+        <button
+          type="button"
+          aria-label={t('Close tab')}
+          className="ml-1 flex h-5 w-5 items-center justify-center rounded opacity-60 hover:bg-black/15 hover:opacity-100"
+          // Das Menü wählt Einträge schon beim Loslassen aus und schließt sich –
+          // daher hier beim Loslassen reagieren und das Ereignis vom Eintrag fernhalten.
+          onPointerDown={(e) => e.stopPropagation()}
+          onPointerUp={(e) => {
+            e.preventDefault()
+            e.stopPropagation()
+            close()
+            void useTabs.getState().closeTab(id)
+          }}
+          onClick={(e) => e.stopPropagation()}
+          data-testid={`menu-tab-close-${i}`}
+        >
+          <X size={12} />
+        </button>
+      </DropdownMenu.Item>
+    )
+  })
+}
+
 /** Kompakte Variante: aktiver Tab als Knopf, Klick öffnet die Liste, Ziehen verschiebt den Tab. */
 function TabMenu({ group, active, highlight }: { group: Group; active: boolean; highlight: boolean }) {
   const s = useTabs()
@@ -616,32 +784,7 @@ function TabMenu({ group, active, highlight }: { group: Group; active: boolean; 
       </TabContextMenu>
       <DropdownMenu.Portal>
         <DropdownMenu.Content align="start" sideOffset={4} className={cn(menuContentClass, 'max-h-[60vh] min-w-[240px] overflow-y-auto')}>
-          {group.tabs.map((id, i) => (
-            <DropdownMenu.Item key={id} className={cn(menuItemClass, 'group pr-1')} onSelect={() => useTabs.getState().activate(id)} data-testid={`menu-tab-${i}`}>
-              <TermIndicator termId={id} />
-              <span className={cn('min-w-0 flex-1 truncate', id === current && 'font-semibold')}>{termTitle(id, s)}</span>
-              {s.terms[id]?.pinned && <Pin size={11} className="shrink-0" aria-label={t('Pinned')} />}
-              {i < 9 && <Kbd>{i + 1}</Kbd>}
-              <button
-                type="button"
-                aria-label={t('Close tab')}
-                className="ml-1 flex h-5 w-5 items-center justify-center rounded opacity-60 hover:bg-black/15 hover:opacity-100"
-                // Das Menü wählt Einträge schon beim Loslassen aus und schließt sich –
-                // daher hier beim Loslassen reagieren und das Ereignis vom Eintrag fernhalten.
-                onPointerDown={(e) => e.stopPropagation()}
-                onPointerUp={(e) => {
-                  e.preventDefault()
-                  e.stopPropagation()
-                  setOpen(false)
-                  void useTabs.getState().closeTab(id)
-                }}
-                onClick={(e) => e.stopPropagation()}
-                data-testid={`menu-tab-close-${i}`}
-              >
-                <X size={12} />
-              </button>
-            </DropdownMenu.Item>
-          ))}
+          <TabMenuItems group={group} ids={group.tabs} close={() => setOpen(false)} />
         </DropdownMenu.Content>
       </DropdownMenu.Portal>
     </DropdownMenu.Root>
