@@ -1,5 +1,5 @@
-appId: com.devenlia.linterm
-productName: LinTerm
+appId: com.devenlia.linterm.community
+productName: LinTerm Community Edition
 copyright: Copyright © 2026 Devenlia
 directories:
   output: release
@@ -50,12 +50,12 @@ linux:
     - deb
   category: System;TerminalEmulator;Network
   vendor: Devenlia
-  executableName: linterm
+  executableName: linterm-community
   syncDesktopName: true
   icon: build/icons
   synopsis: Modern SSH and RDP client with a session tree
   maintainer: Devenlia
-  artifactName: LinTerm-${version}-linux-${arch}.${ext}
+  artifactName: LinTerm-Community-Edition-${version}-linux-${arch}.${ext}
   files:
     # A list with exclusions only would add the whole project folder to the package (see "files" above).
     # scripts/package-contents.cjs checks the result.
@@ -66,7 +66,7 @@ linux:
 deb:
   depends:
     - libsecret-1-0
-  artifactName: linterm_${version}_${arch}.${ext}
+  artifactName: linterm-community_${version}_${arch}.${ext}
 
 win:
   target:
@@ -75,7 +75,7 @@ win:
     - target: zip
       arch: [x64]
   icon: build/icon.png
-  artifactName: LinTerm-${version}-windows-${arch}.${ext}
+  artifactName: LinTerm-Community-Edition-${version}-windows-${arch}.${ext}
   # Without a code signing certificate; rcedit sets the program icon (with Wine on Linux)
   signAndEditExecutable: true
   files:
@@ -96,7 +96,7 @@ nsis:
   # With this option set, electron-builder deletes and recreates the shortcuts on every
   # manual update, which removes the user's taskbar and Start pins.
   allowToChangeInstallationDirectory: false
-  artifactName: LinTerm-${version}-windows-${arch}-setup.${ext}
+  artifactName: LinTerm-Community-Edition-${version}-windows-${arch}-setup.${ext}
 
 mac:
   # A DMG can only be created on macOS, a ZIP everywhere
@@ -105,7 +105,7 @@ mac:
       arch: [x64, arm64]
   category: public.app-category.developer-tools
   icon: build/icon.png
-  artifactName: LinTerm-${version}-mac-${arch}.${ext}
+  artifactName: LinTerm-Community-Edition-${version}-mac-${arch}.${ext}
   # Signed and notarized with a Developer ID certificate (CSC_LINK, see .github/workflows/build.yml),
   # otherwise ad hoc (scripts/after-pack.cjs), because Apple Silicon only starts signed programs
   hardenedRuntime: true

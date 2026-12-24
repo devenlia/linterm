@@ -25,7 +25,7 @@ describe('Windows installer', () => {
 
   it('gives the app window the same AppUserModelID as the installed shortcuts', () => {
     const appId = /^appId: (\S+)$/m.exec(builderConfig)?.[1]
-    expect(appId).toBe('com.devenlia.linterm')
+    expect(appId).toBe('com.devenlia.linterm.community')
     expect(read('src/main/index.ts')).toContain(`app.setAppUserModelId('${appId}')`)
   })
 })

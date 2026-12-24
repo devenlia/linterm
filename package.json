@@ -1,6 +1,6 @@
 {
-  "name": "linterm",
-  "productName": "LinTerm",
+  "name": "linterm-community",
+  "productName": "LinTerm Community Edition",
   "version": "1.3.0",
   "description": "Modern SSH and RDP client with a session tree",
   "main": "./out/main/index.js",
@@ -97,7 +97,7 @@
   "bugs": {
     "url": "https://github.com/devenlia/linterm/issues"
   },
-  "desktopName": "linterm.desktop",
+  "desktopName": "linterm-community.desktop",
   "engines": {
     "node": ">=22"
   },

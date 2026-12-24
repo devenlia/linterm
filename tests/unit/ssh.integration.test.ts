@@ -1,4 +1,4 @@
-import net from 'node:net'
+import net, { type AddressInfo } from 'node:net'
 import { existsSync, mkdtempSync, promises as fs, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -457,6 +457,25 @@ describe('SSH-Verbindung', () => {
     const r = await h.ssh.connect('c1', 'sess-1')
     expect(r.ok).toBe(false)
     expect(!r.ok && r.error).toMatch(/refused|not reachable/)
+    // The message is short; what to check is listed separately
+    expect(!r.ok && r.error).not.toContain('Verify')
+    expect(!r.ok && r.tips?.join(' ')).toContain('Verify')
+  })
+
+  it('ends an attempt right away when it is cancelled while the server does not answer', async () => {
+    const sockets: net.Socket[] = []
+    const silent = net.createServer((s) => void sockets.push(s.on('error', () => undefined))).listen(0, '127.0.0.1')
+    try {
+      await waitFor(() => silent.listening)
+      const h = harness((silent.address() as AddressInfo).port)
+      const pending = h.ssh.connect('c1', 'sess-1')
+      await waitFor(() => sockets.length === 1)
+      h.ssh.disconnect('c1')
+      expect(await pending).toEqual({ ok: false, error: 'Cancelled' })
+    } finally {
+      for (const s of sockets) s.destroy()
+      silent.close()
+    }
   })
 
   it('bricht sauber ab, wenn während der Passwortabfrage getrennt wird', async () => {

@@ -2,7 +2,7 @@
 layout: home
 
 hero:
-  name: LinTerm
+  name: LinTerm Community Edition
   text: SSH, SFTP, RDP and more in one window
   tagline: A free and open source client for IT administrators. For Linux, Windows and macOS.
   image:

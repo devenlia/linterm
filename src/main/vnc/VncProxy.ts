@@ -5,6 +5,7 @@ import { t } from '@shared/i18n'
 import { errorFields } from '@shared/appLog'
 import { logger, type Logger } from '../log/AppLog'
 import { connectTcp, type OpenSocket } from '../net/connectTcp'
+import { failure } from '../net/connectionError'
 import { rfbHandshake, VncLoginFailed, VncLoginRequired, type VncCredentials } from './rfbHandshake'
 
 /**
@@ -80,7 +81,11 @@ export class VncProxy {
     const startedAt = Date.now()
     let credentials: VncCredentials | null = null
     for (;;) {
-      const socket = await connectTcp({ protocol: 'vnc', host: target.host, port: target.port }, signal, this.openSocket)
+      const socket = await connectTcp({ protocol: 'vnc', host: target.host, port: target.port }, signal, this.openSocket).catch((err: unknown) => {
+        // The tab of a remote screen shows one text without further tips
+        const { error, tips = [] } = failure(err)
+        throw new Error([error, ...tips.slice(0, 1)].join(' '), { cause: err })
+      })
       const onAbort = (): void => void socket.destroy()
       signal.addEventListener('abort', onAbort, { once: true })
       socket.on('error', () => undefined) // reported by the end of the connection

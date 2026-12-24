@@ -1,0 +1,34 @@
+import { describe, expect, it } from 'vitest'
+import { fittingTabs, TAB_MAX_WIDTH, TAB_MIN_WIDTH, visibleTabs, widthAfterClose } from '@shared/tabStrip'
+
+describe('fittingTabs', () => {
+  it('returns all tabs while each has at least the minimum width', () => {
+    expect(fittingTabs(3, 3 * TAB_MIN_WIDTH + 100)).toBe(3)
+    expect(fittingTabs(0, 500)).toBe(0)
+  })
+  it('leaves space for the overflow buttons and shows at least one tab', () => {
+    expect(fittingTabs(10, 1000)).toBe(4)
+    expect(fittingTabs(3, 100)).toBe(1)
+  })
+})
+
+describe('visibleTabs', () => {
+  const tabs = ['a', 'b', 'c', 'd', 'e']
+  it('shows the first tabs and always the active one', () => {
+    expect(visibleTabs(tabs, 'a', 5)).toEqual(tabs)
+    expect(visibleTabs(tabs, 'b', 3)).toEqual(['a', 'b', 'c'])
+    expect(visibleTabs(tabs, 'e', 3)).toEqual(['a', 'b', 'e'])
+    expect(visibleTabs(tabs, 'e', 1)).toEqual(['e'])
+  })
+})
+
+describe('widthAfterClose', () => {
+  it('keeps the width, so that the next close button is at the same place', () => {
+    expect(widthAfterClose(200, null, 5, false)).toBe(200)
+  })
+  it('lets the tabs grow when the last one is closed', () => {
+    expect(widthAfterClose(200, null, 5, true)).toBeNull()
+    expect(widthAfterClose(200, 200, 5, true)).toBe(250)
+    expect(widthAfterClose(240, 240, 3, true)).toBe(TAB_MAX_WIDTH)
+  })
+})
