@@ -310,6 +310,7 @@ describe('SSH-Verbindung', () => {
     expect(r.ok).toBe(false)
     expect(!r.ok && r.error).toContain('Login failed')
     expect(h.prompts.filter((p) => p.kind === 'password').length).toBe(3)
+    expect(h.ssh.targetOf('c1')?.username).not.toBe('')
   })
 
   it('speichert das Passwort nur nach erfolgreicher Anmeldung und nutzt es danach', async () => {

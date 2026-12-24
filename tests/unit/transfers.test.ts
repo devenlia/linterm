@@ -103,6 +103,25 @@ describe('queue', () => {
   })
 })
 
+describe('the end of a transfer', () => {
+  it('is reported once with the path on the server', async () => {
+    const ended: string[] = []
+    const own = new SftpService({
+      getSftp: async () => sftpNow,
+      onTransfer: () => undefined,
+      onTransferEnd: (e, remote) => ended.push(`${e.direction} ${remote} ${e.status} ${e.filesDone}`),
+      confirm: async () => true,
+      trash: async () => undefined
+    })
+    await write(join(local, 'a'), 'aaa')
+    await write(join(remoteRoot, 'sub/b'), 'bb')
+    await own.upload('c1', [join(local, 'a')], '/sub')
+    await own.download('c1', ['/sub/b', '/sub/missing'], local)
+    await own.fetchFile('c1', '/sub/b', join(local, 'edit'))
+    expect(ended.sort()).toEqual(['download /sub/b done 1', 'download /sub/b done 1', 'download /sub/missing error 0', 'upload /sub/a done 1'])
+  })
+})
+
 describe('pausing', () => {
   const big = randomBytes(6 * 1024 * 1024)
 

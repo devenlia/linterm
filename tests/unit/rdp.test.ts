@@ -166,6 +166,24 @@ describe.skipIf(!hasOpenssl)('RDP-Proxy', () => {
     server.close()
   })
 
+  it('reports the start and one end of an open connection, but not of a refused one', async () => {
+    proxy = new RdpProxy()
+    const server = await fakeRdpServer()
+    const seen: string[] = []
+    const ticket = { connId: 'c1', host: '127.0.0.1', port: server.port, onOpen: () => seen.push('open'), onClose: () => seen.push('close') }
+    const refused = await open({ ...ticket, verifyCertificate: async () => false }, `127.0.0.1:${server.port}`)
+    await refused.next()
+    expect(seen).toEqual([])
+    const { ws, next } = await open({ ...ticket, verifyCertificate: async () => true }, `127.0.0.1:${server.port}`)
+    await next()
+    expect(seen).toEqual(['open'])
+    ws.close()
+    await expect.poll(() => seen).toEqual(['open', 'close'])
+    proxy.close('c1')
+    expect(seen).toHaveLength(2)
+    server.close()
+  })
+
   it('uses another way to the server if one is provided', async () => {
     const server = await fakeRdpServer()
     const targets: unknown[] = []

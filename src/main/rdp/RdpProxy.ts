@@ -33,6 +33,10 @@ export interface RdpTicket {
   verifyCertificate(fingerprint: string, subject: string): Promise<boolean>
   /** Fehler beim Aufbau (für verständliche Meldungen) */
   onError?(message: string): void
+  /** The certificate was accepted and the connection is open; the sign-in follows */
+  onOpen?(): void
+  /** End of an open connection */
+  onClose?(error?: string): void
 }
 
 /** Who or what ended a tunnel: the server, an error, the viewer in the window, or LinTerm (e.g. a closed tab) */
@@ -181,6 +185,7 @@ export class RdpProxy {
       if (connectedAt) {
         // idleMs: time without data from the server, long if the connection was already dead before it ended
         this.log.info('Remote desktop tunnel ended', { ...cause, durationMs: now - connectedAt, idleMs: now - lastDataAt, bytesIn, bytesOut })
+        ticket.onClose?.(err === undefined ? undefined : connectMessage(err as NodeJS.ErrnoException, ticket.host, ticket.port))
       } else {
         this.log.debug('Remote desktop connection was not established', { ...cause, stage, durationMs: now - startedAt })
       }
@@ -295,6 +300,7 @@ export class RdpProxy {
       // 4) Antwort an IronRDP, danach Daten tunneln
       ws.send(encodeResponse(x224Response, chain, serverAddr))
       connectedAt = lastDataAt = Date.now()
+      ticket.onOpen?.()
       ws.on('message', (data: Buffer) => {
         bytesOut += data.length
         if (!sock.destroyed) sock.write(data)
