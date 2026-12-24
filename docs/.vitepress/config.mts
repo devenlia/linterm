@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url'
 import { defineConfigWithTheme } from 'vitepress'
 import type { DocsThemeConfig, DocsVersion } from './versions'
 
-// User documentation for LinTerm, published on GitHub Pages by .github/workflows/docs.yml.
+// User documentation for LinTerm Community Edition, published on GitHub Pages by .github/workflows/docs.yml.
 // Pages live in docs/guide/. The README and screenshots in docs/screenshots/ are shared with GitHub.
 //
 // scripts/build-site.mjs builds the site once per LinTerm version: the pages, screenshots and
@@ -41,8 +41,8 @@ function sidebar(): SidebarGroup[] {
 
 export default defineConfigWithTheme<DocsThemeConfig>({
   lang: 'en-US',
-  title: 'LinTerm',
-  description: 'User documentation for LinTerm, the SSH, SFTP and RDP client for Linux, Windows and macOS.',
+  title: 'LinTerm Community Edition',
+  description: 'User documentation for LinTerm Community Edition, the SSH, SFTP and RDP client for Linux, Windows and macOS.',
   base: current.base,
   cleanUrls: true,
   lastUpdated: true,
