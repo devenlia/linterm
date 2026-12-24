@@ -176,8 +176,22 @@ for (const mode of ['pinned', 'all'] as const) {
   })
 }
 
-test('Tabs are not saved while the setting is off', async () => {
+test('Pinned tabs are opened again without changing a setting', async () => {
   const dir = tempUserData()
+  const first = await launch(dir)
+  await first.page.getByTestId('empty-local').click()
+  await expect(first.page.getByRole('tab')).toHaveCount(1)
+  await choose(first.page, 'Local', 'tab-pin')
+  await expect(first.page.getByTestId('tab-0')).toHaveAttribute('data-pinned', 'true')
+  await quitApp(first.app, first.page)
+  const { app, page } = await launch(dir)
+  await expect.poll(() => titles(page)).toEqual(['Local'])
+  await expect(page.getByTestId('tab-0')).toHaveAttribute('data-pinned', 'true')
+  await quitApp(app, page)
+})
+
+test('Tabs are not saved while the setting is off', async () => {
+  const dir = tempUserData({ ...SETTINGS, restoreTabs: 'off' })
   const first = await launch(dir)
   await first.page.getByTestId('empty-local').click()
   await expect(first.page.getByRole('tab')).toHaveCount(1)
