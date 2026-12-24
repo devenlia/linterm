@@ -1,0 +1,31 @@
+---
+import Page from '../layouts/Page.astro'
+import { links } from '../lib/links'
+---
+
+<Page title="Privacy | LinTerm" description="Which data the LinTerm website processes." path="/privacy">
+  <section class="section">
+    <div class="wrap prose">
+      <h1>Privacy</h1>
+      <p>This page describes the website linterm.devenlia.com. The controller is named in the <a href={links.imprint}>imprint</a>.</p>
+
+      <h2>Cookies and analytics</h2>
+      <p>This website sets no cookies, stores nothing in the browser and uses no analytics. Fonts and pictures are loaded from this website.</p>
+
+      <h2>Server logs</h2>
+      <p>The web server records the IP address, the time, the requested address, the referring page and the browser identification of each request. The records are used to operate and protect the website (Art. 6(1)(f) GDPR) and are deleted after 30 days at the latest.</p>
+
+      <h2>Email</h2>
+      <p>If you send an email, your address and your message are processed to answer it (Art. 6(1)(b) and (f) GDPR).</p>
+
+      <h2>Links to GitHub</h2>
+      <p>Downloads, documentation and source code are on GitHub. When you open these links, GitHub receives your IP address. The privacy statement of GitHub applies there.</p>
+
+      <h2>The LinTerm application</h2>
+      <p>The application has no telemetry. Its optional update check asks GitHub for the latest release and is off until you turn it on.</p>
+
+      <h2>Hosting and your rights</h2>
+      <p>The hosting provider, your rights and the supervisory authority are described in the <a href={links.privacyDe} hreflang="de">privacy policy of Devenlia</a> (in German).</p>
+    </div>
+  </section>
+</Page>

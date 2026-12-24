@@ -1,0 +1,82 @@
+# Product website in website/, published at linterm.devenlia.com (see website/README.md).
+#
+# - Pull requests that change the website only check and build it.
+# - Pushes to main and new releases publish it, if the repository variable WEBSITE_DEPLOY is "true".
+#   A release changes the download links, which are read from GitHub during the build.
+name: Website
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'website/**'
+      - 'docs/screenshots/**'
+      - '.github/workflows/website.yml'
+  pull_request:
+    paths:
+      - 'website/**'
+      - '.github/workflows/website.yml'
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: website-${{ github.event_name == 'pull_request' && github.ref || 'main' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    # The rolling pre-release "dev" is not offered on the website
+    if: github.event_name != 'release' || github.event.release.tag_name != 'dev'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: website
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event_name == 'release' && 'main' || '' }}
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: website/package-lock.json
+
+      - run: npm ci
+      - run: npm run check
+      - run: npm test
+      - run: npm run build
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: website
+          path: website/dist
+          retention-days: 7
+
+  deploy:
+    if: github.event_name != 'pull_request' && vars.WEBSITE_DEPLOY == 'true' && (github.event_name == 'release' || github.ref == 'refs/heads/main')
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: website
+          path: dist
+
+      - name: Copy to the server
+        env:
+          SSH_KEY: ${{ secrets.WEBSITE_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.WEBSITE_KNOWN_HOSTS }}
+          TARGET: ${{ secrets.WEBSITE_SSH_TARGET }}
+        run: |
+          install -m 700 -d ~/.ssh
+          (umask 077; printf '%s\n' "$SSH_KEY" > ~/.ssh/website; printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts)
+          rsync -rtz --delete-after -e 'ssh -i ~/.ssh/website -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes' dist/ "$TARGET:./"

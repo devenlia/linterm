@@ -1,0 +1,134 @@
+---
+import splitDark from '../assets/split-sftp-dark.png'
+import sidebarDark from '../assets/sftp-sidebar-dark.png'
+import actionsDark from '../assets/actions-run-dark.png'
+import split from '../../../docs/screenshots/split-sftp.png'
+import sidebar from '../../../docs/screenshots/sftp-sidebar.png'
+import rdp from '../../../docs/screenshots/rdp-desktop.png'
+import actions from '../../../docs/screenshots/actions-run.png'
+import Shot from '../components/Shot.astro'
+import Page from '../layouts/Page.astro'
+import { latestDownloads } from '../lib/downloads.mjs'
+import { guide, links } from '../lib/links'
+
+const { version, systems } = await latestDownloads()
+const half = '(max-width: 760px) calc(100vw - 48px), 640px'
+---
+
+<Page
+  title="LinTerm: SSH, SFTP and RDP client"
+  description="LinTerm is a free and open source SSH, SFTP and RDP client for IT administrators. For Linux, Windows and macOS."
+  path="/"
+>
+  <section class="hero">
+    <div class="wrap stack">
+      <div class="intro">
+        <h1>The open source client for all your servers</h1>
+        <p class="lead">LinTerm brings SSH, SFTP and RDP into one window for IT administrators. It is free, MIT licensed and runs on Linux, Windows and macOS.</p>
+        <div class="actions">
+          <a class="button primary" href="#download">Download LinTerm</a>
+          <a class="button" href={links.github}>View the source code</a>
+        </div>
+        <p class="small">No server, no account and no telemetry.</p>
+      </div>
+      <Shot light={split} dark={splitDark} alt="Two terminals side by side, the session tree on the left and the file browser on the right" sizes="(max-width: 1120px) calc(100vw - 48px), 1072px" eager />
+    </div>
+  </section>
+
+  <section class="section alt" id="open-source">
+    <div class="wrap stack wide">
+      <div class="split">
+        <div>
+          <h2 class="large">Open source, down to the installer</h2>
+          <p class="lead">A client that holds your keys and passwords should be open to inspection. The complete source code of LinTerm Community Edition is on GitHub under the MIT License.</p>
+          <a class="button primary" href={links.github}>LinTerm on GitHub</a>
+        </div>
+        <pre tabindex="0" role="region" aria-label="Commands to run LinTerm from the source code"><code><i>$</i> git clone https://github.com/devenlia/linterm
+<i>$</i> cd linterm
+<i>$</i> npm install
+<i>$</i> npm run dev</code></pre>
+      </div>
+      <div class="grid four">
+        <div class="item ruled"><h3>Read it</h3><p class="small">See how keys, passwords and connections are handled. <a href={links.architecture}>Architecture</a></p></div>
+        <div class="item ruled"><h3>Check it</h3><p class="small">Type checks, unit tests and end-to-end tests run in public for every pull request. <a href={links.checks}>Test runs</a></p></div>
+        <div class="item ruled"><h3>Build it</h3><p class="small">The release packages are built on GitHub from the public code. You can also build them yourself. <a href={links.contributing}>Setup</a></p></div>
+        <div class="item ruled"><h3>Change it</h3><p class="small">The MIT License permits use, changes and redistribution, also in companies. <a href={links.license}>License</a></p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="wrap stack wide">
+      <h2>Terminals, files and desktops side by side</h2>
+      <div class="feature">
+        <div class="text">
+          <h3>Files next to the terminal</h3>
+          <p>Browse the server over SFTP beside the shell or in the sidebar. Edit remote files, transfer by drag and drop, and use sudo mode for files that need it.</p>
+          <a href={guide('files')}>File browser</a>
+        </div>
+        <Shot light={sidebar} dark={sidebarDark} alt="The file browser in the sidebar next to a terminal" sizes={half} />
+      </div>
+      <div class="feature flip">
+        <div class="text">
+          <h3>Remote desktop in a tab</h3>
+          <p>RDP is built in, with network level authentication, a shared clipboard, file copy and paste and two-factor tokens.</p>
+          <a href={guide('rdp')}>Remote desktop</a>
+        </div>
+        <Shot light={rdp} alt="A remote desktop in a LinTerm tab" sizes={half} />
+      </div>
+      <div class="feature">
+        <div class="text">
+          <h3>One script, many hosts</h3>
+          <p>Actions run your own scripts and files on one host or a whole folder, with parameters, secret values and sudo.</p>
+          <a href={guide('actions')}>Actions</a>
+        </div>
+        <Shot light={actions} dark={actionsDark} alt="The dialog that runs an action on three hosts" sizes={half} />
+      </div>
+      <div class="grid four">
+        <div class="item"><h3>Import</h3><p class="small">Bring sessions from SSH config, PuTTY, MobaXterm, Remmina and .rdp files.</p></div>
+        <div class="item"><h3>Shared sessions</h3><p class="small">Keep one session file on a network drive for the whole team.</p></div>
+        <div class="item"><h3>More protocols</h3><p class="small">VNC, Telnet, serial ports and your own commands open in the same tabs.</p></div>
+        <div class="item"><h3>Local terminal</h3><p class="small">Use any installed shell, including PowerShell and WSL on Windows.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section alt">
+    <div class="wrap split">
+      <div>
+        <h2>Built for access you have to protect</h2>
+        <a href={guide('security')}>Passwords and security</a>
+      </div>
+      <ul class="checks">
+        <li>SSH host keys and RDP certificates are verified.</li>
+        <li>Saved passwords are encrypted, with an optional master password.</li>
+        <li>Sessions and settings stay on your computer.</li>
+        <li>The update check is off until you turn it on.</li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="section" id="download">
+    <div class="wrap stack">
+      <h2>Download LinTerm {version}</h2>
+      <div class="grid">
+        {
+          systems.map((system) => (
+            <div class="system">
+              <h3>{system.name}</h3>
+              <div class="actions">
+                {system.files.map((file) => (
+                  <a class="button" href={file.url} aria-label={`${system.name}: ${file.label}`}>{file.label}</a>
+                ))}
+              </div>
+            </div>
+          ))
+        }
+      </div>
+      <p class="small">
+        The packages are downloaded from GitHub. The Windows packages are not code signed yet, so SmartScreen shows a warning on first start.{' '}
+        <a href={guide('installation')}>Installation guide</a> · <a href={links.releases}>All packages of this release</a>
+      </p>
+    </div>
+  </section>
+</Page>

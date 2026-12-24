@@ -41,6 +41,10 @@ The [documentation site](https://devenlia.github.io/linterm/) shows the latest r
 - The release tag is the frozen documentation of a version. Each minor version has one entry, built from its newest tag. Pages, screenshots and the sidebar come from the tag, the design and the version menu from `main`.
 - To correct the documentation of a released version, create the branch `docs/<major>.<minor>` (for example `docs/1.3`) from its newest tag, commit the correction there and in `main`, and start the workflow "Docs" by hand on `main`. The branch is used instead of the tag until a newer patch release of that version exists; for a later correction, merge the new tag into the branch.
 
+## Website
+
+The product website is in [`website/`](website/) and separate from the documentation. [website/README.md](website/README.md) describes the setup and the deployment.
+
 ## Releases
 
 Before a release, the documentation on `main` must describe all changes since the last release, because the release tag freezes it.

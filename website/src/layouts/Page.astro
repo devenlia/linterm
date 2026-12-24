@@ -1,0 +1,63 @@
+---
+import '@fontsource-variable/inter/wght.css'
+import '@fontsource/jetbrains-mono/latin-400.css'
+import '@fontsource/jetbrains-mono/latin-600.css'
+import '../styles/global.css'
+import logo from '../assets/logo.png'
+import { links } from '../lib/links'
+
+interface Props {
+  title: string
+  description: string
+  path: string
+}
+const { title, description, path } = Astro.props
+const url = new URL(path, Astro.site)
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <link rel="canonical" href={url} />
+    <link rel="icon" type="image/png" href="/logo.png" />
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#fbfcfd" />
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0e1216" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="LinTerm" />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={url} />
+    <meta property="og:image" content={new URL('/preview.png', Astro.site)} />
+  </head>
+  <body>
+    <a class="skip" href="#content">Skip to content</a>
+    <header>
+      <div class="wrap">
+        <a class="brand" href="/"><img src={logo.src} width="30" height="30" alt="" /><span>Lin<b>Term</b></span></a>
+        <nav aria-label="Main">
+          <a href="/#open-source">Open source</a>
+          <a href={links.docs}>Documentation</a>
+          <a href={links.github}>GitHub</a>
+          <a class="button primary" href="/#download">Download</a>
+        </nav>
+      </div>
+    </header>
+    <main id="content"><slot /></main>
+    <footer>
+      <div class="wrap">
+        <p class="small">© 2026 Jannis Machowetz - Devenlia IT &amp; Software<br />LinTerm Community Edition is released under the MIT License.</p>
+        <nav aria-label="Footer">
+          <a href={links.docs}>Documentation</a>
+          <a href={links.changelog}>Changelog</a>
+          <a href={links.security}>Security</a>
+          <a href={links.imprint}>Imprint</a>
+          <a href="/privacy">Privacy</a>
+        </nav>
+      </div>
+    </footer>
+  </body>
+</html>
