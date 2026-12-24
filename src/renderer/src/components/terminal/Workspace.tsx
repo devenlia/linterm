@@ -6,6 +6,7 @@ import { paneIds, type PaneLayout } from '@shared/layout'
 import { formatAgo } from '@shared/relativeTime'
 import { allSessions, folderPath } from '@shared/tree'
 import { RECENT_MAX } from '@shared/workspace'
+import { appName } from '@/lib/appName'
 import { startHorizontalDrag } from '@/lib/hooks'
 import { cn, shortcutLabel } from '@/lib/util'
 import { useBroadcast, visibleShells } from '@/stores/broadcast'
@@ -126,7 +127,7 @@ function EmptyState() {
         <img src={logo} alt="" width={88} height={88} className="mb-3 select-none" draggable={false} />
         {sessions.length === 0 ? (
           <>
-            <h1 className="text-lg font-semibold">{t('Welcome to LinTerm')}</h1>
+            <h1 className="text-lg font-semibold">{t('Welcome to {name}', { name: appName })}</h1>
             <p className="mt-1 text-[13px] text-fg-2">{t('Create your first SSH session to get started. Sessions can be organized into folders using drag and drop.')}</p>
             <div className="mt-5 flex gap-2">
               <Button variant="primary" onClick={() => openSessionEditor({ mode: 'create', parentId: null })} data-testid="empty-new-session">

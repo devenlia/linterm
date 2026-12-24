@@ -1,4 +1,4 @@
-# Contributing to LinTerm
+# Contributing to LinTerm Community Edition
 
 Bug reports, ideas and pull requests are welcome. [ARCHITECTURE.md](ARCHITECTURE.md) gives an overview of how the app is built.
 
