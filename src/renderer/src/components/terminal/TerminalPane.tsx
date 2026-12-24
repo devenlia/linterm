@@ -2,6 +2,7 @@ import * as ContextMenu from '@radix-ui/react-context-menu'
 import { ArrowDown, ArrowUp, CaseSensitive, ChevronRight, ClipboardPaste, Columns2, Copy, Eraser, Rows2, Search, SquareTerminal, SquareX, TextSelect, X } from 'lucide-react'
 import { ActionSubmenu } from '../ActionSubmenu'
 import type { SplitDirection } from '@shared/layout'
+import { TabGlow } from './TabGlow'
 import { TabHeader } from './TabHeader'
 import { SplitTargetItems } from './SplitTargetItems'
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
@@ -15,7 +16,7 @@ import { useSettings } from '@/stores/settings'
 import { connOfTerm, useTabs, type SplitTarget } from '@/stores/tabs'
 import { t } from '@shared/i18n'
 
-export function TerminalPane({ paneId, active, dimmed }: { paneId: string; active: boolean; dimmed: boolean }) {
+export function TerminalPane({ paneId, active, dimmed, glow }: { paneId: string; active: boolean; dimmed: boolean; glow: boolean }) {
   const hostRef = useRef<HTMLDivElement>(null)
   const terminalTheme = useSettings((s) => s.settings.terminalTheme)
   const dark = useSettings((s) => s.dark)
@@ -42,6 +43,7 @@ export function TerminalPane({ paneId, active, dimmed }: { paneId: string; activ
         onMouseDown={() => useTabs.getState().activate(paneId)}
       >
         <div ref={hostRef} className="absolute inset-0" />
+        {glow && <TabGlow termId={paneId} />}
         <TabHeader termId={paneId} />
         {receives && <div className="pointer-events-none absolute inset-0 z-[5] border-2 border-warning" data-testid="broadcast-frame" />}
         {dimmed && !receives && <div className="pointer-events-none absolute inset-0 bg-black/[0.12]" />}

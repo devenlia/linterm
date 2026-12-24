@@ -356,6 +356,31 @@
   );
 }
 
+/*
+ * Without a header, a little of the color runs out just below the active tab (--tab-x, --tab-width). It lies above the
+ * output; the blend mode keeps the text readable, because only pixels darker (light theme: lighter) than it change.
+ */
+.tab-glow {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 56px;
+  pointer-events: none;
+  mix-blend-mode: darken;
+  background: radial-gradient(
+    ellipse calc(var(--tab-width, 120px) / 2 + 44px) 100% at var(--tab-x) 0,
+    var(--glow) 8%,
+    color-mix(in srgb, var(--glow) 88%, transparent) 22%,
+    color-mix(in srgb, var(--glow) 66%, transparent) 38%,
+    color-mix(in srgb, var(--glow) 38%, transparent) 56%,
+    color-mix(in srgb, var(--glow) 14%, transparent) 76%,
+    color-mix(in srgb, var(--glow) 3%, transparent) 91%,
+    transparent
+  );
+}
+.tab-glow[data-dark] {
+  mix-blend-mode: lighten;
+}
+
 /* Tab in its normal state */
 .tab-face {
   background-color: var(--tab-rest);

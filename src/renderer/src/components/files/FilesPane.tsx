@@ -27,10 +27,10 @@ const TWO_PANES_MIN = 620
 const RELOAD_DELAY_MS = 200
 
 /** Tab with the files of a session. Until the connection is ready, the terminal shows login and messages. */
-export function FilesPane({ termId, active, dimmed }: { termId: string; active: boolean; dimmed: boolean }) {
+export function FilesPane({ termId, active, dimmed, glow }: { termId: string; active: boolean; dimmed: boolean; glow: boolean }) {
   const connId = useTabs((s) => connOfTerm(termId, s)?.id)
   const ready = useTabs((s) => connOfTerm(termId, s)?.status === 'ready')
-  if (!connId || !ready) return <TerminalPane paneId={termId} active={active} dimmed={dimmed} />
+  if (!connId || !ready) return <TerminalPane paneId={termId} active={active} dimmed={dimmed} glow={glow} />
   return <FilesView termId={termId} connId={connId} dimmed={dimmed} />
 }
 

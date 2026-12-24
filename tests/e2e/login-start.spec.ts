@@ -126,6 +126,8 @@ test('session header: stays above the output after the login, scrolls away and d
   await page.getByTestId('tree-item-alpha').dblclick()
   await page.getByTestId('hostkey-accept').click()
   await expect(header).toHaveAttribute('data-state', 'login')
+  // The header continues the color of the tab itself
+  await expect(page.getByTestId('tab-glow')).toHaveCount(0)
   await page.getByTestId('prompt-password').fill('pw')
   await page.getByTestId('prompt-submit').click()
   await expect(header).toHaveAttribute('data-state', 'ready')
@@ -143,6 +145,7 @@ test('session header: stays above the output after the login, scrolls away and d
   }
   await enter(60)
   await expect(header).toHaveCount(0)
+  await expect(page.getByTestId('tab-glow')).toBeVisible()
   await page.keyboard.press('Shift+PageUp')
   await page.keyboard.press('Shift+PageUp')
   await page.keyboard.press('Shift+PageUp')
@@ -183,6 +186,8 @@ test('session header can be turned off', async () => {
   await expect.poll(() => terminalText(page)).toContain('Connecting to tester@127.0.0.1')
   expect(await terminalText(page)).toContain('Encryption negotiated')
   await expect(page.getByTestId('tab-header')).toHaveCount(0)
+  // The color of the tab runs out just below it
+  await expect(page.getByTestId('tab-glow')).toBeVisible()
   await quitApp(app, page)
 })
 
