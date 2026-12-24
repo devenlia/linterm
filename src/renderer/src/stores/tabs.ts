@@ -5,19 +5,22 @@ import { newId } from '@shared/tree'
 import { isOneOffId } from '@shared/oneOff'
 import { addRecent, type SavedTab, type SavedTabs } from '@shared/workspace'
 import { isSharedId } from '@shared/sharedSessions'
-import { colorTarget, DEFAULT_PORTS, hasHost, type ConnectOverride, type ConnStatus, type Protocol, type SessionColor } from '@shared/types'
+import { colorTarget, DEFAULT_PORTS, hasHost, type ConnectOverride, type ConnStatus, type Failure, type Protocol, type SessionColor } from '@shared/types'
 import { focusFileList, focusLoginForm, setFocusRestorer } from '@/lib/focus'
 import { addSerialDevice, portLabel, type SerialOptions, type SerialPort } from '@shared/serial'
 import type { StreamSource } from '@shared/api'
+import type { NoticeEvent } from '@shared/tabNotice'
 import { vncConnect, vncDispose, vncFocus } from '@/lib/vnc'
 import { rdpConnect, rdpDispose, rdpFiles, rdpFocus } from '@/lib/rdp'
 import { api, isWindows } from '@/lib/util'
 import {
+  clearUnused,
   createPane,
   showHeader,
   disposePane,
   focusPane,
   getEntry,
+  onCancelConnecting,
   onCloseDead,
   onRevive,
   onTerminalActivity,
@@ -32,6 +35,7 @@ import { anyModalOpen, confirmDialog, useDialogs } from './dialogs'
 import { getSession, whenSaved } from './sessions'
 import { shellLabel } from './localShells'
 import { useTabHeaders } from './tabHeaders'
+import { clearNotice, getNotice, setNoticeRetrying, showNotice } from './tabNotices'
 import { useWorkspace } from './workspace'
 import { flushSettings, sessionTarget, useColor, userAtHost, useSettings } from './settings'
 import { toast } from './toasts'
@@ -908,6 +912,7 @@ function removeTerm(termId: string): void {
   const token = term.action?.secretsToken
   if (token && !Object.values(terms).some((tid) => tid.action?.secretsToken === token)) api.actions.releaseSecrets(token)
   disposePane(termId)
+  clearNotice(termId)
   rdpDispose(termId)
   vncDispose(termId)
   if (useDialogs.getState().searchPaneId === termId) useDialogs.getState().setSearchPane(null)
@@ -995,8 +1000,33 @@ export function isPinned(termId: string): boolean {
 }
 
 function markDead(termId: string, text: string, hint: string, kind: 'info' | 'error' | 'ok' = 'error'): void {
+  clearNotice(termId)
   setPaneState(termId, 'dead')
   writeStatus(termId, kind, text, hint)
+  focusEnded(termId)
+}
+
+/** Shows that the connection of a tab failed or ended: in the header, or below the output of a used terminal */
+function markDisconnected(termId: string, event: Omit<NoticeEvent, 'place'>): void {
+  setPaneState(termId, 'dead')
+  showNotice(termId, { ...event, place: getEntry(termId)?.used ? 'bar' : 'header' })
+  focusEnded(termId)
+}
+
+function connectFailed(termId: string, { error, tips }: Failure): void {
+  markDisconnected(termId, error === t('Cancelled') ? { kind: 'cancelled', text: '' } : { kind: 'failed', text: error, tips })
+}
+
+/** Announces a connection attempt. Further attempts only change the notice, so that they do not fill the terminal. */
+function announceAttempt(termId: string, text: string | null): void {
+  const notice = getNotice(termId)
+  setPaneState(termId, 'idle')
+  if (notice?.place === 'header') clearUnused(termId)
+  if (text !== null && (notice?.place !== 'bar' || notice.kind === 'lost')) writeStatus(termId, 'info', text)
+  setNoticeRetrying(termId)
+}
+
+function focusEnded(termId: string): void {
   // Enter/Esc only reach the hint when the terminal has keyboard focus. Focus may be elsewhere
   // (sidebar, file browser, tab bar or nowhere), so move it to the ended terminal if it is the
   // active tab, but never out of a field the user is typing in.
@@ -1021,7 +1051,7 @@ function endTermsOf(connId: string, text: string): void {
   for (const tid of termsOfConn(connId)) {
     const action = useTabs.getState().terms[tid]?.action
     if (action && (action.state === 'running' || action.state === 'pending')) patchAction(tid, { state: 'failed' })
-    if (getEntry(tid)?.state === 'live') markDead(tid, text, t('Enter: reconnect · Esc: close tab'))
+    if (getEntry(tid)?.state === 'live') markDisconnected(tid, { kind: 'lost', text: text === t('Disconnected.') ? '' : text })
   }
 }
 
@@ -1058,8 +1088,7 @@ async function connectConn(connId: string, from?: string): Promise<void> {
   try {
     const target = connTarget(conn)
     for (const tid of waiting()) {
-      setPaneState(tid, 'idle')
-      writeStatus(tid, 'info', t('Connecting to {target} …', { target }))
+      announceAttempt(tid, t('Connecting to {target} …', { target }))
     }
     patchConn(connId, { status: 'connecting', message: undefined })
     // Der Main-Prozess liest Session und Einstellungen aus seinem gespeicherten Stand → erst Speichern abwarten.
@@ -1071,7 +1100,7 @@ async function connectConn(connId: string, from?: string): Promise<void> {
       patchConn(connId, { status: 'error', message: result.error })
       for (const tid of waiting()) {
         if (useTabs.getState().terms[tid]?.action) patchAction(tid, { state: 'failed' })
-        markDead(tid, result.error, result.error === t('Cancelled') ? t('Enter: connect · Esc: close tab') : t('Enter: retry · Esc: close tab'))
+        connectFailed(tid, result)
       }
       return
     }
@@ -1080,6 +1109,7 @@ async function connectConn(connId: string, from?: string): Promise<void> {
       if (!useTabs.getState().conns[connId]) return
     }
     patchConn(connId, { status: 'ready' })
+    waiting().forEach(clearNotice)
     let first = true
     for (const tid of waiting()) {
       await openShellFor(connId, tid, first)
@@ -1098,7 +1128,8 @@ async function connectStream(conn: Conn): Promise<void> {
   if (!termId || !entry || connecting.has(connId)) return
   connecting.add(connId)
   try {
-    setPaneState(termId, 'idle')
+    const reconnects = entry.used
+    announceAttempt(termId, reconnects ? streamStartText(conn) : null)
     patchConn(connId, { status: 'connecting', message: undefined })
     await Promise.all([whenSaved(), flushSettings()])
     // Before the connection is opened: a device can send its output before the result arrives here
@@ -1108,7 +1139,7 @@ async function connectStream(conn: Conn): Promise<void> {
       await showHeader(termId)
     }
     if (!useTabs.getState().conns[connId]) return
-    if (!useTabHeaders.getState().heights[termId] || entry.used) writeStatus(termId, 'info', streamStartText(conn))
+    if (!reconnects && !useTabHeaders.getState().heights[termId]) writeStatus(termId, 'info', streamStartText(conn))
     const source: StreamSource =
       conn.serial && !conn.sessionId ? { kind: 'serial', path: conn.serial.path, options: conn.serial.options } : { kind: 'session', sessionId: conn.sessionId }
     // Input is accepted from the start: the device may answer before the result arrives here
@@ -1119,10 +1150,11 @@ async function connectStream(conn: Conn): Promise<void> {
     }
     if (!r.ok) {
       patchConn(connId, { status: 'error', message: r.error })
-      markDead(termId, r.error, r.error === t('Cancelled') ? streamStartHint(conn) : t('Enter: retry · Esc: close tab'))
+      connectFailed(termId, r)
       return
     }
     patchConn(connId, { status: 'ready', ...(r.value.serial ? { serial: { deviceKey: conn.serial?.deviceKey, ...r.value.serial } } : {}) })
+    clearNotice(termId)
     setPaneState(termId, 'live')
     if (activeTermId() === termId && !anyModalOpen()) focusSoon(termId)
   } finally {
@@ -1138,10 +1170,6 @@ async function whenOpened(termId: string): Promise<void> {
 function streamStartText(conn: Conn): string {
   if (conn.kind === 'serial') return t('Opening {port} …', { port: connTarget(conn) })
   return conn.kind === 'command' ? t('Starting “{command}” …', { command: connTarget(conn) }) : t('Connecting to {target} …', { target: connTarget(conn) })
-}
-
-function streamStartHint(conn: Conn): string {
-  return conn.kind === 'command' ? t('Enter: start · Esc: close tab') : t('Enter: connect · Esc: close tab')
 }
 
 /** Changes the settings of an open serial port; ports opened from the list keep them for the next time */
@@ -1317,7 +1345,11 @@ async function startEditor(connId: string, termId: string): Promise<void> {
 /** Esc in einem getrennten/beendeten Terminal → Tab schließen (läuft nichts mehr, also ohne Rückfrage). */
 onCloseDead((termId) => removeTerm(termId))
 
-onRevive((termId) => {
+onRevive(retryConnection)
+onCancelConnecting(cancelConnecting)
+
+/** Connects a tab again whose connection failed or ended, or starts its shell again */
+export function retryConnection(termId: string): void {
   const conn = connOfTerm(termId)
   if (!conn || conn.status === 'connecting') return
   if (isDesktop(conn) || isStream(conn)) {
@@ -1328,7 +1360,15 @@ onRevive((termId) => {
   } else {
     void connectConn(conn.id, termId)
   }
-})
+}
+
+/** Stops the new attempt of a tab that shows a notice; the attempt then ends as cancelled */
+export function cancelConnecting(termId: string): void {
+  const conn = connOfTerm(termId)
+  if (conn?.status !== 'connecting' || !getNotice(termId)?.retrying) return
+  if (conn.kind === 'ssh') api.ssh.disconnect(conn.id)
+  else if (isStream(conn) && conn.kind !== 'command') api.ssh.closeShell(termId)
+}
 
 onTerminalActivity((termId) => {
   const s = useTabs.getState()
@@ -1382,7 +1422,8 @@ api.ssh.onStage((e) => {
   const stage = STAGE_TEXT[e.stage]
   const text = e.stage === 'auth' ? t('Authenticating with {method} …', { method: method ? t(method) : (e.detail ?? '') }) : stage && t(stage)
   if (!text) return
-  for (const tid of termsOfConn(e.connId)) writeStep(tid, text, e.stage === 'agentRefused')
+  // Below the output of a used terminal, the notice shows the progress
+  for (const tid of termsOfConn(e.connId)) if (getNotice(tid)?.place !== 'bar') writeStep(tid, text, e.stage === 'agentRefused')
 })
 
 api.actions.onExit((termId, code, signal) => {
@@ -1420,7 +1461,8 @@ api.ssh.onShellClosed((termId, message) => {
     const command = conn.kind === 'command'
     const text = message ?? (command ? t('The command has ended.') : t('Disconnected.'))
     patchConn(conn.id, { status: 'closed', message: text })
-    markDead(termId, text, command ? t('Enter: start again · Esc: close tab') : t('Enter: reconnect · Esc: close tab'), message ? 'error' : 'info')
+    if (command) markDead(termId, text, t('Enter: start again · Esc: close tab'), message ? 'error' : 'info')
+    else markDisconnected(termId, { kind: 'lost', text: message ?? '' })
     return
   }
   markDead(termId, t('Session ended.'), t('Enter: start a new shell · Esc: close tab'), 'info')
