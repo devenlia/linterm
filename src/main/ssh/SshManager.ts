@@ -33,6 +33,7 @@ import { isOneOffId } from '@shared/oneOff'
 import { defaultKeyPaths, resolveAgentSocket } from './agent'
 import { fingerprint, keyType, verifyHostKey, type HostKeyStore } from './KnownHosts'
 import type { OpenSocket } from '../net/connectTcp'
+import { connectTimedOut, ConnectionError, failure, hostNotFound, notReachable, notResponding } from '../net/connectionError'
 import { t } from '@shared/i18n'
 import { errorFields, type LogFields } from '@shared/appLog'
 import { logger, type Logger } from '../log/AppLog'
@@ -77,6 +78,8 @@ interface Connection {
   cancelled: boolean
   /** Ends the attempt while another way to the server (`openSocket`) is being opened */
   opening?: AbortController
+  /** Ends the attempt that is running; a server that does not answer would keep it open */
+  abort?: () => void
   connecting: Promise<Result> | null
   session: SessionNode | null
   override: ConnectOverride | undefined
@@ -151,42 +154,60 @@ export function expandHome(p: string): string {
   return p
 }
 
-/** Übersetzt technische Fehler in verständliche Meldungen. */
-export function describeError(err: unknown, host?: string, port?: number): string {
+/** Explains a technical error in a short message with tips */
+export function explainError(err: unknown, host?: string, port?: number): ConnectionError {
+  if (err instanceof ConnectionError) return err
   const e = err as NodeJS.ErrnoException & { level?: string }
-  const where = host ? `${host}${port && port !== 22 ? ':' + port : ''}` : t('server')
-  if (e?.level === 'client-authentication') return t('Login failed. Check the username and credentials.')
-  if (e?.level === 'client-timeout') return t('Timed out connecting to {where}.', { where })
+  const where = host ? address(host, port) : t('server')
+  const reset = (): ConnectionError => new ConnectionError(t('The connection was reset by the server.'), [throttlingTip()])
+  if (e?.level === 'client-authentication') return new ConnectionError(t('Login failed. Check the username and credentials.'))
+  if (e?.level === 'client-timeout') return connectTimedOut(where)
   switch (e?.code) {
     case 'ENOTFOUND':
     case 'EAI_AGAIN':
-      return t('Host “{host}” was not found.', { host: host ?? '' })
+      return hostNotFound(host ?? '')
     case 'ECONNREFUSED':
-      return t('Connection to {where} was refused. Verify that an SSH server is running on port {port}.', { where, port: port ?? 22 })
+      return new ConnectionError(t('Connection to {where} was refused.', { where }), [
+        t('Verify that an SSH server is running on port {port}.', { port: port ?? 22 }),
+        t('A firewall may be rejecting the connection.')
+      ])
     case 'ETIMEDOUT':
-      return t('Timed out connecting to {where}.', { where })
+      return connectTimedOut(where)
     case 'EHOSTUNREACH':
     case 'ENETUNREACH':
-      return t('{where} is not reachable.', { where })
+      return notReachable(where)
     case 'ECONNRESET':
-      return t('The connection was reset by the server.')
+      return reset()
   }
   const msg = e?.message ?? String(err)
-  if (/getaddrinfo|lookup/i.test(msg) && /ENOTFOUND|EAI_AGAIN/.test(msg)) return t('Host “{host}” was not found.', { host: host ?? '' })
-  if (/timed out while waiting for handshake/i.test(msg)) return t('Timed out connecting to {where}.', { where })
-  if (/host denied|verification failed/i.test(msg)) return t('Host key was not accepted. Connection aborted.')
-  if (/keepalive timeout/i.test(msg)) return t('The server stopped responding (keepalive timeout).')
-  if (/handshake failed|no matching/i.test(msg)) return t('Encryption negotiation failed: {msg}', { msg })
-  return msg
+  if (/getaddrinfo|lookup/i.test(msg) && /ENOTFOUND|EAI_AGAIN/.test(msg)) return hostNotFound(host ?? '')
+  if (/timed out while waiting for handshake/i.test(msg)) return connectTimedOut(where)
+  if (/host denied|verification failed/i.test(msg)) return new ConnectionError(t('Host key was not accepted. Connection aborted.'))
+  if (/keepalive timeout/i.test(msg)) return new ConnectionError(t('The server stopped responding (keepalive timeout).'))
+  if (/handshake failed|no matching/i.test(msg)) {
+    return new ConnectionError(t('Encryption negotiation failed.'), [
+      t('The server may only support encryption methods that are no longer considered secure.'),
+      t('Message of the SSH library: {msg}', { msg })
+    ])
+  }
+  return new ConnectionError(msg)
 }
 
-function timeoutMessage(stage: Connection['stage'], host: string, port: number): string {
-  const where = `${host}${port !== 22 ? ':' + port : ''}`
-  if (stage === 'none')
-    return t('{where} is not responding; no network connection could be established. Some servers temporarily block an IP address after repeated failed logins (for example, fail2ban).', { where })
-  if (stage === 'tcp')
-    return t('{where} accepted the connection but did not respond as an SSH server. The server may be throttling connections after failed logins (for example, OpenSSH “PerSourcePenalties”).', { where })
-  return t('Timed out logging in to {where}.', { where })
+export function describeError(err: unknown, host?: string, port?: number): string {
+  return explainError(err, host, port).message
+}
+
+const address = (host: string, port?: number): string => `${host}${port && port !== 22 ? ':' + port : ''}`
+
+const throttlingTip = (): string => t('The server may be throttling connections after failed logins (for example, OpenSSH “PerSourcePenalties”).')
+
+function explainTimeout(stage: Connection['stage'], host: string, port: number): ConnectionError {
+  const where = address(host, port)
+  if (stage === 'none') return notResponding(where)
+  if (stage === 'tcp') {
+    return new ConnectionError(t('{where} did not respond as an SSH server.', { where }), [t('Verify that an SSH server is running on port {port}.', { port }), throttlingTip()])
+  }
+  return new ConnectionError(t('Timed out logging in to {where}.', { where }))
 }
 
 export class SshManager {
@@ -321,7 +342,7 @@ export class SshManager {
         authHandler: (authsLeft, partialSuccess, next) => {
           const done = next as (m: AnyAuthMethod | false) => void
           auth.next(authsLeft, partialSuccess).then(done, (err: unknown) => {
-            auth.failure ??= describeError(err)
+            auth.failure ??= explainError(err)
             done(false)
           })
         }
@@ -348,17 +369,17 @@ export class SshManager {
       conn.client = null
       conn.username = auth.user
       const isAuth = (err as { level?: string }).level === 'client-authentication'
-      let message: string
-      if (auth.cancelled || conn.cancelled) message = t('Cancelled')
-      else if (isAuth && auth.failure) message = auth.failure
+      let error: ConnectionError
+      if (auth.cancelled || conn.cancelled) error = new ConnectionError(t('Cancelled'))
+      else if (isAuth && auth.failure) error = auth.failure
       else if ((err as { closedDuringPrompt?: boolean }).closedDuringPrompt)
-        message = t('The server closed the connection during login. The server’s login time limit may have been exceeded.')
-      else if ((err as { level?: string }).level === 'client-timeout') message = timeoutMessage(conn.stage, cfg.host, cfg.port)
+        error = new ConnectionError(t('The server closed the connection during login.'), [t('The login time limit of the server may have been exceeded.')])
+      else if ((err as { level?: string }).level === 'client-timeout') error = explainTimeout(conn.stage, cfg.host, cfg.port)
       else if (isAuth && auth.agentRefused)
-        message = t('The SSH agent refused to sign and no other key was accepted. The key may be locked in the agent.')
-      else message = describeError(err, cfg.host, cfg.port)
-      if (!conn.cancelled) this.setStatus(conn, 'error', message)
-      return { ok: false, error: message }
+        error = new ConnectionError(t('The SSH agent refused to sign and no other key was accepted.'), [t('The key may be locked in the agent.')])
+      else error = explainError(err, cfg.host, cfg.port)
+      if (!conn.cancelled) this.setStatus(conn, 'error', error.message)
+      return failure(error)
     }
   }
 
@@ -442,6 +463,11 @@ export class SshManager {
         conn.timer = null
         conn.opening?.abort()
         reject(err)
+      }
+      conn.abort = () => {
+        if (settled) return
+        fail(new Error(t('Cancelled')))
+        client.destroy()
       }
 
       conn.timer = new HandshakeTimer(this.deps.handshakeTimeoutMs ?? HANDSHAKE_TIMEOUT_MS, () => {
@@ -615,6 +641,7 @@ export class SshManager {
     this.cancelAsks(conn)
     conn.timer?.stop()
     conn.opening?.abort()
+    conn.abort?.()
     for (const shell of conn.shells.values()) {
       this.paneConn.delete(shell.paneId)
       try {
@@ -942,7 +969,7 @@ interface AgentPlan {
 class AuthFlow {
   cancelled = false
   agentRefused = false
-  failure: string | null = null
+  failure: ConnectionError | null = null
   private primaryTried = false
   private pwAttempts = 0
   private kbdAttempts = 0
@@ -1001,7 +1028,7 @@ class AuthFlow {
     if (method === 'password') {
       if (left === null || left.includes('password')) return this.password()
       if (left.includes('keyboard-interactive') && this.kbdAttempts < MAX_AUTH_ATTEMPTS) return this.keyboardInteractive()
-      this.failure ??= t('The server does not allow password login.')
+      this.failure ??= new ConnectionError(t('The server does not allow password login.'))
       return false
     }
 
@@ -1011,7 +1038,9 @@ class AuthFlow {
         const keyPath = this.session.config.keyPath?.trim() ?? ''
         // An untrusted shared file must not make LinTerm open a file on another computer (Windows would sign in there)
         if (this.untrustedShared && isNetworkPath(keyPath)) {
-          this.failure = t('The key file of this shared session is on another computer. Copy the key to this computer and connect with “Connect as …”, or trust the shared session file under Settings › Shared sessions.')
+          this.failure = new ConnectionError(t('The key file of this shared session is on another computer.'), [
+            t('Copy the key to this computer and connect with “Connect as …”, or trust the shared session file under Settings › Shared sessions.')
+          ])
           return false
         }
         const loaded = await this.mgr.loadPrivateKey(
@@ -1026,9 +1055,7 @@ class AuthFlow {
         if (loaded.save) this.saves.push({ ...loaded.save, kind: 'passphrase' })
         return { type: 'publickey', username: this.username, key: loaded.key, passphrase: loaded.passphrase }
       }
-      this.failure ??= this.primaryTried
-        ? t('The server did not accept the key.')
-        : t('The server does not allow key login.')
+      this.failure ??= new ConnectionError(this.primaryTried ? t('The server did not accept the key.') : t('The server does not allow key login.'))
       return false
     }
 
@@ -1058,17 +1085,17 @@ class AuthFlow {
       if (left === null || left.includes('password')) return this.password()
       if (left.includes('keyboard-interactive') && this.kbdAttempts < MAX_AUTH_ATTEMPTS) return this.keyboardInteractive()
     }
-    const refusedHint = this.agentRefused ? ' ' + t('The system agent refused to sign. The key may be locked in the agent.') : ''
+    const refusedTips = this.agentRefused ? [t('The system agent refused to sign. The key may be locked in the agent.')] : []
     this.failure ??=
       this.agentKeyErrors.length > 0 && !this.agent.socket && this.agentKeyErrors.length === this.agent.keys.length
-        ? this.agentKeyErrors.join('\n')
-        : t('The server did not accept any of the available keys (SSH agent, LinTerm, ~/.ssh).') + refusedHint
+        ? new ConnectionError(this.agentKeyErrors.join('\n'))
+        : new ConnectionError(t('The server did not accept any of the available keys (SSH agent, LinTerm, ~/.ssh).'), refusedTips)
     return false
   }
 
   private async password(): Promise<AnyAuthMethod | false> {
     if (this.pwAttempts >= MAX_AUTH_ATTEMPTS) {
-      this.failure = t('Login failed. Check the username and password.')
+      this.failure = new ConnectionError(t('Login failed. Check the username and password.'))
       return false
     }
     const pw = await this.obtainPassword(this.pwAttempts > 0)
