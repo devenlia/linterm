@@ -1476,5 +1476,11 @@ export const de: Record<string, string> = {
     'Das Speichern von Passwörtern wurde von Ihrem Administrator deaktiviert. Bereits gespeicherte Passwörter werden nicht verwendet.',
   'Sudo mode was turned off by your administrator.': 'Der sudo-Modus wurde von Ihrem Administrator deaktiviert.',
   'File transfers were turned off by your administrator. This action has attached files and cannot run.':
-    'Dateiübertragungen wurden von Ihrem Administrator deaktiviert. Diese Aktion hat angehängte Dateien und kann nicht ausgeführt werden.'
+    'Dateiübertragungen wurden von Ihrem Administrator deaktiviert. Diese Aktion hat angehängte Dateien und kann nicht ausgeführt werden.',
+  'Certificate not approved': 'Zertifikat nicht freigegeben',
+  'Host key not approved': 'Host-Schlüssel nicht freigegeben',
+  'The server {host}:{port} presented a key that your administrator has not approved. The connection was refused. Contact your administrator.':
+    'Der Server {host}:{port} hat einen Schlüssel vorgelegt, den Ihr Administrator nicht freigegeben hat. Die Verbindung wurde abgelehnt. Wenden Sie sich an Ihren Administrator.',
+  'Presented fingerprint': 'Vorgelegter Fingerabdruck',
+  'Approved fingerprints': 'Freigegebene Fingerabdrücke'
 }

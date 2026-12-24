@@ -4,7 +4,7 @@ import { WebSocketServer, type WebSocket } from 'ws'
 import { t } from '@shared/i18n'
 import { errorFields } from '@shared/appLog'
 import { logger, type Logger } from '../log/AppLog'
-import { connectTcp } from '../net/connectTcp'
+import { connectTcp, type OpenSocket } from '../net/connectTcp'
 import { rfbHandshake, VncLoginFailed, VncLoginRequired, type VncCredentials } from './rfbHandshake'
 
 /**
@@ -41,7 +41,10 @@ export class VncProxy {
   /** What ends the attempts and connections of a tab */
   private readonly active = new Map<string, Set<() => void>>()
 
-  constructor(private readonly log: Logger = logger('vnc')) {}
+  constructor(
+    private readonly log: Logger = logger('vnc'),
+    private readonly openSocket?: OpenSocket
+  ) {}
 
   /** Connects and signs in. Returns the address for the viewer; fails with a message for the user. */
   async connect(target: VncTarget): Promise<string> {
@@ -74,7 +77,7 @@ export class VncProxy {
     const startedAt = Date.now()
     let credentials: VncCredentials | null = null
     for (;;) {
-      const socket = await connectTcp(target.host, target.port, signal)
+      const socket = await connectTcp({ protocol: 'vnc', host: target.host, port: target.port }, signal, this.openSocket)
       const onAbort = (): void => void socket.destroy()
       signal.addEventListener('abort', onAbort, { once: true })
       socket.on('error', () => undefined) // reported by the end of the connection

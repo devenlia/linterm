@@ -6,7 +6,7 @@ import type { Settings } from './types'
  * for restrictions: without one, everything is allowed.
  */
 
-export const POLICY_FEATURES = ['savedPasswords', 'actions', 'fileTransfer', 'sudoMode', 'sessionExport'] as const
+export const POLICY_FEATURES = ['savedPasswords', 'actions', 'fileTransfer', 'sudoMode', 'sessionExport', 'connections'] as const
 export type PolicyFeature = (typeof POLICY_FEATURES)[number]
 
 /** Settings that can have a fixed value */

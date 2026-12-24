@@ -33,7 +33,8 @@ const CHANNELS: Record<PolicyFeature, readonly string[]> = {
     IPC.rdpSaveWrite
   ],
   sudoMode: [IPC.sftpSudoEnable],
-  sessionExport: [IPC.sessionsExport]
+  sessionExport: [IPC.sessionsExport],
+  connections: [IPC.sshConnect, IPC.rdpPrepare, IPC.vncConnect, IPC.streamOpen]
 }
 
 const featureOf = new Map<string, PolicyFeature>(

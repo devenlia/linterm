@@ -63,6 +63,7 @@ import { StartCommandTrust } from './store/StartCommandTrust'
 import type { MasterPasswordPrompt, Secrets } from './store/Secrets'
 import type { VaultState } from '@shared/types'
 import { verifyHostKey, type KnownHosts } from './ssh/KnownHosts'
+import type { OpenSocket } from './net/connectTcp'
 import { agentStatus, checkPassphrase, defaultKeyPaths, findLocalKeys, inspectKey } from './ssh/agent'
 import { SshManager } from './ssh/SshManager'
 import { editorCommand, LocalEdits } from './sftp/LocalEdits'
@@ -158,6 +159,7 @@ interface Deps {
   /** Set here: how the master password is requested and state changes are reported */
   vaultHooks: { prompt: MasterPasswordPrompt; changed: (state: VaultState) => void }
   knownHosts: KnownHosts
+  openSocket?: OpenSocket
 }
 
 const Str = z.string().max(100_000)
@@ -716,6 +718,7 @@ export function registerIpc(deps: Deps): void {
   /** Rückfrage an die Oberfläche (Host-Schlüssel, Passwort …); `signal` bricht sie ab. */
   const promptUser = (connId: string, request: PromptRequest, signal: AbortSignal): Promise<PromptResponse> => {
     if (request.kind === 'hostKey') {
+      if (request.approved) promptLog.warn('The host key is not approved; the connection is refused', { connId, host: request.host, port: request.port, keyType: request.keyType })
       if (request.previousFingerprint) promptLog.warn('The host key changed; the user is asked', { connId, host: request.host, port: request.port, keyType: request.keyType })
       else promptLog.info('Unknown host key; the user is asked', { connId, host: request.host, port: request.port, keyType: request.keyType })
     } else {
@@ -900,6 +903,7 @@ export function registerIpc(deps: Deps): void {
     getSettings: () => deps.settings.current,
     secrets: deps.secrets,
     knownHosts: deps.knownHosts,
+    openSocket: deps.openSocket,
     events: {
       status: (e) => {
         const target = ssh.targetOf(e.connId)
@@ -937,7 +941,7 @@ export function registerIpc(deps: Deps): void {
 
   /* ---------------- RDP (IronRDP in der Oberfläche, Netzwerk über lokalen Proxy) ---------------- */
 
-  const rdpProxy = new RdpProxy()
+  const rdpProxy = new RdpProxy(undefined, deps.openSocket)
   /** Gewünschtes Speichern des Passworts – erst nach erfolgreicher Anmeldung */
   const rdpPendingSave = new Map<string, { sessionId: string; password: string; fromStore: boolean }>()
   /** Offene Rückfragen je Verbindung (werden beim Schließen des Tabs abgebrochen) */
@@ -1142,7 +1146,7 @@ export function registerIpc(deps: Deps): void {
 
   /* ---------------- VNC (noVNC in the window, login and network here) ---------------- */
 
-  const vncProxy = new VncProxy()
+  const vncProxy = new VncProxy(undefined, deps.openSocket)
   /** Open questions per connection, cancelled when the tab is closed */
   const vncAborts = new Map<string, AbortController>()
 
@@ -1267,7 +1271,7 @@ export function registerIpc(deps: Deps): void {
     } else if (c.protocol === 'telnet') {
       const input = c.telnetInput ?? DEFAULT_TERMINAL_INPUT
       const r = await streams.open(paneId, (events, signal) =>
-        TelnetConnection.open({ host: c.host, port: c.port, raw: c.telnetRaw === true, input, keepaliveSec: c.keepaliveSec, cols, rows }, events, signal)
+        TelnetConnection.open({ host: c.host, port: c.port, raw: c.telnetRaw === true, input, keepaliveSec: c.keepaliveSec, cols, rows }, events, signal, deps.openSocket)
       )
       res = r.ok ? { ok: true, value: {} } : r
     } else if (c.protocol === 'command') {

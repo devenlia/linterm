@@ -48,6 +48,8 @@ Commands are split into arguments (`src/shared/commandLine.ts`) and started with
 
 Restrictions are enforced in the main process. Every IPC channel that belongs to a function (`src/main/policy.ts`) is refused while the function is turned off, whatever the UI sends; the UI only disables the matching controls. A policy can change while the application runs. The settings in effect are the settings of the user with the values of the policy on top (`src/shared/policy.ts`); `settings.json` always keeps the values of the user, and saved passwords are kept but not used while saving is turned off. The upload of local files through the RDP clipboard is handled by the WebAssembly client in the UI, so that part is only blocked there.
 
+`startApp` accepts two more optional parts for such environments. `hostKeyRules` names approved host keys: `verifyHostKey` (`src/main/ssh/KnownHosts.ts`) accepts them without a question and refuses every other key of that host; the user cannot override this. `openSocket` (`src/main/net/connectTcp.ts`) opens the connections of SSH, RDP, VNC and Telnet in another way than directly, for example through a gateway; host keys and certificates are checked in the same way.
+
 ## Structure
 
 ```

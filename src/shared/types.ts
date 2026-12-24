@@ -540,6 +540,8 @@ export type PromptRequest =
       fingerprint: string
       /** gesetzt, wenn sich der Schlüssel geändert hat */
       previousFingerprint?: string
+      /** Keys that an administrator approved for this host; the presented one is refused */
+      approved?: string[]
     }
   | {
       kind: 'password'

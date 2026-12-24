@@ -3,8 +3,22 @@ import { t } from '@shared/i18n'
 
 const CONNECT_TIMEOUT_MS = 15_000
 
+export interface ConnectionTarget {
+  protocol: 'ssh' | 'rdp' | 'vnc' | 'telnet'
+  host: string
+  port: number
+}
+
+/**
+ * Opens the network connection to a target in another way than directly, e.g. through a gateway. The
+ * socket must be connected. An error is shown to the user with its message.
+ */
+export type OpenSocket = (target: ConnectionTarget, signal: AbortSignal) => Promise<net.Socket>
+
 /** Network connection for Telnet and VNC; fails with a message for the user */
-export function connectTcp(host: string, port: number, signal: AbortSignal, timeoutMs = CONNECT_TIMEOUT_MS): Promise<net.Socket> {
+export function connectTcp(target: ConnectionTarget, signal: AbortSignal, openSocket?: OpenSocket, timeoutMs = CONNECT_TIMEOUT_MS): Promise<net.Socket> {
+  const { host, port } = target
+  if (openSocket) return openSocket(target, signal)
   return new Promise((resolve, reject) => {
     if (signal.aborted) return reject(new Error(t('Cancelled')))
     const socket = net.connect({ host, port })

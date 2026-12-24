@@ -166,6 +166,24 @@ describe.skipIf(!hasOpenssl)('RDP-Proxy', () => {
     server.close()
   })
 
+  it('uses another way to the server if one is provided', async () => {
+    const server = await fakeRdpServer()
+    const targets: unknown[] = []
+    proxy = new RdpProxy(undefined, (target) => {
+      targets.push(target)
+      return new Promise((resolve) => {
+        const s = net.connect(server.port, '127.0.0.1', () => resolve(s))
+      })
+    })
+    const { ws, next } = await open({ connId: 'c1', host: 'behind.gateway.invalid', port: 3389, verifyCertificate: async () => true }, 'behind.gateway.invalid:3389')
+    expect(decodeResponse(await next()).errorCode).toBeUndefined()
+    ws.send(Buffer.from('hallo'))
+    expect((await next()).toString()).toBe('ECHO:hallo')
+    expect(targets).toEqual([{ protocol: 'rdp', host: 'behind.gateway.invalid', port: 3389 }])
+    ws.close()
+    server.close()
+  })
+
   it('lehnt falsche Tickets, fremde Ziele und abgelehnte Zertifikate ab', async () => {
     proxy = new RdpProxy()
     const server = await fakeRdpServer()
