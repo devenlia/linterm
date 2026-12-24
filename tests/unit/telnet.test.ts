@@ -113,5 +113,6 @@ describe('Telnet connection in a terminal', () => {
     server = await startFakeTelnet()
     const r = await open({ port })
     expect(r.ok ? '' : r.error).toContain('was refused')
+    expect(r.ok ? [] : r.tips).toEqual(['Verify that the service is running on this port.'])
   })
 })

@@ -48,7 +48,7 @@ test('Telnet: created in the editor, marked as unencrypted, connects again', asy
     await page.screenshot({ path: join(SHOTS, 'telnet.png') })
 
     server.dropConnections()
-    await expect.poll(() => terminalText(page)).toContain('The connection was closed by the server.')
+    await expect(page.getByTestId('tab-notice')).toContainText('The connection was closed by the server.')
     await expect(page.getByTestId('tab-disconnected')).toBeVisible()
     await expectTerminalFocus(page)
     await page.keyboard.press('Enter')
@@ -94,7 +94,7 @@ test('command of an imported session: runs only after it was shown and allowed',
     await expect(page.getByTestId('local-command-text')).toHaveText(line)
     await page.screenshot({ path: join(SHOTS, 'command-prompt.png') })
     await page.getByTestId('local-command-cancel').click()
-    await expect.poll(() => terminalText(page)).toContain('Cancelled')
+    await expect(page.getByTestId('tab-notice')).toContainText('Cancelled')
     expect(await terminalText(page)).not.toContain('it ran')
     await expectTerminalFocus(page)
     await page.keyboard.press('Enter')

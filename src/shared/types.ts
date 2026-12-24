@@ -679,4 +679,11 @@ export interface RdpPrepared {
   twoFactor: boolean
 }
 
-export type Result<T = void> = { ok: true; value: T } | { ok: false; error: string }
+/** `tips`: what the user can check, for connections that failed */
+export interface Failure {
+  ok: false
+  error: string
+  tips?: string[]
+}
+
+export type Result<T = void> = { ok: true; value: T } | Failure
