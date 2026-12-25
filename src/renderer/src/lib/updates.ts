@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { UPDATE_CHECK_INTERVAL_MS } from '@shared/update'
 import { t } from '@shared/i18n'
+import { appName } from '@/lib/appName'
 import { api } from '@/lib/util'
 import { confirmDialog } from '@/stores/dialogs'
 import { useSettings } from '@/stores/settings'
@@ -33,7 +34,7 @@ export async function checkForUpdates(manual: boolean): Promise<void> {
   notified = u.latest
   useToasts.getState().push({
     kind: 'info',
-    title: t('LinTerm {version} is available', { version: u.latest }),
+    title: t('{name} {version} is available', { name: appName, version: u.latest }),
     detail: t('Installed version: {version}', { version: u.current }),
     action: { label: t('Download'), run: () => void api.app.openExternal(u.url) },
     // stays until the user closes it

@@ -664,6 +664,14 @@ export function termTitle(termId: string, s = useTabs.getState()): string {
   return term?.action ? `${term.action.name} · ${base}` : base
 }
 
+/** Title of a tab in two parts, so that the number of same-named tabs, e.g. " (2)", stays readable when the name is cut off. */
+export function termTitleParts(termId: string, s = useTabs.getState()): { name: string; number: string } {
+  const title = termTitle(termId, s)
+  const term = s.terms[termId]
+  const number = term && !term.name && term.seq > 1 ? ` (${term.seq})` : ''
+  return number && title.endsWith(number) ? { name: title.slice(0, -number.length), number } : { name: title, number: '' }
+}
+
 /** Tooltip of a tab: the title, for editor tabs also the full path of the file, for renamed tabs also the session. */
 export function termTooltip(termId: string, s = useTabs.getState()): string {
   const editor = s.terms[termId]?.editor

@@ -7,7 +7,7 @@ Open the settings with the gear in the sidebar or `Ctrl+,` (`⌘,` on macOS). Th
 | Page | Contents |
 |---|---|
 | **General** | Language, confirmations before closing tabs and quitting, server load in the status bar, [update check](./installation#updates), [tabs opened at startup](./first-steps#open-tabs-from-the-last-start). |
-| **Appearance** | Theme (system, light, dark), interface size, tab style, [default colors](#default-colors), [sort order of the session list](./sessions#sort-order). |
+| **Appearance** | Theme (system, light, dark), interface size, tab style, [what happens when tabs do not fit](./first-steps#many-tabs), [default colors](#default-colors), [sort order of the session list](./sessions#sort-order). |
 | **Security** | [Master password](./security#master-password), request at startup and automatic lock. |
 | **Terminal** | Font and colors, cursor, [mouse and clipboard](./ssh#terminal), session header, scrollback, [shell of the local terminal](./local-terminal), [serial ports in the sidebar](./serial#open-a-port). |
 | **Credentials** | [Saved credentials](./credentials) with username, password and domain. |

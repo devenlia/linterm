@@ -48,6 +48,15 @@ The symbol on the left of a tab shows the type of the session: a terminal prompt
 
 A tab has the [color of its session](./sessions#create-and-edit-sessions). Sessions without a color of their own and local terminals use the [default colors](./settings#default-colors). The color of the active tab of a terminal runs out just below the tab. While the session header is visible, the color of the tab continues in the header. A remote desktop has a line in this color below the tab bar.
 
+### Many tabs
+
+All tabs of a tab bar have the same width. They become narrower when there are more tabs, but only as far as the names stay readable. **Settings › Appearance › When tabs do not fit** sets what happens then:
+
+- **Scroll** (default): scroll the tab bar with the arrow buttons at its end or with the mouse wheel.
+- **Drop-down list**: a button at the end of the tab bar shows the number of remaining tabs and opens their list. The active tab is always visible in the tab bar.
+
+When you close tabs with the mouse, the remaining tabs keep their width until the mouse leaves the tab bar. This way, several tabs can be closed in a row without moving the mouse.
+
 ### Tab menu
 
 Right-click a tab to open its menu:
@@ -68,11 +77,11 @@ Right-click a tab to open its menu:
 - The commands apply to the tab bar of the tab. Tabs in other groups stay open.
 - If any of the tabs are still connected or running, LinTerm asks once before it closes them. The question can be turned off under **Settings › General**.
 - With the tab style **Menu**, right-click the tab menu; the commands then apply to the active tab.
-- Pins last until the tab is closed. To keep them after a restart, see below.
+- Pinned tabs are opened again at the next start, unless this is turned off (see below).
 
 ### Open tabs from the last start
 
-Under **Settings › General › Startup**, select which tabs LinTerm opens when it starts: **All**, **Pinned** or **Off**. The default is **Off**. SSH and RDP tabs open disconnected; press Enter in a tab to connect.
+Under **Settings › General › Startup**, select which tabs LinTerm opens when it starts: **All**, **Pinned** or **Off**. The default is **Pinned**. Tabs of one-off connections are not opened again. SSH and RDP tabs open disconnected; press Enter in a tab to connect.
 
 ## Command palette
 

@@ -124,6 +124,7 @@ export const SETTINGS_ITEMS = {
     keywords: ['zoom', 'scale', 'Skalierung']
   },
   tabStyle: { section: 'tabs', label: tk('Tab style') },
+  tabOverflow: { section: 'tabs', label: tk('When tabs do not fit'), keywords: ['overflow', 'scroll', 'dropdown', 'Überlauf', 'scrollen'] },
   sshColor: { section: 'defaultColors', label: tk('SSH'), keywords: ['color', 'Farbe'] },
   sftpColor: { section: 'defaultColors', label: tk('SFTP'), keywords: ['color', 'Farbe'] },
   rdpColor: { section: 'defaultColors', label: tk('RDP'), keywords: ['color', 'Farbe'] },
