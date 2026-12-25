@@ -1,5 +1,5 @@
 import { join } from 'node:path'
-import { app, BrowserWindow, Menu, nativeTheme, safeStorage, screen, shell } from 'electron'
+import { app, BrowserWindow, Menu, nativeTheme, safeStorage, screen, session, shell } from 'electron'
 import { DEFAULT_SETTINGS, SettingsSchema, SessionsFileSchema, DEFAULT_SESSIONS_FILE, WindowStateSchema } from '@shared/types'
 import { ensureUniqueIds } from '@shared/tree'
 import { DEFAULT_WORKSPACE_FILE, WorkspaceFileSchema } from '@shared/workspace'
@@ -60,6 +60,9 @@ export function startApp(info: AppInfo): void {
 
 async function main(info: AppInfo): Promise<void> {
   await app.whenReady()
+  // Without languages, Chromium does not download a spelling dictionary from a Google server at the first
+  // start. `spellcheck: false` of the window only turns off the check itself, not the download.
+  session.defaultSession.setSpellCheckerLanguages([])
   Menu.setApplicationMenu(process.platform === 'darwin' ? macMenu() : null)
 
   const dir = app.getPath('userData')

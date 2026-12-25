@@ -5,15 +5,15 @@ directories:
   output: release
   buildResources: build
 
-# Native Module nicht beim Paketieren neu bauen:
-# - Linux: `npm install` baut sie bereits passend zu Electron (postinstall)
-# - Windows/macOS: node-pty bringt fertige Binärdateien mit; ssh2/cpu-features sind optional
+# Do not rebuild native modules when packaging:
+# - Linux: `npm install` already builds them for Electron (postinstall)
+# - Windows/macOS: node-pty ships prebuilt binaries; ssh2/cpu-features are optional
 npmRebuild: false
 
-# macOS: Ausführungsrechte reparieren und (falls rcodesign vorhanden) ad-hoc signieren
+# Checks the package contents and sets the Electron fuses; on macOS also restores executable bits and signs ad hoc
 afterPack: scripts/after-pack.cjs
 
-# Nur Deutsch und Englisch statt aller 55 Chromium-Sprachdateien
+# Only German and English instead of all 55 Chromium language files
 electronLanguages:
   - de
   - en-US
@@ -22,7 +22,7 @@ files:
   - out/**
   - resources/**
   - package.json
-  # Ballast der Laufzeit-Module weglassen (Quelltexte, Doku, Tests, Debug-Symbole)
+  # Leave out what the runtime modules do not need (sources, docs, tests, debug symbols)
   - '!**/node_modules/*/{src,deps,doc,docs,test,tests,example,examples,scripts,third_party}/**'
   # The code of "debug" is in src (needed by the serial port library)
   - '**/node_modules/debug/src/**'
@@ -34,12 +34,12 @@ files:
   - '!**/node_modules/node-pty/lib/**/*.test.js'
   - '!**/node_modules/@serialport/bindings-cpp/{src,binding.gyp,README.md}'
   - '!**/node_modules/@serialport/bindings-cpp/prebuilds/{android-*,linux-arm,win32-ia32}/**'
-  # Kopien nativer Module, die beim Neubauen entstehen (werden nicht geladen)
+  # Copies of native modules created by a rebuild (never loaded)
   - '!**/node_modules/{node-pty,cpu-features}/bin/**'
 
 asarUnpack:
   - resources/**
-  # node-pty braucht ausführbare Hilfsprogramme (spawn-helper, winpty-agent.exe) außerhalb des Archivs
+  # node-pty needs its helper programs (spawn-helper, winpty-agent.exe) outside of the archive
   - '**/node_modules/node-pty/**'
   # Native module of the serial ports, loaded from its folder
   - '**/node_modules/@serialport/bindings-cpp/**'
@@ -57,7 +57,10 @@ linux:
   maintainer: Devenlia
   artifactName: LinTerm-Community-Edition-${version}-linux-${arch}.${ext}
   files:
-    # nur die Linux-Binärdateien (node-pty baut für Linux selbst, die Prebuilds sind für macOS/Windows)
+    # A list with exclusions only would add the whole project folder to the package (see "files" above).
+    # scripts/package-contents.cjs checks the result.
+    - package.json
+    # Linux binaries only (node-pty is built on Linux itself, its prebuilds are for macOS and Windows)
     - '!**/node_modules/node-pty/prebuilds/**'
     - '!**/node_modules/@serialport/bindings-cpp/prebuilds/{darwin,win32}-*/**'
 deb:
@@ -73,10 +76,12 @@ win:
       arch: [x64]
   icon: build/icon.png
   artifactName: LinTerm-Community-Edition-${version}-windows-${arch}.${ext}
-  # Ohne Code-Signatur-Zertifikat; das Programm-Icon wird per rcedit gesetzt (unter Linux mit Wine)
+  # Without a code signing certificate; rcedit sets the program icon (with Wine on Linux)
   signAndEditExecutable: true
   files:
-    # Linux-Builds der nativen Module weglassen → node-pty nutzt die Windows-Prebuilds
+    # Needed, see linux.files
+    - package.json
+    # Without the Linux builds of the native modules, so that node-pty uses its Windows prebuilds
     - '!**/node_modules/node-pty/build/**'
     - '!**/node_modules/node-pty/prebuilds/{darwin,linux}-*/**'
     - '!**/node_modules/node-pty/prebuilds/win32-arm64/**'
@@ -94,19 +99,21 @@ nsis:
   artifactName: LinTerm-Community-Edition-${version}-windows-${arch}-setup.${ext}
 
 mac:
-  # DMG lässt sich nur auf macOS erstellen; ZIP geht überall
+  # A DMG can only be created on macOS, a ZIP everywhere
   target:
     - target: zip
       arch: [x64, arm64]
   category: public.app-category.developer-tools
   icon: build/icon.png
   artifactName: LinTerm-Community-Edition-${version}-mac-${arch}.${ext}
-  # Signatur: mit Developer-ID-Zertifikat (CSC_LINK) echt signiert und notarisiert (siehe .github/workflows/release.yml),
-  # sonst ad-hoc (scripts/after-pack.cjs) – Apple Silicon startet nur signierte Programme
+  # Signed and notarized with a Developer ID certificate (CSC_LINK, see .github/workflows/build.yml),
+  # otherwise ad hoc (scripts/after-pack.cjs), because Apple Silicon only starts signed programs
   hardenedRuntime: true
   entitlements: build/entitlements.mac.plist
   entitlementsInherit: build/entitlements.mac.plist
   files:
+    # Needed, see linux.files
+    - package.json
     - '!**/node_modules/node-pty/build/**'
     - '!**/node_modules/node-pty/prebuilds/{linux,win32}-*/**'
     - '!**/node_modules/@serialport/bindings-cpp/build/**'
