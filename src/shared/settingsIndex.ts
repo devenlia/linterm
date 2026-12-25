@@ -1,3 +1,4 @@
+import type { AppFunction } from './appFunctions'
 import { tk } from './i18n'
 
 /**
@@ -34,39 +35,39 @@ export type SettingsPageId = (typeof SETTINGS_PAGES)[number]['id']
 
 export const SETTINGS_SECTIONS = {
   language: { page: 'general', label: tk('Language') },
-  startup: { page: 'general', label: tk('Startup') },
+  startup: { page: 'general', label: tk('Startup'), needs: 'restoreTabs' },
   confirmations: { page: 'general', label: tk('Confirmations') },
-  statusBar: { page: 'general', label: tk('Status bar') },
-  updates: { page: 'general', label: tk('Updates') },
+  statusBar: { page: 'general', label: tk('Status bar'), needs: 'hostStats' },
+  updates: { page: 'general', label: tk('Updates'), needs: 'updates' },
   theme: { page: 'appearance', label: tk('Theme') },
   tabs: { page: 'appearance', label: tk('Tabs') },
   defaultColors: { page: 'appearance', label: tk('Default colors') },
   sessionList: { page: 'appearance', label: tk('Session list') },
-  passwords: { page: 'security', label: tk('Saved passwords') },
+  passwords: { page: 'security', label: tk('Saved passwords'), needs: 'savedPasswords' },
   font: { page: 'terminal', label: tk('Font and colors') },
   cursor: { page: 'terminal', label: tk('Cursor') },
   mouse: { page: 'terminal', label: tk('Mouse and clipboard') },
   tabHeader: { page: 'terminal', label: tk('Session header') },
   scrollback: { page: 'terminal', label: tk('Scrollback') },
-  localShell: { page: 'terminal', label: tk('Local terminal') },
-  serialPorts: { page: 'terminal', label: tk('Serial ports') },
-  credentialProfiles: { page: 'credentials', label: tk('Saved credentials') },
-  sshUsername: { page: 'ssh', label: tk('Default credentials') },
-  agent: { page: 'ssh', label: tk('SSH agent') },
-  keys: { page: 'ssh', label: tk('Keys in LinTerm') },
-  fallback: { page: 'ssh', label: tk('Fallback') },
-  rdpUsername: { page: 'rdp', label: tk('Default credentials') },
+  localShell: { page: 'terminal', label: tk('Local terminal'), needs: 'localTerminal' },
+  serialPorts: { page: 'terminal', label: tk('Serial ports'), needs: 'serialPorts' },
+  credentialProfiles: { page: 'credentials', label: tk('Saved credentials'), needs: 'savedPasswords' },
+  sshUsername: { page: 'ssh', label: tk('Default credentials'), needs: 'savedPasswords' },
+  agent: { page: 'ssh', label: tk('SSH agent'), needs: 'sshKeys' },
+  keys: { page: 'ssh', label: tk('Keys in LinTerm'), needs: 'sshKeys' },
+  fallback: { page: 'ssh', label: tk('Fallback'), needs: 'sshKeys' },
+  rdpUsername: { page: 'rdp', label: tk('Default credentials'), needs: 'savedPasswords' },
   rdpToken: { page: 'rdp', label: tk('Two-factor authentication') },
-  rdpKeyboard: { page: 'rdp', label: tk('Keyboard') },
+  rdpKeyboard: { page: 'rdp', label: tk('Keyboard'), needs: 'ownWindow' },
   filesLayout: { page: 'files', label: tk('Layout') },
-  filesOpen: { page: 'files', label: tk('Opening files') },
-  sudo: { page: 'files', label: tk('Sudo mode') },
-  actionsLibrary: { page: 'actions', label: tk('Saved actions') },
-  actionsRun: { page: 'actions', label: tk('Running actions') },
-  sessionLogs: { page: 'logging', label: tk('Session logs') },
-  appLogs: { page: 'logging', label: tk('Application logs') },
-  sharedSources: { page: 'sharing', label: tk('Shared session files') }
-} as const satisfies Record<string, { page: SettingsPageId; label: string }>
+  filesOpen: { page: 'files', label: tk('Opening files'), needs: 'fileEditors' },
+  sudo: { page: 'files', label: tk('Sudo mode'), needs: 'sudoMode' },
+  actionsLibrary: { page: 'actions', label: tk('Saved actions'), needs: 'actions' },
+  actionsRun: { page: 'actions', label: tk('Running actions'), needs: 'actions' },
+  sessionLogs: { page: 'logging', label: tk('Session logs'), needs: 'logs' },
+  appLogs: { page: 'logging', label: tk('Application logs'), needs: 'logs' },
+  sharedSources: { page: 'sharing', label: tk('Shared session files'), needs: 'sharedFiles' }
+} as const satisfies Record<string, { page: SettingsPageId; label: string; needs?: AppFunction }>
 export type SettingsSectionId = keyof typeof SETTINGS_SECTIONS
 
 export interface SettingsItem {
@@ -78,6 +79,8 @@ export interface SettingsItem {
   keywords?: readonly string[]
   /** Shown in the collapsed "Advanced" part of its section */
   advanced?: boolean
+  /** Function that the setting belongs to, in addition to that of its section */
+  needs?: AppFunction
 }
 
 export const SETTINGS_ITEMS = {
@@ -99,7 +102,8 @@ export const SETTINGS_ITEMS = {
   confirmQuit: {
     section: 'confirmations',
     label: tk('Confirm before quitting'),
-    hint: tk('Only when shells are still running')
+    hint: tk('Only when shells are still running'),
+    needs: 'ownWindow'
   },
   showHostStats: {
     section: 'statusBar',
@@ -128,7 +132,7 @@ export const SETTINGS_ITEMS = {
   sshColor: { section: 'defaultColors', label: tk('SSH'), keywords: ['color', 'Farbe'] },
   sftpColor: { section: 'defaultColors', label: tk('SFTP'), keywords: ['color', 'Farbe'] },
   rdpColor: { section: 'defaultColors', label: tk('RDP'), keywords: ['color', 'Farbe'] },
-  localColor: { section: 'defaultColors', label: tk('Local terminal'), keywords: ['color', 'Farbe'] },
+  localColor: { section: 'defaultColors', label: tk('Local terminal'), needs: 'localTerminal', keywords: ['color', 'Farbe'] },
   sessionTreeSort: {
     section: 'sessionList',
     label: tk('Sort order'),
@@ -275,7 +279,8 @@ export const SETTINGS_ITEMS = {
     section: 'filesLayout',
     label: tk('Show files of this computer in file tabs'),
     hint: tk('Shown to the left of the files on the server. Narrow tabs show only the files on the server.'),
-    keywords: ['SFTP', 'two panes', 'local', 'zweispaltig', 'lokal']
+    keywords: ['SFTP', 'two panes', 'local', 'zweispaltig', 'lokal'],
+    needs: 'localFiles'
   },
   sftpFileAction: {
     section: 'filesOpen',
@@ -352,6 +357,14 @@ export type SettingsItemId = keyof typeof SETTINGS_ITEMS
 
 export function itemPage(id: SettingsItemId): SettingsPageId {
   return SETTINGS_SECTIONS[SETTINGS_ITEMS[id].section].page
+}
+
+/** Settings that have an effect where the functions in `missing` do not exist */
+export function availableSettings(missing: readonly AppFunction[]): Set<SettingsItemId> {
+  const exists = (needs?: AppFunction): boolean => !needs || !missing.includes(needs)
+  const items = Object.entries(SETTINGS_ITEMS) as [SettingsItemId, SettingsItem][]
+  const sections: Record<SettingsSectionId, { page: SettingsPageId; needs?: AppFunction }> = SETTINGS_SECTIONS
+  return new Set(items.filter(([, item]) => exists(item.needs) && exists(sections[item.section].needs)).map(([id]) => id))
 }
 
 function normalize(s: string): string {
