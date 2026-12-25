@@ -22,6 +22,7 @@ import { sortFiles, type FileSort } from '@shared/files'
 import { formatFileDate } from '@shared/relativeTime'
 import type { RemoteEntry, Result } from '@shared/types'
 import { changePermissions, copyFiles, deleteQuestion, editLocally, joinPath, parentOf, remoteCrumbs, resolveRemotePath, validName } from '@/lib/files'
+import { provides } from '@/lib/provides'
 import { enterFrom } from '@/lib/motion'
 import { api, cn, formatBytes, formatDate, SESSION_COLOR_HEX } from '@/lib/util'
 import { confirmDialog, textDialog } from '@/stores/dialogs'
@@ -145,9 +146,9 @@ export function SftpPanel({ connId }: { connId: string }) {
     if (entry.isDir) void load(entry.path)
     else {
       const action = useSettings.getState().settings.sftpFileAction
-      if (action === 'local') void editLocally(connId, entry.path, withSudo)
-      else if (action === 'editor') openInEditor(entry)
-      else void download([entry])
+      if (action === 'download' || !provides('fileEditors')) void download([entry])
+      else if (action === 'local') void editLocally(connId, entry.path, withSudo)
+      else openInEditor(entry)
     }
   }
 
@@ -476,7 +477,7 @@ export function SftpPanel({ connId }: { connId: string }) {
           >
             {selectedEntries.length > 0 && (
               <>
-                {!isLocal && (
+                {!isLocal && provides('fileEditors') && (
                   <ContextMenu.Item
                     className={menuItemClass}
                     disabled={selectedEntries.length !== 1 || selectedEntries[0]!.isDir}
@@ -486,14 +487,16 @@ export function SftpPanel({ connId }: { connId: string }) {
                     <FilePen size={14} /> {t('Open in terminal editor')}
                   </ContextMenu.Item>
                 )}
-                <ContextMenu.Item
-                  className={menuItemClass}
-                  disabled={selectedEntries.length !== 1 || selectedEntries[0]!.isDir}
-                  onSelect={() => void editLocally(connId, selectedEntries[0]!.path, withSudo)}
-                  data-testid="sftp-edit-locally"
-                >
-                  <PenLine size={14} /> {t('Edit in local program')}
-                </ContextMenu.Item>
+                {provides('fileEditors') && (
+                  <ContextMenu.Item
+                    className={menuItemClass}
+                    disabled={selectedEntries.length !== 1 || selectedEntries[0]!.isDir}
+                    onSelect={() => void editLocally(connId, selectedEntries[0]!.path, withSudo)}
+                    data-testid="sftp-edit-locally"
+                  >
+                    <PenLine size={14} /> {t('Edit in local program')}
+                  </ContextMenu.Item>
+                )}
                 <ContextMenu.Item className={menuItemClass} onSelect={() => void download(selectedEntries)}>
                   <Download size={14} /> {t('Download …')}
                 </ContextMenu.Item>

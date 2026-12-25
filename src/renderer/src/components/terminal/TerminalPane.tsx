@@ -7,6 +7,7 @@ import { TabHeader } from './TabHeader'
 import { NoticeBar } from './TabNotice'
 import { SplitTargetItems } from './SplitTargetItems'
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { closeTabShortcut } from '@/lib/shortcuts'
 import { attach, detach, focusPane, getEntry, terminalActions } from '@/lib/terminals'
 import { isDarkTheme, resolveTerminalTheme } from '@/lib/terminalThemes'
 import { cn, isMac, shortcutLabel } from '@/lib/util'
@@ -144,6 +145,7 @@ function TerminalMenu({ paneId, children }: { paneId: string; children: ReactNod
   const [state, setState] = useState({ hasSelection: false, canPaste: false })
   const isSsh = useTabs((s) => connOfTerm(paneId, s)?.kind === 'ssh')
   const isAction = useTabs((s) => !!s.terms[paneId]?.action)
+  const closeKey = closeTabShortcut()
   const copyKey = isMac ? '⌘C' : `${t('Ctrl')}+⇧+C`
   const pasteKey = isMac ? '⌘V' : `${t('Ctrl')}+⇧+V`
   const split = (direction: SplitDirection, target: SplitTarget): void => {
@@ -212,7 +214,7 @@ function TerminalMenu({ paneId, children }: { paneId: string; children: ReactNod
             </ContextMenu.Sub>
           ))}
           <ContextMenu.Item className={menuItemClass} onSelect={() => void useTabs.getState().closeTab(paneId)}>
-            <SquareX size={14} /> {t('Close tab')} <Kbd>{shortcutLabel('W')}</Kbd>
+            <SquareX size={14} /> {t('Close tab')} {closeKey && <Kbd>{closeKey}</Kbd>}
           </ContextMenu.Item>
         </ContextMenu.Content>
       </ContextMenu.Portal>

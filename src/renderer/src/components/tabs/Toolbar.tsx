@@ -2,7 +2,9 @@ import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
 import { Columns2, FolderTree, Keyboard, KeyRound, Maximize2, PanelLeftOpen, Plus, RadioTower, Rows2, Settings2, SquareTerminal, Zap } from 'lucide-react'
 import type { SplitDirection } from '@shared/layout'
 import { enterFullscreen, fullScreenShortcut } from '@/lib/fullscreen'
+import { provides } from '@/lib/provides'
 import { sendCtrlAltDel, sendSavedPassword } from '@/lib/sessionActions'
+import { paletteShortcut } from '@/lib/shortcuts'
 import { focusPane } from '@/lib/terminals'
 import { cn, shortcutLabel } from '@/lib/util'
 import { usePasswordPrompts } from '@/stores/passwordPrompts'
@@ -53,10 +55,12 @@ export function Toolbar() {
       <SessionActions />
 
       <div className="flex shrink-0 items-center gap-0.5">
-        <IconButton label={t('Local terminal')} shortcut={shortcutLabel('L')} onClick={() => useTabs.getState().openLocal()} data-testid="open-local">
-          <SquareTerminal size={16} />
-        </IconButton>
-        <IconButton label={t('New connection')} shortcut={shortcutLabel('T')} onClick={() => useDialogs.getState().setPaletteOpen(true)} data-testid="quick-connect">
+        {provides('localTerminal') && (
+          <IconButton label={t('Local terminal')} shortcut={shortcutLabel('L')} onClick={() => useTabs.getState().openLocal()} data-testid="open-local">
+            <SquareTerminal size={16} />
+          </IconButton>
+        )}
+        <IconButton label={t('New connection')} shortcut={paletteShortcut()} onClick={() => useDialogs.getState().setPaletteOpen(true)} data-testid="quick-connect">
           <Plus size={16} />
         </IconButton>
         {hasTerms && (
@@ -95,11 +99,12 @@ function SessionActions() {
   const isFiles = useTabs((s) => activeIsFiles(s))
   // SFTP sessions run no commands; file tabs of SSH sessions have no prompt that asks for a password
   if (!conn || (conn.kind !== 'ssh' && !isDesktop(conn)) || conn.filesOnly) return null
+  if (conn.kind === 'ssh' && !provides('actions') && !provides('savedPasswords')) return null
 
   return (
     <div className="flex shrink-0 items-center gap-0.5" role="group" aria-label={t('Session actions')} data-testid="session-actions">
-      {conn.kind === 'ssh' && termId && <ActionsButton termId={termId} />}
-      {conn.kind === 'ssh' && isFiles ? null : conn.kind === 'ssh' ? (
+      {conn.kind === 'ssh' && termId && provides('actions') && <ActionsButton termId={termId} />}
+      {conn.kind === 'ssh' && (isFiles || !provides('savedPasswords')) ? null : conn.kind === 'ssh' ? (
         <IconButton
           label={prompt ? t('Send saved password to the password prompt') : t('Send saved password')}
           shortcut={shortcutLabel('S')}

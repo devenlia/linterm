@@ -8,6 +8,7 @@ import { allSessions, findNode, isDescendant, sortTree } from '@shared/tree'
 import { sessionStatuses } from '@shared/connStatus'
 import { hasHost, loginProtocol, type TreeNode } from '@shared/types'
 import { useElementSize } from '@/lib/hooks'
+import { provides } from '@/lib/provides'
 import { animateFolder } from '@/lib/motion'
 import { cn } from '@/lib/util'
 import { useDialogs } from '@/stores/dialogs'
@@ -127,7 +128,7 @@ function useDisplayTree(): TreeNode[] {
         sortTree(personal, mode, locale),
         sharedRoots(views).map((root) => (root.kind === 'folder' ? { ...root, children: sortTree(root.children, mode, locale) } : root)),
         { private: t('Private') }
-      ),
+      ).filter((n) => provides('personalSessions') || !isSectionId(n.id)),
     [personal, views, mode, locale]
   )
 }
@@ -210,7 +211,7 @@ export function SessionTree({ search, treeRef }: { search: string; treeRef: Reac
   }
 
   const empty = tree.length === 0
-  const sectioned = tree.some((n) => isSectionId(n.id))
+  const sectioned = tree.some((n) => isSectionHeaderId(n.id))
 
   return (
     <ContextMenu.Root onOpenChange={(open) => !open && setMenuTarget(null)}>
@@ -500,6 +501,14 @@ function EmptyTree() {
   return (
     <div className="flex h-full flex-col items-center justify-center gap-2 px-6 pb-10 text-center">
       <p className="text-[13px] font-medium text-fg-2">{t('No sessions')}</p>
+      {provides('personalSessions') ? <CreateFirst /> : <p className="text-xs text-fg-3">{t('No sessions have been shared with you.')}</p>}
+    </div>
+  )
+}
+
+function CreateFirst() {
+  return (
+    <>
       <p className="text-xs text-fg-3">{t('Create a session to get started. Sessions can be organized in folders.')}</p>
       <button
         type="button"
@@ -511,7 +520,7 @@ function EmptyTree() {
       <button type="button" className="text-xs font-medium text-accent hover:underline" onClick={() => void importSessions(null)} data-testid="import-empty">
         {t('Import sessions …')}
       </button>
-    </div>
+    </>
   )
 }
 
@@ -537,6 +546,11 @@ function ItemMenu({
   /** Target is in a shared file that the user may not change */
   const readOnly = isReadOnlyShared(targetId)
   const sharedRoot = !!targetId && isSharedRoot(targetId)
+
+  // Nothing to offer in a list that contains only shared sessions of others
+  if (!node && !provides('personalSessions')) return null
+  /** Something follows after the first part of the menu */
+  const more = sharedRoot || !readOnly || provides('personalSessions')
 
   const newFolder = (): void => {
     editWhenReady(treeRef, sessions.addFolder(folderId))
@@ -592,7 +606,7 @@ function ItemMenu({
               <Pencil size={14} /> {t('Edit …')}
             </ContextMenu.Item>
           )}
-          <ContextMenu.Separator className={menuSeparatorClass} />
+          {more && <ContextMenu.Separator className={menuSeparatorClass} />}
         </>
       )}
       {node?.kind === 'folder' && (
@@ -611,13 +625,15 @@ function ItemMenu({
             target={{ kind: 'sessions', sessionIds: selectedSessionIds() }}
             disabled={selectedSessionIds().length === 0}
           />
-          <ContextMenu.Item className={menuItemClass} disabled={isBlocked('sessionExport')} onSelect={() => void exportSessions(node.id)} data-testid="export-folder">
-            <FileOutput size={14} /> {t('Export folder …')}
-          </ContextMenu.Item>
-          <ContextMenu.Separator className={menuSeparatorClass} />
+          {provides('personalSessions') && (
+            <ContextMenu.Item className={menuItemClass} disabled={isBlocked('sessionExport')} onSelect={() => void exportSessions(node.id)} data-testid="export-folder">
+              <FileOutput size={14} /> {t('Export folder …')}
+            </ContextMenu.Item>
+          )}
+          {more && <ContextMenu.Separator className={menuSeparatorClass} />}
         </>
       )}
-      {!isReadOnlyShared(folderId) && (
+      {!isReadOnlyShared(folderId) && (folderId !== null || provides('personalSessions')) && (
         <>
           <ContextMenu.Item className={menuItemClass} onSelect={() => openSessionEditor({ mode: 'create', parentId: folderId })}>
             <Plus size={14} /> {t('New session …')}
@@ -635,12 +651,14 @@ function ItemMenu({
           <ContextMenu.Item className={menuItemClass} onSelect={() => void api.shared.refresh()} data-testid="shared-refresh">
             <RefreshCw size={14} /> {t('Refresh')}
           </ContextMenu.Item>
-          <ContextMenu.Item className={menuItemClass} onSelect={() => useDialogs.getState().setSettingsOpen(true, 'sharing')}>
-            <Settings2 size={14} /> {t('Shared session files …')}
-          </ContextMenu.Item>
+          {provides('sharedFiles') && (
+            <ContextMenu.Item className={menuItemClass} onSelect={() => useDialogs.getState().setSettingsOpen(true, 'sharing')}>
+              <Settings2 size={14} /> {t('Shared session files …')}
+            </ContextMenu.Item>
+          )}
         </>
       )}
-      {node && !sharedRoot && (
+      {node && !sharedRoot && (!readOnly || provides('personalSessions')) && (
         <>
           {!readOnly && (
             <>
