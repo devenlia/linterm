@@ -38,6 +38,14 @@ export function tabColor(color: SessionColor | undefined, state: 'active' | 'res
   return `color-mix(in srgb, ${hex} ${share}%, ${background})`
 }
 
+/** Share of the color of the active tab that is left where the terminal begins, when no header continues it */
+const TAB_GLOW = 0.67
+
+/** Color at the edge between the active tab and its terminal; `flow`: how much of the header is visible, 0 to 1 */
+export function tabEdgeColor(activeColor: string, background: string, flow: number): string {
+  return `color-mix(in srgb, ${activeColor} ${Math.round((flow + TAB_GLOW * (1 - flow)) * 100)}%, ${background})`
+}
+
 /** Color of the active tab of a remote desktop, also used for the line below the tab bar */
 export const rdpTabColor = (color: SessionColor | undefined, dark: boolean): string => tabColor(color, 'active', 'var(--bg-content)', dark)
 
