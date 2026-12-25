@@ -35,7 +35,7 @@ export interface TextRequest {
   cancelLabel?: string
 }
 
-export type SettingsTab = SettingsPageId
+type SettingsTab = SettingsPageId
 
 /** Items that already exist in the target folder of a transfer */
 export interface ConflictRequest {
@@ -91,7 +91,7 @@ export interface SessionImportRequest {
   unsupported: number
 }
 
-export type SessionPrefill = Partial<Pick<SessionConfig, 'protocol' | 'host' | 'port' | 'username' | 'serial' | 'serialDevice'> & { name: string }>
+type SessionPrefill = Partial<Pick<SessionConfig, 'protocol' | 'host' | 'port' | 'username' | 'serial' | 'serialDevice'> & { name: string }>
 
 export type SerialDialogRequest =
   /** Before a port is opened, or to change its saved settings */

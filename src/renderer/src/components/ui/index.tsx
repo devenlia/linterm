@@ -96,7 +96,7 @@ export function Tip({ label, shortcut, children, side = 'bottom' }: { label: str
 /* Formularfelder                                                      */
 /* ------------------------------------------------------------------ */
 
-export const inputClass =
+const inputClass =
   'h-7 w-full rounded-md border border-line-strong bg-input px-2 text-[13px] text-fg placeholder:text-fg-3 ' +
   'transition-shadow focus:border-accent focus:shadow-[var(--focus-ring)] disabled:opacity-50'
 

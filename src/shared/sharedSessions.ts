@@ -3,7 +3,7 @@ import { withoutCredential } from './sessionTransfer'
 import { findNode, findParentId, insertNode, isDescendant, moveNodes, removeNodes, updateNode } from './tree'
 import { SessionConfigSchema, type FolderNode, type SessionConfig, type SharedSource, type TreeNode } from './types'
 
-export { SHARED_SOURCES_MAX, SharedSourceSchema, type SharedSource } from './types'
+export { SHARED_SOURCES_MAX, type SharedSource } from './types'
 
 /**
  * Shared session files: session files on a network drive (SMB, NFS …) that several people use.

@@ -78,7 +78,7 @@ function leaveFullscreen(): void {
     });
 }
 
-export function releaseSystemKeys(): void {
+function releaseSystemKeys(): void {
   holder = null;
   keyboard()?.unlock();
   // A pending fullscreen request is left as soon as it completes (see capture)

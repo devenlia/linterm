@@ -31,7 +31,7 @@ export function remotePathWord(path: string): string {
 }
 
 /** The editor part of the command line; the setting value is the user's own shell text. */
-export function editorWord(editor: string): string {
+function editorWord(editor: string): string {
   return editor.trim() === SYSTEM_EDITOR ? '${VISUAL:-${EDITOR:-vi}}' : editor.trim()
 }
 
@@ -62,7 +62,7 @@ export function editorCommand(editor: string, path: string, sudoPrompt: string |
 }
 
 /** Run any POSIX script through `sh`, independent of the login shell. */
-export function portableScript(script: string): string {
+function portableScript(script: string): string {
   const hex = Array.from(new TextEncoder().encode(script), (b) => b.toString(16).padStart(2, '0')).join('')
   const decode =
     `LC_ALL=C awk -v f=%c -v h=0123456789abcdef -v s=${hex} ` +

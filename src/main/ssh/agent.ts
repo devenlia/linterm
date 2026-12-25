@@ -17,7 +17,7 @@ async function isSocket(path: string): Promise<boolean> {
 }
 
 /** Bekannte Orte, an denen Agents ihren Socket ablegen (falls SSH_AUTH_SOCK fehlt, z. B. beim Start aus dem Menü). */
-export function knownAgentSockets(): string[] {
+function knownAgentSockets(): string[] {
   const runtime = process.env.XDG_RUNTIME_DIR || (process.getuid ? `/run/user/${process.getuid()}` : '')
   const home = homedir()
   return [

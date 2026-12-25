@@ -57,7 +57,7 @@ export interface StreamOpened {
   serial?: { path: string; options: SerialOptions }
 }
 
-export type ClipboardKind = 'clipboard' | 'selection'
+type ClipboardKind = 'clipboard' | 'selection'
 
 export interface MonitorEvent {
   connId: string
@@ -65,7 +65,7 @@ export interface MonitorEvent {
   error?: string
 }
 
-export interface SecretsInfo {
+interface SecretsInfo {
   /** Passwords can be saved (protected by the master password) */
   available: boolean
   backend: string

@@ -20,7 +20,7 @@ const TabBase = {
   name: z.string().max(TAB_NAME_MAX).optional().catch(undefined)
 }
 
-export const SavedTabSchema = z.discriminatedUnion('kind', [
+const SavedTabSchema = z.discriminatedUnion('kind', [
   z.object({
     ...TabBase,
     kind: z.literal('session'),

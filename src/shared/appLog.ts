@@ -36,11 +36,11 @@ export interface LogEntry {
   data?: LogFields
 }
 
-export const LOG_SCOPE_RE = /^[a-z][a-z0-9-]{0,31}$/
+const LOG_SCOPE_RE = /^[a-z][a-z0-9-]{0,31}$/
 const LOG_KEY_RE = /^[A-Za-z][A-Za-z0-9]{0,39}$/
 export const LOG_MESSAGE_MAX = 500
-export const LOG_VALUE_MAX = 4000
-export const LOG_FIELDS_MAX = 20
+const LOG_VALUE_MAX = 4000
+const LOG_FIELDS_MAX = 20
 
 /** Field names that may hold secrets; their values are never written */
 const SECRET_KEY_RE = /pass|secret|token|credential|private|cookie|otp|^key$/i
@@ -54,7 +54,7 @@ export const LogMessageSchema = z.string().max(LOG_MESSAGE_MAX)
 export const LogFieldsSchema = z
   .record(z.string().regex(LOG_KEY_RE), LogValueSchema)
   .refine((r) => Object.keys(r).length <= LOG_FIELDS_MAX)
-export const LogEntrySchema = z.object({
+const LogEntrySchema = z.object({
   t: z.string().max(40),
   level: LogLevelSchema,
   scope: LogScopeSchema,

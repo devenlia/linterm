@@ -27,7 +27,7 @@ import { expandHome, type ExecChannel, type ExecInTerminalOptions } from '../ssh
 import { t } from '@shared/i18n'
 
 /** Was der Runner von der SSH-Schicht braucht (für Tests austauschbar). */
-export interface ActionSsh {
+interface ActionSsh {
   execStream(connId: string, command: string): Promise<ExecChannel>
   execInTerminal(connId: string, paneId: string, cols: number, rows: number, command: string, opts: ExecInTerminalOptions): Promise<Result>
   write(paneId: string, data: string): void
@@ -97,6 +97,29 @@ export async function readActionFiles(action: ActionDef, read = true): Promise<R
   return { ok: true, value: files }
 }
 
+/**
+ * The attached files and the secret values for a run, or the reason why the action cannot start.
+ * `read` = false checks the files without reading their contents.
+ */
+export async function readRunInput(
+  req: { action: ActionDef; params: Record<string, string>; secrets?: Record<string, string> },
+  read = true
+): Promise<Result<{ files: LocalFile[]; secretValues: string[] }>> {
+  const { action } = req
+  const files = await readActionFiles(action, read)
+  if (!files.ok) return files
+  const secretValues: string[] = []
+  for (const p of action.params) {
+    if (!p.secret) continue
+    const v = req.secrets?.[p.name]
+    if (v === undefined) return { ok: false, error: t('No value is available for the secret parameter “{name}”. Run the action again from the menu and enter the value.', { name: p.label || p.name }) }
+    secretValues.push(v)
+  }
+  const missing = missingParamsError(action.params, req.params)
+  if (missing) return { ok: false, error: missing }
+  return { ok: true, value: { files: files.value, secretValues } }
+}
+
 /** Kanal laufen lassen, Eingabe schreiben, Ausgabe und Exit-Code sammeln. */
 function runChannel(stream: ExecChannel, input: Buffer | null, timeoutMs: number): Promise<{ code: number | null; stdout: string; stderr: string }> {
   return new Promise((resolve, reject) => {
@@ -150,17 +173,9 @@ export class ActionRunner {
     this.runs.set(paneId, ctrl)
     const aborted = (): boolean => ctrl.signal.aborted
 
-    const files = await readActionFiles(action)
-    if (!files.ok) return files
-    const secretValues: string[] = []
-    for (const p of action.params) {
-      if (!p.secret) continue
-      const v = req.secrets?.[p.name]
-      if (v === undefined) return { ok: false, error: t('No value is available for the secret parameter “{name}”. Run the action again from the menu and enter the value.', { name: p.label || p.name }) }
-      secretValues.push(v)
-    }
-    const missing = missingParamsError(action.params, req.params)
-    if (missing) return { ok: false, error: missing }
+    const input = await readRunInput(req)
+    if (!input.ok) return input
+    const { files, secretValues } = input.value
     const target = this.deps.ssh.targetOf(connId)
     if (!target) return { ok: false, error: t('Not connected.') }
 
@@ -200,7 +215,7 @@ export class ActionRunner {
     })
     const vars = runVars(action.params, builtins, req.params, req.secrets ?? {})
     const uploads: LocalFile[] = [
-      ...files.value,
+      ...files,
       ...[
         { name: SCRIPT_FILE, data: Buffer.from(action.script.replace(/\r\n/g, '\n'), 'utf8') },
         { name: ENV_FILE, data: Buffer.from(envFile(vars), 'utf8') },

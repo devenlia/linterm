@@ -5,7 +5,7 @@ import { newId } from '@shared/tree'
 import { isOneOffId } from '@shared/oneOff'
 import { addRecent, type SavedTab, type SavedTabs } from '@shared/workspace'
 import { isSharedId } from '@shared/sharedSessions'
-import { colorTarget, DEFAULT_PORTS, hasHost, type ConnectOverride, type ConnStatus, type Failure, type Protocol, type SessionColor } from '@shared/types'
+import { colorTarget, DEFAULT_PORTS, hasHost, type ConnectOverride, type ConnStatus, type Failure, type Protocol, type Result, type SessionColor } from '@shared/types'
 import { focusFileList, focusLoginForm, setFocusRestorer } from '@/lib/focus'
 import { addSerialDevice, portLabel, type SerialOptions, type SerialPort } from '@shared/serial'
 import type { StreamSource } from '@shared/api'
@@ -78,7 +78,7 @@ export interface Conn {
   shell?: string
 }
 
-export interface Term {
+interface Term {
   /** Gleichzeitig die ID des xterm-Bereichs */
   id: string
   connId: string
@@ -99,14 +99,14 @@ export interface Term {
 }
 
 /** A closed tab that can be opened again */
-export interface ClosedTab {
+interface ClosedTab {
   tab: SavedTab
   groupId: string
   index: number
 }
 const CLOSED_MAX = 20
 
-export interface TermEditor {
+interface TermEditor {
   /** Path on the server */
   path: string
   /** File name, for the tab title */
@@ -115,7 +115,7 @@ export interface TermEditor {
   sudo: boolean
 }
 
-export interface TermAction {
+interface TermAction {
   actionId: string
   /** Name beim Start (für den Titel, auch wenn die Aktion später umbenannt wird) */
   name: string
@@ -995,7 +995,7 @@ export function isLive(termId: string): boolean {
   return getEntry(termId)?.state === 'live'
 }
 
-export function isPinned(termId: string): boolean {
+function isPinned(termId: string): boolean {
   return !!useTabs.getState().terms[termId]?.pinned
 }
 
@@ -1273,15 +1273,19 @@ async function openShellFor(connId: string, termId: string, runStartup: boolean)
     conn.kind === 'local'
       ? await api.local.spawn(termId, entry.term.cols, entry.term.rows, conn.shell)
       : await api.ssh.openShell(connId, termId, entry.term.cols, entry.term.rows, runStartup)
+  finishStart(termId, r, (error) => markDead(termId, error, t('Enter: retry · Esc: close tab')))
+}
+
+/** Shows the result of starting a shell, an action or an editor in its tab. */
+function finishStart(termId: string, r: Result, failed: (error: string) => void): void {
   if (!getEntry(termId)) {
-    // Terminal wurde inzwischen geschlossen.
+    // The tab was closed meanwhile
     if (r.ok) api.ssh.closeShell(termId)
     return
   }
-  if (r.ok) {
-    setPaneState(termId, 'live')
-    if (activeTermId() === termId && !anyModalOpen()) focusSoon(termId)
-  } else markDead(termId, r.error, t('Enter: retry · Esc: close tab'))
+  if (!r.ok) return failed(r.error)
+  setPaneState(termId, 'live')
+  if (activeTermId() === termId && !anyModalOpen()) focusSoon(termId)
 }
 
 const actionHint = (): string => t('Enter: run again · Esc: close tab')
@@ -1306,17 +1310,10 @@ async function startAction(connId: string, termId: string): Promise<void> {
   const r = remoting
     ? await api.actions.runRemoting(connId, conn.sessionId, termId, action.actionId, action.params, action.secretsToken)
     : await api.actions.run(connId, termId, action.actionId, action.params, action.secretsToken, entry.term.cols, entry.term.rows)
-  if (!getEntry(termId)) {
-    if (r.ok) api.ssh.closeShell(termId)
-    return
-  }
-  if (r.ok) {
-    setPaneState(termId, 'live')
-    if (activeTermId() === termId && !anyModalOpen()) focusSoon(termId)
-  } else {
+  finishStart(termId, r, (error) => {
     patchAction(termId, { state: 'failed' })
-    markDead(termId, r.error, actionHint())
-  }
+    markDead(termId, error, actionHint())
+  })
 }
 
 const editorHint = (): string => t('Enter: open again · Esc: close tab')
@@ -1331,14 +1328,7 @@ async function startEditor(connId: string, termId: string): Promise<void> {
   // The main process reads the editor command from the saved settings
   await flushSettings()
   const r = await api.editor.open(connId, termId, editor.path, editor.sudo, entry.term.cols, entry.term.rows)
-  if (!getEntry(termId)) {
-    if (r.ok) api.ssh.closeShell(termId)
-    return
-  }
-  if (r.ok) {
-    setPaneState(termId, 'live')
-    if (activeTermId() === termId && !anyModalOpen()) focusSoon(termId)
-  } else markDead(termId, r.error, editorHint())
+  finishStart(termId, r, (error) => markDead(termId, error, editorHint()))
 }
 
 /** Enter in einem beendeten Terminal → neu starten bzw. neu verbinden. */

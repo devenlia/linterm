@@ -4,7 +4,7 @@ import type { MasterPasswordPromptEvent, MasterPasswordResponse } from '@shared/
 import { api } from '@/lib/util'
 
 /** Dialogs opened from the settings */
-export type VaultForm = 'setup' | 'change'
+type VaultForm = 'setup' | 'change'
 
 interface VaultStore {
   status: VaultStatus | null
