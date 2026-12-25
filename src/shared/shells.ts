@@ -20,7 +20,7 @@ export const SHELL_ID_MAX = 300
 const NOT_INTERACTIVE = new Set(['nologin', 'false', 'true', 'git-shell', 'rbash', 'sync', 'shutdown', 'halt'])
 
 /** Last path component (works for '/' and '\\' separators). */
-export function baseName(path: string): string {
+function baseName(path: string): string {
   return path.split(/[\\/]/).pop() ?? path
 }
 

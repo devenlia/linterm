@@ -31,7 +31,7 @@ let fromRemote: FromRemote | null = null
 let installed = false
 
 /** Text that a remote computer last put on the local clipboard */
-export function remoteClipboardText(): string | null {
+function remoteClipboardText(): string | null {
   return fromRemote?.text ?? null
 }
 

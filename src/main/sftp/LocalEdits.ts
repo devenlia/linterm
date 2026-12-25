@@ -222,7 +222,7 @@ export async function editorCommand(selected: string, platform: NodeJS.Platform 
   throw new Error(t('No text editor was found on this computer. Select a program in the settings under File browser.'))
 }
 
-export function launchEditor(command: EditorCommand, path: string): Promise<void> {
+function launchEditor(command: EditorCommand, path: string): Promise<void> {
   return new Promise((resolve, reject) => {
     const fail = (): void => reject(new Error(t('“{program}” could not be started. Check the program in the settings under File browser.', { program: command.file })))
     try {

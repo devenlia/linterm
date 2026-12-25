@@ -2,7 +2,7 @@
 export const BUNDLED_FONT = 'JetBrains Mono'
 
 /** Fonts that are always available because the app bundles them. */
-export const BUNDLED_FONTS: readonly string[] = [BUNDLED_FONT]
+const BUNDLED_FONTS: readonly string[] = [BUNDLED_FONT]
 
 /** An installed font family; `mono` when all characters have the same width. */
 export interface InstalledFont {
