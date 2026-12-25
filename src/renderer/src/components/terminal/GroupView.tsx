@@ -9,7 +9,7 @@ import { motionAllowed, setLength, slideFrom } from '@/lib/motion'
 import { useFullscreen } from '@/lib/fullscreen'
 import { reopenTabShortcut } from '@/lib/shortcuts'
 import { isDarkTheme, resolveTerminalTheme } from '@/lib/terminalThemes'
-import { cn, rdpTabColor, shortcutLabel, tabColor } from '@/lib/util'
+import { cn, rdpTabColor, shortcutLabel, tabColor, tabEdgeColor } from '@/lib/util'
 import { useBroadcast, visibleShells } from '@/stores/broadcast'
 import { textDialog, useDialogs } from '@/stores/dialogs'
 import { useWaitsForLogin } from '@/stores/loginPrompts'
@@ -142,6 +142,8 @@ export function GroupView({ group, multi }: { group: Group; multi: boolean }) {
   const isActive = activeGroupId === group.id
   // In full screen the tabs are shown only when the view is split, to tell the parts apart
   const strip = useFullscreen((s) => !s.on || multi)
+  // The compact menu has no colored tab whose color could run out below it
+  const glow = useSettings((s) => s.settings.tabStyle !== 'menu') && strip
   // Art der Verbindung je Tab (RDP wird anders dargestellt als Terminals)
   const kinds = useTabs(
     useShallow((s) => Object.fromEntries(group.tabs.map((id) => [id, s.terms[id]?.files ? 'files' : (connOfTerm(id, s)?.kind ?? 'ssh')])))
@@ -158,9 +160,9 @@ export function GroupView({ group, multi }: { group: Group; multi: boolean }) {
             ) : kinds[id] === 'vnc' ? (
               <VncPane termId={id} dimmed={multi && !isActive} tabLine={strip} />
             ) : kinds[id] === 'files' ? (
-              <FilesPane termId={id} active={id === group.active} dimmed={multi && !isActive} />
+              <FilesPane termId={id} active={id === group.active} dimmed={multi && !isActive} glow={glow} />
             ) : (
-              <TerminalPane paneId={id} active={id === group.active} dimmed={multi && !isActive} />
+              <TerminalPane paneId={id} active={id === group.active} dimmed={multi && !isActive} glow={glow} />
             )}
           </div>
         ))}
@@ -253,7 +255,9 @@ function TabStrip({ group, active, dropIndex }: { group: Group; active: boolean;
       for (const tab of strip.querySelectorAll<HTMLElement>('[role="tab"]')) {
         const id = tab.dataset.termId
         const pane = id && document.querySelector<HTMLElement>(`[data-pane-of="${CSS.escape(id)}"]`)
-        if (pane) setLength(pane, '--tab-x', tab.offsetLeft - strip.offsetLeft - strip.scrollLeft + tab.offsetWidth / 2, glide)
+        if (!pane) continue
+        setLength(pane, '--tab-x', tab.offsetLeft - strip.offsetLeft - strip.scrollLeft + tab.offsetWidth / 2, glide)
+        pane.style.setProperty('--tab-width', `${tab.offsetWidth}px`)
       }
     }
     // The color glides along with the tab when it was moved
@@ -445,9 +449,9 @@ function TabButton({
   const colors = {
     '--tab-rest': tabColor(sessionColor, 'rest', 'var(--bg-tab)', dark),
     '--tab-color': activeColor,
-    // The active tab of a terminal fades into the terminal below the title. It keeps its color for a remote desktop
-    // and as far as the header below continues it.
-    '--tab-end': theme ? `color-mix(in srgb, ${activeColor} ${Math.round(flow * 100)}%, ${theme.background})` : activeColor,
+    // The active tab of a terminal gets weaker below the title and runs out in the terminal (see TabGlow). It keeps its
+    // color for a remote desktop and as far as the header below continues it.
+    '--tab-end': theme ? tabEdgeColor(activeColor, theme.background, flow) : activeColor,
     color: selected ? theme?.foreground : undefined
   }
   const pinned = !!s.terms[termId]?.pinned

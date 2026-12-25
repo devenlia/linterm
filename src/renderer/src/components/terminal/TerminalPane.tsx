@@ -2,6 +2,7 @@ import * as ContextMenu from '@radix-ui/react-context-menu'
 import { ArrowDown, ArrowUp, CaseSensitive, ChevronRight, ClipboardPaste, Columns2, Copy, Eraser, Rows2, Search, SquareTerminal, SquareX, TextSelect, X } from 'lucide-react'
 import { ActionSubmenu } from '../ActionSubmenu'
 import type { SplitDirection } from '@shared/layout'
+import { TabGlow } from './TabGlow'
 import { TabHeader } from './TabHeader'
 import { NoticeBar } from './TabNotice'
 import { SplitTargetItems } from './SplitTargetItems'
@@ -16,7 +17,7 @@ import { useSettings } from '@/stores/settings'
 import { connOfTerm, useTabs, type SplitTarget } from '@/stores/tabs'
 import { t } from '@shared/i18n'
 
-export function TerminalPane({ paneId, active, dimmed }: { paneId: string; active: boolean; dimmed: boolean }) {
+export function TerminalPane({ paneId, active, dimmed, glow }: { paneId: string; active: boolean; dimmed: boolean; glow: boolean }) {
   const hostRef = useRef<HTMLDivElement>(null)
   const terminalTheme = useSettings((s) => s.settings.terminalTheme)
   const dark = useSettings((s) => s.dark)
@@ -47,6 +48,7 @@ export function TerminalPane({ paneId, active, dimmed }: { paneId: string; activ
           <div ref={hostRef} className="absolute inset-0" />
         </div>
         <NoticeBar termId={paneId} dark={isDarkTheme(theme)} />
+        {glow && <TabGlow termId={paneId} />}
         <TabHeader termId={paneId} />
         {receives && <div className="pointer-events-none absolute inset-0 z-[5] border-2 border-warning" data-testid="broadcast-frame" />}
         {dimmed && !receives && <div className="pointer-events-none absolute inset-0 bg-black/[0.12]" />}
