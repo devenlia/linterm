@@ -32,7 +32,7 @@ export interface FileSource {
   resolve: (dir: string, input: string) => Promise<string | null>
 }
 
-export interface PaneActions {
+interface PaneActions {
   open: (entry: RemoteEntry) => void
   copy: (items: RemoteEntry[]) => void
   rename: (entry: RemoteEntry) => void

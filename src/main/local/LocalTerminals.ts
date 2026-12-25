@@ -11,7 +11,7 @@ import { expandHome, findProgram } from './findProgram'
 import { detectShells, type ShellCommand } from './shells'
 
 /** Standard-Shell des Benutzers ermitteln. */
-export function defaultShell(): ShellCommand {
+function defaultShell(): ShellCommand {
   if (process.platform === 'win32') {
     return { file: process.env.COMSPEC && /pwsh|powershell/i.test(process.env.COMSPEC) ? process.env.COMSPEC : 'powershell.exe', args: ['-NoLogo'] }
   }

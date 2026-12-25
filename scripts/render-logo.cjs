@@ -1,4 +1,4 @@
-// Rendert build/logo.svg zu PNG-Icons (läuft mit Electron: `npx electron scripts/render-logo.cjs`).
+// Renders build/logo.svg to the PNG icons (runs in Electron: `npx electron scripts/render-logo.cjs`).
 const { app, BrowserWindow } = require('electron')
 const fs = require('node:fs')
 const path = require('node:path')
@@ -9,12 +9,12 @@ const targets = [
   ['build/icon.png', 1024],
   ['resources/icon.png', 512],
   ['src/renderer/src/assets/logo.png', 256],
-  // Linux-Icon-Theme (hicolor) kennt nur diese Größen → alle mitliefern
+  // The Linux icon theme (hicolor) only knows these sizes
   ...[16, 22, 24, 32, 48, 64, 128, 256, 512].map((n) => [`build/icons/${n}x${n}.png`, n])
 ]
 
 app.disableHardwareAcceleration()
-app.on('window-all-closed', () => undefined) // nicht nach dem ersten Bild beenden
+app.on('window-all-closed', () => undefined) // do not quit after the first image
 app.commandLine.appendSwitch('force-device-scale-factor', '1')
 app.whenReady().then(async () => {
   try {
@@ -30,7 +30,7 @@ app.whenReady().then(async () => {
     fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true })
     fs.writeFileSync(path.join(root, file), img.resize({ width: size, height: size }).toPNG())
     win.destroy()
-    console.log('geschrieben:', file)
+    console.log('written:', file)
   }
   } catch (err) {
     console.error(err)

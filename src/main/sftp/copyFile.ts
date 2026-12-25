@@ -56,7 +56,7 @@ async function openRemote(sftp: SFTPWrapper, path: string, flags: 'r' | 'r+' | '
 }
 
 /** `read` returns 0 at the end of the file */
-export async function copyBlocks(
+async function copyBlocks(
   read: (buffer: Buffer, position: number) => Promise<number>,
   write: (buffer: Buffer, position: number) => Promise<void>,
   opts: Pick<CopyOptions, 'signal' | 'offset' | 'size' | 'onBytes' | 'onWritten'>

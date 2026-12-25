@@ -121,7 +121,8 @@ test('Aktion: Skript mit Datei und sudo auf einem Host und auf einem ganzen Ordn
         await page.getByTestId('prompt-sudo-submit').click()
       } else if (await login.isVisible()) {
         await login.fill('pw')
-        await page.getByTestId('prompt-submit').filter({ visible: true }).click()
+        // Not click(): the sudo dialog of the other connection can open at any moment and would cover the button
+        await page.getByTestId('prompt-submit').filter({ visible: true }).dispatchEvent('click')
       } else {
         await page.waitForTimeout(100)
       }

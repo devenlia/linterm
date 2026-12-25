@@ -48,6 +48,7 @@ jobs:
             src/main/(app|index)\.ts
             src/main/windowStyle\.ts
             src/main/local/.*
+            src/main/serial/.*
             src/main/sftp/Local(Edits|Files)\.ts
             src/main/ssh/agent\.ts
             src/main/store/Secrets\.ts

@@ -22,12 +22,6 @@ import { baseName, REMOTE_NAME } from './actions'
 /** File name of the script in the working folder on the host */
 export const REMOTING_SCRIPT_FILE = 'linterm-action.ps1'
 
-/** Fixed messages the launcher prints (translated by the main process) */
-export interface RemotingMessages {
-  /** Printed after the error when the connection could not be opened */
-  connectFailed: string
-}
-
 export const RemotingRequestSchema = z.object({
   host: z.string(),
   port: z.number().int().min(0).max(65535),
@@ -64,7 +58,7 @@ export function remotingRequest(r: Omit<RemotingRequest, 'files'> & { files: rea
  * splatting (& $__ltFile @__ltArgs). Switch and Boolean parameters and empty values keep the default of the
  * script. Must not contain quotes: the launcher puts it into a single-quoted string.
  */
-export const SCRIPT_VARIABLES_SETUP = [
+const SCRIPT_VARIABLES_SETUP = [
   'foreach ($__ltName in $__ltNames) { try { Set-Variable -Name $__ltName -Value ([Environment]::GetEnvironmentVariable($__ltName)) -Scope Global -ErrorAction Stop } catch { } }',
   '$__ltArgs = @{}',
   'try { $__ltParams = (Get-Command -Name $__ltFile -ErrorAction Stop).Parameters } catch { $__ltParams = $null }',

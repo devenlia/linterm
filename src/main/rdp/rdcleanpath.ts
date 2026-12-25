@@ -45,7 +45,7 @@ interface Tlv {
 }
 
 /** Liest ein TLV-Element; null, wenn noch nicht genug Daten da sind. */
-export function readTlv(buf: Buffer, offset = 0): Tlv | null {
+function readTlv(buf: Buffer, offset = 0): Tlv | null {
   if (buf.length < offset + 2) return null
   const tag = buf[offset]!
   if ((tag & 0x1f) === 0x1f) throw new Error('Multi-byte tags are not supported')

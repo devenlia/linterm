@@ -16,9 +16,9 @@ export const EXPORT_VERSION = 1
 export const IMPORT_MAX_BYTES = 10 * 1024 * 1024
 export const IMPORT_MAX_NODES = 20_000
 export const IMPORT_MAX_DEPTH = 32
-export const NAME_MAX = 200
+const NAME_MAX = 200
 
-export const SessionExportFileSchema = z.object({
+const SessionExportFileSchema = z.object({
   format: z.literal(EXPORT_FORMAT),
   /** Files of newer versions are refused, so that no data is silently dropped */
   version: z.number().int().min(1).max(EXPORT_VERSION),
@@ -56,7 +56,7 @@ export function withoutCredential(config: SessionConfig): SessionConfig {
  * default username of whoever imports them and the exporting user's name is not passed on.
  * References to credential profiles are removed too; those sessions use the default credentials of the importer.
  */
-export function stripDefaultUsernames(nodes: readonly TreeNode[], defaults: DefaultUsernames): TreeNode[] {
+function stripDefaultUsernames(nodes: readonly TreeNode[], defaults: DefaultUsernames): TreeNode[] {
   return nodes.map((n) => {
     if (n.kind === 'folder') return { ...n, children: stripDefaultUsernames(n.children, defaults) }
     const config = withoutCredential(n.config)
@@ -131,7 +131,7 @@ export function parseExport(text: string): { ok: true; tree: TreeNode[] } | { ok
  * Identifies the same target: protocol, host (case-insensitive), port and username. An empty username
  * stands for the default username of the protocol.
  */
-export function sessionKey(c: Pick<SessionConfig, 'protocol' | 'host' | 'port' | 'username' | 'command' | 'startDir'>, defaults: DefaultUsernames = {}): string {
+function sessionKey(c: Pick<SessionConfig, 'protocol' | 'host' | 'port' | 'username' | 'command' | 'startDir'>, defaults: DefaultUsernames = {}): string {
   const username = c.username.trim() || defaultUsername(c.protocol, defaults) || ''
   // Commands are no hosts: the same program with other arguments is another session
   const target = c.protocol === 'command' ? JSON.stringify([c.command?.trim() ?? '', c.startDir?.trim() ?? '']) : c.host.trim().toLowerCase()
