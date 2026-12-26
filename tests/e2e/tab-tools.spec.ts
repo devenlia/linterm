@@ -328,6 +328,11 @@ test('Input for all terminals of a split view', async () => {
     await expect(page.getByTestId('toggle-broadcast')).toHaveCount(0)
     await page.keyboard.press(`${mod}+D`)
     await waitFor(page, 1, 'Welcome')
+    // The header is dimmed together with the terminal, like the tab above it
+    await expect(page.getByTestId('tab-header')).toBeVisible()
+    const layer = (id: string): Promise<number> =>
+      page.getByTestId(id).evaluate((el) => Number((globalThis as unknown as { getComputedStyle(e: unknown): { zIndex: string } }).getComputedStyle(el).zIndex) || 0)
+    expect(await layer('dim-overlay')).toBeGreaterThan(await layer('tab-header'))
     await page.keyboard.press(`${mod}+E`)
     await waitFor(page, 2, 'Welcome')
 

@@ -51,7 +51,8 @@ export function TerminalPane({ paneId, active, dimmed, glow }: { paneId: string;
         {glow && <TabGlow termId={paneId} />}
         <TabHeader termId={paneId} />
         {receives && <div className="pointer-events-none absolute inset-0 z-[5] border-2 border-warning" data-testid="broadcast-frame" />}
-        {dimmed && !receives && <div className="pointer-events-none absolute inset-0 bg-black/[0.12]" />}
+        {/* Above the header, also while it covers the terminal */}
+        {dimmed && !receives && <div className="pointer-events-none absolute inset-0 z-20 bg-black/[0.12]" data-testid="dim-overlay" />}
         {searchOpen && <SearchBar paneId={paneId} />}
       </div>
     </TerminalMenu>
