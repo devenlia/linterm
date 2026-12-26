@@ -244,7 +244,7 @@ export const SETTINGS_ITEMS = {
   agentKeys: {
     section: 'keys',
     label: tk('Key files'),
-    keywords: ['private key', 'passphrase', 'id_ed25519', 'Schlüssel', 'Passphrase']
+    keywords: ['private key', 'public key', 'generate', 'ssh-keygen', 'passphrase', 'id_ed25519', 'Schlüssel', 'Passphrase', 'erzeugen']
   },
   agentTryDefaultKeys: {
     section: 'fallback',

@@ -18,6 +18,21 @@ Under **Settings › SSH › SSH agent**, **Use system agent** uses the agent of
 
 **Settings › SSH › Keys in LinTerm** holds key files that are available to agent sessions even without a system agent. Passphrases are saved encrypted with the master password.
 
+### Generate a key
+
+1. Select **Generate key …** under **Settings › SSH › Keys in LinTerm**, or below **Private key file** in a session that uses an SSH key.
+2. Select the type. **Ed25519** is recommended. **RSA 4096** is intended for older servers and devices.
+3. Enter a passphrase, or leave it empty to save the key unencrypted. **Save passphrase** saves it encrypted with the master password.
+4. Select **Generate**, then **Copy**, and add the copied line to `~/.ssh/authorized_keys` on the server.
+
+![Generate an SSH key](../screenshots/ssh-keygen.png)
+
+The key is generated on your computer, saved in the OpenSSH format, by default in `~/.ssh`, and added to the keys in LinTerm. The public key is saved next to it with the extension `.pub`. Existing files are never overwritten.
+
+### Show a public key
+
+**Public key …** next to a key under **Settings › SSH › Keys in LinTerm**, or below **Private key file** in a session, shows the public key with its fingerprint and copies it. The passphrase is only required for encrypted keys in the older PEM format without a `.pub` file.
+
 ### Default keys
 
 As in OpenSSH, `id_ed25519`, `id_ecdsa` and `id_rsa` from `~/.ssh` are tried if the agent provides no suitable key (**Settings › SSH › Fallback**).

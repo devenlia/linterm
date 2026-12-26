@@ -666,6 +666,35 @@ export interface KeyInfo {
   encrypted: boolean
 }
 
+export const NEW_KEY_TYPES = ['ed25519', 'rsa'] as const
+export type NewKeyType = (typeof NEW_KEY_TYPES)[number]
+
+export const KeyGenerateRequestSchema = z.object({
+  type: z.enum(NEW_KEY_TYPES),
+  /** One line without control characters, because it becomes part of a line in authorized_keys */
+  comment: z
+    .string()
+    .max(200)
+    .regex(/^\P{Cc}*$/u),
+  path: z.string().min(1).max(4096),
+  /** Empty: the key file is not encrypted */
+  passphrase: z.string().max(1024)
+})
+export type KeyGenerateRequest = z.infer<typeof KeyGenerateRequestSchema>
+
+/** Suggestions for the dialog that generates a key */
+export interface NewKeyDefaults {
+  comment: string
+  paths: Record<NewKeyType, string>
+}
+
+export interface PublicKeyInfo {
+  /** Line for authorized_keys: type, key and comment */
+  line: string
+  type: string
+  fingerprint: string
+}
+
 /** Alles, was IronRDP in der Oberfläche zum Verbinden braucht. */
 export interface RdpPrepared {
   proxyAddress: string

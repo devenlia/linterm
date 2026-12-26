@@ -15,7 +15,10 @@ import type {
   ConnectOverride,
   ConnStageEvent,
   ConnStatusEvent,
+  KeyGenerateRequest,
   KeyInfo,
+  NewKeyDefaults,
+  PublicKeyInfo,
   MasterPasswordPromptEvent,
   MasterPasswordResponse,
   PromptEvent,
@@ -197,10 +200,17 @@ export interface LinTermApi {
     savePassphrase(keyId: string, path: string, passphrase: string): Promise<Result>
     /** Private Schlüssel in ~/.ssh finden */
     findLocalKeys(): Promise<string[]>
+    newKeyDefaults(): Promise<NewKeyDefaults>
+    /** Generates a key pair and saves it; returns the full path of the private key */
+    generateKey(req: KeyGenerateRequest): Promise<Result<string>>
+    /** Public key of a private key file; null: the passphrase is needed (or was incorrect) */
+    publicKey(path: string, passphrase?: string): Promise<Result<PublicKeyInfo | null>>
   }
 
   dialog: {
     pickKeyFile(): Promise<string | null>
+    /** Where to save a new key */
+    pickNewKeyFile(path: string): Promise<string | null>
     pickDirectory(): Promise<string | null>
     pickFiles(): Promise<string[] | null>
   }
@@ -466,6 +476,10 @@ export const IPC = {
   agentInspectKey: 'agent:inspectKey',
   agentSavePassphrase: 'agent:savePassphrase',
   agentFindLocalKeys: 'agent:findLocalKeys',
+  agentNewKeyDefaults: 'agent:newKeyDefaults',
+  agentGenerateKey: 'agent:generateKey',
+  agentPublicKey: 'agent:publicKey',
+  pickNewKeyFile: 'dialog:pickNewKeyFile',
   pickDirectory: 'dialog:pickDirectory',
   pickFiles: 'dialog:pickFiles',
   sshConnect: 'ssh:connect',

@@ -12,6 +12,7 @@ import {
   type AgentKey,
   type AgentStatus,
   type CredentialProfile,
+  type PublicKeyInfo,
   loginProtocol,
   type LoginProtocol,
   type Settings,
@@ -49,6 +50,7 @@ import { DEFAULT_LOG_FILE_NAME, isValidLogFileName, LOG_FILE_NAME_MAX, LOG_SIZE_
 import { SHARED_SOURCES_MAX, sharedIdPrefix } from '@shared/sharedSessions'
 import type { LogLevelSetting } from '@shared/appLog'
 import { appName } from '@/lib/appName'
+import { loadPublicKey } from '@/lib/sshKeys'
 import { installedFonts } from '@/lib/localFonts'
 import { TERMINAL_THEME_LABEL } from '@/lib/terminalThemes'
 import { api, cn, isMac, shortcutLabel } from '@/lib/util'
@@ -63,6 +65,7 @@ import { useVault } from '@/stores/vault'
 import { toast } from '@/stores/toasts'
 import { checkForUpdates } from '@/lib/updates'
 import { CredentialProfileDialog } from './CredentialProfileDialog'
+import { GenerateKeyDialog, PublicKeyDialog } from './SshKeyDialogs'
 import { RdpTokenFormatEditor } from './RdpTokenFormatEditor'
 import { ColorPicker } from '../ui/ColorPicker'
 import { Button, IconButton, Input, Modal, Segmented, Select, Switch } from '../ui'
@@ -1289,6 +1292,13 @@ function SshPage() {
   const [status, setStatus] = useState<AgentStatus | null>(null)
   const [checking, setChecking] = useState(false)
   const [localKeys, setLocalKeys] = useState<string[]>([])
+  const [generating, setGenerating] = useState(false)
+  const [publicKey, setPublicKey] = useState<{ info: PublicKeyInfo; path: string } | null>(null)
+
+  const showPublicKey = async (path: string): Promise<void> => {
+    const info = await loadPublicKey(path)
+    if (info) setPublicKey({ info, path })
+  }
 
   const refresh = useCallback(async () => {
     setChecking(true)
@@ -1445,6 +1455,9 @@ function SshPage() {
                   {key.path}
                 </div>
               </div>
+              <Button size="sm" variant="ghost" onClick={() => void showPublicKey(key.path)} data-testid="agent-key-public">
+                {t('Public key …')}
+              </Button>
               <button
                 type="button"
                 aria-label={t('Remove')}
@@ -1465,6 +1478,9 @@ function SshPage() {
             >
               <Plus size={12} /> {t('Add key file …')}
             </Button>
+            <Button size="sm" onClick={() => setGenerating(true)} data-testid="keygen-open">
+              <KeyRound size={12} /> {t('Generate key …')}
+            </Button>
           </div>
           {suggestions.length > 0 && (
             <div className="border-t border-line py-2">
@@ -1473,7 +1489,10 @@ function SshPage() {
                 <div key={p} className="flex items-center gap-2 py-0.5">
                   <KeyRound size={13} className="shrink-0 text-fg-3" />
                   <span className="min-w-0 flex-1 truncate font-mono text-xs">{p}</span>
-                  <button type="button" className={cn('text-xs font-medium text-accent hover:underline')} onClick={() => void addKey(p)}>
+                  <button type="button" className={cn('shrink-0 text-xs font-medium text-accent hover:underline')} onClick={() => void showPublicKey(p)}>
+                    {t('Public key …')}
+                  </button>
+                  <button type="button" className={cn('shrink-0 text-xs font-medium text-accent hover:underline')} onClick={() => void addKey(p)}>
                     {t('Add')}
                   </button>
                 </div>
@@ -1490,6 +1509,8 @@ function SshPage() {
           onChange={(v) => set('agentTryDefaultKeys', v)}
         />
       </Section>
+      {generating && <GenerateKeyDialog onClose={() => setGenerating(false)} />}
+      {publicKey && <PublicKeyDialog {...publicKey} onClose={() => setPublicKey(null)} />}
     </>
   )
 }

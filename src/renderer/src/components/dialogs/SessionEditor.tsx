@@ -19,10 +19,13 @@ import {
   type RdpResolution,
   type RdpTokenFormat,
   type RdpTokenMode,
+  type PublicKeyInfo,
   colorTarget,
   type SessionColor,
   type SessionConfig
 } from '@shared/types'
+import { provides } from '@/lib/provides'
+import { loadPublicKey } from '@/lib/sshKeys'
 import { api, cn } from '@/lib/util'
 import { useDialogs, type SessionEditorTarget } from '@/stores/dialogs'
 import { useCombinedTree } from '@/stores/shared'
@@ -32,6 +35,7 @@ import { useTabs } from '@/stores/tabs'
 import { toast } from '@/stores/toasts'
 import { ColorPicker } from '../ui/ColorPicker'
 import { Button, Checkbox, Field, Input, Modal, Segmented, Select, Switch } from '../ui'
+import { GenerateKeyDialog, PublicKeyDialog } from './SshKeyDialogs'
 import { RdpTokenFormatEditor } from './RdpTokenFormatEditor'
 import { DEFAULT_KEEPALIVE_SEC, displayOptions, filesOptions, inputOptions, notesOptions, sessionLogOptions, terminalOptions, tokenOptions, vncOptions, type OptionGroupSummary } from '@shared/sessionOptions'
 import { splitCommand } from '@shared/commandLine'
@@ -249,6 +253,8 @@ function EditorForm({ target, onClose }: { target: SessionEditorTarget; onClose:
   const defaultColor = useColor(colorTarget(form.protocol), undefined)
   const globalLog = useSettings((s) => s.settings.sessionLog)
   const [touched, setTouched] = useState(false)
+  const [generating, setGenerating] = useState(false)
+  const [publicKey, setPublicKey] = useState<{ info: PublicKeyInfo; path: string } | null>(null)
   const [saved, setSaved] = useState<{ password: boolean; passphrase: boolean }>({ password: false, passphrase: false })
 
   useEffect(() => {
@@ -579,19 +585,42 @@ function EditorForm({ target, onClose }: { target: SessionEditorTarget; onClose:
         </Field>}
 
         {isSsh && form.auth === 'key' && (
-          <Field label={t('Private key file')} error={touched ? errors.keyPath : null}>
-            <div className="flex gap-2">
-              <Input value={form.keyPath} placeholder="~/.ssh/id_ed25519" invalid={touched && !!errors.keyPath} onChange={(e) => set('keyPath', e.target.value)} />
-              <Button
-                onClick={async () => {
-                  const p = await api.dialog.pickKeyFile()
-                  if (p) set('keyPath', p)
-                }}
-              >
-                <KeyRound size={13} /> {t('Browse …')}
-              </Button>
-            </div>
-          </Field>
+          <div>
+            <Field label={t('Private key file')} error={touched ? errors.keyPath : null}>
+              <div className="flex gap-2">
+                <Input value={form.keyPath} placeholder="~/.ssh/id_ed25519" invalid={touched && !!errors.keyPath} onChange={(e) => set('keyPath', e.target.value)} />
+                <Button
+                  onClick={async () => {
+                    const p = await api.dialog.pickKeyFile()
+                    if (p) set('keyPath', p)
+                  }}
+                >
+                  <KeyRound size={13} /> {t('Browse …')}
+                </Button>
+              </div>
+            </Field>
+            {provides('sshKeys') && (
+              <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-xs font-medium text-accent">
+                <button type="button" className="hover:underline" onClick={() => setGenerating(true)} data-testid="session-keygen">
+                  {t('Generate key …')}
+                </button>
+                {form.keyPath.trim() && (
+                  <button
+                    type="button"
+                    className="hover:underline"
+                    onClick={async () => {
+                      const path = form.keyPath.trim()
+                      const info = await loadPublicKey(path)
+                      if (info) setPublicKey({ info, path })
+                    }}
+                    data-testid="session-public-key"
+                  >
+                    {t('Public key …')}
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
         )}
 
         {isSsh && form.auth === 'agent' && <AgentHint />}
@@ -763,6 +792,13 @@ function EditorForm({ target, onClose }: { target: SessionEditorTarget; onClose:
         {/* Enter im Formular speichert */}
         <button type="submit" hidden />
       </form>
+      {generating && (
+        <GenerateKeyDialog
+          onClose={() => setGenerating(false)}
+          onGenerated={(key) => setForm((f) => ({ ...f, keyPath: key.path, password: key.passphrase ?? '', clearSecret: false }))}
+        />
+      )}
+      {publicKey && <PublicKeyDialog {...publicKey} onClose={() => setPublicKey(null)} />}
     </Modal>
   )
 }

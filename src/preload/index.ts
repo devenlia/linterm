@@ -94,11 +94,15 @@ const api: LinTermApi = {
     status: () => invoke(IPC.agentStatus),
     inspectKey: (path) => invoke(IPC.agentInspectKey, path),
     savePassphrase: (keyId, path, passphrase) => invoke(IPC.agentSavePassphrase, keyId, path, passphrase),
-    findLocalKeys: () => invoke(IPC.agentFindLocalKeys)
+    findLocalKeys: () => invoke(IPC.agentFindLocalKeys),
+    newKeyDefaults: () => invoke(IPC.agentNewKeyDefaults),
+    generateKey: (req) => invoke(IPC.agentGenerateKey, req),
+    publicKey: (path, passphrase) => invoke(IPC.agentPublicKey, path, passphrase)
   },
 
   dialog: {
     pickKeyFile: () => invoke(IPC.pickKeyFile),
+    pickNewKeyFile: (path) => invoke(IPC.pickNewKeyFile, path),
     pickDirectory: () => invoke(IPC.pickDirectory),
     pickFiles: () => invoke(IPC.pickFiles)
   },

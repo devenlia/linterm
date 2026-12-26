@@ -43,7 +43,9 @@ import {
   SessionsFileSchema,
   SettingsObjectSchema,
   SettingsSchema,
+  KeyGenerateRequestSchema,
   type KeyInfo,
+  type PublicKeyInfo,
   type RdpPrepared,
   type Result,
   type MasterPasswordResponse,
@@ -65,8 +67,9 @@ import type { VaultState } from '@shared/types'
 import { verifyHostKey, type KnownHosts } from './ssh/KnownHosts'
 import { ActivityReporter, type ActivityListener, type ActivityTarget, type FileOperation } from './activity'
 import type { OpenSocket } from './net/connectTcp'
+import { generateKey, newKeyDefaults, readPublicKey } from './ssh/keyFiles'
 import { agentStatus, checkPassphrase, defaultKeyPaths, findLocalKeys, inspectKey } from './ssh/agent'
-import { SshManager } from './ssh/SshManager'
+import { expandHome, SshManager } from './ssh/SshManager'
 import { editorCommand, LocalEdits } from './sftp/LocalEdits'
 import { listLocal, makeLocalDir, renameLocal, trashLocal } from './sftp/LocalFiles'
 import { SftpService } from './sftp/SftpService'
@@ -687,8 +690,28 @@ export function registerIpc(deps: Deps): void {
     }
   })
   handle(IPC.agentFindLocalKeys, [], () => findLocalKeys())
+  handle(IPC.agentNewKeyDefaults, [], () => newKeyDefaults())
+  handle(IPC.agentGenerateKey, [KeyGenerateRequestSchema], async (req): Promise<Result<string>> => {
+    try {
+      return { ok: true, value: await generateKey(req) }
+    } catch (err) {
+      return { ok: false, error: errorText(err) }
+    }
+  })
+  handle(IPC.agentPublicKey, [z.string().min(1).max(4096), z.string().max(10_000).optional()], async (path, passphrase): Promise<Result<PublicKeyInfo | null>> => {
+    try {
+      return { ok: true, value: await readPublicKey(path, passphrase) }
+    } catch (err) {
+      return { ok: false, error: errorText(err) }
+    }
+  })
 
   /* ---------------- Dialoge ---------------- */
+
+  handle(IPC.pickNewKeyFile, [z.string().max(4096)], async (path) => {
+    const res = await dialog.showSaveDialog(win, { title: t('Save SSH key'), defaultPath: expandHome(path), properties: ['showHiddenFiles', 'createDirectory'] })
+    return res.canceled || !res.filePath ? null : res.filePath
+  })
 
   handle(IPC.pickKeyFile, [], async () => {
     const res = await dialog.showOpenDialog(win, {

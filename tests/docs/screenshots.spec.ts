@@ -626,3 +626,13 @@ test('rdp-desktop', async () => {
   await page.waitForTimeout(12_000)
   await shot(page, 'rdp-desktop')
 })
+
+test('ssh-keygen', async () => {
+  const { page } = await start()
+  await openSettings(page, 'ssh')
+  await page.getByTestId('keygen-open').click()
+  await page.getByTestId('keygen-comment').fill('demo@workstation')
+  await page.getByTestId('keygen-passphrase').fill(PASSWORD)
+  await page.getByTestId('keygen-repeat').fill(PASSWORD)
+  await shot(page, 'ssh-keygen')
+})

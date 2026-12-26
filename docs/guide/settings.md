@@ -11,7 +11,7 @@ Open the settings with the gear in the sidebar or `Ctrl+,` (`⌘,` on macOS). Th
 | **Security** | [Master password](./security#master-password), request at startup and automatic lock. |
 | **Terminal** | Font and colors, cursor, [mouse and clipboard](./ssh#terminal), session header, scrollback, [shell of the local terminal](./local-terminal), [serial ports in the sidebar](./serial#open-a-port). |
 | **Credentials** | [Saved credentials](./credentials) with username, password and domain. |
-| **SSH** | [Default credentials](./credentials#default-credentials), [SSH agent](./ssh#ssh-agent), [keys in LinTerm](./ssh#keys-in-linterm), default keys from `~/.ssh`. |
+| **SSH** | [Default credentials](./credentials#default-credentials), [SSH agent](./ssh#ssh-agent), [keys in LinTerm](./ssh#keys-in-linterm), [generate a key](./ssh#generate-a-key), default keys from `~/.ssh`. |
 | **RDP** | [Default credentials](./credentials#default-credentials), [two-factor token](./rdp#two-factor-tokens), [system keys](./rdp#keyboard). |
 | **File browser** | [Position](./files#position), files of this computer in [file tabs](./files#file-tabs), double-click action, [local program](./files#edit-in-a-local-program) and [terminal editor](./files#terminal-editor), [sudo mode](./files#sudo-mode) notice. |
 | **Actions** | Saved [actions](./actions), how to run them and **Manage actions …**. |
