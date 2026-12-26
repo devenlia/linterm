@@ -1,6 +1,7 @@
 import * as ContextMenu from '@radix-ui/react-context-menu'
 import { ChevronRight, Settings2, Zap } from 'lucide-react'
 import { cn } from '@/lib/util'
+import { provides } from '@/lib/provides'
 import { useActions } from '@/stores/actions'
 import { useBlocked } from '@/stores/policy'
 import { useDialogs, type ActionTarget } from '@/stores/dialogs'
@@ -22,6 +23,7 @@ export function ActionSubmenu({ target, disabled }: { target: ActionTarget; disa
         ? ['ssh']
         : []
   )
+  if (!provides('actions')) return null
   const actions = all.filter((a) => protocols.has(protocolForPlatform(actionPlatform(a))))
   return (
     <ContextMenu.Sub>

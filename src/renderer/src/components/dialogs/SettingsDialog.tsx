@@ -38,6 +38,7 @@ import {
   SETTINGS_ITEMS,
   SETTINGS_PAGES,
   SETTINGS_SECTIONS,
+  availableSettings,
   searchSettings,
   type SettingsItem,
   type SettingsItemId,
@@ -76,11 +77,12 @@ import { formatNumber, t, type LanguagePref } from '@shared/i18n'
 const SearchContext = createContext<Set<SettingsItemId> | null>(null)
 
 const ITEMS = SETTINGS_ITEMS as Record<SettingsItemId, SettingsItem>
-const itemIds = Object.keys(ITEMS) as SettingsItemId[]
+const available = availableSettings(api.missing)
+const itemIds = (Object.keys(ITEMS) as SettingsItemId[]).filter((id) => available.has(id))
 
 function useVisible(id: SettingsItemId): boolean {
   const found = useContext(SearchContext)
-  return !found || found.has(id)
+  return available.has(id) && (!found || found.has(id))
 }
 
 function sectionHasMatch(found: Set<SettingsItemId>, section: SettingsSectionId, advanced?: boolean): boolean {
@@ -91,11 +93,14 @@ function pageHasMatch(found: Set<SettingsItemId>, page: SettingsPageId): boolean
   return itemIds.some((id) => SETTINGS_SECTIONS[ITEMS[id].section].page === page && found.has(id))
 }
 
+/** Pages with at least one setting */
+const PAGES_SHOWN = SETTINGS_PAGES.filter((p) => itemIds.some((id) => SETTINGS_SECTIONS[ITEMS[id].section].page === p.id))
+
 const pageLabel = (page: SettingsPageId): string => t(SETTINGS_PAGES.find((p) => p.id === page)?.label ?? page)
 
 function Section({ id, description, children }: { id: SettingsSectionId; description?: ReactNode; children: ReactNode }) {
   const found = useContext(SearchContext)
-  if (found && !sectionHasMatch(found, id)) return null
+  if (!sectionHasMatch(found ?? available, id)) return null
   const section = SETTINGS_SECTIONS[id]
   return (
     <section className="mb-4" data-testid={`settings-section-${id}`}>
@@ -313,10 +318,10 @@ export function SettingsDialog() {
             </button>
           )}
         </div>
-        {SETTINGS_GROUPS.map((group) => (
+        {SETTINGS_GROUPS.filter((group) => PAGES_SHOWN.some((p) => p.group === group.id)).map((group) => (
           <div key={group.id} className="flex flex-col gap-px">
             <div className="px-2 pt-2.5 pb-1 text-[10.5px] font-medium tracking-wide text-fg-3 uppercase">{t(group.label)}</div>
-            {SETTINGS_PAGES.filter((navPage) => navPage.group === group.id).map((navPage) => {
+            {PAGES_SHOWN.filter((navPage) => navPage.group === group.id).map((navPage) => {
               const current = !found && navPage.id === page
               const dimmed = found && !pageHasMatch(found, navPage.id)
               return (
@@ -342,12 +347,12 @@ export function SettingsDialog() {
       <div ref={scrollRef} className="min-w-0 flex-1 overflow-y-auto border-t border-line px-5 pt-4 pb-2" data-testid="settings-page" data-page={found ? 'search' : page}>
         <SearchContext.Provider value={found}>
           {found ? (
-            found.size === 0 ? (
+            !PAGES_SHOWN.some((p) => pageHasMatch(found, p.id)) ? (
               <p className="py-8 text-center text-[13px] text-fg-3" data-testid="settings-no-results">
                 {t('No settings match “{query}”.', { query: query.trim() })}
               </p>
             ) : (
-              SETTINGS_PAGES.filter((p) => pageHasMatch(found, p.id)).map((p) => {
+              PAGES_SHOWN.filter((p) => pageHasMatch(found, p.id)).map((p) => {
                 const Result = PAGES[p.id]
                 return <Result key={p.id} />
               })

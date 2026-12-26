@@ -653,6 +653,8 @@ export const de: Record<string, string> = {
   'New group on the right with …': 'Neue Gruppe rechts mit …',
   'New group below with …': 'Neue Gruppe unten mit …',
   'Search sessions or enter user@host …': 'Sitzungen durchsuchen oder benutzer@host eingeben …',
+  'Search sessions …': 'Sitzungen durchsuchen …',
+  'No sessions have been shared with you.': 'Für Sie sind keine Sitzungen freigegeben.',
   'No results': 'Keine Ergebnisse',
   'Sessions': 'Sitzungen',
   'File browser': 'Dateibrowser',

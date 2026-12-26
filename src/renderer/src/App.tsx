@@ -2,6 +2,7 @@ import { useShared } from './stores/shared'
 import * as Tooltip from '@radix-ui/react-tooltip'
 import { Fragment, lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { isRedoInTextField, matchShortcut, type ShortcutAction } from '@/lib/shortcuts'
+import { provides } from '@/lib/provides'
 import { exitFullscreen, toggleFullscreen, useFullscreen } from '@/lib/fullscreen'
 import { sendSavedPassword } from '@/lib/sessionActions'
 import { animateWidth, motionAllowed } from '@/lib/motion'
@@ -70,10 +71,10 @@ function runShortcut(action: ShortcutAction): void {
       dialogs.setPaletteOpen(true)
       break
     case 'newSession':
-      dialogs.openSessionEditor({ mode: 'create', parentId: null })
+      if (provides('personalSessions')) dialogs.openSessionEditor({ mode: 'create', parentId: null })
       break
     case 'localTerminal':
-      tabs.openLocal()
+      if (provides('localTerminal')) tabs.openLocal()
       break
     case 'closeActive':
       tabs.closeActive()
@@ -99,7 +100,7 @@ function runShortcut(action: ShortcutAction): void {
       if (activeConn()?.kind === 'ssh' && !activeIsFiles()) tabs.toggleSftp()
       break
     case 'sendPassword':
-      void sendSavedPassword()
+      if (provides('savedPasswords')) void sendSavedPassword()
       break
     case 'settings':
       dialogs.setSettingsOpen(true)

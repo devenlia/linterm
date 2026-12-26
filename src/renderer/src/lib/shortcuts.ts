@@ -1,4 +1,5 @@
 import { isFullScreenKey } from '@shared/fullscreen'
+import { provides } from './provides'
 import { isMac, shortcutLabel } from './util'
 
 export type ShortcutAction =
@@ -92,6 +93,12 @@ export function matchShortcut(e: KeyboardEvent): ShortcutAction | null {
   if (digit) return { tabIndex: Number(digit[1]) - 1 }
   return null
 }
+
+/** Label of a shortcut for the search. Where the window does not belong to the app, T with the same keys may not reach it. */
+export const paletteShortcut = (): string => shortcutLabel(provides('ownWindow') ? 'T' : 'P')
+
+/** Label of the shortcut that closes the tab; none where the same keys close the whole window */
+export const closeTabShortcut = (): string | undefined => (provides('ownWindow') ? shortcutLabel('W') : undefined)
 
 /** Label of the shortcut that opens a closed tab again */
 export function reopenTabShortcut(): string {

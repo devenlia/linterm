@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { create } from 'zustand'
 import { t } from '@shared/i18n'
 import type { Result } from '@shared/types'
+import { provides } from '@/lib/provides'
 import { api } from '@/lib/util'
 import { isBlocked } from '@/stores/policy'
 import { toast } from '@/stores/toasts'
@@ -49,6 +50,7 @@ export function useSudo(connId: string): SudoControl {
   }, [connId, ready])
 
   const askNow = useCallback(async (): Promise<boolean> => {
+    if (!provides('sudoMode')) return false
     if (isBlocked('sudoMode')) {
       toast.info(t('Sudo mode was turned off by your administrator.'))
       return false
@@ -116,7 +118,8 @@ export function SudoBadge({ sudo, onEnded }: { sudo: SudoControl; onEnded: () =>
 }
 
 /** Shown in place of a folder that cannot be read without sudo mode */
-export function DeniedNotice({ atRoot, onParent, onHome, onSudo }: { atRoot: boolean; onParent: () => void; onHome: () => void; onSudo?: () => void }) {
+export function DeniedNotice({ atRoot, onParent, onHome, onSudo: askSudo }: { atRoot: boolean; onParent: () => void; onHome: () => void; onSudo?: () => void }) {
+  const onSudo = provides('sudoMode') ? askSudo : undefined
   return (
     <div className="m-2 flex flex-col gap-2 rounded-md bg-danger/10 p-3 text-xs" data-testid="sftp-denied">
       <div className="font-semibold text-danger">{t('Permission denied.')}</div>

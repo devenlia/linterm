@@ -1,6 +1,7 @@
 import { KeyRound, UserRoundCog } from 'lucide-react'
 import { useState } from 'react'
 import type { AuthMethod } from '@shared/types'
+import { provides } from '@/lib/provides'
 import { api } from '@/lib/util'
 import { useDialogs } from '@/stores/dialogs'
 import { getSession } from '@/stores/sessions'
@@ -22,7 +23,12 @@ function ConnectAsForm({ sessionId }: { sessionId: string }) {
   const [username, setUsername] = useState(() =>
     session ? effectiveUser(session.config.username, session.config.protocol, session.config.credential) : ''
   )
-  const [auth, setAuth] = useState<AuthMethod>(session?.config.auth ?? 'password')
+  const methods: { value: AuthMethod; label: string }[] = [
+    { value: 'password', label: t('Password') },
+    { value: 'key', label: t('SSH key') },
+    ...(provides('sshKeys') ? [{ value: 'agent' as const, label: t('SSH agent') }] : [])
+  ]
+  const [auth, setAuth] = useState<AuthMethod>(() => methods.find((m) => m.value === session?.config.auth)?.value ?? 'password')
   const [keyPath, setKeyPath] = useState(session?.config.keyPath ?? '')
   const [touched, setTouched] = useState(false)
 
@@ -76,11 +82,7 @@ function ConnectAsForm({ sessionId }: { sessionId: string }) {
           <Segmented<AuthMethod>
             value={auth}
             onChange={setAuth}
-            options={[
-              { value: 'password', label: t('Password') },
-              { value: 'key', label: t('SSH key') },
-              { value: 'agent', label: t('SSH agent') }
-            ]}
+            options={methods}
           />
         </Field>
         {auth === 'key' && (

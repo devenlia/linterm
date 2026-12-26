@@ -5,6 +5,7 @@ import { Ellipsis, FileInput, FileOutput, FolderPlus, Laptop, PanelLeftClose, Pl
 import { useEffect, useRef, useState } from 'react'
 import type { TreeNode } from '@shared/types'
 import { startHorizontalDrag } from '@/lib/hooks'
+import { provides } from '@/lib/provides'
 import { restoreFocusAfterDialog } from '@/lib/focus'
 import logo from '@/assets/logo.png'
 import { api, shortcutLabel } from '@/lib/util'
@@ -119,56 +120,64 @@ export function Sidebar() {
                 </button>
               )}
             </div>
-            <DropdownMenu.Root>
-              <Tip label={t('New …')}>
-                <DropdownMenu.Trigger asChild>
-                  <button
-                    type="button"
-                    aria-label={t('New')}
-                    data-testid="new-menu"
-                    className="inline-flex h-7 w-7 items-center justify-center rounded-md text-fg-2 hover:bg-hover hover:text-fg data-[state=open]:bg-active"
-                  >
-                    <Plus size={16} />
-                  </button>
-                </DropdownMenu.Trigger>
-              </Tip>
-              <DropdownMenu.Portal>
-                <DropdownMenu.Content align="end" sideOffset={4} className={menuContentClass} onCloseAutoFocus={(e) => e.preventDefault()}>
-                  <DropdownMenu.Item
-                    className={menuItemClass}
-                    data-testid="new-session"
-                    onSelect={() => useDialogs.getState().openSessionEditor({ mode: 'create', parentId: null })}
-                  >
-                    <Plus size={14} /> {t('New session …')}
-                  </DropdownMenu.Item>
-                  <DropdownMenu.Item className={menuItemClass} data-testid="new-folder" onSelect={newFolder}>
-                    <FolderPlus size={14} /> {t('New folder')}
-                  </DropdownMenu.Item>
-                  <DropdownMenu.Separator className={menuSeparatorClass} />
-                  <DropdownMenu.Item className={menuItemClass} data-testid="new-local" onSelect={() => useTabs.getState().openLocal()}>
-                    <SquareTerminal size={14} /> {t('Local terminal')}
-                  </DropdownMenu.Item>
-                  <LocalShellSubmenu onSelect={(shell) => useTabs.getState().openLocal(undefined, shell)} />
-                  <SerialPortSubmenu />
-                  <DropdownMenu.Item className={menuItemClass} data-testid="open-actions" onSelect={() => useDialogs.getState().openActionsManager()}>
-                    <Zap size={14} /> {t('Manage actions …')}
-                  </DropdownMenu.Item>
-                  <DropdownMenu.Separator className={menuSeparatorClass} />
-                  <DropdownMenu.Item className={menuItemClass} data-testid="import-sessions" onSelect={() => void importSessions(null)}>
-                    <FileInput size={14} /> {t('Import sessions …')}
-                  </DropdownMenu.Item>
-                  <DropdownMenu.Item className={menuItemClass} data-testid="import-ssh-config" onSelect={() => void importSessions(null, 'sshConfig')}>
-                    <FileInput size={14} /> {t('Import from SSH configuration …')}
-                  </DropdownMenu.Item>
-                  <DropdownMenu.Item className={menuItemClass} disabled={exportBlocked} data-testid="export-sessions" onSelect={() => void exportSessions(null)}>
-                    <FileOutput size={14} /> {t('Export all sessions …')}
-                  </DropdownMenu.Item>
-                </DropdownMenu.Content>
-              </DropdownMenu.Portal>
-            </DropdownMenu.Root>
+            {provides('personalSessions') && (
+              <DropdownMenu.Root>
+                <Tip label={t('New …')}>
+                  <DropdownMenu.Trigger asChild>
+                    <button
+                      type="button"
+                      aria-label={t('New')}
+                      data-testid="new-menu"
+                      className="inline-flex h-7 w-7 items-center justify-center rounded-md text-fg-2 hover:bg-hover hover:text-fg data-[state=open]:bg-active"
+                    >
+                      <Plus size={16} />
+                    </button>
+                  </DropdownMenu.Trigger>
+                </Tip>
+                <DropdownMenu.Portal>
+                  <DropdownMenu.Content align="end" sideOffset={4} className={menuContentClass} onCloseAutoFocus={(e) => e.preventDefault()}>
+                    <DropdownMenu.Item
+                      className={menuItemClass}
+                      data-testid="new-session"
+                      onSelect={() => useDialogs.getState().openSessionEditor({ mode: 'create', parentId: null })}
+                    >
+                      <Plus size={14} /> {t('New session …')}
+                    </DropdownMenu.Item>
+                    <DropdownMenu.Item className={menuItemClass} data-testid="new-folder" onSelect={newFolder}>
+                      <FolderPlus size={14} /> {t('New folder')}
+                    </DropdownMenu.Item>
+                    <DropdownMenu.Separator className={menuSeparatorClass} />
+                    {provides('localTerminal') && (
+                      <>
+                        <DropdownMenu.Item className={menuItemClass} data-testid="new-local" onSelect={() => useTabs.getState().openLocal()}>
+                          <SquareTerminal size={14} /> {t('Local terminal')}
+                        </DropdownMenu.Item>
+                        <LocalShellSubmenu onSelect={(shell) => useTabs.getState().openLocal(undefined, shell)} />
+                      </>
+                    )}
+                    <SerialPortSubmenu />
+                    {provides('actions') && (
+                      <DropdownMenu.Item className={menuItemClass} data-testid="open-actions" onSelect={() => useDialogs.getState().openActionsManager()}>
+                        <Zap size={14} /> {t('Manage actions …')}
+                      </DropdownMenu.Item>
+                    )}
+                    <DropdownMenu.Separator className={menuSeparatorClass} />
+                    <DropdownMenu.Item className={menuItemClass} data-testid="import-sessions" onSelect={() => void importSessions(null)}>
+                      <FileInput size={14} /> {t('Import sessions …')}
+                    </DropdownMenu.Item>
+                    <DropdownMenu.Item className={menuItemClass} data-testid="import-ssh-config" onSelect={() => void importSessions(null, 'sshConfig')}>
+                      <FileInput size={14} /> {t('Import from SSH configuration …')}
+                    </DropdownMenu.Item>
+                    <DropdownMenu.Item className={menuItemClass} disabled={exportBlocked} data-testid="export-sessions" onSelect={() => void exportSessions(null)}>
+                      <FileOutput size={14} /> {t('Export all sessions …')}
+                    </DropdownMenu.Item>
+                  </DropdownMenu.Content>
+                </DropdownMenu.Portal>
+              </DropdownMenu.Root>
+            )}
           </div>
 
-          <LocalTerminalEntry />
+          {provides('localTerminal') && <LocalTerminalEntry />}
           <SessionTree search={search} treeRef={treeRef} />
         </>
       )}

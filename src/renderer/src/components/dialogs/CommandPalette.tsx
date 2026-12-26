@@ -6,6 +6,7 @@ import { sessionStatuses } from '@shared/connStatus'
 import { oneOffId, parseTarget } from '@shared/oneOff'
 import { RECENT_MAX } from '@shared/workspace'
 import { restoreFocusAfterDialog } from '@/lib/focus'
+import { provides } from '@/lib/provides'
 import { enterFullscreen, fullScreenShortcut } from '@/lib/fullscreen'
 import { reopenTabShortcut } from '@/lib/shortcuts'
 import { sendCtrlAltDel, sendSavedPassword } from '@/lib/sessionActions'
@@ -106,7 +107,9 @@ function PaletteBody({ onClose }: { onClose: () => void }) {
       // Auswahl für eine neue Gruppe: Sessions plus „gleiche Verbindung“ / „lokal“
       const extra: Item[] = [
         { id: 'same', section: 'Commands', title: t('Same connection'), icon: <Link2 size={15} />, run: run(() => useTabs.getState().split(split, { type: 'same' })), score: query ? fuzzyScore(t('Same connection'), query) : 0 },
-        { id: 'local', section: 'Commands', title: t('Local terminal'), icon: <SquareTerminal size={15} />, run: run(() => useTabs.getState().split(split, { type: 'local' })), score: query ? fuzzyScore(t('Local terminal'), query) : 0 }
+        ...(provides('localTerminal')
+          ? [{ id: 'local', section: 'Commands' as const, title: t('Local terminal'), icon: <SquareTerminal size={15} />, run: run(() => useTabs.getState().split(split, { type: 'local' })), score: query ? fuzzyScore(t('Local terminal'), query) : 0 }]
+          : [])
       ]
       const shellItems: Item[] = shells.length > 1 ? shells.map((sh) => {
         const title = t('Local terminal with {shell}', { shell: sh.label })
@@ -120,7 +123,7 @@ function PaletteBody({ onClose }: { onClose: () => void }) {
     const active = activeConn()
     const desktop = active && isDesktop(active) ? active : undefined
     const actions: Item[] = [
-      { id: 'local', title: t('Open local terminal'), icon: <SquareTerminal size={15} />, hint: shortcutLabel('L'), run: run(() => useTabs.getState().openLocal()) },
+      ...(provides('localTerminal') ? [{ id: 'local', title: t('Open local terminal'), icon: <SquareTerminal size={15} />, hint: shortcutLabel('L'), run: run(() => useTabs.getState().openLocal()) }] : []),
       ...(shells.length > 1
         ? shells.map((sh) => ({
             id: `local:${sh.id}`,
@@ -136,7 +139,9 @@ function PaletteBody({ onClose }: { onClose: () => void }) {
         icon: <Cable size={15} />,
         run: run(() => openSerialPort(port))
       })),
-      { id: 'new', title: t('New session …'), icon: <Plus size={15} />, hint: shortcutLabel('N'), run: run(() => useDialogs.getState().openSessionEditor({ mode: 'create', parentId: null })) },
+      ...(provides('personalSessions')
+        ? [{ id: 'new', title: t('New session …'), icon: <Plus size={15} />, hint: shortcutLabel('N'), run: run(() => useDialogs.getState().openSessionEditor({ mode: 'create', parentId: null })) }]
+        : []),
       { id: 'sidebar', title: t('Toggle sidebar'), icon: <PanelLeft size={15} />, hint: shortcutLabel('B'), run: run(() => useSettings.getState().update({ sidebarVisible: !useSettings.getState().settings.sidebarVisible })) },
       { id: 'settings', title: t('Settings'), icon: <SettingsIcon size={15} />, run: run(() => useDialogs.getState().setSettingsOpen(true)) },
       ...(hasTerm
@@ -157,7 +162,9 @@ function PaletteBody({ onClose }: { onClose: () => void }) {
             ...(activeConn()?.kind === 'ssh' && !activeIsFiles()
               ? [
                   { id: 'sftp', title: t('Toggle files (SFTP)'), icon: <FolderTree size={15} />, hint: shortcutLabel('O'), run: run(() => useTabs.getState().toggleSftp()) },
-                  { id: 'send-password', title: t('Send saved password'), icon: <KeyRound size={15} />, hint: shortcutLabel('S'), run: run(() => void sendSavedPassword()) }
+                  ...(provides('savedPasswords')
+                    ? [{ id: 'send-password', title: t('Send saved password'), icon: <KeyRound size={15} />, hint: shortcutLabel('S'), run: run(() => void sendSavedPassword()) }]
+                    : [])
                 ]
               : []),
             ...(desktop?.status === 'ready'
@@ -168,14 +175,14 @@ function PaletteBody({ onClose }: { onClose: () => void }) {
       ...(useTabs.getState().closed.length > 0
         ? [{ id: 'reopen', title: t('Reopen closed tab'), icon: <Undo2 size={15} />, hint: reopenTabShortcut(), run: run(() => useTabs.getState().reopenClosed()) }]
         : []),
-      { id: 'actions', title: t('Manage actions …'), icon: <Settings2 size={15} />, run: run(() => useDialogs.getState().openActionsManager()) }
+      ...(provides('actions') ? [{ id: 'actions', title: t('Manage actions …'), icon: <Settings2 size={15} />, run: run(() => useDialogs.getState().openActionsManager()) }] : [])
     ].map((a) => ({ ...a, section: 'Commands' as const, score: query ? fuzzyScore(a.title, query) : 0 }))
 
     // Aktionen (Skripte) auf dem aktiven SSH-Tab
     const termId = activeTermId()
     const conn = activeConn()
     const actionItems: Item[] =
-      termId && conn?.kind === 'ssh' && !conn.filesOnly && !isBlocked('actions')
+      termId && conn?.kind === 'ssh' && !conn.filesOnly && provides('actions') && !isBlocked('actions')
         ? actionDefs.map((a) => ({
             id: `action:${a.id}`,
             section: 'Actions' as const,
@@ -187,7 +194,7 @@ function PaletteBody({ onClose }: { onClose: () => void }) {
           }))
         : []
 
-    const quick = parseTarget(query)
+    const quick = provides('personalSessions') ? parseTarget(query) : null
     const onceId = quick && oneOffId(quick)
     const quickItems: Item[] = quick
       ? [
@@ -239,7 +246,7 @@ function PaletteBody({ onClose }: { onClose: () => void }) {
           autoFocus
           value={query}
           spellCheck={false}
-          placeholder={split ? (split === 'horizontal' ? t('New group on the right with …') : t('New group below with …')) : t('Search sessions or enter user@host …')}
+          placeholder={split ? (split === 'horizontal' ? t('New group on the right with …') : t('New group below with …')) : provides('personalSessions') ? t('Search sessions or enter user@host …') : t('Search sessions …')}
           data-testid="palette-input"
           onChange={(e) => setQuery(e.target.value)}
           onKeyDown={(e) => {

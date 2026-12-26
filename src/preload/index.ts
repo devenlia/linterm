@@ -15,6 +15,7 @@ const send = ipcRenderer.send.bind(ipcRenderer)
 const api: LinTermApi = {
   platform: process.platform,
   testMode: process.argv.includes('--linterm-e2e'),
+  missing: [],
 
   app: {
     version: () => invoke(IPC.appVersion),

@@ -7,8 +7,10 @@ import { formatAgo } from '@shared/relativeTime'
 import { allSessions, folderPath } from '@shared/tree'
 import { RECENT_MAX } from '@shared/workspace'
 import { appName } from '@/lib/appName'
+import { provides } from '@/lib/provides'
 import { startHorizontalDrag } from '@/lib/hooks'
-import { cn, shortcutLabel } from '@/lib/util'
+import { paletteShortcut } from '@/lib/shortcuts'
+import { cn } from '@/lib/util'
 import { useBroadcast, visibleShells } from '@/stores/broadcast'
 import { useDialogs } from '@/stores/dialogs'
 import { useCombinedTree } from '@/stores/shared'
@@ -128,14 +130,22 @@ function EmptyState() {
         {sessions.length === 0 ? (
           <>
             <h1 className="text-lg font-semibold">{t('Welcome to {name}', { name: appName })}</h1>
-            <p className="mt-1 text-[13px] text-fg-2">{t('Create your first SSH session to get started. Sessions can be organized into folders using drag and drop.')}</p>
+            <p className="mt-1 text-[13px] text-fg-2">
+              {provides('personalSessions')
+                ? t('Create your first SSH session to get started. Sessions can be organized into folders using drag and drop.')
+                : t('No sessions have been shared with you.')}
+            </p>
             <div className="mt-5 flex gap-2">
-              <Button variant="primary" onClick={() => openSessionEditor({ mode: 'create', parentId: null })} data-testid="empty-new-session">
-                <Plus size={14} /> {t('New session')}
-              </Button>
-              <Button onClick={() => useTabs.getState().openLocal()} data-testid="empty-local">
-                <SquareTerminal size={14} /> {t('Local terminal')}
-              </Button>
+              {provides('personalSessions') && (
+                <Button variant="primary" onClick={() => openSessionEditor({ mode: 'create', parentId: null })} data-testid="empty-new-session">
+                  <Plus size={14} /> {t('New session')}
+                </Button>
+              )}
+              {provides('localTerminal') && (
+                <Button onClick={() => useTabs.getState().openLocal()} data-testid="empty-local">
+                  <SquareTerminal size={14} /> {t('Local terminal')}
+                </Button>
+              )}
             </div>
           </>
         ) : (
@@ -147,8 +157,8 @@ function EmptyState() {
               className="mt-4 flex h-11 w-full items-center gap-2.5 rounded-xl border border-line-strong bg-elevated px-3.5 text-left text-sm text-fg-3 transition-colors hover:border-accent"
             >
               <Search size={16} className="shrink-0" />
-              <span className="min-w-0 flex-1 truncate">{t('Search sessions or enter user@host …')}</span>
-              <span className="shrink-0 text-xs">{shortcutLabel('T')}</span>
+              <span className="min-w-0 flex-1 truncate">{provides('personalSessions') ? t('Search sessions or enter user@host …') : t('Search sessions …')}</span>
+              <span className="shrink-0 text-xs">{paletteShortcut()}</span>
             </button>
             <h2 className="mt-6 mb-1 w-full px-3 text-left text-xs font-semibold text-fg-2">{used.length > 0 ? t('Recently used') : t('Sessions')}</h2>
             <div className="flex w-full flex-col" data-testid="empty-sessions">
@@ -172,12 +182,16 @@ function EmptyState() {
               })}
             </div>
             <div className="mt-4 flex w-full gap-1">
-              <Button variant="ghost" onClick={() => openSessionEditor({ mode: 'create', parentId: null })}>
-                <Plus size={14} /> {t('New session …')}
-              </Button>
-              <Button variant="ghost" onClick={() => useTabs.getState().openLocal()} data-testid="empty-local">
-                <Laptop size={14} /> {t('Local terminal')}
-              </Button>
+              {provides('personalSessions') && (
+                <Button variant="ghost" onClick={() => openSessionEditor({ mode: 'create', parentId: null })}>
+                  <Plus size={14} /> {t('New session …')}
+                </Button>
+              )}
+              {provides('localTerminal') && (
+                <Button variant="ghost" onClick={() => useTabs.getState().openLocal()} data-testid="empty-local">
+                  <Laptop size={14} /> {t('Local terminal')}
+                </Button>
+              )}
             </div>
           </>
         )}

@@ -5,9 +5,10 @@ import { Fragment, useEffect, useLayoutEffect, useRef, useState, type CSSPropert
 import { create } from 'zustand'
 import { useShallow } from 'zustand/react/shallow'
 import { restoreFocusAfterDialog } from '@/lib/focus'
+import { provides } from '@/lib/provides'
 import { motionAllowed, setLength, slideFrom } from '@/lib/motion'
 import { useFullscreen } from '@/lib/fullscreen'
-import { reopenTabShortcut } from '@/lib/shortcuts'
+import { closeTabShortcut, reopenTabShortcut } from '@/lib/shortcuts'
 import { isDarkTheme, resolveTerminalTheme } from '@/lib/terminalThemes'
 import { cn, rdpTabColor, shortcutLabel, tabColor, tabEdgeColor } from '@/lib/util'
 import { useBroadcast, visibleShells } from '@/stores/broadcast'
@@ -355,6 +356,7 @@ function TabContextMenu({ termId, children }: { termId: string; children: ReactN
   const duplicable = !!conn && canDuplicate(conn)
   const canReconnect = shell && !!conn && conn.kind !== 'local' && conn.kind !== 'remoting'
   const nothing = (scope: 'others' | 'left' | 'right'): boolean => tabsToClose(tabs, termId, scope, (id) => !!s.terms[id]?.pinned).length === 0
+  const closeKey = closeTabShortcut()
   // Entries without an icon keep their text aligned with the others
   const noIcon = <span className="w-3.5 shrink-0" />
 
@@ -394,7 +396,7 @@ function TabContextMenu({ termId, children }: { termId: string; children: ReactN
           </ContextMenu.Item>
           <ContextMenu.Separator className={menuSeparatorClass} />
           <ContextMenu.Item className={menuItemClass} onSelect={() => void s.closeTab(termId)} data-testid="tab-close">
-            <X size={14} /> {t('Close')} <Kbd>{shortcutLabel('W')}</Kbd>
+            <X size={14} /> {t('Close')} {closeKey && <Kbd>{closeKey}</Kbd>}
           </ContextMenu.Item>
           <ContextMenu.Item className={menuItemClass} disabled={nothing('others')} onSelect={() => void s.closeTabs(termId, 'others')} data-testid="tab-close-others">
             {noIcon} {t('Close others')}
@@ -610,10 +612,14 @@ function NewTabButton({ group }: { group: Group }) {
               <Copy size={14} /> {conn.label} ({t('same connection')})
             </DropdownMenu.Item>
           )}
-          <DropdownMenu.Item className={menuItemClass} onSelect={() => useTabs.getState().openLocal(group.id)} data-testid="new-tab-local">
-            <SquareTerminal size={14} /> {t('Local terminal')}
-          </DropdownMenu.Item>
-          <LocalShellSubmenu onSelect={(shell) => useTabs.getState().openLocal(group.id, shell)} />
+          {provides('localTerminal') && (
+            <>
+              <DropdownMenu.Item className={menuItemClass} onSelect={() => useTabs.getState().openLocal(group.id)} data-testid="new-tab-local">
+                <SquareTerminal size={14} /> {t('Local terminal')}
+              </DropdownMenu.Item>
+              <LocalShellSubmenu onSelect={(shell) => useTabs.getState().openLocal(group.id, shell)} />
+            </>
+          )}
           <DropdownMenu.Item
             className={menuItemClass}
             onSelect={() => {

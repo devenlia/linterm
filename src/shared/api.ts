@@ -1,3 +1,4 @@
+import type { AppFunction } from './appFunctions'
 import type { PolicyState } from './policy'
 import type { ActionsFile } from './actions'
 import type { LogFields, LogLevel } from './appLog'
@@ -84,6 +85,8 @@ export interface LinTermApi {
   platform: string
   /** Nur in automatischen Tests gesetzt */
   testMode: boolean
+  /** Functions that do not exist here, so the windows leave them out. The desktop app has all of them. */
+  missing: readonly AppFunction[]
 
   app: {
     version(): Promise<string>

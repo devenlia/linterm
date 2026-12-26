@@ -6,6 +6,7 @@ import { t } from '@shared/i18n'
 import type { RemoteEntry, Result, TransferDirection } from '@shared/types'
 import { LOCAL_BOOKMARKS } from '@shared/workspace'
 import { changePermissions, copyFiles, deleteQuestion, editLocally, joinPath, parentOf, remoteCrumbs, resolveRemotePath, syncFolders, validName } from '@/lib/files'
+import { provides } from '@/lib/provides'
 import { useElementSize } from '@/lib/hooks'
 import { api, cn } from '@/lib/util'
 import { askSync, confirmDialog, textDialog } from '@/stores/dialogs'
@@ -80,7 +81,7 @@ function FilesView({ termId, connId, dimmed }: { termId: string; connId: string;
   const conn = useTabs((s) => s.conns[connId])
   const filesOnly = !!conn?.filesOnly
   const server = conn?.label ?? ''
-  const showLocalSetting = useSettings((s) => s.settings.filesLocalPane)
+  const showLocalSetting = useSettings((s) => s.settings.filesLocalPane) && provides('localFiles')
   const showHidden = useSettings((s) => s.settings.showHiddenFiles)
   const updateSettings = useSettings((s) => s.update)
   const viewRef = useRef<HTMLDivElement>(null)
@@ -138,6 +139,10 @@ function FilesView({ termId, connId, dimmed }: { termId: string; connId: string;
   const download = async (items: RemoteEntry[]): Promise<void> => {
     if (items.length > 0) await copy('download', paths(items), showLocal ? (local.current?.path() ?? null) : await api.dialog.pickDirectory())
   }
+  const pickUpload = async (): Promise<void> => {
+    const files = await api.dialog.pickFiles()
+    if (files) await copy('upload', files, remote.current?.path() ?? null)
+  }
   const onDrop = (items: RemoteEntry[], target: DropTarget): void => {
     const dir = target.folder?.path ?? (target.side === 'local' ? local : remote).current?.path() ?? null
     void copy(target.side === 'remote' ? 'upload' : 'download', paths(items), dir)
@@ -185,7 +190,7 @@ function FilesView({ termId, connId, dimmed }: { termId: string; connId: string;
   const openInEditor = (entry: RemoteEntry): string | null => useTabs.getState().openEditor(connId, entry.path, isSudoActive(connId))
   const openRemote = (entry: RemoteEntry): void => {
     const action = useSettings.getState().settings.sftpFileAction
-    if (action === 'download') void download([entry])
+    if (action === 'download' || !provides('fileEditors')) void download([entry])
     // The accounts of SFTP sessions often cannot run commands, so a terminal editor would not start
     else if (action === 'local' || filesOnly) void editLocally(connId, entry.path, withSudo)
     else openInEditor(entry)
@@ -284,10 +289,12 @@ function FilesView({ termId, connId, dimmed }: { termId: string; connId: string;
       <>
         {items.length > 0 && (
           <>
-            <ContextMenu.Item className={menuItemClass} disabled={!oneFile} onSelect={() => void editLocally(connId, items[0]!.path, withSudo)} data-testid="remote-edit-locally">
-              <PenLine size={14} /> {t('Edit in local program')}
-            </ContextMenu.Item>
-            {!filesOnly && (
+            {provides('fileEditors') && (
+              <ContextMenu.Item className={menuItemClass} disabled={!oneFile} onSelect={() => void editLocally(connId, items[0]!.path, withSudo)} data-testid="remote-edit-locally">
+                <PenLine size={14} /> {t('Edit in local program')}
+              </ContextMenu.Item>
+            )}
+            {!filesOnly && provides('fileEditors') && (
               <ContextMenu.Item className={menuItemClass} disabled={!oneFile} onSelect={() => (editorFromMenu.current = openInEditor(items[0]!))} data-testid="remote-open-editor">
                 <FilePen size={14} /> {t('Open in terminal editor')}
               </ContextMenu.Item>
@@ -300,10 +307,7 @@ function FilesView({ termId, connId, dimmed }: { termId: string; connId: string;
         )}
         <ContextMenu.Item
           className={menuItemClass}
-          onSelect={async () => {
-            const files = await api.dialog.pickFiles()
-            if (files) void copy('upload', files, remote.current?.path() ?? null)
-          }}
+          onSelect={() => void pickUpload()}
         >
           <Upload size={14} /> {t('Upload …')}
         </ContextMenu.Item>
@@ -359,14 +363,19 @@ function FilesView({ termId, connId, dimmed }: { termId: string; connId: string;
           active: showHidden,
           onSelect: () => updateSettings({ showHiddenFiles: !showHidden })
         },
-        {
-          id: 'local-pane',
-          label: !wide ? t('Not enough space for the files of this computer') : showLocal ? t('Hide files of this computer') : t('Show files of this computer'),
-          icon: <PanelLeft size={15} />,
-          active: showLocal,
-          disabled: !wide,
-          onSelect: () => updateSettings({ filesLocalPane: !showLocalSetting })
-        }
+        ...(provides('localFiles')
+          ? [
+              {
+                id: 'local-pane',
+                label: !wide ? t('Not enough space for the files of this computer') : showLocal ? t('Hide files of this computer') : t('Show files of this computer'),
+                icon: <PanelLeft size={15} />,
+                active: showLocal,
+                disabled: !wide,
+                onSelect: () => updateSettings({ filesLocalPane: !showLocalSetting })
+              }
+            ]
+          : // Nothing to drag files from
+            [{ id: 'upload', label: t('Upload …'), icon: <Upload size={15} />, onSelect: () => void pickUpload() }])
       ]}
       badge={(path, open) => (
         <>

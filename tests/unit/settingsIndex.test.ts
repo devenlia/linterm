@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { setLocale, t } from '@shared/i18n'
-import { itemPage, searchSettings, SETTINGS_GROUPS, SETTINGS_ITEMS, SETTINGS_PAGES, SETTINGS_SECTIONS, type SettingsItemId } from '@shared/settingsIndex'
+import { availableSettings, itemPage, searchSettings, SETTINGS_GROUPS, SETTINGS_ITEMS, SETTINGS_PAGES, SETTINGS_SECTIONS, type SettingsItemId } from '@shared/settingsIndex'
 
 const ids = Object.keys(SETTINGS_ITEMS) as SettingsItemId[]
 const search = (q: string): SettingsItemId[] => [...(searchSettings(q, t) ?? [])]
@@ -22,6 +22,32 @@ describe('Settings index', () => {
     const missingSections = Object.keys(SETTINGS_SECTIONS).filter((id) => !src.includes(`id="${id}"`) && !src.includes(`section="${id}"`))
     expect(missingItems).toEqual([])
     expect(missingSections).toEqual([])
+  })
+})
+
+describe('availableSettings()', () => {
+  it('has every setting in the desktop app', () => {
+    expect([...availableSettings([])]).toEqual(ids)
+  })
+
+  it('leaves out the settings of functions that do not exist', () => {
+    const without = availableSettings(['localTerminal', 'logs', 'ownWindow'])
+    expect(ids.filter((id) => !without.has(id))).toEqual([
+      'confirmQuit',
+      'localColor',
+      'localShell',
+      'rdpCaptureSystemKeys',
+      'sessionLog',
+      'sessionLogLocal',
+      'sessionLogDir',
+      'sessionLogFormat',
+      'sessionLogTimestamps',
+      'sessionLogFileName',
+      'sessionLogMaxSizeMb',
+      'appLogLevel',
+      'appLogDir',
+      'appLogExport'
+    ])
   })
 })
 
