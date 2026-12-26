@@ -174,6 +174,18 @@ test('Tabs have the same width, close in a row and scroll or move to a list when
     await expect(page.getByTestId('tab-scroll-left')).toBeDisabled()
     await expect(tabs.first()).toBeInViewport({ ratio: 1 })
 
+    // A tab at the edge of the bar moves far enough into view for its corners, which are curved outwards
+    const strip = (await page.getByTestId('tab-strip').boundingBox())!
+    const right = async (i: number): Promise<number> => {
+      const box = (await tabs.nth(i).boundingBox())!
+      return box.x + box.width - (strip.x + strip.width)
+    }
+    let cut = 0
+    while ((await right(cut)) <= 0) cut++
+    await tabs.nth(cut).click({ position: { x: 5, y: 20 } })
+    await expect.poll(() => right(cut)).toBeLessThanOrEqual(-8)
+    await tabs.first().evaluate((el) => el.parentElement!.scrollTo({ left: 0 }))
+
     // The same place of the mouse closes one tab after the other, also when the rest would fit again
     await tabs.nth(1).hover()
     const button = (await page.getByTestId('tab-close-1').boundingBox())!
@@ -319,7 +331,11 @@ test('Input for all terminals of a split view', async () => {
     await page.keyboard.press(`${mod}+E`)
     await waitFor(page, 2, 'Welcome')
 
+    // The tabs of the other parts are as dark as their content
+    const dimmed = page.locator('.tab-shape[data-active][data-dimmed]')
+    await expect(dimmed).toHaveCount(2)
     await page.getByTestId('toggle-broadcast').click()
+    await expect(dimmed).toHaveCount(0)
     await expect(page.getByTestId('broadcast-bar')).toContainText('3 terminals')
     await expect(page.getByTestId('broadcast-frame')).toHaveCount(3)
     await expectTerminalFocus(page, 2)
@@ -331,6 +347,7 @@ test('Input for all terminals of a split view', async () => {
     // Leave out the first terminal
     await page.getByTestId('broadcast-include').first().click()
     await expect(page.getByTestId('broadcast-frame')).toHaveCount(2)
+    await expect(dimmed).toHaveCount(1)
     await page.locator('[data-testid^="pane-"]').nth(2).click()
     await expectTerminalFocus(page, 2)
     await page.keyboard.type('echo some')

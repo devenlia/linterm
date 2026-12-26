@@ -12,7 +12,7 @@ import { attach, detach, focusPane, getEntry, terminalActions } from '@/lib/term
 import { isDarkTheme, resolveTerminalTheme } from '@/lib/terminalThemes'
 import { cn, isMac, shortcutLabel } from '@/lib/util'
 import { Kbd, menuContentClass, menuItemClass, menuSeparatorClass } from '../ui'
-import { useBroadcast, visibleShells } from '@/stores/broadcast'
+import { useReceivesInput } from '@/stores/broadcast'
 import { useDialogs } from '@/stores/dialogs'
 import { useSettings } from '@/stores/settings'
 import { connOfTerm, useTabs, type SplitTarget } from '@/stores/tabs'
@@ -23,9 +23,8 @@ export function TerminalPane({ paneId, active, dimmed, glow }: { paneId: string;
   const terminalTheme = useSettings((s) => s.settings.terminalTheme)
   const dark = useSettings((s) => s.dark)
   const searchOpen = useDialogs((s) => s.searchPaneId === paneId)
-  const broadcast = useBroadcast((s) => s.on && !s.excluded.has(paneId))
   // While input goes to several terminals, those that receive it are marked and none is dimmed
-  const receives = useTabs((s) => broadcast && visibleShells(s).includes(paneId))
+  const receives = useReceivesInput(paneId)
   const theme = resolveTerminalTheme(terminalTheme, dark)
 
   useLayoutEffect(() => {
