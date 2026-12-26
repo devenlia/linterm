@@ -186,8 +186,9 @@ test('session header can be turned off', async () => {
   await expect.poll(() => terminalText(page)).toContain('Connecting to tester@127.0.0.1')
   expect(await terminalText(page)).toContain('Encryption negotiated')
   await expect(page.getByTestId('tab-header')).toHaveCount(0)
-  // The color of the tab runs out just below it
-  await expect(page.getByTestId('tab-glow')).toBeVisible()
+  // The color of the tab runs out below it, over the whole width of the terminal
+  const glow = (await page.getByTestId('tab-glow').boundingBox())!
+  expect(glow.width).toBeCloseTo((await page.getByTestId('group').boundingBox())!.width, 0)
   await quitApp(app, page)
 })
 

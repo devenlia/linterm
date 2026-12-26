@@ -43,6 +43,12 @@ export function visibleShells(s: TabsState = useTabs.getState()): string[] {
   })
 }
 
+/** Whether the terminal currently gets the input for all terminals */
+export function useReceivesInput(termId: string): boolean {
+  const broadcast = useBroadcast((s) => s.on && !s.excluded.has(termId))
+  return useTabs((s) => broadcast && visibleShells(s).includes(termId))
+}
+
 export function canBroadcast(s: TabsState = useTabs.getState()): boolean {
   return visibleShells(s).length > 1
 }

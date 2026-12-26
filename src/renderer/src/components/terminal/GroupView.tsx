@@ -11,7 +11,7 @@ import { useFullscreen } from '@/lib/fullscreen'
 import { closeTabShortcut, reopenTabShortcut } from '@/lib/shortcuts'
 import { isDarkTheme, resolveTerminalTheme } from '@/lib/terminalThemes'
 import { cn, rdpTabColor, shortcutLabel, tabColor, tabEdgeColor } from '@/lib/util'
-import { useBroadcast, visibleShells } from '@/stores/broadcast'
+import { useBroadcast, useReceivesInput, visibleShells } from '@/stores/broadcast'
 import { textDialog, useDialogs } from '@/stores/dialogs'
 import { useWaitsForLogin } from '@/stores/loginPrompts'
 import { useSettings } from '@/stores/settings'
@@ -258,7 +258,6 @@ function TabStrip({ group, active, dropIndex }: { group: Group; active: boolean;
         const pane = id && document.querySelector<HTMLElement>(`[data-pane-of="${CSS.escape(id)}"]`)
         if (!pane) continue
         setLength(pane, '--tab-x', tab.offsetLeft - strip.offsetLeft - strip.scrollLeft + tab.offsetWidth / 2, glide)
-        pane.style.setProperty('--tab-width', `${tab.offsetWidth}px`)
       }
     }
     // The color glides along with the tab when it was moved
@@ -457,6 +456,8 @@ function TabButton({
     color: selected ? theme?.foreground : undefined
   }
   const pinned = !!s.terms[termId]?.pinned
+  // Its content is not dimmed either (see TerminalPane)
+  const receives = useReceivesInput(termId)
 
   return (
     <TabContextMenu termId={termId}>
@@ -480,19 +481,19 @@ function TabButton({
             if (!pinned) onClose()
           }
         }}
-        // The whole height of the bar can be clicked, also above and below the visible tab
-        className={cn('group relative flex h-full animate-fade cursor-default items-center px-0.5 text-[13px] select-none', selected && 'z-10', dragging && 'opacity-50')}
+        // The whole height of the bar can be clicked, also above and below the visible tab. The scroll margin leaves
+        // space for the corners of the active tab, which are curved outwards.
+        className={cn('group relative flex h-full scroll-mx-2.5 animate-fade cursor-default items-center px-0.5 text-[13px] select-none', selected && 'z-10', dragging && 'opacity-50')}
       >
         {marker && <span className={cn('absolute top-1.5 bottom-1.5 z-20 w-0.5 rounded bg-accent', marker === 'left' ? '-left-px' : '-right-px')} />}
         <div
           style={colors as CSSProperties}
           className={cn(
             'tab-face flex h-[30px] w-full items-center gap-2 rounded-lg pr-1 pl-2.5 font-medium',
-            !selected && 'text-fg',
-            selected && !groupActive && 'opacity-85'
+            !selected && 'text-fg'
           )}
         >
-          <span className="tab-shape" data-active={selected || undefined} aria-hidden />
+          <span className="tab-shape" data-active={selected || undefined} data-dimmed={(selected && !groupActive && !receives) || undefined} aria-hidden />
           <TermIndicator termId={termId} />
           {/* Only the name is cut off, not the number that tells same-named tabs apart */}
           <span className="relative flex min-w-0 flex-1">

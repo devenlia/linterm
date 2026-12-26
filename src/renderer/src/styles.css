@@ -357,18 +357,14 @@
 }
 
 /*
- * Without a header, the color of the active tab runs out just below it (--tab-x, --tab-width). It continues the curve of
- * .tab-shape, so that nothing shows where the tab ends. The mask rounds it off and keeps it as wide as the tab: beside
- * the tab, the color would look like a shadow of the tab bar. It lies above the output; the blend mode keeps the text
- * readable, because only pixels darker (light theme: lighter) than it change.
+ * Without a header, the color of the active tab runs out just below the tab bar. It continues the curve of .tab-shape, so
+ * that nothing shows where the tab ends. The mask makes it weaker towards the sides, as wide as in the header (.tab-flow).
+ * It lies above the output; the blend mode keeps the text readable, because only pixels darker (light theme: lighter)
+ * than it change.
  */
 .tab-glow {
-  /* The tab, its corners curved outwards and the soft edge */
-  --shape: calc(var(--tab-width, 120px) + 28px);
   position: absolute;
-  top: 0;
-  left: calc(var(--tab-x) - var(--shape) / 2);
-  width: var(--shape);
+  inset: 0 0 auto;
   height: 40px;
   pointer-events: none;
   mix-blend-mode: darken;
@@ -381,12 +377,13 @@
     color-mix(in srgb, var(--glow) 6.3%, transparent) 80%,
     transparent
   );
+  /* Much higher than the glow, so that it hardly bends */
   mask-image: radial-gradient(
-    ellipse 50% 46px at 50% 0,
-    #000 76%,
-    rgb(0 0 0 / 0.844) 82%,
-    rgb(0 0 0 / 0.5) 88%,
-    rgb(0 0 0 / 0.156) 94%,
+    ellipse max(600px, calc(var(--tab-x) * 1.35)) 400px at var(--tab-x) 0,
+    #000 24%,
+    rgb(0 0 0 / 0.84) 38%,
+    rgb(0 0 0 / 0.5) 58%,
+    rgb(0 0 0 / 0.16) 80%,
     transparent
   );
 }
@@ -446,4 +443,8 @@
 }
 .tab-shape[data-active] {
   opacity: 1;
+}
+/* As dark as the content below, which is covered with 12 % black while another part of the view is active */
+.tab-shape[data-dimmed] {
+  filter: brightness(0.88);
 }
