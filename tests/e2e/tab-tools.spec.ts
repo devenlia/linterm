@@ -160,6 +160,10 @@ for (const tabPosition of ['top', 'below'] as const) {
       return all[0]!
     }
     try {
+      // Space for two whole tabs also on small screens
+      await expect(page.getByTestId('empty-state')).toBeVisible()
+      await page.keyboard.press(`${mod}+B`)
+      await expect(page.getByTestId('sidebar')).toHaveCount(0)
       await openTabs(2)
       expect(await sameWidth()).toBe(250)
 
@@ -341,6 +345,8 @@ test('Input for all terminals of a split view', async () => {
     // The tabs of the other parts are as dark as their content
     const dimmed = page.locator('.tab-shape[data-active][data-dimmed]')
     await expect(dimmed).toHaveCount(2)
+    // In a small window, the button is behind the one for more buttons
+    if (await page.getByTestId('toolbar-more').isVisible()) await page.getByTestId('toolbar-more').click()
     await page.getByTestId('toggle-broadcast').click()
     await expect(dimmed).toHaveCount(0)
     await expect(page.getByTestId('broadcast-bar')).toContainText('3 terminals')

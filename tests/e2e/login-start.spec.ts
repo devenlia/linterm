@@ -197,8 +197,10 @@ test('session header can be turned off', async () => {
 for (const tabPosition of ['top', 'below'] as const) {
   test(`session header: the color starts at the tab, also after the tab was dragged (tabs: ${tabPosition})`, async () => {
     const { app, page, errors } = await launch(await userDataWithSessions(undefined, { tabPosition }))
+    // The app takes shortcuts only after it has started
+    await expect(page.getByTestId('empty-state')).toBeVisible()
     await page.keyboard.press(`${mod}+L`)
-    await page.keyboard.press(`${mod}+L`)
+    await expect(page.getByTestId('tab-0')).toHaveAttribute('data-title', 'Local')
     await page.getByTestId('tree-item-alpha').dblclick()
     await page.getByTestId('hostkey-accept').click()
     await page.getByTestId('prompt-password').fill('pw')
@@ -230,7 +232,10 @@ for (const tabPosition of ['top', 'below'] as const) {
     }
     await expect.poll(offset).toBeLessThan(2)
 
-    // To the start of the tab bar
+    // To the start of the tab bar, which shows both tabs without the sidebar also on small screens
+    await page.keyboard.press(`${mod}+B`)
+    await expect(page.getByTestId('sidebar')).toHaveCount(0)
+    await expect.poll(offset).toBeLessThan(2)
     const first = (await page.getByTestId('tab-0').boundingBox())!
     await drag(first.x + 4, first.y + first.height / 2)
     await expect(page.getByTestId('tab-0')).toHaveAttribute('data-title', 'alpha')

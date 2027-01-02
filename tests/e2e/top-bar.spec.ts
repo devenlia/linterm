@@ -86,7 +86,8 @@ test('Top bar: in a split view, the tabs are above their part and can be dragged
     expect((await box(tab(page, 'Local'))).x).toBeLessThan(right.x)
     expect((await box(tab(page, 'Local (2)'))).x).toBeGreaterThanOrEqual(right.x)
     // The buttons are not covered by the tabs
-    const buttons = await box(page.getByTestId('toolbar-buttons'))
+    const more = page.getByTestId('toolbar-more')
+    const buttons = await box((await more.isVisible()) ? more : page.getByTestId('toolbar-buttons'))
     const plus = await box(page.getByTestId('new-tab').last())
     expect(plus.x + plus.width).toBeLessThanOrEqual(buttons.x)
 

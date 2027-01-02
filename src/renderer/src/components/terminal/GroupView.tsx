@@ -29,7 +29,7 @@ import { TerminalPane } from './TerminalPane'
 import { t } from '@shared/i18n'
 import { edgesOf } from '@shared/layout'
 import { tabsToClose } from '@shared/tabGroup'
-import { fittingTabs, TAB_MAX_WIDTH, TAB_MIN_WIDTH, visibleTabs, widthAfterClose } from '@shared/tabStrip'
+import { fittingTabs, TAB_MAX_WIDTH, TAB_MIN_WIDTH, topBarMinWidth, visibleTabs, widthAfterClose } from '@shared/tabStrip'
 import { TAB_NAME_MAX } from '@shared/workspace'
 
 /* ------------------------------------------------------------------ */
@@ -378,6 +378,7 @@ function TabStrip({ group, active, dropIndex, topBar }: { group: Group; active: 
                     dragging={draggingId === id}
                     marker={dropIndex === i ? 'left' : dropIndex === i + 1 && at === shown.length - 1 ? 'right' : null}
                     width={heldWidth}
+                    minWidth={top ? topBarMinWidth(room, overflows) : TAB_MIN_WIDTH}
                     onClose={() => closeWithMouse(id)}
                   />
                 </Fragment>
@@ -495,6 +496,7 @@ function TabButton({
   dragging,
   marker,
   width,
+  minWidth,
   onClose
 }: {
   termId: string
@@ -505,6 +507,7 @@ function TabButton({
   marker: 'left' | 'right' | null
   /** Fixed width while several tabs are closed with the mouse; null: all tabs share the available space */
   width: number | null
+  minWidth: number
   onClose: () => void
 }) {
   const s = useTabs()
@@ -540,7 +543,7 @@ function TabButton({
         data-testid={`tab-${index}`}
         data-term-id={termId}
         data-tab-index={index}
-        style={width === null ? { flex: `0 1 ${TAB_MAX_WIDTH}px`, minWidth: TAB_MIN_WIDTH } : { flex: `0 0 ${width}px` }}
+        style={width === null ? { flex: `0 1 ${TAB_MAX_WIDTH}px`, minWidth } : { flex: `0 0 ${width}px` }}
         data-title={title}
         data-pinned={pinned || undefined}
         data-activity={s.terms[termId]?.activity || undefined}

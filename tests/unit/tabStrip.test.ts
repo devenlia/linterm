@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { collapsesButtons, fittingTabs, TAB_MAX_WIDTH, TAB_MIN_WIDTH, visibleTabs, widthAfterClose } from '@shared/tabStrip'
+import { collapsesButtons, fittingTabs, TAB_MAX_WIDTH, TAB_MIN_WIDTH, topBarMinWidth, visibleTabs, widthAfterClose } from '@shared/tabStrip'
 
 describe('fittingTabs', () => {
   it('returns all tabs while each has at least the minimum width', () => {
@@ -38,5 +38,14 @@ describe('collapsesButtons', () => {
     expect(collapsesButtons(1000, 300, 260)).toBe(false)
     expect(collapsesButtons(1000, 300, 466)).toBe(false)
     expect(collapsesButtons(1000, 300, 467)).toBe(true)
+  })
+})
+
+describe('topBarMinWidth', () => {
+  it('is smaller only when not even one whole tab fits', () => {
+    expect(topBarMinWidth(400, true)).toBe(TAB_MIN_WIDTH)
+    expect(topBarMinWidth(150, false)).toBe(134)
+    expect(topBarMinWidth(150, true)).toBe(74)
+    expect(topBarMinWidth(20, true)).toBe(72)
   })
 })

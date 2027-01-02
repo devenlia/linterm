@@ -40,3 +40,11 @@ const TOP_BAR_MIN = TAB_MIN_WIDTH + 54
 export function collapsesButtons(barRight: number, buttonsWidth: number, tabsLeft: number): boolean {
   return barRight - buttonsWidth - tabsLeft < TOP_BAR_MIN
 }
+
+/**
+ * Smallest width of the tabs in the top bar, where the buttons of the top bar and of the window take space as well:
+ * less than usual when not even one whole tab would fit, so that its symbol and close button stay visible.
+ */
+export function topBarMinWidth(room: number, overflows: boolean): number {
+  return Math.max(72, Math.min(TAB_MIN_WIDTH, Math.floor(room - 16 - (overflows ? OVERFLOW_WIDTH : 0))))
+}
