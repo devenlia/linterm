@@ -30,7 +30,7 @@ Files edited in a local program (`LocalEdits.ts`) are downloaded into a private 
 
 ## How RDP works
 
-IronRDP runs as WebAssembly in the UI and cannot open TCP connections there. That is why the main process contains a small proxy for the *RDCleanPath* protocol (`src/main/rdp/`): it only listens on `127.0.0.1`, only accepts one-time tickets for the approved destination, passes the X.224 negotiation through, performs the TLS handshake (including certificate verification) and then tunnels the data.
+IronRDP runs as WebAssembly in the UI and cannot open TCP connections there. That is why the main process contains a small proxy for the *RDCleanPath* protocol (`src/main/rdp/`): it only listens on `127.0.0.1`, only accepts one-time tickets for the approved destination, passes the X.224 negotiation through, performs the TLS handshake (including certificate verification) and then tunnels the data. Until the server starts the desktop, the proxy leaves out Save Session Info messages (`activationFilter.ts`), which IronRDP does not accept that early.
 
 ## How VNC works
 

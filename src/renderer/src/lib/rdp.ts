@@ -3,7 +3,7 @@ import type { ConnStatus, RdpResolution } from '@shared/types'
 import { api } from './util'
 import { t } from '@shared/i18n'
 import { isBlocked } from '@/stores/policy'
-import { rdpLogonError } from '@shared/rdpLogonError'
+import { rdpEndMessage, rdpErrorMessage } from '@shared/rdpError'
 import { releaseSystemKeysOf, watchSystemKeys } from './rdpKeyboard'
 import { isCtrlAltEnd } from '@shared/rdpShortcut'
 import { watchFileClipboard, watchRemoteFiles, type FileLink } from './rdpFiles'
@@ -172,7 +172,7 @@ export async function rdpConnect(
 
   try {
     const ui = await new Promise<UserInteraction>((resolve, reject) => {
-      const timer = window.setTimeout(() => reject(new Error(t('The RDP viewer could not be started.'))), 15000)
+      const timer = window.setTimeout(() => reject(new ViewerError(t('The RDP viewer could not be started.'))), 15000)
       viewer.addEventListener(
         'ready',
         (ev) => {
@@ -223,10 +223,10 @@ export async function rdpConnect(
     if (gen !== e.generation) return
     const reason = end.reason()
     log.info('Remote desktop session ended', { connId, detail: reason.slice(0, 500), durationMs: Date.now() - connectedAt })
-    cb.status('closed', describeEnd(reason))
+    cb.status('closed', rdpEndMessage(reason))
   } catch (err) {
     if (gen !== e.generation) return
-    const { message, auth } = describeError(err, lastProxyError.get(connId))
+    const { message, auth } = describeError(err, connectedAt > 0, lastProxyError.get(connId))
     log.warn(connectedAt ? 'Remote desktop session ended with an error' : 'Remote desktop connection failed', {
       connId,
       auth,
@@ -333,11 +333,6 @@ export function rdpFocus(termId: string): void {
   entries.get(termId)?.viewer?.shadowRoot?.querySelector<HTMLElement>('canvas')?.focus()
 }
 
-function describeEnd(reason: string): string {
-  if (!reason || /graceful|user|disconnect/i.test(reason)) return t('RDP session ended.')
-  return t('RDP session ended: {reason}', { reason })
-}
-
 /** The error as IronRDP reports it, for the log: the message shown to the user leaves out most of it */
 function ironErrorDetail(err: unknown): string {
   const e = err as { kind?: () => number; backtrace?: () => string; message?: string }
@@ -345,34 +340,18 @@ function ironErrorDetail(err: unknown): string {
   return (typeof e?.kind === 'function' ? `kind ${e.kind()}: ` : '') + text.slice(0, 2000)
 }
 
-/** IronRDP-Fehler verständlich machen. */
-function describeError(err: unknown, proxyMessage?: string): { message: string; auth: boolean } {
+/** An error of LinTerm itself whose message is meant for the user */
+class ViewerError extends Error {}
+
+function describeError(err: unknown, connected: boolean, proxyMessage?: string): { message: string; auth: boolean } {
+  if (err instanceof ViewerError) return { message: err.message, auth: false }
   const e = err as { kind?: () => number; backtrace?: () => string; message?: string }
-  const kind = typeof e?.kind === 'function' ? e.kind() : -1
-  const raw = typeof e?.backtrace === 'function' ? e.backtrace().split('\n')[0]! : (e?.message ?? String(err))
-  // Login errors reported by the server (NTSTATUS), e.g. an expired password or a missing right
-  const logon = rdpLogonError(raw)
-  if (logon) return logon
-  // Kinds: 0 General, 1 WrongPassword, 2 LogonFailure, 3 AccessDenied, 4 RDCleanPath, 5 ProxyConnect, 6 NegotiationFailure
-  switch (kind) {
-    case 1:
-    case 2:
-      return { message: t('Login failed. Check the username, domain and password.'), auth: true }
-    case 3:
-      return { message: t('Access denied. The user is not permitted to log in via Remote Desktop.'), auth: false }
-    case 4:
-    case 5:
-      return { message: proxyMessage ?? t('Connection to the server failed.'), auth: false }
-    case 6:
-      return { message: proxyMessage ?? t('Security negotiation failed (TLS/NLA).'), auth: false }
-  }
-  if (proxyMessage) return { message: proxyMessage, auth: false }
-  if (/not enough bytes|unexpected eof|connection (reset|closed)|websocket.*clos|broken pipe/i.test(raw)) {
-    return { message: t('The connection to the server ended unexpectedly.'), auth: false }
-  }
-  // Interne Quelltext-Angaben („[… @ /pfad/datei.rs:123]“) entfernen
-  const text = raw.replace(/\[[^\]]*@[^\]]*\]\s*/g, '').replace(/^custom error:\s*/i, '').trim()
-  return { message: t('RDP error: {msg}', { msg: text || t('unknown') }), auth: false }
+  return rdpErrorMessage({
+    kind: typeof e?.kind === 'function' ? e.kind() : -1,
+    text: typeof e?.backtrace === 'function' ? e.backtrace().split('\n')[0]! : (e?.message ?? String(err)),
+    proxyMessage,
+    connected
+  })
 }
 
 /*

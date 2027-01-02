@@ -50,3 +50,26 @@ test('RDP: sign in on the logon screen of the server (no NLA, no password in Lin
     await server.close()
   }
 })
+
+test('RDP: an unexpected answer of the server is shown without the error text of IronRDP', async () => {
+  const { key, cert } = selfSignedCert('win-starting')
+  // Answers the MCS Connect Initial with a packet that does not belong here
+  const server = await startFakeRdp({ protocol: 1, key, cert, replyAfterTls: Buffer.from('0300000902f0800000', 'hex') })
+  const { app, page } = await launch(tempUserData())
+  try {
+    await page.getByTestId('empty-new-session').click()
+    await page.getByTestId('session-protocol').selectOption('rdp')
+    await page.getByTestId('session-host').fill('127.0.0.1')
+    await page.getByTestId('session-port').fill(String(server.port))
+    await page.getByTestId('session-username').fill('alice')
+    await page.getByTestId('session-name').fill('Starting server')
+    await page.getByRole('radio', { name: 'Server logon screen' }).click()
+    await page.getByTestId('session-save-connect').click()
+    await page.getByTestId('hostkey-accept').click({ timeout: 15_000 })
+    await expect(page.getByText('The remote desktop connection could not be established. The server may still be starting')).toBeVisible({ timeout: 15_000 })
+    await expect(page.getByText(/RDP error|PDU|reason:/)).toHaveCount(0)
+  } finally {
+    await app.close()
+    await server.close()
+  }
+})

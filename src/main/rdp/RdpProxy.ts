@@ -12,6 +12,7 @@ import {
   selectedProtocol,
   tpktLength
 } from './rdcleanpath'
+import { ActivationFilter } from './activationFilter'
 import { t } from '@shared/i18n'
 import { errorFields, type LogFields } from '@shared/appLog'
 import { logger, type Logger } from '../log/AppLog'
@@ -301,6 +302,13 @@ export class RdpProxy {
       ws.send(encodeResponse(x224Response, chain, serverAddr))
       connectedAt = lastDataAt = Date.now()
       ticket.onOpen?.()
+      const filter = new ActivationFilter(({ infoType, notificationType }) =>
+        this.log.info('The server sent sign-in information before the desktop was ready', {
+          connId: ticket.connId,
+          infoType,
+          ...(notificationType === undefined ? {} : { notificationType: `0x${notificationType.toString(16).padStart(8, '0')}` })
+        })
+      )
       ws.on('message', (data: Buffer) => {
         bytesOut += data.length
         if (!sock.destroyed) sock.write(data)
@@ -309,7 +317,8 @@ export class RdpProxy {
         bytesIn += d.length
         lastDataAt = Date.now()
         if (ws.readyState !== ws.OPEN) return
-        ws.send(d)
+        const pass = filter.push(d)
+        if (pass.length) ws.send(pass)
         // Gegendruck: bei großem Puffer kurz pausieren
         if (ws.bufferedAmount > 8 * 1024 * 1024) {
           sock.pause()
@@ -321,7 +330,11 @@ export class RdpProxy {
           }, 20)
         }
       })
-      sock.on('close', () => end('server'))
+      sock.on('close', () => {
+        const rest = filter.flush()
+        if (rest.length && ws.readyState === ws.OPEN) ws.send(rest)
+        end('server')
+      })
       sock.on('error', (err) => end('error', err))
     } catch (err) {
       const e = err as NodeJS.ErrnoException
@@ -460,6 +473,8 @@ function connectMessage(e: NodeJS.ErrnoException, host: string, port: number): s
       reason: e.code.slice('ERR_SSL_'.length)
     })
   }
+  // Other errors of the system carry only an English text with the name of the system call
+  if (e.syscall && e.code) return t('The connection to {where} failed ({reason}).', { where, reason: e.code })
   return e.message
 }
 
