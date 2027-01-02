@@ -75,7 +75,7 @@ Right-click a tab to open its menu:
 
 - Closing several tabs never closes pinned tabs, and a middle click does not close them either.
 - The commands apply to the tab bar of the tab. Tabs in other groups stay open.
-- If any of the tabs are still connected or running, LinTerm asks once before it closes them. The question can be turned off under **Settings › General**.
+- If any of the tabs are still connected or running, LinTerm asks once before it closes them. Select **Do not show again** in the question to turn it off. It can be turned on again under **Settings › General**.
 - With the tab style **Menu**, right-click the tab menu; the commands then apply to the active tab.
 - Pinned tabs are opened again at the next start, unless this is turned off (see below).
 

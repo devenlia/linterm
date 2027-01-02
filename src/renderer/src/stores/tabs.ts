@@ -294,7 +294,8 @@ export const useTabs = create<TabsState>((set, get) => ({
                   ? t('The command will be terminated.')
                   : t('The shell will be closed and all running programs will be terminated.'),
         confirmLabel: t('Close'),
-        danger: true
+        danger: true,
+        setting: 'confirmCloseConnected'
       })
       if (!ok) return
     }
@@ -314,7 +315,8 @@ export const useTabs = create<TabsState>((set, get) => ({
           count: live
         }),
         confirmLabel: t('Close'),
-        danger: true
+        danger: true,
+        setting: 'confirmCloseConnected'
       })
       if (!ok) return
     }

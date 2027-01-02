@@ -177,7 +177,8 @@ function useCloseGuard(): void {
         title: t('Quit LinTerm?'),
         message: live === 1 ? t('One connection is still active and will be closed.') : t('{count} connections are still active and will be closed.', { count: live }),
         confirmLabel: t('Quit'),
-        danger: true
+        danger: true,
+        setting: 'confirmQuit'
       }).then((ok) => {
         asking = false
         if (ok) {

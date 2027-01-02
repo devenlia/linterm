@@ -18,6 +18,8 @@ export interface ConfirmRequest {
   confirmLabel?: string
   cancelLabel?: string
   danger?: boolean
+  /** Setting that turns this question off; the dialog then offers not to show it again */
+  setting?: 'confirmCloseConnected' | 'confirmQuit'
 }
 
 export interface TextRequest {

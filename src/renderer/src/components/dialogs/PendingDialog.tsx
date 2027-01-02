@@ -1,7 +1,9 @@
 import { AlertTriangle } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { resolvePending, useDialogs, type ConfirmRequest, type TextRequest } from '@/stores/dialogs'
-import { Button, Field, Input, Modal } from '../ui'
+import { usePolicy } from '@/stores/policy'
+import { useSettings } from '@/stores/settings'
+import { Button, Checkbox, Field, Input, Modal } from '../ui'
 import { t } from '@shared/i18n'
 
 /** Allgemeine Bestätigungs- und Texteingabe-Dialoge. */
@@ -17,8 +19,13 @@ function ConfirmView({ req }: { req: ConfirmRequest }) {
   // Tastendrücke direkt nach dem Öffnen ignorieren (z. B. ein noch „laufendes“ Enter),
   // damit nichts versehentlich bestätigt wird.
   const openedAt = useRef(Date.now())
+  // Kept together with the question, so that the next one in the queue starts without the check mark
+  const [hidden, setHidden] = useState<ConfirmRequest | null>(null)
+  const { setting } = req
+  const canHide = usePolicy((s) => !!setting && !Object.hasOwn(s.settings, setting))
   const confirm = (e: React.MouseEvent): void => {
     if (e.detail === 0 && Date.now() - openedAt.current < 400) return
+    if (setting && canHide && hidden === req) useSettings.getState().update({ [setting]: false })
     resolvePending(true)
   }
   return (
@@ -39,7 +46,9 @@ function ConfirmView({ req }: { req: ConfirmRequest }) {
           </Button>
         </>
       }
-    />
+    >
+      {canHide && <Checkbox checked={hidden === req} onChange={(on) => setHidden(on ? req : null)} label={t('Do not show again')} />}
+    </Modal>
   )
 
 }
