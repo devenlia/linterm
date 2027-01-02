@@ -8,7 +8,7 @@ import { expect, expectTerminalFocus, launch, quitApp, readJsonFile, SHOTS, temp
 async function newSession(page: Page, protocol: string): Promise<void> {
   await page.getByTestId('new-menu').click()
   await page.getByTestId('new-session').click()
-  await page.getByTestId('session-protocol').selectOption(protocol)
+  await page.getByTestId(`session-protocol-${protocol}`).click()
 }
 
 function withSession(name: string, config: Record<string, unknown>): string {
@@ -57,6 +57,47 @@ test('Telnet: created in the editor, marked as unencrypted, connects again', asy
   } finally {
     await quitApp(app, page)
     await server.close()
+  }
+})
+
+test('session editor: tabs for the connection type, with the mouse and the arrow keys', async () => {
+  const { app, page, errors } = await launch(tempUserData())
+  try {
+    await newSession(page, 'rdp')
+    const tab = (protocol: string) => page.getByTestId(`session-protocol-${protocol}`)
+    await expect(page.getByTestId('session-protocol').getByRole('radio')).toHaveText(['SSH', 'SFTP', 'RDP', 'VNC', 'Telnet', 'Serial', 'Command'])
+    await expect(tab('rdp')).toBeChecked()
+    await expect(page.getByTestId('session-port')).toHaveValue('3389')
+
+    // The host is kept between types that have one, a changed port as well
+    await page.getByTestId('session-host').fill('192.0.2.10')
+    await tab('ssh').click()
+    await expect(page.getByTestId('session-host')).toHaveValue('192.0.2.10')
+    await expect(page.getByTestId('session-port')).toHaveValue('22')
+    await page.getByTestId('session-port').fill('2222')
+    await tab('sftp').click()
+    await expect(page.getByTestId('session-port')).toHaveValue('2222')
+
+    // Arrow keys select the next type; the focus stays on the tabs although the fields change
+    await tab('serial').click()
+    await tab('serial').focus()
+    await page.keyboard.press('ArrowRight')
+    await expect(tab('command')).toBeChecked()
+    await expect(page.getByTestId('session-command')).toBeVisible()
+    await expect(tab('command')).toBeFocused()
+    await page.keyboard.press('ArrowRight')
+    await expect(tab('ssh')).toBeChecked()
+    await expect(page.getByTestId('session-host')).toBeVisible()
+    await expect(tab('ssh')).toBeFocused()
+    await page.keyboard.press('ArrowLeft')
+    await expect(tab('command')).toBeFocused()
+
+    // With the mouse, the first field of the new type has the focus
+    await tab('ssh').click()
+    await expect(page.getByTestId('session-host')).toBeFocused()
+    expect(errors).toEqual([])
+  } finally {
+    await quitApp(app, page)
   }
 })
 

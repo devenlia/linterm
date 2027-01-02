@@ -47,7 +47,7 @@ Under **Settings › File browser › Layout**, the file browser is shown next t
 
 A file tab shows the files of your computer on the left and those of the server on the right. It has no terminal and starts no shell on the server, so it also works with accounts that may only use SFTP. There are two ways to open one:
 
-- Create a session with the connection type **SFTP (files)**, see [Create and edit sessions](./sessions#create-and-edit-sessions). Its start directory is opened after the login.
+- Create a session with the connection type **SFTP**, see [Create and edit sessions](./sessions#create-and-edit-sessions). Its start directory is opened after the login.
 - Right-click an SSH session and select **Open files**. If the session is connected, the tab uses that connection without another login.
 
 ![File tab with the files of this computer and the server](../screenshots/file-tab.png)

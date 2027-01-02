@@ -10,7 +10,7 @@ LinTerm does not encrypt VNC connections. The screen content and the input can b
 
 ## Session options
 
-Select **+ › New session …** and the connection type **VNC (screen)**. The default port is 5900. Display 1 of a server uses port 5901, display 2 port 5902.
+Select **+ › New session …** and the connection type **VNC**. The default port is 5900. Display 1 of a server uses port 5901, display 2 port 5902.
 
 | Option | Description |
 |---|---|
