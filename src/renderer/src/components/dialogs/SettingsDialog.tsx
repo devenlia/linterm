@@ -473,6 +473,16 @@ function AppearancePage() {
         </Row>
       </Section>
       <Section id="tabs">
+        <Row id="tabPosition" hint={settings.tabPosition === 'top' ? t('In the top bar, next to its buttons') : t('In a separate row below the top bar')}>
+          <Segmented
+            value={settings.tabPosition}
+            onChange={(v) => set('tabPosition', v)}
+            options={[
+              { value: 'top', label: t('Top bar') },
+              { value: 'below', label: t('Separate row') }
+            ]}
+          />
+        </Row>
         <Row id="tabStyle" hint={settings.tabStyle === 'tabs' ? t('Tabs side by side in each group') : t('Compact menu at the top left of each group')}>
           <Segmented
             value={settings.tabStyle}

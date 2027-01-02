@@ -127,6 +127,7 @@ export const SETTINGS_ITEMS = {
     label: tk('Interface size'),
     keywords: ['zoom', 'scale', 'Skalierung']
   },
+  tabPosition: { section: 'tabs', label: tk('Tab position'), keywords: ['top bar', 'title', 'Leiste', 'oben'] },
   tabStyle: { section: 'tabs', label: tk('Tab style') },
   tabOverflow: { section: 'tabs', label: tk('When tabs do not fit'), keywords: ['overflow', 'scroll', 'dropdown', 'Überlauf', 'scrollen'] },
   sshColor: { section: 'defaultColors', label: tk('SSH'), keywords: ['color', 'Farbe'] },

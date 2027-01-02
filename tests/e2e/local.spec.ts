@@ -10,7 +10,7 @@ async function waitForPrompt(page: Page, pane = 0): Promise<void> {
 }
 
 test('lokales Terminal: Befehle, Split, exit und neue Shell, Statusleiste', async () => {
-  const { app, page, errors } = await launch(tempUserData())
+  const { app, page, errors } = await launch(tempUserData({ updateCheck: 'off', tabPosition: 'below' }))
   await page.getByTestId('empty-local').click()
 
   // Die Shell rechnet selbst → beweist, dass eine echte lokale Shell läuft
@@ -220,7 +220,7 @@ test('programs that use the mouse do not receive right and middle clicks', async
 })
 
 test('Tabs per Ziehen auf Gruppen verteilen , Tab-Darstellung umschaltbar', async () => {
-  const { app, page, errors } = await launch(tempUserData())
+  const { app, page, errors } = await launch(tempUserData({ updateCheck: 'off', tabPosition: 'below' }))
   await page.getByTestId('empty-local').click()
   await page.keyboard.press(`${mod}+L`) // zweiter Tab in derselben Gruppe
   const groups = page.locator('[data-testid="group"]')

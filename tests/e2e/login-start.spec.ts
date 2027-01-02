@@ -4,6 +4,8 @@ import { join } from 'node:path'
 import { startTestServer, type TestServer } from '../support/testServer'
 import { expect, expectTerminalFocus, launch, quitApp, readJsonFile, tempUserData, terminalText, test } from './helpers'
 
+const mod = process.platform === 'darwin' ? 'Meta' : 'Control+Shift'
+
 let server: TestServer
 
 test.beforeAll(async () => {
@@ -14,8 +16,8 @@ test.afterAll(async () => {
   await server?.close()
 })
 
-async function userDataWithSessions(workspace?: unknown): Promise<string> {
-  const ud = tempUserData()
+async function userDataWithSessions(workspace?: unknown, settings: Record<string, unknown> = {}): Promise<string> {
+  const ud = tempUserData({ updateCheck: 'off', ...settings })
   const session = (id: string, name: string) => ({
     id,
     kind: 'session',
@@ -46,7 +48,7 @@ test('login: shown in the tab, other tabs stay usable, the next waiting login fo
   await expect(page.getByTestId('tab-0').getByTestId('tab-login')).toBeVisible()
 
   // Another terminal can be used while the login waits, and keeps the keyboard
-  await page.getByTestId('open-local').click()
+  await page.keyboard.press(`${mod}+L`)
   await expectTerminalFocus(page, 1)
   await expect(form).toBeHidden()
   await page.keyboard.type('echo still-$((40+2))')
@@ -192,54 +194,61 @@ test('session header can be turned off', async () => {
   await quitApp(app, page)
 })
 
-test('session header: the color starts at the tab, also after the tab was dragged', async () => {
-  const { app, page, errors } = await launch(await userDataWithSessions())
-  await page.getByTestId('open-local').click()
-  await page.getByTestId('open-local').click()
-  await page.getByTestId('tree-item-alpha').dblclick()
-  await page.getByTestId('hostkey-accept').click()
-  await page.getByTestId('prompt-password').fill('pw')
-  await page.getByTestId('prompt-submit').click()
-  const header = page.getByTestId('tab-header')
-  await expect(header).toHaveAttribute('data-state', 'ready')
+for (const tabPosition of ['top', 'below'] as const) {
+  test(`session header: the color starts at the tab, also after the tab was dragged (tabs: ${tabPosition})`, async () => {
+    const { app, page, errors } = await launch(await userDataWithSessions(undefined, { tabPosition }))
+    // The app takes shortcuts only after it has started
+    await expect(page.getByTestId('empty-state')).toBeVisible()
+    await page.keyboard.press(`${mod}+L`)
+    await expect(page.getByTestId('tab-0')).toHaveAttribute('data-title', 'Local')
+    await page.getByTestId('tree-item-alpha').dblclick()
+    await page.getByTestId('hostkey-accept').click()
+    await page.getByTestId('prompt-password').fill('pw')
+    await page.getByTestId('prompt-submit').click()
+    const header = page.getByTestId('tab-header')
+    await expect(header).toHaveAttribute('data-state', 'ready')
 
-  const tab = page.locator('[role="tab"][data-title="alpha"]')
-  const offset = async (): Promise<number> => {
-    const box = (await tab.boundingBox())!
-    const x = await header.evaluate((el) => {
-      const style = (globalThis as unknown as { getComputedStyle(e: unknown): { getPropertyValue(name: string): string } }).getComputedStyle(el)
-      return parseFloat(style.getPropertyValue('--tab-x'))
-    })
-    return Math.abs((await header.boundingBox())!.x + x - (box.x + box.width / 2))
-  }
-  const drag = async (x: number, y: number): Promise<void> => {
-    // The tab may still glide to its place after the last move
-    await tab.evaluate(async (el) => {
-      const animated = el as unknown as { getAnimations(): { finished: Promise<unknown> }[] }
-      await Promise.allSettled(animated.getAnimations().map((a) => a.finished))
-    })
-    const box = (await tab.boundingBox())!
-    await page.mouse.move(box.x + 30, box.y + box.height / 2)
-    await page.mouse.down()
-    await page.mouse.move(box.x + 45, box.y + box.height / 2 + 6, { steps: 3 })
-    await page.mouse.move(x, y, { steps: 8 })
-    await page.mouse.up()
-  }
-  await expect.poll(offset).toBeLessThan(2)
+    const tab = page.locator('[role="tab"][data-title="alpha"]')
+    const offset = async (): Promise<number> => {
+      const box = (await tab.boundingBox())!
+      const x = await header.evaluate((el) => {
+        const style = (globalThis as unknown as { getComputedStyle(e: unknown): { getPropertyValue(name: string): string } }).getComputedStyle(el)
+        return parseFloat(style.getPropertyValue('--tab-x'))
+      })
+      return Math.abs((await header.boundingBox())!.x + x - (box.x + box.width / 2))
+    }
+    const drag = async (x: number, y: number): Promise<void> => {
+      // The tab may still glide to its place after the last move
+      await tab.evaluate(async (el) => {
+        const animated = el as unknown as { getAnimations(): { finished: Promise<unknown> }[] }
+        await Promise.allSettled(animated.getAnimations().map((a) => a.finished))
+      })
+      const box = (await tab.boundingBox())!
+      await page.mouse.move(box.x + 30, box.y + box.height / 2)
+      await page.mouse.down()
+      await page.mouse.move(box.x + 45, box.y + box.height / 2 + 6, { steps: 3 })
+      await page.mouse.move(x, y, { steps: 8 })
+      await page.mouse.up()
+    }
+    await expect.poll(offset).toBeLessThan(2)
 
-  // To the start of the tab bar
-  const first = (await page.getByTestId('tab-0').boundingBox())!
-  await drag(first.x + 4, first.y + first.height / 2)
-  await expect(page.getByTestId('tab-0')).toHaveAttribute('data-title', 'alpha')
-  await expect.poll(offset).toBeLessThan(2)
+    // To the start of the tab bar, which shows both tabs without the sidebar also on small screens
+    await page.keyboard.press(`${mod}+B`)
+    await expect(page.getByTestId('sidebar')).toHaveCount(0)
+    await expect.poll(offset).toBeLessThan(2)
+    const first = (await page.getByTestId('tab-0').boundingBox())!
+    await drag(first.x + 4, first.y + first.height / 2)
+    await expect(page.getByTestId('tab-0')).toHaveAttribute('data-title', 'alpha')
+    await expect.poll(offset).toBeLessThan(2)
 
-  // Into a new group on the right: the header moves along
-  const body = (await page.locator('[data-group-body]').first().boundingBox())!
-  await drag(body.x + body.width - 20, body.y + body.height / 2)
-  await expect(page.getByTestId('group')).toHaveCount(2)
-  await expect(header).toContainText('alpha')
-  await expect.poll(offset).toBeLessThan(2)
+    // Into a new group on the right: the header moves along
+    const body = (await page.locator('[data-group-body]').first().boundingBox())!
+    await drag(body.x + body.width - 20, body.y + body.height / 2)
+    await expect(page.getByTestId('group')).toHaveCount(2)
+    await expect(header).toContainText('alpha')
+    await expect.poll(offset).toBeLessThan(2)
 
-  expect(errors).toEqual([])
-  await quitApp(app, page)
-})
+    expect(errors).toEqual([])
+    await quitApp(app, page)
+  })
+}

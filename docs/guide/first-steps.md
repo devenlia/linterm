@@ -7,7 +7,7 @@
 - **Sidebar** on the left: the local terminal and connected [serial ports](./serial) at the top, below them the [session tree](./sessions) with a search field. **+** creates sessions and folders and opens import and export.
 - **Start page** in the main area while no tab is open: a search field for sessions and connections and the recently used sessions.
 - **Tabs** in the main area: every tab has its own connection, and terminals, remote desktops and files can be mixed freely.
-- **Top bar**: buttons for the active tab, for example the file browser, splitting and [session actions](./ssh#send-saved-password).
+- **Top bar**: the tabs, and at the right end a block with buttons for the active tab, for example the file browser, splitting and [session actions](./ssh#send-saved-password).
 - **Status bar** at the bottom: CPU, memory, disk, load, uptime and network of the active Linux server. It can be turned off under **Settings › General › Status bar**.
 
 ![Start page with the recently used sessions](../screenshots/start-page.png)
@@ -33,6 +33,13 @@ For a one-off connection without a saved session, open the command palette with 
 - Drag a tab to an edge of the main area to open a new group side by side or stacked.
 - `Ctrl+⇧+D` and `Ctrl+⇧+E` split the active SSH tab right or down. The new pane uses the same connection without a new login.
 - `Ctrl+Tab` and `Ctrl+⇧+Tab` switch between tabs, `Ctrl+⇧+1` to `9` jump to a tab.
+
+### Position of the tabs
+
+**Settings › Appearance › Tab position** sets where the tabs are:
+
+- **Top bar** (default): the tabs are in the top bar. When the view is split, the tabs of the parts at the top edge are in the top bar above their part, and parts further down have their own tab bar. The buttons at the right end always apply to the active tab, also when it is in another part. When they leave too little space for the tabs, they move into the **…** button.
+- **Separate row**: the tabs have a row of their own below the top bar, and the top bar shows the name of the active tab.
 
 ### Symbols on tabs
 

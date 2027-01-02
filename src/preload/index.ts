@@ -26,6 +26,7 @@ const api: LinTermApi = {
 
   window: {
     close: () => send(IPC.winClose),
+    minimize: () => send(IPC.winMinimize),
     setTheme: (theme) => send(IPC.winSetTheme, theme),
     setFullScreen: (on) => invoke(IPC.winSetFullScreen, on),
     isFullScreen: () => invoke(IPC.winIsFullScreen),

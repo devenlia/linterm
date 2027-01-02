@@ -2,12 +2,14 @@ import * as ContextMenu from '@radix-ui/react-context-menu'
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
 import { Check, ChevronDown, ChevronLeft, ChevronRight, Columns2, Copy, FilePen, Files, KeyRound, Laptop, Loader2, Monitor, Pin, PinOff, Plus, RadioTower, RotateCw, Server, SquareTerminal, Terminal, TextCursorInput, Undo2, Unplug, X } from 'lucide-react'
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react'
+import { createPortal } from 'react-dom'
 import { create } from 'zustand'
 import { useShallow } from 'zustand/react/shallow'
 import { restoreFocusAfterDialog } from '@/lib/focus'
 import { provides } from '@/lib/provides'
 import { motionAllowed, setLength, slideFrom } from '@/lib/motion'
 import { useFullscreen } from '@/lib/fullscreen'
+import { useTabsInTopBar, useTopBar } from '@/lib/topBar'
 import { closeTabShortcut, reopenTabShortcut } from '@/lib/shortcuts'
 import { isDarkTheme, resolveTerminalTheme } from '@/lib/terminalThemes'
 import { cn, rdpTabColor, shortcutLabel, tabColor, tabEdgeColor } from '@/lib/util'
@@ -25,8 +27,9 @@ import { RdpPane } from './RdpPane'
 import { VncPane } from './VncPane'
 import { TerminalPane } from './TerminalPane'
 import { t } from '@shared/i18n'
+import { edgesOf } from '@shared/layout'
 import { tabsToClose } from '@shared/tabGroup'
-import { fittingTabs, TAB_MAX_WIDTH, TAB_MIN_WIDTH, visibleTabs, widthAfterClose } from '@shared/tabStrip'
+import { fittingTabs, TAB_MAX_WIDTH, TAB_MIN_WIDTH, topBarMinWidth, visibleTabs, widthAfterClose } from '@shared/tabStrip'
 import { TAB_NAME_MAX } from '@shared/workspace'
 
 /* ------------------------------------------------------------------ */
@@ -141,18 +144,38 @@ export function GroupView({ group, multi }: { group: Group; multi: boolean }) {
   const activeGroupId = useTabs((s) => s.activeGroupId)
   const target = useDrag((s) => (s.termId && s.target?.groupId === group.id ? s.target : null))
   const isActive = activeGroupId === group.id
+  const dropIndex = target?.zone === 'strip' ? target.index : null
   // In full screen the tabs are shown only when the view is split, to tell the parts apart
   const strip = useFullscreen((s) => !s.on || multi)
   // The compact menu has no colored tab whose color could run out below it
   const glow = useSettings((s) => s.settings.tabStyle !== 'menu') && strip
+  // The groups at the top edge show their tabs in the top bar, each above its group
+  const inTopBar = useTabsInTopBar()
+  const atTop = useTabs((s) => !!s.layout && edgesOf(s.layout, group.id).top)
+  const atRight = useTabs((s) => !!s.layout && edgesOf(s.layout, group.id).right)
+  const area = useTopBar((s) => s.area)
+  const barArea = inTopBar && atTop ? area : null
+  const rootRef = useRef<HTMLDivElement>(null)
+  const place = usePlaceInTopBar(rootRef, barArea, atRight)
   // Art der Verbindung je Tab (RDP wird anders dargestellt als Terminals)
   const kinds = useTabs(
     useShallow((s) => Object.fromEntries(group.tabs.map((id) => [id, s.terms[id]?.files ? 'files' : (connOfTerm(id, s)?.kind ?? 'ssh')])))
   )
 
   return (
-    <div className="flex h-full w-full flex-col bg-content" data-testid="group">
-      {strip && <TabStrip group={group} active={isActive} dropIndex={target?.zone === 'strip' ? target.index : null} />}
+    <div ref={rootRef} className="flex h-full w-full flex-col bg-content" data-testid="group">
+      {strip &&
+        (barArea
+          ? place &&
+            createPortal(
+              <div className="absolute bottom-0" style={{ left: place.left, width: place.width }}>
+                {/* Continues the line between the parts of a split view */}
+                {place.divided && <span className="absolute -top-1 bottom-0 -left-[3px] w-px bg-line-strong" />}
+                <TabStrip group={group} active={isActive} dropIndex={dropIndex} topBar={place} />
+              </div>,
+              barArea
+            )
+          : <TabStrip group={group} active={isActive} dropIndex={dropIndex} topBar={null} />)}
       <div className="relative min-h-0 flex-1" data-group-body={group.id}>
         {group.tabs.map((id) => (
           <div key={id} data-pane-of={id} className={cn('absolute inset-0', id !== group.active && 'invisible pointer-events-none')}>
@@ -173,6 +196,39 @@ export function GroupView({ group, multi }: { group: Group; multi: boolean }) {
   )
 }
 
+interface TopBarPlace {
+  /** Position in the area of the top bar for tabs */
+  left: number
+  width: number
+  /** How much further right than its group the tab bar starts, next to the button that shows the sidebar */
+  shift: number
+  /** Another group is to the left */
+  divided: boolean
+}
+
+/** Where the tab bar of a group is in the top bar; null while the group shows it itself */
+function usePlaceInTopBar(groupRef: RefObject<HTMLDivElement | null>, area: HTMLElement | null, last: boolean): TopBarPlace | null {
+  const [place, setPlace] = useState<TopBarPlace | null>(null)
+  useLayoutEffect(() => {
+    const el = groupRef.current
+    if (!area || !el) return setPlace(null)
+    const measure = (): void => {
+      const a = area.getBoundingClientRect()
+      const g = el.getBoundingClientRect()
+      if (last) useTopBar.setState({ lastGroupLeft: Math.max(a.left, g.left) })
+      const left = Math.max(0, g.left - a.left)
+      const next = { left, width: Math.max(0, Math.min(g.right, a.right) - a.left - left), shift: a.left + left - g.left, divided: g.left > a.left + 1 }
+      setPlace((p) => (p && p.left === next.left && p.width === next.width && p.shift === next.shift && p.divided === next.divided ? p : next))
+    }
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(el)
+    observer.observe(area)
+    return () => observer.disconnect()
+  }, [groupRef, area, last])
+  return area ? place : null
+}
+
 function DropPreview({ zone }: { zone: DropSide | 'center' }) {
   const pos: Record<DropSide | 'center', string> = {
     center: 'inset-2',
@@ -191,7 +247,9 @@ function DropPreview({ zone }: { zone: DropSide | 'center' }) {
 }
 
 /** Schmale Zeile einer Gruppe: Tabs nebeneinander oder kompaktes Menü (einstellbar). */
-function TabStrip({ group, active, dropIndex }: { group: Group; active: boolean; dropIndex: number | null }) {
+function TabStrip({ group, active, dropIndex, topBar }: { group: Group; active: boolean; dropIndex: number | null; topBar: TopBarPlace | null }) {
+  const top = topBar !== null
+  const shift = topBar?.shift ?? 0
   const style = useSettings((s) => s.settings.tabStyle)
   const overflow = useSettings((s) => s.settings.tabOverflow)
   const barRef = useRef<HTMLDivElement>(null)
@@ -199,6 +257,7 @@ function TabStrip({ group, active, dropIndex }: { group: Group; active: boolean;
   const draggingId = useDrag((s) => s.termId)
   const pinnedCount = useTabs((s) => group.tabs.filter((id) => s.terms[id]?.pinned).length)
 
+  const broadcasting = useBroadcast((s) => s.on)
   const [barWidth, setBarWidth] = useState(Infinity)
   useLayoutEffect(() => {
     const bar = barRef.current
@@ -209,7 +268,9 @@ function TabStrip({ group, active, dropIndex }: { group: Group; active: boolean;
     observer.observe(bar)
     return () => observer.disconnect()
   }, [])
-  const fitting = fittingTabs(group.tabs.length, barWidth)
+  // In the top bar, the button for a new tab follows the tabs, and the bar is only as wide as they are
+  const room = topBar ? topBar.width - NEW_TAB_WIDTH - (broadcasting ? BROADCAST_TOGGLE_WIDTH : 0) : barWidth
+  const fitting = fittingTabs(group.tabs.length, room)
   const overflows = style === 'tabs' && fitting < group.tabs.length
   const shown = overflows && overflow === 'menu' ? visibleTabs(group.tabs, group.active, fitting) : group.tabs
 
@@ -257,7 +318,7 @@ function TabStrip({ group, active, dropIndex }: { group: Group; active: boolean;
         const id = tab.dataset.termId
         const pane = id && document.querySelector<HTMLElement>(`[data-pane-of="${CSS.escape(id)}"]`)
         if (!pane) continue
-        setLength(pane, '--tab-x', tab.offsetLeft - strip.offsetLeft - strip.scrollLeft + tab.offsetWidth / 2, glide)
+        setLength(pane, '--tab-x', shift + tab.offsetLeft - strip.offsetLeft - strip.scrollLeft + tab.offsetWidth / 2, glide)
       }
     }
     // The color glides along with the tab when it was moved
@@ -271,7 +332,7 @@ function TabStrip({ group, active, dropIndex }: { group: Group; active: boolean;
       observer.disconnect()
       strip.removeEventListener('scroll', update)
     }
-  }, [tabIds, pinnedCount, style, group.active])
+  }, [tabIds, pinnedCount, style, group.active, shift])
 
   // Aktiven Tab sichtbar halten
   const lastActive = useRef(group.active)
@@ -287,14 +348,16 @@ function TabStrip({ group, active, dropIndex }: { group: Group; active: boolean;
   }, [group.active, group.tabs, overflows])
 
   return (
-    <div className="flex h-10 shrink-0 items-center bg-strip">
-      <div ref={barRef} className="flex h-full min-w-0 flex-1 items-center" onPointerLeave={release}>
+    // In the top bar, the free area behind the tabs moves the window, but a tab can still be dropped there
+    <div className="flex h-10 shrink-0 items-center bg-strip" data-group-strip={top ? group.id : undefined}>
+      <div ref={barRef} className={cn('flex h-full min-w-0 items-center', top ? 'no-drag flex-initial' : 'flex-1')} onPointerLeave={release}>
         <div
           ref={stripRef}
           role="tablist"
           data-group-strip={group.id}
           data-testid="tab-strip"
-          className="flex h-full min-w-0 flex-1 items-center overflow-x-auto px-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          className={cn('flex h-full min-w-0 items-center overflow-x-auto px-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden', !top && 'flex-1')}
+          style={top && style === 'tabs' ? { width: stripWidth(shown.length, heldWidth, pinnedCount) } : undefined}
           onWheel={(e) => {
             if (stripRef.current && Math.abs(e.deltaY) > Math.abs(e.deltaX)) stripRef.current.scrollLeft += e.deltaY
           }}
@@ -315,6 +378,7 @@ function TabStrip({ group, active, dropIndex }: { group: Group; active: boolean;
                     dragging={draggingId === id}
                     marker={dropIndex === i ? 'left' : dropIndex === i + 1 && at === shown.length - 1 ? 'right' : null}
                     width={heldWidth}
+                    minWidth={top ? topBarMinWidth(room, overflows) : TAB_MIN_WIDTH}
                     onClose={() => closeWithMouse(id)}
                   />
                 </Fragment>
@@ -322,7 +386,7 @@ function TabStrip({ group, active, dropIndex }: { group: Group; active: boolean;
             })
           )}
           {/* freie Fläche hinter den Tabs ist ebenfalls Ablageziel (ans Ende) */}
-          <div className="h-full min-w-6 flex-1" />
+          {!top && <div className="h-full min-w-6 flex-1" />}
         </div>
         {overflows && (overflow === 'menu' ? <HiddenTabs group={group} shown={shown} /> : <ScrollButtons stripRef={stripRef} tabIds={tabIds} />)}
       </div>
@@ -330,6 +394,14 @@ function TabStrip({ group, active, dropIndex }: { group: Group; active: boolean;
       <NewTabButton group={group} />
     </div>
   )
+}
+
+const NEW_TAB_WIDTH = 38
+const BROADCAST_TOGGLE_WIDTH = 30
+
+/** Width of the tabs with their padding and the line behind the pinned tabs, while there is enough space */
+function stripWidth(count: number, tabWidth: number | null, pinned: number): number {
+  return count * (tabWidth ?? TAB_MAX_WIDTH) + 16 + (pinned > 0 && pinned < count ? 13 : 0)
 }
 
 async function renameTab(termId: string): Promise<void> {
@@ -424,6 +496,7 @@ function TabButton({
   dragging,
   marker,
   width,
+  minWidth,
   onClose
 }: {
   termId: string
@@ -434,6 +507,7 @@ function TabButton({
   marker: 'left' | 'right' | null
   /** Fixed width while several tabs are closed with the mouse; null: all tabs share the available space */
   width: number | null
+  minWidth: number
   onClose: () => void
 }) {
   const s = useTabs()
@@ -469,7 +543,7 @@ function TabButton({
         data-testid={`tab-${index}`}
         data-term-id={termId}
         data-tab-index={index}
-        style={width === null ? { flex: `0 1 ${TAB_MAX_WIDTH}px`, minWidth: TAB_MIN_WIDTH } : { flex: `0 0 ${width}px` }}
+        style={width === null ? { flex: `0 1 ${TAB_MAX_WIDTH}px`, minWidth } : { flex: `0 0 ${width}px` }}
         data-title={title}
         data-pinned={pinned || undefined}
         data-activity={s.terms[termId]?.activity || undefined}
@@ -580,7 +654,7 @@ function BroadcastToggle({ termId }: { termId: string }) {
       title={label}
       data-testid="broadcast-include"
       onClick={() => useBroadcast.getState().setExcluded(termId, !excluded)}
-      className={cn('ml-1 flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-md hover:bg-hover', excluded ? 'text-fg-3 opacity-60' : 'bg-warning/25 text-warning')}
+      className={cn('no-drag ml-1 flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-md hover:bg-hover', excluded ? 'text-fg-3 opacity-60' : 'bg-warning/25 text-warning')}
     >
       <RadioTower size={15} />
     </button>
@@ -601,7 +675,7 @@ function NewTabButton({ group }: { group: Group }) {
           aria-label={t('New tab')}
           title={t('New tab')}
           data-testid="new-tab"
-          className="mx-1.5 flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-md text-fg-2 hover:bg-hover hover:text-fg data-[state=open]:bg-active"
+          className="no-drag mx-1.5 flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-md text-fg-2 hover:bg-hover hover:text-fg data-[state=open]:bg-active"
         >
           <Plus size={16} />
         </button>

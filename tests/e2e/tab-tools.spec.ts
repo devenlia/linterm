@@ -143,90 +143,96 @@ test('The number of a same-named tab stays visible when the name is cut off', as
   }
 })
 
-test('Tabs have the same width, close in a row and scroll or move to a list when they do not fit', async () => {
-  const { app, page, errors } = await launch(tempUserData({ ...SETTINGS, confirmCloseConnected: false }))
-  const tabs = page.getByTestId('tab-strip').getByRole('tab')
-  const widths = (): Promise<number[]> => tabs.evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().width)))
-  const openTabs = async (count: number): Promise<void> => {
-    for (let n = (await tabs.count()) + 1; n <= count; n++) {
-      await page.keyboard.press(`${mod}+L`)
-      await expect(tabs).toHaveCount(n)
+for (const tabPosition of ['top', 'below'] as const) {
+  test(`Tabs have the same width, close in a row and scroll or move to a list when they do not fit (tabs: ${tabPosition})`, async () => {
+    const { app, page, errors } = await launch(tempUserData({ ...SETTINGS, confirmCloseConnected: false, tabPosition }))
+    const tabs = page.getByTestId('tab-strip').getByRole('tab')
+    const widths = (): Promise<number[]> => tabs.evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().width)))
+    const openTabs = async (count: number): Promise<void> => {
+      for (let n = (await tabs.count()) + 1; n <= count; n++) {
+        await page.keyboard.press(`${mod}+L`)
+        await expect(tabs).toHaveCount(n)
+      }
     }
-  }
-  const sameWidth = async (): Promise<number> => {
-    const all = await widths()
-    expect(Math.max(...all) - Math.min(...all)).toBeLessThanOrEqual(1)
-    return all[0]!
-  }
-  try {
-    await openTabs(2)
-    expect(await sameWidth()).toBe(250)
-
-    // Too many tabs: they keep a readable width and the bar scrolls
-    await openTabs(9)
-    expect(await sameWidth()).toBe(180)
-    await page.screenshot({ path: join(SHOTS, 'tabs-scroll.png') })
-    await expect(page.getByTestId('tab-scroll-right')).toBeDisabled()
-    for (let i = 0; i < 4 && (await page.getByTestId('tab-scroll-left').isEnabled()); i++) {
-      await page.getByTestId('tab-scroll-left').click()
-      await page.waitForTimeout(500)
+    const sameWidth = async (): Promise<number> => {
+      const all = await widths()
+      expect(Math.max(...all) - Math.min(...all)).toBeLessThanOrEqual(1)
+      return all[0]!
     }
-    await expect(page.getByTestId('tab-scroll-left')).toBeDisabled()
-    await expect(tabs.first()).toBeInViewport({ ratio: 1 })
+    try {
+      // Space for two whole tabs also on small screens
+      await expect(page.getByTestId('empty-state')).toBeVisible()
+      await page.keyboard.press(`${mod}+B`)
+      await expect(page.getByTestId('sidebar')).toHaveCount(0)
+      await openTabs(2)
+      expect(await sameWidth()).toBe(250)
 
-    // A tab at the edge of the bar moves far enough into view for its corners, which are curved outwards
-    const strip = (await page.getByTestId('tab-strip').boundingBox())!
-    const right = async (i: number): Promise<number> => {
-      const box = (await tabs.nth(i).boundingBox())!
-      return box.x + box.width - (strip.x + strip.width)
-    }
-    let cut = 0
-    while ((await right(cut)) <= 0) cut++
-    await tabs.nth(cut).click({ position: { x: 5, y: 20 } })
-    await expect.poll(() => right(cut)).toBeLessThanOrEqual(-8)
-    await tabs.first().evaluate((el) => el.parentElement!.scrollTo({ left: 0 }))
-
-    // The same place of the mouse closes one tab after the other, also when the rest would fit again
-    await tabs.nth(1).hover()
-    const button = (await page.getByTestId('tab-close-1').boundingBox())!
-    for (let left = 8; left >= 3; left--) {
-      await page.mouse.click(button.x + button.width / 2, button.y + button.height / 2)
-      await expect(tabs).toHaveCount(left)
+      // Too many tabs: they keep a readable width and the bar scrolls
+      await openTabs(9)
       expect(await sameWidth()).toBe(180)
-      await page.waitForTimeout(250)
-    }
-    await expect(page.getByTestId('tab-scroll')).toHaveCount(0)
-    await page.mouse.move(button.x, button.y + 300)
-    await expect.poll(async () => (await widths())[0]).toBeGreaterThan(200)
+      await page.screenshot({ path: join(SHOTS, 'tabs-scroll.png') })
+      await expect(page.getByTestId('tab-scroll-right')).toBeDisabled()
+      for (let i = 0; i < 4 && (await page.getByTestId('tab-scroll-left').isEnabled()); i++) {
+        await page.getByTestId('tab-scroll-left').click()
+        await page.waitForTimeout(500)
+      }
+      await expect(page.getByTestId('tab-scroll-left')).toBeDisabled()
+      await expect(tabs.first()).toBeInViewport({ ratio: 1 })
 
-    // Setting: the tabs that do not fit are in a list
-    await page.keyboard.press(process.platform === 'darwin' ? 'Meta+Comma' : 'Control+Comma')
-    await page.getByTestId('settings-nav-appearance').click()
-    await page.getByRole('radio', { name: 'Drop-down list' }).click()
-    await page.screenshot({ path: join(SHOTS, 'tabs-setting.png') })
-    await page.getByRole('button', { name: 'Done' }).click()
-    for (let n = 4; n <= 9; n++) await page.keyboard.press(`${mod}+L`)
-    const more = page.getByTestId('tab-overflow')
-    await expect.poll(async () => (await tabs.count()) + Number(await more.textContent())).toBe(9)
-    expect(await sameWidth()).toBeGreaterThanOrEqual(180)
-    // The new, active tab is visible although others are hidden
-    await expect(page.getByTestId('tab-8')).toHaveAttribute('aria-selected', 'true')
-    await expect(page.getByTestId('tab-8')).toBeInViewport({ ratio: 1 })
-    await expect(page.getByTestId('tab-7')).toHaveCount(0)
-    await more.click()
-    await page.screenshot({ path: join(SHOTS, 'tabs-list.png') })
-    await page.getByTestId('menu-tab-7').click()
-    await expect(page.getByTestId('tab-7')).toHaveAttribute('aria-selected', 'true')
-    await expect(page.getByTestId('tab-8')).toHaveCount(0)
-    // Close a tab in the list
-    await more.click()
-    await page.getByTestId('menu-tab-close-8').click()
-    await expect.poll(async () => (await tabs.count()) + Number(await more.textContent())).toBe(8)
-    expect(errors).toEqual([])
-  } finally {
-    await quitApp(app, page)
-  }
-})
+      // A tab at the edge of the bar moves far enough into view for its corners, which are curved outwards
+      const strip = (await page.getByTestId('tab-strip').boundingBox())!
+      const right = async (i: number): Promise<number> => {
+        const box = (await tabs.nth(i).boundingBox())!
+        return box.x + box.width - (strip.x + strip.width)
+      }
+      let cut = 0
+      while ((await right(cut)) <= 0) cut++
+      await tabs.nth(cut).click({ position: { x: 5, y: 20 } })
+      await expect.poll(() => right(cut)).toBeLessThanOrEqual(-8)
+      await tabs.first().evaluate((el) => el.parentElement!.scrollTo({ left: 0 }))
+
+      // The same place of the mouse closes one tab after the other, also when the rest would fit again
+      await tabs.nth(1).hover()
+      const button = (await page.getByTestId('tab-close-1').boundingBox())!
+      for (let left = 8; left >= 3; left--) {
+        await page.mouse.click(button.x + button.width / 2, button.y + button.height / 2)
+        await expect(tabs).toHaveCount(left)
+        expect(await sameWidth()).toBe(180)
+        await page.waitForTimeout(250)
+      }
+      await expect(page.getByTestId('tab-scroll')).toHaveCount(0)
+      await page.mouse.move(button.x, button.y + 300)
+      await expect.poll(async () => (await widths())[0]).toBeGreaterThan(200)
+
+      // Setting: the tabs that do not fit are in a list
+      await page.keyboard.press(process.platform === 'darwin' ? 'Meta+Comma' : 'Control+Comma')
+      await page.getByTestId('settings-nav-appearance').click()
+      await page.getByRole('radio', { name: 'Drop-down list' }).click()
+      await page.screenshot({ path: join(SHOTS, 'tabs-setting.png') })
+      await page.getByRole('button', { name: 'Done' }).click()
+      for (let n = 4; n <= 9; n++) await page.keyboard.press(`${mod}+L`)
+      const more = page.getByTestId('tab-overflow')
+      await expect.poll(async () => (await tabs.count()) + Number(await more.textContent())).toBe(9)
+      expect(await sameWidth()).toBeGreaterThanOrEqual(180)
+      // The new, active tab is visible although others are hidden
+      await expect(page.getByTestId('tab-8')).toHaveAttribute('aria-selected', 'true')
+      await expect(page.getByTestId('tab-8')).toBeInViewport({ ratio: 1 })
+      await expect(page.getByTestId('tab-7')).toHaveCount(0)
+      await more.click()
+      await page.screenshot({ path: join(SHOTS, 'tabs-list.png') })
+      await page.getByTestId('menu-tab-7').click()
+      await expect(page.getByTestId('tab-7')).toHaveAttribute('aria-selected', 'true')
+      await expect(page.getByTestId('tab-8')).toHaveCount(0)
+      // Close a tab in the list
+      await more.click()
+      await page.getByTestId('menu-tab-close-8').click()
+      await expect.poll(async () => (await tabs.count()) + Number(await more.textContent())).toBe(8)
+      expect(errors).toEqual([])
+    } finally {
+      await quitApp(app, page)
+    }
+  })
+}
 
 test('Command palette lists the sessions used last first', async () => {
   const server = await startServer()
@@ -339,6 +345,8 @@ test('Input for all terminals of a split view', async () => {
     // The tabs of the other parts are as dark as their content
     const dimmed = page.locator('.tab-shape[data-active][data-dimmed]')
     await expect(dimmed).toHaveCount(2)
+    // In a small window, the button is behind the one for more buttons
+    if (await page.getByTestId('toolbar-more').isVisible()) await page.getByTestId('toolbar-more').click()
     await page.getByTestId('toggle-broadcast').click()
     await expect(dimmed).toHaveCount(0)
     await expect(page.getByTestId('broadcast-bar')).toContainText('3 terminals')
