@@ -87,7 +87,7 @@ test('serial port saved as a session, and hidden in the sidebar', async () => {
   try {
     await entry.click({ button: 'right' })
     await page.getByTestId('serial-save-session').click()
-    await expect(page.getByTestId('session-protocol')).toHaveValue('serial')
+    await expect(page.getByTestId('session-protocol-serial')).toBeChecked()
     await expect(page.getByTestId('session-serial-port')).toHaveValue(device.path)
     await expect(page.getByTestId('session-host')).toHaveCount(0)
     await page.getByTestId('session-name').fill('Core switch')

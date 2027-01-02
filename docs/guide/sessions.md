@@ -19,7 +19,7 @@ The session tree in the sidebar holds all saved connections. Sessions can be org
 | Field | Description |
 |---|---|
 | Display name | Name in the tree and on the tab. |
-| Connection type | SSH (terminal), SFTP (files), RDP (Remote Desktop), [VNC](./vnc) (screen), [Telnet or raw TCP](./telnet), [serial port](./serial) or [command on this computer](./command). An SFTP session opens a [file tab](./files#file-tabs) without a terminal. |
+| Connection type | One tab for each type, with the symbol of the session tree: SSH (terminal), SFTP (files), RDP (Remote Desktop), [VNC](./vnc) (screen), [Telnet](./telnet) or raw TCP, [Serial](./serial) (serial port) or [Command](./command) (command on this computer). An SFTP session opens a [file tab](./files#file-tabs) without a terminal. |
 | Host, port | Entries in the form `user@host:port` are split automatically. |
 | Credentials | The default credentials, other [saved credentials](./credentials) or the username of this session. Shown when saved credentials exist. |
 | Username | Leave empty to use the default credentials from the settings, or to be asked when connecting. |

@@ -8,7 +8,7 @@ Telnet and raw TCP connections are not encrypted. Other devices in the network c
 
 ## Create a session
 
-Select **+ › New session …** and the connection type **Telnet or raw TCP**. The default port is 23.
+Select **+ › New session …** and the connection type **Telnet**. The default port is 23.
 
 ![Session editor for a Telnet session](../screenshots/telnet-editor.png)
 

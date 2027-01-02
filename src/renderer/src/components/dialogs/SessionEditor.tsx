@@ -12,7 +12,6 @@ import {
   DEFAULT_PORTS,
   hasHost,
   loginProtocol,
-  PROTOCOLS,
   RDP_RESOLUTIONS,
   type AuthMethod,
   type Protocol,
@@ -32,6 +31,7 @@ import { useTabs } from '@/stores/tabs'
 import { toast } from '@/stores/toasts'
 import { ColorPicker } from '../ui/ColorPicker'
 import { Button, Checkbox, Field, Input, Modal, Segmented, Select, Switch } from '../ui'
+import { ProtocolTabs } from './ProtocolTabs'
 import { RdpTokenFormatEditor } from './RdpTokenFormatEditor'
 import { DEFAULT_KEEPALIVE_SEC, displayOptions, filesOptions, inputOptions, notesOptions, sessionLogOptions, terminalOptions, tokenOptions, vncOptions, type OptionGroupSummary } from '@shared/sessionOptions'
 import { splitCommand } from '@shared/commandLine'
@@ -47,7 +47,7 @@ import {
 } from '@shared/serial'
 import { useSerialPorts, useSerialPortWatch } from '@/stores/serialPorts'
 import { SerialPortFields, TerminalInputFields } from '../SerialFields'
-import { t, tk } from '@shared/i18n'
+import { t } from '@shared/i18n'
 
 interface FormState {
   protocol: Protocol
@@ -124,16 +124,6 @@ const EMPTY: FormState = {
   vncClipboard: true,
   command: '',
   login: ''
-}
-
-const PROTOCOL_LABELS: Record<Protocol, string> = {
-  ssh: tk('SSH (terminal)'),
-  sftp: tk('SFTP (files)'),
-  rdp: tk('RDP (Remote Desktop)'),
-  vnc: tk('VNC (screen)'),
-  telnet: tk('Telnet or raw TCP'),
-  serial: tk('Serial port'),
-  command: tk('Command on this computer')
 }
 
 /** Name of a session without its own name */
@@ -401,6 +391,7 @@ function EditorForm({ target, onClose }: { target: SessionEditorTarget; onClose:
       >
         <Field
           label={t('Connection type')}
+          group
           hint={
             isTelnet || isVnc ? (
               <span className="flex items-start gap-1.5" data-testid="unencrypted-hint">
@@ -410,27 +401,19 @@ function EditorForm({ target, onClose }: { target: SessionEditorTarget; onClose:
             ) : undefined
           }
         >
-          <Select
+          <ProtocolTabs
             value={form.protocol}
-            data-testid="session-protocol"
-            onChange={(e) => {
-              const v = e.target.value as Protocol
+            onChange={(v) =>
               setForm((f) => ({
                 ...f,
                 protocol: v,
                 // Host names and serial ports have nothing in common
                 host: hasHost(v) === hasHost(f.protocol) && v !== 'command' ? f.host : '',
-                // Standard-Port mitwechseln, solange er nicht angepasst wurde
+                // The default port follows the type until it is changed
                 port: f.port === String(DEFAULT_PORTS[f.protocol]) ? String(DEFAULT_PORTS[v]) : f.port
               }))
-            }}
-          >
-            {PROTOCOLS.map((p) => (
-              <option key={p} value={p}>
-                {t(PROTOCOL_LABELS[p])}
-              </option>
-            ))}
-          </Select>
+            }
+          />
         </Field>
 
         {isSerial && (
