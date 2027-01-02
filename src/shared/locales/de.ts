@@ -512,6 +512,7 @@ export const de: Record<string, string> = {
   'Uploaded files and new folders are owned by root. Other users and services may not be able to access them until the owner is changed.':
     'Hochgeladene Dateien und neue Ordner gehören root. Andere Benutzer und Dienste können möglicherweise erst darauf zugreifen, nachdem der Besitzer geändert wurde.',
   'I understand, continue': 'Verstanden, fortfahren',
+  'Do not show again': 'Nicht mehr anzeigen',
   'Do not show this warning again': 'Diese Warnung nicht mehr anzeigen',
   'The warning can be re-enabled in the settings.': 'Die Warnung kann in den Einstellungen wieder aktiviert werden.',
   'Warn before sudo mode': 'Vor dem sudo-Modus warnen',

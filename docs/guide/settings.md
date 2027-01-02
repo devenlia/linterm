@@ -18,6 +18,10 @@ Open the settings with the gear in the sidebar or `Ctrl+,` (`⌘,` on macOS). Th
 | **Logging** | [Session logs](./logs#session-logs) and [application logs](./logs#application-logs). |
 | **Shared sessions** | [Shared session files](./shared-sessions). |
 
+## Confirmations
+
+LinTerm asks before it closes tabs and before it quits while connections or shells are still active. Select **Do not show again** in the question and confirm it to turn it off. The questions before closing tabs and before quitting are turned off separately, and both can be turned on again under **Settings › General › Confirmations**. The option is missing when an administrator has set the question.
+
 ## Appearance
 
 - The terminal font is selected from the installed fonts, monospace fonts first. A font that is not installed can be entered as a custom font.
