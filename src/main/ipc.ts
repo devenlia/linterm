@@ -299,6 +299,7 @@ export function registerIpc(deps: Deps): void {
     }
   })
   on(IPC.winClose, [], () => win.close())
+  on(IPC.winMinimize, [], () => win.minimize())
   // Full screen for the sessions (the renderer hides its own controls meanwhile)
   handle(IPC.winSetFullScreen, [z.boolean()], async (on) => {
     if (win.isFullScreen() === on) return on

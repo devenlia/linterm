@@ -1,14 +1,19 @@
-import { Minimize2 } from 'lucide-react'
+import { Minimize2, Minus } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { exitFullscreen, fullScreenShortcut } from '@/lib/fullscreen'
-import { cn } from '@/lib/util'
+import { focusActiveTerminal } from '@/lib/focus'
+import { provides } from '@/lib/provides'
+import { api, cn, isMac } from '@/lib/util'
 import { activeConn, termTitle, useTabs } from '@/stores/tabs'
-import { Button, StatusDot } from './ui'
+import { IconButton, StatusDot } from './ui'
 import { t } from '@shared/i18n'
 
 /** How long the bar stays after entering full screen and after the pointer left it */
 const SHOW_ON_ENTER_MS = 2500
 const HIDE_DELAY_MS = 600
+
+/** macOS does not minimize windows in full screen, and a browser window does not belong to the app */
+const canMinimize = !isMac && provides('ownWindow')
 
 /**
  * Bar at the top of the screen in full screen: shown briefly when full screen starts and whenever the
@@ -31,6 +36,15 @@ export function FullscreenBar() {
       setVisible(false)
       setHint(false)
     }, ms)
+  }
+
+  const minimize = (): void => {
+    // The pointer is not over the bar any more when the window comes back
+    window.clearTimeout(hideTimer.current)
+    setVisible(false)
+    setHint(false)
+    window.addEventListener('focus', focusActiveTerminal, { once: true })
+    api.window.minimize()
   }
 
   useEffect(() => {
@@ -72,9 +86,16 @@ export function FullscreenBar() {
           {t('Press {key} to exit full screen.', { key: fullScreenShortcut() })}
         </span>
       )}
-      <Button size="sm" onClick={() => void exitFullscreen()} data-testid="fullscreen-exit">
-        <Minimize2 size={12} /> {t('Exit full screen')}
-      </Button>
+      <div className="flex shrink-0 items-center gap-0.5">
+        {canMinimize && (
+          <IconButton label={t('Minimize window')} onClick={minimize} data-testid="fullscreen-minimize">
+            <Minus size={16} />
+          </IconButton>
+        )}
+        <IconButton label={t('Exit full screen')} shortcut={fullScreenShortcut()} onClick={() => void exitFullscreen()} data-testid="fullscreen-exit">
+          <Minimize2 size={16} />
+        </IconButton>
+      </div>
     </div>
   )
 }

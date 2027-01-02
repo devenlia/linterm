@@ -1,10 +1,13 @@
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
-import { Columns2, FolderTree, Keyboard, KeyRound, Maximize2, PanelLeftOpen, Plus, RadioTower, Rows2, Settings2, SquareTerminal, Zap } from 'lucide-react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { Columns2, Ellipsis, FolderTree, Keyboard, KeyRound, Maximize2, PanelLeftOpen, Plus, RadioTower, Rows2, Settings2, SquareTerminal, Zap } from 'lucide-react'
 import type { SplitDirection } from '@shared/layout'
+import { collapsesButtons } from '@shared/tabStrip'
 import { enterFullscreen, fullScreenShortcut } from '@/lib/fullscreen'
 import { provides } from '@/lib/provides'
 import { sendCtrlAltDel, sendSavedPassword } from '@/lib/sessionActions'
 import { paletteShortcut } from '@/lib/shortcuts'
+import { setTopBarArea, useTabsInTopBar, useTopBar } from '@/lib/topBar'
 import { focusPane } from '@/lib/terminals'
 import { cn, shortcutLabel } from '@/lib/util'
 import { usePasswordPrompts } from '@/stores/passwordPrompts'
@@ -19,23 +22,23 @@ import { SplitTargetItems } from '../terminal/SplitTargetItems'
 import { WindowControls, WindowsControlsSpacer } from '../WindowControls'
 import { t } from '@shared/i18n'
 
-/** Schlanke obere Leiste: Seitenleiste, Name des aktiven Terminals, Aktionen. */
+/** Top bar: button for the sidebar, tabs or the name of the active one (see useTabsInTopBar), actions */
 export function Toolbar() {
   const sidebarVisible = useSettings((s) => s.settings.sidebarVisible)
   const update = useSettings((s) => s.update)
   const hasTerms = useTabs((s) => s.layout !== null)
-  const sftpOpen = useTabs((s) => s.sftpOpen)
   const conn = useTabs((s) => activeConn(s))
-  const isFiles = useTabs((s) => activeIsFiles(s))
   const title = useTabs((s) => {
     const id = s.activeGroupId ? s.groups[s.activeGroupId]?.active : undefined
     return id && s.terms[id] ? termTitle(id, s) : ''
   })
 
+  const tabsInBar = useTabsInTopBar()
+
   return (
-    <div className="drag flex h-11 shrink-0 items-center gap-1 border-b border-line bg-window pr-2 pl-2">
+    <div className={cn('drag flex h-11 shrink-0 items-center', tabsInBar ? 'bg-strip' : 'gap-1 border-b border-line bg-window pr-2 pl-2')} data-testid="toolbar">
       {!sidebarVisible && (
-        <div className="flex shrink-0 items-center gap-1 pl-1.5">
+        <div className={cn('flex shrink-0 items-center gap-1', tabsInBar ? 'pl-3.5' : 'pl-1.5')}>
           <WindowControls />
           <IconButton label={t('Show sidebar')} shortcut={shortcutLabel('B')} onClick={() => update({ sidebarVisible: true })}>
             <PanelLeftOpen size={16} />
@@ -43,52 +46,143 @@ export function Toolbar() {
         </div>
       )}
 
-      <div className="flex min-w-0 flex-1 items-center justify-center gap-2 px-2 text-[13px]" data-testid="active-title">
-        {title && (
-          <>
-            <StatusDot status={conn?.status} />
-            <span className="truncate font-medium">{title}</span>
-          </>
-        )}
-      </div>
-
-      <SessionActions />
-
-      <div className="flex shrink-0 items-center gap-0.5">
-        {provides('localTerminal') && (
-          <IconButton label={t('Local terminal')} shortcut={shortcutLabel('L')} onClick={() => useTabs.getState().openLocal()} data-testid="open-local">
-            <SquareTerminal size={16} />
-          </IconButton>
-        )}
-        <IconButton label={t('New connection')} shortcut={paletteShortcut()} onClick={() => useDialogs.getState().setPaletteOpen(true)} data-testid="quick-connect">
-          <Plus size={16} />
-        </IconButton>
-        {hasTerms && (
-          <>
-            <div className="mx-1 h-4 w-px bg-line" />
-            <SplitButton direction="horizontal" />
-            <SplitButton direction="vertical" />
-            <BroadcastButton />
-            <IconButton
-              label={t('Files (SFTP)')}
-              shortcut={shortcutLabel('O')}
-              active={sftpOpen}
-              disabled={conn?.kind !== 'ssh' || isFiles}
-              onClick={() => useTabs.getState().toggleSftp()}
-              data-testid="toggle-sftp"
-            >
-              <FolderTree size={16} />
+      {tabsInBar ? (
+        <>
+          {/* The key keeps React from reusing this element, which contains the tabs of the groups, for the title */}
+          <div key="tabs" ref={setTopBarArea} className="relative h-full min-w-0 flex-1" data-testid="top-bar-tabs" />
+          <ButtonBlock>
+            <SessionActions />
+            <ViewButtons />
+          </ButtonBlock>
+        </>
+      ) : (
+        <>
+          <div className="flex min-w-0 flex-1 items-center justify-center gap-2 px-2 text-[13px]" data-testid="active-title">
+            {title && (
+              <>
+                <StatusDot status={conn?.status} />
+                <span className="truncate font-medium">{title}</span>
+              </>
+            )}
+          </div>
+          <SessionActions />
+          <div className="flex shrink-0 items-center gap-0.5">
+            {provides('localTerminal') && (
+              <IconButton label={t('Local terminal')} shortcut={shortcutLabel('L')} onClick={() => useTabs.getState().openLocal()} data-testid="open-local">
+                <SquareTerminal size={16} />
+              </IconButton>
+            )}
+            <IconButton label={t('New connection')} shortcut={paletteShortcut()} onClick={() => useDialogs.getState().setPaletteOpen(true)} data-testid="quick-connect">
+              <Plus size={16} />
             </IconButton>
-            <IconButton label={t('Full screen')} shortcut={fullScreenShortcut()} onClick={() => void enterFullscreen()} data-testid="enter-fullscreen">
-              <Maximize2 size={16} />
-            </IconButton>
-          </>
-        )}
-      </div>
+            {hasTerms && (
+              <>
+                <div className="mx-1 h-4 w-px bg-line" />
+                <ViewButtons />
+              </>
+            )}
+          </div>
+        </>
+      )}
       <WindowsControlsSpacer />
     </div>
   )
 }
+
+/** Splitting, files and full screen, for the active tab */
+function ViewButtons() {
+  const sftpOpen = useTabs((s) => s.sftpOpen)
+  const conn = useTabs((s) => activeConn(s))
+  const isFiles = useTabs((s) => activeIsFiles(s))
+  return (
+    <div className="flex shrink-0 items-center gap-0.5">
+      <SplitButton direction="horizontal" />
+      <SplitButton direction="vertical" />
+      <BroadcastButton />
+      <IconButton
+        label={t('Files (SFTP)')}
+        shortcut={shortcutLabel('O')}
+        active={sftpOpen}
+        disabled={conn?.kind !== 'ssh' || isFiles}
+        onClick={() => useTabs.getState().toggleSftp()}
+        data-testid="toggle-sftp"
+      >
+        <FolderTree size={16} />
+      </IconButton>
+      <IconButton label={t('Full screen')} shortcut={fullScreenShortcut()} onClick={() => void enterFullscreen()} data-testid="enter-fullscreen">
+        <Maximize2 size={16} />
+      </IconButton>
+    </div>
+  )
+}
+
+/**
+ * The buttons next to the tabs, as a raised block: they belong to the window and not to the group below them. While
+ * they would leave too little space for the tabs, a single button shows them.
+ */
+function ButtonBlock({ children }: { children: ReactNode }) {
+  const tabsLeft = useTopBar((s) => s.lastGroupLeft)
+  const outerRef = useRef<HTMLDivElement>(null)
+  const blockRef = useRef<HTMLDivElement>(null)
+  const [size, setSize] = useState({ right: Infinity, width: 0 })
+  const [open, setOpen] = useState(false)
+  useLayoutEffect(() => {
+    const outer = outerRef.current
+    const block = blockRef.current
+    if (!outer || !block) return
+    const measure = (): void => {
+      const next = { right: outer.getBoundingClientRect().right, width: block.offsetWidth }
+      setSize((s) => (s.right === next.right && s.width === next.width ? s : next))
+    }
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(block)
+    if (outer.parentElement) observer.observe(outer.parentElement)
+    return () => observer.disconnect()
+  }, [])
+  const collapsed = collapsesButtons(size.right, size.width, tabsLeft)
+
+  useEffect(() => {
+    if (!open) return
+    const onPointerDown = (e: PointerEvent): void => {
+      if (!(e.target instanceof Node && blockRef.current?.contains(e.target))) setOpen(false)
+    }
+    const onKeyDown = (e: KeyboardEvent): void => {
+      if (e.key === 'Escape') setOpen(false)
+    }
+    window.addEventListener('pointerdown', onPointerDown, true)
+    window.addEventListener('keydown', onKeyDown, true)
+    return () => {
+      window.removeEventListener('pointerdown', onPointerDown, true)
+      window.removeEventListener('keydown', onKeyDown, true)
+    }
+  }, [open])
+
+  return (
+    <div ref={outerRef} className={cn('relative ml-3 flex h-full shrink-0 justify-end', collapsed && 'w-11')}>
+      {collapsed && (
+        <div className={cn(blockClass, 'w-full justify-center')}>
+          <IconButton label={t('More buttons')} aria-expanded={open} onClick={() => setOpen(true)} data-testid="toolbar-more">
+            <Ellipsis size={16} />
+          </IconButton>
+        </div>
+      )}
+      <div
+        ref={blockRef}
+        className={cn(blockClass, 'px-2', collapsed && 'absolute top-0 right-0 z-30', collapsed && !open && 'invisible')}
+        // A button that opens a menu keeps the block, because the menu is placed at the button
+        onClick={(e) => {
+          if (e.target instanceof Element && e.target.closest('button:not([aria-haspopup])')) setOpen(false)
+        }}
+        data-testid="toolbar-buttons"
+      >
+        {children}
+      </div>
+    </div>
+  )
+}
+
+const blockClass = 'flex h-full shrink-0 items-center rounded-bl-xl border-b border-l border-line-strong bg-elevated'
 
 /** Actions for the session of the active tab (SSH: send saved password, RDP and VNC: Ctrl+Alt+Del) */
 function SessionActions() {

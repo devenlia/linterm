@@ -50,7 +50,7 @@ async function waitForPrompt(page: Page, pane = 0): Promise<void> {
 
 /** Toolbar and status bar (the status bar only exists while a session is open) */
 async function expectAppControls(page: Page, visible: boolean, statusBar = true): Promise<void> {
-  for (const id of statusBar ? ['quick-connect', 'status-bar'] : ['quick-connect']) {
+  for (const id of statusBar ? ['toolbar', 'status-bar'] : ['toolbar']) {
     if (visible) await expect(page.getByTestId(id)).toBeVisible()
     else await expect(page.getByTestId(id)).toBeHidden()
   }

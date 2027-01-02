@@ -46,7 +46,8 @@ The editor only shows the fields that apply to the connection type. The options 
 Full screen shows only the open sessions (terminals, files and remote desktops) on the whole screen: the window goes into full screen, and the sidebar, the top bar, the status bar and the tab bar are hidden. When the view is split, each part keeps its tab bar.
 
 - Start it with the **Full screen** button in the top bar, with `F11` (`⌃⌘F` on macOS) or from the command palette.
-- End it with the same shortcut or with **Exit full screen**. The bar with this button appears for a moment when full screen starts and whenever you move the pointer to the top edge of the screen.
+- End it with the same shortcut or with the **Exit full screen** button. The bar with this button appears for a moment when full screen starts and whenever you move the pointer to the top edge of the screen.
+- On Windows and Linux, the **Minimize window** button in the same bar minimizes the window without ending full screen.
 - `Esc` is not used to end full screen, because terminal programs and remote desktops need it.
 - All other shortcuts keep working, for example `Ctrl+Tab` to switch tabs. Full screen ends when the last tab is closed.
 

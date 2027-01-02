@@ -359,6 +359,8 @@ export const SettingsObjectSchema = z.object({
   sftpColor: z.enum(SESSION_COLORS).catch('gray'),
   rdpColor: z.enum(SESSION_COLORS).catch('blue'),
   localColor: z.enum(SESSION_COLORS).catch('teal'),
+  /** Tabs in the top bar next to its buttons, or in a row of their own below it */
+  tabPosition: z.enum(['top', 'below']).catch('top'),
   /** Tabs je Gruppe als Leiste oder als kompaktes Menü */
   tabStyle: z.enum(['tabs', 'menu']).catch('tabs'),
   /** Tabs that do not fit into the bar: scroll the bar, or list them in a menu at its end */

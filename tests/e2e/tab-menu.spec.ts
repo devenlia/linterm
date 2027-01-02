@@ -77,7 +77,7 @@ test('Tab menu: pinned tabs come first and stay open when other tabs are closed'
 })
 
 test('Tab menu: closing the others shows the remaining tab and leaves other groups alone', async () => {
-  const { app, page, errors } = await launch(tempUserData({ updateCheck: 'off', confirmCloseConnected: false }))
+  const { app, page, errors } = await launch(tempUserData({ updateCheck: 'off', confirmCloseConnected: false, tabPosition: 'below' }))
   try {
     await openTabs(page, 3)
     await page.keyboard.press(`${mod}+D`)

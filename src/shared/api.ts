@@ -99,6 +99,8 @@ export interface LinTermApi {
 
   window: {
     close(): void
+    /** Also from full screen; the window is in full screen again when it is restored */
+    minimize(): void
     setTheme(theme: 'system' | 'light' | 'dark'): void
     /** Puts the app window into full screen or back; resolves with the state afterwards */
     setFullScreen(on: boolean): Promise<boolean>
@@ -423,6 +425,7 @@ export const IPC = {
   updateCheck: 'app:updateCheck',
   appResumed: 'app:resumed',
   winClose: 'win:close',
+  winMinimize: 'win:minimize',
   winSetTheme: 'win:setTheme',
   winSetFullScreen: 'win:setFullScreen',
   winIsFullScreen: 'win:isFullScreen',

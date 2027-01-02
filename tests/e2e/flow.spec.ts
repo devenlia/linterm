@@ -18,7 +18,8 @@ test.beforeAll(async () => {
   await fs.writeFile(join(root, 'hello.txt'), 'Hello from the server')
   await fs.mkdir(join(root, 'projects'))
   server = await startTestServer({ root, password: 'pw' })
-  userData = tempUserData()
+  // The title of the active tab is in the top bar while the tabs have a row of their own
+  userData = tempUserData({ updateCheck: 'off', tabPosition: 'below' })
 })
 
 test.afterAll(async () => {

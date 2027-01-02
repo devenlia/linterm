@@ -30,7 +30,7 @@ const closeApp = async (app: Awaited<ReturnType<typeof launch>>['app'], page: Aw
 }
 
 test('local terminal: default shell from the settings and another shell from the new tab menu', async () => {
-  const { app, page, errors } = await launch(tempUserData(), shellsEnv())
+  const { app, page, errors } = await launch(tempUserData({ updateCheck: 'off', tabPosition: 'below' }), shellsEnv())
 
   // Select the default shell in the settings (once the app is ready, or the shortcut gets lost)
   await expect(page.getByTestId('empty-local')).toBeVisible()

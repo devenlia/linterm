@@ -32,3 +32,11 @@ export function widthAfterClose(current: number, held: number | null, count: num
   // The tabs before the last one grow, which moves the close button of the new last tab to the same place
   return held === null || count < 2 ? null : Math.min(TAB_MAX_WIDTH, (held * count) / (count - 1))
 }
+
+/** Space the last tab bar in the top bar needs: one tab, the button for a new tab and padding */
+const TOP_BAR_MIN = TAB_MIN_WIDTH + 54
+
+/** Whether the buttons of the top bar leave too little space for the tabs next to them, which start at `tabsLeft` */
+export function collapsesButtons(barRight: number, buttonsWidth: number, tabsLeft: number): boolean {
+  return barRight - buttonsWidth - tabsLeft < TOP_BAR_MIN
+}
