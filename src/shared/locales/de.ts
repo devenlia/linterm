@@ -87,6 +87,7 @@ export const de: Record<string, string> = {
   'RDP negotiation refused (code {code}).': 'RDP-Aushandlung abgelehnt (Code {code}).',
   'Connection to {where} was refused. Verify that Remote Desktop is enabled on port {port}.':
     'Die Verbindung zu {where} wurde abgelehnt. Überprüfen Sie, ob Remotedesktop auf Port {port} aktiviert ist.',
+  'The connection to {where} failed ({reason}).': 'Die Verbindung zu {where} ist fehlgeschlagen ({reason}).',
   'The TLS handshake with {where} failed ({reason}). Verify the TLS configuration of the Remote Desktop server.':
     'Der TLS-Handshake mit {where} ist fehlgeschlagen ({reason}). Überprüfen Sie die TLS-Konfiguration des Remotedesktop-Servers.',
   'The certificate of the server does not permit a supported TLS key exchange. Its key usage does not include “Digital Signature”, and the server does not offer RSA key exchange. Install a Remote Desktop certificate with the key usage “Digital Signature” on the server.':
@@ -193,7 +194,34 @@ export const de: Record<string, string> = {
   'The RDP component could not be loaded: {msg}': 'Die RDP-Komponente konnte nicht geladen werden: {msg}',
   'The RDP viewer could not be started.': 'Der RDP-Viewer konnte nicht gestartet werden.',
   'RDP session ended.': 'RDP-Sitzung beendet.',
-  'RDP session ended: {reason}': 'RDP-Sitzung beendet: {reason}',
+  'An administrator signed the user out of the session.': 'Ein Administrator hat den Benutzer von der Sitzung abgemeldet.',
+  'The session was disconnected by an administrator or a program on the server.': 'Die Sitzung wurde von einem Administrator oder einem Programm auf dem Server getrennt.',
+  'The server disconnected the session because the time limit for idle sessions was reached.': 'Der Server hat die Sitzung getrennt, weil das Zeitlimit für Sitzungen im Leerlauf erreicht wurde.',
+  'The server disconnected the session because the time limit for active sessions was reached.': 'Der Server hat die Sitzung getrennt, weil das Zeitlimit für aktive Sitzungen erreicht wurde.',
+  'The server disconnected the session because it was locked.': 'Der Server hat die Sitzung getrennt, weil sie gesperrt wurde.',
+  'Another connection took over the session.': 'Eine andere Verbindung hat die Sitzung übernommen.',
+  'The server does not have enough memory for the session. Try again later or contact the administrator of the server.':
+    'Der Server hat nicht genügend Arbeitsspeicher für die Sitzung. Versuchen Sie es später erneut, oder wenden Sie sich an den Administrator des Servers.',
+  'The server denied the connection. Contact the administrator of the server.': 'Der Server hat die Verbindung verweigert. Wenden Sie sich an den Administrator des Servers.',
+  'The server does not accept saved credentials. Its policy requires that they are entered for each connection.':
+    'Der Server akzeptiert keine gespeicherten Anmeldedaten. Seine Richtlinie verlangt, dass sie bei jeder Verbindung eingegeben werden.',
+  'A Windows component of the remote session failed. Connect again. If the error persists, contact the administrator of the server.':
+    'Eine Windows-Komponente der Remotesitzung ist ausgefallen. Verbinden Sie sich erneut. Wenn der Fehler weiterhin auftritt, wenden Sie sich an den Administrator des Servers.',
+  'The server is shutting down.': 'Der Server wird heruntergefahren.',
+  'The server is restarting. Connect again when it is available.': 'Der Server wird neu gestartet. Verbinden Sie sich erneut, sobald er verfügbar ist.',
+  'The server could not reach a Remote Desktop license server. Contact the administrator of the server.':
+    'Der Server konnte keinen Remotedesktop-Lizenzserver erreichen. Wenden Sie sich an den Administrator des Servers.',
+  'No Remote Desktop license is available on the server. Contact the administrator of the server.':
+    'Auf dem Server ist keine Remotedesktop-Lizenz verfügbar. Wenden Sie sich an den Administrator des Servers.',
+  'The connection failed because of a problem with the Remote Desktop licensing. Contact the administrator of the server.':
+    'Die Verbindung ist wegen eines Problems mit der Remotedesktop-Lizenzierung fehlgeschlagen. Wenden Sie sich an den Administrator des Servers.',
+  'No computer is available for the session at the moment. Try again later or contact the administrator.':
+    'Für die Sitzung ist derzeit kein Computer verfügbar. Versuchen Sie es später erneut, oder wenden Sie sich an den Administrator.',
+  'The Remote Desktop Connection Broker could not connect the session to a computer. Try again later or contact the administrator.':
+    'Der Remotedesktop-Verbindungsbroker konnte die Sitzung nicht mit einem Computer verbinden. Versuchen Sie es später erneut, oder wenden Sie sich an den Administrator.',
+  'The server ended the connection because of a protocol error. Connect again. If the error persists, the application logs contain technical details.':
+    'Der Server hat die Verbindung wegen eines Protokollfehlers beendet. Verbinden Sie sich erneut. Wenn der Fehler weiterhin auftritt, enthalten die Anwendungsprotokolle technische Details.',
+  'The server ended the session without a known reason (code {code}).': 'Der Server hat die Sitzung ohne bekannten Grund beendet (Code {code}).',
   'Login failed. Check the username, domain and password.': 'Anmeldung fehlgeschlagen. Überprüfen Sie Benutzername, Domäne und Passwort.',
   'An account restriction prevents the login, for example a policy that does not allow empty passwords for logins over the network.':
     'Eine Kontoeinschränkung verhindert die Anmeldung, z. B. eine Richtlinie, die leere Passwörter bei Anmeldungen über das Netzwerk nicht zulässt.',
@@ -216,7 +244,10 @@ export const de: Record<string, string> = {
   'Access denied. The user is not permitted to log in via Remote Desktop.': 'Zugriff verweigert. Der Benutzer ist nicht berechtigt, sich per Remotedesktop anzumelden.',
   'Connection to the server failed.': 'Verbindung zum Server fehlgeschlagen.',
   'The connection to the server ended unexpectedly.': 'Die Verbindung zum Server wurde unerwartet beendet.',
-  'RDP error: {msg}': 'RDP-Fehler: {msg}',
+  'The remote desktop session was interrupted by an error. Connect again. If the error persists, the application logs contain technical details.':
+    'Die Remotedesktop-Sitzung wurde durch einen Fehler unterbrochen. Verbinden Sie sich erneut. Wenn der Fehler weiterhin auftritt, enthalten die Anwendungsprotokolle technische Details.',
+  'The remote desktop connection could not be established. The server may still be starting or installing updates. Try again later. If the error persists, the application logs contain technical details.':
+    'Die Remotedesktop-Verbindung konnte nicht hergestellt werden. Möglicherweise startet der Server noch oder installiert Updates. Versuchen Sie es später erneut. Wenn der Fehler weiterhin auftritt, enthalten die Anwendungsprotokolle technische Details.',
   'unknown': 'unbekannt',
   'Automatic (follows the theme)': 'Automatisch (folgt dem Erscheinungsbild)',
   'Graphite (dark)': 'Graphit (dunkel)',

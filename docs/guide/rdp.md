@@ -46,6 +46,14 @@ Some two-factor solutions expect the token as part of the username or password. 
 
 The setting is global under **Settings › RDP › Two-factor authentication** and can be changed per session. The token is never saved.
 
+## Errors and ended sessions
+
+If a connection fails or the server ends a session, the tab shows the reason, for example a time limit, a restart of the server or a session taken over by another connection. Press `Enter` to connect again.
+
+If LinTerm does not know the reason, technical details are in the [application logs](./logs#application-logs).
+
+A server that is still starting or installing updates can accept the connection before the desktop is available. LinTerm then waits until the server shows the desktop.
+
 ## Security note
 
 IronRDP performs the login (NLA/CredSSP) in the user interface. For this, the RDP password and a two-factor token are passed there for the connection; they are not stored there. All other saved passwords stay in the main process. See [Passwords and security](./security).

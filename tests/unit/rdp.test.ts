@@ -17,6 +17,7 @@ import {
 } from '../../src/main/rdp/rdcleanpath'
 import { certFingerprint, isKeyUsageError, parseDestination, RdpProxy, tlsOptions } from '../../src/main/rdp/RdpProxy'
 import { recordingLogger } from '../support/logger'
+import { demandActive, saveSessionInfo } from '../support/rdpPdus'
 import { onPath } from '../support/platform'
 
 /* X.224 Connection Request / Confirm (wie von RDP-Clients/-Servern gesendet) */
@@ -164,6 +165,32 @@ describe.skipIf(!hasOpenssl)('RDP-Proxy', () => {
     expect(server.received().toString()).toBe('hallo')
     ws.close()
     server.close()
+  })
+
+  it('leaves out Save Session Info that arrives before the desktop is ready, and logs it', async () => {
+    const rec = recordingLogger()
+    proxy = new RdpProxy(rec.log)
+    const srv = net.createServer((sock) => {
+      sock.on('error', () => undefined)
+      sock.once('data', () => {
+        sock.write(x224Confirm(1))
+        const s = new tls.TLSSocket(sock, { isServer: true, key, cert })
+        s.on('error', () => undefined)
+        s.on('data', () => s.write(Buffer.concat([saveSessionInfo(0xfffffffe), demandActive])))
+      })
+    })
+    await new Promise<void>((r) => srv.listen(0, '127.0.0.1', r))
+    const port = (srv.address() as net.AddressInfo).port
+    try {
+      const { ws, next } = await open({ connId: 'c1', host: '127.0.0.1', port, verifyCertificate: async () => true }, `127.0.0.1:${port}`)
+      await next()
+      ws.send(Buffer.from('x'))
+      expect(await next()).toEqual(demandActive)
+      expect(rec.entries.find((e) => e.level === 'info')?.data).toEqual({ connId: 'c1', infoType: 3, notificationType: '0xfffffffe' })
+      ws.close()
+    } finally {
+      srv.close()
+    }
   })
 
   it('reports the start and one end of an open connection, but not of a refused one', async () => {
